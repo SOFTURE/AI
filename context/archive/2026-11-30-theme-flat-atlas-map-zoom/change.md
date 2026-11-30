@@ -1,12 +1,13 @@
 ---
 change_id: theme-flat-atlas-map-zoom
 title: "theme-flat-atlas: built-in zoom and pan for WorldMap, wired to MapControls (issue #1538)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1538
 branch: claude/project-thread-ib127f
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -31,3 +32,10 @@ zoom code and overrode the SVG wrapper's transform.
 ## Notes
 - frame skipped: the issue names the gap and the API shape, and the cheaper path (a hook over the existing controls)
   is the one taken.
+
+## Done
+`WorldMap` zooms and pans when `isZoomable`: wheel and pinch about the pointer, drag, keys on the focused map, clamped
+to the map, a drag swallowing its click; controlled `view` / `onViewChange`, limits, `zoomStep` and a `controls` slot
+in the bottom right corner; hairline borders and pins at size when zoomed; `motion-safe` step animation.
+`useMapView()` shares one view between the map and `MapControls`; the view math is exported. Tests (18 new), README,
+CHANGELOG `Unreleased`. An adopting app drops its own zoom layer and its overrides of the map's markup.
