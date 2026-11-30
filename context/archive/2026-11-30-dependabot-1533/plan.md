@@ -22,4 +22,8 @@ the version CI uses), check that `npm ci` accepts it, and run the gates.
 ## Progress
 
 #### Automated
-- [ ] Phase 1: lockfile regenerated; `npm ci`, typecheck, lint, tests, build green.
+- [x] Phase 1: lockfile regenerated; `npm ci`, typecheck, lint, tests, build green. — 8fd141c (verified by agent:
+  `npm install --package-lock-only` adds the nested `@typescript/native` 7.1.0-dev.20261129.1 entries; `npm ci` exit 0;
+  typecheck, lint (ESLint + language) and build exit 0; `npm test` 949 of 950 files passed, the one failure was
+  `tests/repo/deploy-workflows.test.ts` for the missing `ssh-keygen` in the container, 319/319 after installing
+  `openssh-client`)
