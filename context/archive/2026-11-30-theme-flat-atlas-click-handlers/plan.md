@@ -32,4 +32,4 @@
   last.
 
 ## Progress
-- [ ] Phase 1: handlers (TDD)
+- [x] Phase 1: handlers (TDD) (7cfcffa; red first: `npx vitest run themes/theme-flat-atlas/tests/country-click.test.tsx` 3 of 5 failed with no button, no handler call and no pointer; after: `npx vitest run themes/theme-flat-atlas` 7 files, 95 tests passed; `npm run typecheck`, ESLint on the package, `npm run lint:language` and `npm run build` pass)

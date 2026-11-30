@@ -1,12 +1,13 @@
 ---
 change_id: theme-flat-atlas-click-handlers
 title: "theme-flat-atlas: click handlers on CountryChip and WorldMap countries (issue #1537)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1537
 branch: claude/project-thread-ywrtdz
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -32,3 +33,11 @@ pins and keys countries by the ISO 3166-1 numeric code world-atlas writes (`coun
 
 ## Notes
 - frame skipped: the issue names the gap and the proposed props.
+- Archived 2026-11-30: `CountryChip` `onClick` and `WorldMap` `onCountryClick` ship in theme-flat-atlas (next release).
+
+## Done
+`CountryChip` takes `onClick` and is then a `<button type="button">` with the focus ring and a firmer outline on
+hover; without it the markup is unchanged. `WorldMap` takes `onCountryClick(id, event)` with the numeric id of the
+clicked country, ignores the sea, shapes without an id, pins and overlays, and shows a pointer over countries while it
+is set. README names the `data-*` attributes as styling hooks only; CHANGELOG `Unreleased`. An app drops its delegated
+listener that read `data-id`.
