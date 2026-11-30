@@ -5,6 +5,7 @@ import { cameraSchema, describeCamera, isSameCamera, type EdlCamera } from "./ca
 import { overlaySchema, type EdlOverlay } from "./overlay-schema.js";
 import { DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTTER_FRAMES } from "./drawn-transitions.js";
 import { FOOTAGE_FPS } from "./normalize.js";
+import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
 import { CUT_TRANSITIONS, type ClipRole, type CutOptions, type CutTransition, type FootageTransitions } from "./film.js";
 import { splitFilmSentences, type Sentence } from "./sentences.js";
@@ -72,6 +73,8 @@ export interface EdlSegment {
   caption?: EdlCaption;
   /** A split screen (`split-screen.ts`): the picture is three shots stacked in bands; absent: the segment's own clip. */
   split?: EdlSplit;
+  /** The sound under the segment's transition (`sound-effects.ts`); `none` keeps it silent; absent: the film's default. */
+  sfx?: EdlSfx;
 }
 
 export interface Edl {
@@ -129,6 +132,7 @@ export const edlSchema = z
             .optional()
             .describe("Moves the caption box for the captions that start in this segment (px of the film's frame). Without it, the film's caption box."),
           split: splitSchema.optional(),
+          sfx: sfxSchema.optional(),
         }),
       )
       .min(1, "the cut needs at least one segment")

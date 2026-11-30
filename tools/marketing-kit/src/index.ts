@@ -136,6 +136,24 @@ export {
   type OverlaySide,
   type OverlaySize,
 } from "./footage/overlay-schema.js";
+export { MAX_SOUND_EFFECT_OFFSET_SECONDS, SOUND_EFFECT_NAME_PATTERN, sfxSchema, type EdlSfx, type EdlSoundEffect } from "./footage/sound-effect-schema.js";
+export {
+  MAX_SOUND_EFFECT_UNDER_SPEECH,
+  MAX_SOUND_EFFECT_VOLUME,
+  SOUND_EFFECT_LEADS,
+  SOUND_EFFECT_MOMENTS,
+  copySoundEffects,
+  describeSoundEffects,
+  planCutSoundEffects,
+  planSoundEffects,
+  type FootageSoundEffects,
+  type PlanSoundEffectsInput,
+  type SoundEffectCue,
+  type SoundEffectFile,
+  type SoundEffectMoment,
+  type SoundEffectPlan,
+  type SoundEffectSource,
+} from "./footage/sound-effects.js";
 export {
   CORNER_RADII,
   CORNER_RADIUS_PX,
@@ -544,6 +562,8 @@ export {
   type PaidAudio,
   type PaidStep,
   type PaidStepKind,
+  type SoundEffectRequest,
+  type SoundEffectsProvider,
   type SttInput,
   type SttProvider,
   type SttTranscript,
@@ -551,10 +571,14 @@ export {
 export {
   ELEVENLABS_ISOLATION_MIN_SECONDS,
   ELEVENLABS_MUSIC_MODEL,
+  ELEVENLABS_SOUND_EFFECT_SECONDS,
+  ELEVENLABS_SOUND_EFFECTS_MODEL,
   ELEVENLABS_STT_MODEL,
   createElevenLabsFootageProviders,
   createElevenLabsIsolationProvider,
   createElevenLabsMusicProvider,
+  createElevenLabsSoundEffectsProvider,
+  getSoundEffectSeconds,
   createElevenLabsSttProvider,
   getMusicLengthMs,
   readReportedCredits,

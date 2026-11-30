@@ -58,6 +58,24 @@ export interface MusicProvider {
   scoreVideo(input: { video: string; description: string; tags: string[]; signal?: AbortSignal }): Promise<TtsResult<Buffer | PaidAudio>>;
 }
 
+/** One sound effect to generate: what it sounds like and how long it lasts. */
+export interface SoundEffectRequest {
+  /** What the sound is, in words (a soft air whoosh, a single shutter click). */
+  prompt: string;
+  /** Its length in seconds (the provider's own bounds apply). */
+  seconds: number;
+  /** How closely the sound follows the prompt (0-1); absent: the provider's default. */
+  promptInfluence?: number;
+  signal?: AbortSignal;
+}
+
+/** Generates a short sound effect (mp3) from a prompt, for a film's sound-effect library (`sound-effects.ts`). */
+export interface SoundEffectsProvider {
+  readonly id: string;
+  readonly model: string;
+  generate(input: SoundEffectRequest): Promise<TtsResult<Buffer | PaidAudio>>;
+}
+
 /** A provider's audio answer as `PaidAudio`, whichever of the two shapes it returned. */
 export function toPaidAudio(value: Buffer | PaidAudio): PaidAudio {
   return Buffer.isBuffer(value) ? { audio: value } : value;

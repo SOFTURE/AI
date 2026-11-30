@@ -29,6 +29,7 @@ import { CAPTION_MIN_FONT_SCALE, CAPTION_RIBBON, getDeclickLevel, getFootageEdit
 import { buildFilmMixArgs } from "./film-mix.js";
 import { DEFAULT_LOUDNESS, formatDb, getLoudnessVerdict, measureLoudness, normalizeLoudness, type MixLoudnessTarget } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
+import { planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, writeSplitLayers } from "./split-screen.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame } from "./normalize.js";
 import {
@@ -55,7 +56,7 @@ import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.j
  * captions burned in (its caption style, in the brand's body font and caption colours), its zoom cuts (eased as in the
  * render), cross-fades and Ken Burns b-roll drawn as the full render draws them, and the render's sound chain: the
  * speech track's stages (cut, declick, loudness pass), the ducked music when it costs nothing, and the mix brought to
- * `mixLoudness` as the render brings it (issue #1143). No end card, cover or sound effects. What an app shows the owner
+ * `mixLoudness` as the render brings it (issue #1143), with the cut's sound effects. No end card or cover. What an app shows the owner
  * before the paid render.
  */
 
@@ -1098,6 +1099,11 @@ export interface RenderFootageDraftOptions extends Pick<FootageRunOptions, "buil
   assembly?: FootageDraftAssembly;
   /** The segments of a piece in `pieces`; default `FOOTAGE_DRAFT_PIECE_SEGMENTS`. A positive whole number. */
   segmentsPerPiece?: number;
+  /**
+   * The cut's sound effects as the render takes them (`RenderFootageOptions.soundEffects`): the draft plays the same
+   * cues in its mix (or, without a mix stage, mixed under the speech). Absent: none.
+   */
+  soundEffects?: FootageSoundEffects;
 }
 
 /** The draft's music: the film has none, it played (a file, or generated music from the cache), or it is not cached yet. */
@@ -1191,6 +1197,8 @@ async function runRenderFootageDraft(
     ...(mixLoudness === null ? [] : ["mix"]),
     "film",
   ];
+  // Without a mix stage, the sound effects get one ffmpeg run of their own under the speech, before the film.
+  if (mixLoudness === null && options.soundEffects !== undefined) items.splice(items.indexOf("film"), 0, "effects");
   const report = (item: string, done: number): void => {
     const itemIndex = items.indexOf(item) + 1;
     options.onProgress?.({ step: "draft", item, itemIndex, itemCount: items.length, done: Math.min(seconds * items.length, (itemIndex - 1) * seconds + done), total: seconds * items.length });
@@ -1203,6 +1211,7 @@ async function runRenderFootageDraft(
   const resolved = resolveEdlOverlays({ film, edl, words, frame, caption: getFootageCaptionLayout(film, options.layout ?? {}), ...(options.brand?.style === undefined ? {} : { style: options.brand.style }) });
   if (!resolved.ok) return err(`footage film ${film.id}: the EDL's overlays cannot be drawn: ${resolved.problems.join("; ")}`, { kind: "input" });
   const overlays = resolved.overlays;
+  const effects = planCutSoundEffects({ edl, overlays, words, seconds }, options.soundEffects, log);
   const brandColors = options.brand?.colors;
   const overlayColors =
     brandColors?.background !== undefined && brandColors.foreground !== undefined && brandColors.accent !== undefined
@@ -1264,14 +1273,24 @@ async function runRenderFootageDraft(
   let prepared: PreparedMix | null = null;
   if (mixLoudness !== null) {
     report("mix", 0);
-    // The render's mix stage over the draft's tracks (the draft has no sound effects): the same target, ceiling and attempts.
+    // The render's mix stage over the draft's tracks and sound effects: the same target, ceiling and attempts.
     const mixSource = join(draftDir, "mix.wav");
-    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: [], seconds, output: mixSource });
+    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: mixSource });
     await runFfmpeg("The draft's mix", args, { ...aborting, output: mixSource, onSeconds: (done) => report("mix", done) });
     const mixed = await mixFootage(mixLoudness, { mixSource, output: join(draftDir, "mix.m4a") }, { log, ...aborting });
     rmSync(mixSource, { force: true });
     if (!mixed.ok) return mixed;
     prepared = mixed.value;
+  }
+  // Without a mix stage the speech, the music and the sound effects are mixed into one track the film plays as its speech.
+  let soundFile = speechFile;
+  let soundMusic = musicFile;
+  if (prepared === null && items.includes("effects")) {
+    report("effects", 0);
+    soundFile = join(draftDir, "sound.wav");
+    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: soundFile });
+    await runFfmpeg("The draft's sound effects", args, { ...aborting, output: soundFile, onSeconds: (done) => report("effects", done) });
+    soundMusic = null;
   }
   report("film", 0);
   const splitLayers = writeSplitLayers(edl.segments, getFootageDraftFrame(frame, options.width), draftDir, true);
@@ -1287,7 +1306,7 @@ async function runRenderFootageDraft(
     ...(overlays.length === 0 ? {} : { overlays }),
     ...(Object.keys(splitLayers).length === 0 ? {} : { splitLayers }),
   };
-  const sound = { speech: speechFile, music: musicFile, mix: prepared?.audioFile ?? null, captions: captions === null ? null : "captions.ass", fontsDir: captions === null ? null : "fonts" };
+  const sound = { speech: soundFile, music: soundMusic, mix: prepared?.audioFile ?? null, captions: captions === null ? null : "captions.ass", fontsDir: captions === null ? null : "fonts" };
   let pieceCount = 1;
   if (assembly === "single") {
     await runFfmpeg("The footage draft", buildFootageDraftArgs({ ...picture, ...sound, output }), { ...aborting, output, cwd: draftDir, onSeconds: (done) => report("film", done) });
