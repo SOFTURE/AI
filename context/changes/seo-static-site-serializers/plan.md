@@ -28,4 +28,4 @@ Four pure modules in the root entry of `@softure-ai/seo`, reusing the existing b
 
 ## Progress
 - [x] Phase 1: serializers (four new test files red before the code, 13 failures; after: `npx vitest run modules/seo`
-  15 files, 132 tests passed; `npm run typecheck`, ESLint on modules/seo, `npm run build`, `npm run lint:language` pass) SHA_P1
+  15 files, 132 tests passed; `npm run typecheck`, ESLint on modules/seo, `npm run build`, `npm run lint:language` pass) d6714e3

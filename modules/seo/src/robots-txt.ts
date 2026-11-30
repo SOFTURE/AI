@@ -3,6 +3,8 @@
 // the same file for the same options.
 import type { Robots, RobotsRule } from "./robots.js";
 
+const LINE_BREAK = /[\r\n]/;
+
 /**
  * The text of robots.txt: per group its `User-Agent` lines, then `Allow`, `Disallow` and the extra
  * lines, then an empty line; the `Sitemap` line last. Throws on a value with a line break, which
@@ -31,10 +33,11 @@ export function formatRobotsTxt(robots: Robots): string {
 }
 
 function formatLine(name: string, value: string): string {
-  for (const part of [name, value]) {
-    if (/[\r\n]/.test(part)) {
-      throw new Error(`formatRobotsTxt: the ${name.split(/[\r\n]/)[0] ?? ""} value ${JSON.stringify(part)} holds a line break; robots.txt values must be on one line`);
-    }
+  if (LINE_BREAK.test(name)) {
+    throw new Error(`formatRobotsTxt: the field name ${JSON.stringify(name)} holds a line break; robots.txt fields must be on one line`);
+  }
+  if (LINE_BREAK.test(value)) {
+    throw new Error(`formatRobotsTxt: the ${name} value ${JSON.stringify(value)} holds a line break; robots.txt values must be on one line`);
   }
   return `${name}: ${value}\n`;
 }

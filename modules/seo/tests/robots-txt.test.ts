@@ -56,7 +56,7 @@ describe("formatRobotsTxt", () => {
       'formatRobotsTxt: the Disallow value "/a\\nAllow: /admin" holds a line break; robots.txt values must be on one line',
     );
     expect(() => formatRobotsTxt({ rules: [{ userAgent: "*", other: { "Bad\nName": "x" } }], sitemap: "https://example.com/s.xml" })).toThrow(
-      /line break/,
+      'formatRobotsTxt: the field name "Bad\\nName" holds a line break; robots.txt fields must be on one line',
     );
   });
 });
