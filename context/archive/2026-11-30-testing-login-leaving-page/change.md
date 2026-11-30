@@ -1,12 +1,13 @@
 ---
 change_id: testing-login-leaving-page
 title: "testing: submitLogin settles when the page leaves before the action's body is in (issue #1561)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1561
 branch: claude/project-thread-9rdkod
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -38,3 +39,10 @@ action's body is in.
 ## Notes
 - frame skipped: the hang is reproduced deterministically (a body sent after a navigation on the headers leaves
   `finished()` pending) and the cause is read in Playwright's source.
+- Archived 2026-11-30: `submitLogin` waits for the login request to finish or fail instead of `Response.finished()`,
+  with a browser test that hung before the fix, README and CHANGELOG.
+
+## Done
+`submitLogin` (and `logIn`, `signInPerFile`) returns when the login request ends, also when the page leaves for the
+landing page before the action's body is in, instead of hanging until the test timeout. The flaky master test from
+#1561 loses its race, and an adopting app on testing 0.6.1 stops hanging on such a sign-in once it takes the release.
