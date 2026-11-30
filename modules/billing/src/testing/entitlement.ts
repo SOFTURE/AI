@@ -2,12 +2,20 @@
 // sets up access without inserting into the module's table by hand.
 import { users } from "@softure-ai/auth";
 import type { Queryable } from "@softure-ai/db";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type { EntitlementRecord } from "../contract.js";
 import { entitlements } from "../schema.js";
 import { getDefaultRecord, type BillingContext } from "../server/entitlements.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** An ISO 8601 instant with an explicit offset and at most six fractional digits (what `timestamptz` keeps). */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * A clock of the row: a `Date` (millisecond resolution), or an ISO 8601 instant with an explicit offset and up to six
+ * fractional digits, written with `::timestamptz` so its microseconds survive.
+ */
+export type TestEntitlementClock = Date | string;
 
 export interface TestEntitlementInput {
   /** An existing account (`auth.users`); create it first, e.g. with `createTestAccount`. */
@@ -16,13 +24,29 @@ export interface TestEntitlementInput {
    * The first instant the trial no longer covers. When absent: the account's derived trial with a
    * billing context, the account's creation (no trial left) with a bare database.
    */
-  readonly trialEndsAt?: Date;
+  readonly trialEndsAt?: TestEntitlementClock;
   /** The end of dated paid access; none when absent or null. */
-  readonly paidUntil?: Date | null;
+  readonly paidUntil?: TestEntitlementClock | null;
   /** Lifetime access; false when absent. */
   readonly lifetime?: boolean;
   /** `created_at` and `updated_at`; the context's clock, or the wall clock with a bare database. */
   readonly now?: Date;
+}
+
+interface WrittenClock {
+  /** The value in the returned record: the string parsed, so cut to the millisecond. */
+  readonly date: Date;
+  /** The value written to the row. */
+  readonly column: Date | SQL;
+}
+
+function getWrittenClock(clock: TestEntitlementClock): WrittenClock {
+  if (clock instanceof Date) return { date: clock, column: clock };
+  const date = new Date(clock);
+  if (!ISO_INSTANT.test(clock) || Number.isNaN(date.getTime())) {
+    throw new Error(`createTestEntitlement: "${clock}" is not an ISO 8601 instant with an offset and at most six fractional digits`);
+  }
+  return { date, column: sql`${clock}::timestamptz` };
 }
 
 function isBillingContext(target: Queryable | BillingContext): target is BillingContext {
@@ -40,17 +64,18 @@ export async function createTestEntitlement(target: Queryable | BillingContext, 
   const now = input.now ?? ctx?.clock.now() ?? new Date();
   const [account] = await db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, input.userId));
   if (account === undefined) throw new Error(`createTestEntitlement: there is no account with the id "${input.userId}"`);
-  const record: EntitlementRecord = {
-    trialEndsAt: input.trialEndsAt ?? (ctx === null ? account.createdAt : getDefaultRecord(ctx, account.createdAt).trialEndsAt),
-    paidUntil: input.paidUntil ?? null,
-    isLifetime: input.lifetime ?? false,
-  };
+  const trialEndsAt = getWrittenClock(
+    input.trialEndsAt ?? (ctx === null ? account.createdAt : getDefaultRecord(ctx, account.createdAt).trialEndsAt),
+  );
+  const paidUntil = input.paidUntil == null ? null : getWrittenClock(input.paidUntil);
+  const record: EntitlementRecord = { trialEndsAt: trialEndsAt.date, paidUntil: paidUntil?.date ?? null, isLifetime: input.lifetime ?? false };
+  const columns = { trialEndsAt: trialEndsAt.column, paidUntil: paidUntil?.column ?? null, isLifetime: record.isLifetime };
   await db
     .insert(entitlements)
-    .values({ userId: input.userId, ...record, createdAt: now, updatedAt: now })
+    .values({ userId: input.userId, ...columns, createdAt: now, updatedAt: now })
     .onConflictDoUpdate({
       target: entitlements.userId,
-      set: { ...record, updatedAt: sql`greatest(${entitlements.createdAt}, excluded.updated_at)` },
+      set: { ...columns, updatedAt: sql`greatest(${entitlements.createdAt}, excluded.updated_at)` },
     });
   return record;
 }

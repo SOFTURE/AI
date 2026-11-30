@@ -10,6 +10,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TRIAL_END = new Date("2026-10-16T22:00:00Z");
 const PAID_END = new Date("2026-11-30T23:00:00Z");
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
+const UTC_MICROS = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
+
+/** The row's clocks in UTC with all six fractional digits, as Postgres stores them. */
+async function readMicros(test: TestBilling, userId: string): Promise<{ trial_ends_at: string; paid_until: string | null } | undefined> {
+  const result = await test.database.client.query<{ trial_ends_at: string; paid_until: string | null }>(
+    `SELECT to_char(trial_ends_at AT TIME ZONE 'UTC', ${UTC_MICROS}) AS trial_ends_at, to_char(paid_until AT TIME ZONE 'UTC', ${UTC_MICROS}) AS paid_until FROM billing.entitlements WHERE user_id = $1`,
+    [userId],
+  );
+  return result.rows[0];
+}
 
 describe("createTestEntitlement", () => {
   let test: TestBilling;
@@ -42,6 +52,29 @@ describe("createTestEntitlement", () => {
 
   it("throws for an account that does not exist", async () => {
     await expect(createTestEntitlement(test.ctx, { userId: UNKNOWN_ID })).rejects.toThrow(/no account/);
+  });
+
+  it("writes ISO string clocks to the microsecond and returns them as dates cut to the millisecond", async () => {
+    const record = await createTestEntitlement(test.ctx, {
+      userId: adaId,
+      trialEndsAt: "2026-12-30T12:00:00.123456Z",
+      paidUntil: "2027-01-30T12:00:00.654321+01:00",
+    });
+    expect(record).toEqual({ trialEndsAt: new Date("2026-12-30T12:00:00.123Z"), paidUntil: new Date("2027-01-30T11:00:00.654Z"), isLifetime: false });
+    expect(await readMicros(test, adaId)).toEqual({ trial_ends_at: "2026-12-30T12:00:00.123456Z", paid_until: "2027-01-30T11:00:00.654321Z" });
+  });
+
+  it("overwrites a row with string clocks on a second call", async () => {
+    await createTestEntitlement(test.ctx, { userId: adaId, paidUntil: PAID_END });
+    await createTestEntitlement(test.ctx, { userId: adaId, trialEndsAt: "2026-12-30T12:00:00.000001Z", paidUntil: "2026-12-31T00:00:00.5Z" });
+    expect(await readMicros(test, adaId)).toEqual({ trial_ends_at: "2026-12-30T12:00:00.000001Z", paid_until: "2026-12-31T00:00:00.500000Z" });
+  });
+
+  it("throws for a string clock without an offset, with a seventh fractional digit or that is not a date", async () => {
+    await expect(createTestEntitlement(test.ctx, { userId: adaId, trialEndsAt: "2026-12-30T12:00:00.123456" })).rejects.toThrow(/not an ISO 8601 instant/);
+    await expect(createTestEntitlement(test.ctx, { userId: adaId, paidUntil: "2026-12-30T12:00:00.1234567Z" })).rejects.toThrow(/not an ISO 8601 instant/);
+    await expect(createTestEntitlement(test.ctx, { userId: adaId, trialEndsAt: "2026-13-45T12:00:00Z" })).rejects.toThrow(/not an ISO 8601 instant/);
+    expect(await readRow(test, adaId)).toBeUndefined();
   });
 });
 

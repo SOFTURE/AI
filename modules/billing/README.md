@@ -944,6 +944,7 @@ import { createTestEntitlement, setTestEntitlementState } from "@softure-ai/bill
 
 await createTestEntitlement(ctx, { userId, paidUntil: new Date("2026-12-01T00:00:00Z") });
 await createTestEntitlement(db, { userId, trialEndsAt, lifetime: true, now });
+await createTestEntitlement(ctx, { userId, trialEndsAt: "2026-12-30T12:00:00.123456Z" }); // microseconds kept
 await setTestEntitlementState(ctx, { userId, state: { status: "trial", days: 2 } });
 await setTestEntitlementState(ctx, { userId, state: { status: "read_only", reason: "paid_ended" } });
 ```
@@ -951,6 +952,9 @@ await setTestEntitlementState(ctx, { userId, state: { status: "read_only", reaso
 - `createTestEntitlement(target, { userId, trialEndsAt?, paidUntil?, lifetime?, now? })`: without `trialEndsAt`, the
   account's derived trial with a context, or its creation (no trial left) with a bare database; `now` (the clock or
   the wall clock) is `created_at` and `updated_at`.
+  `trialEndsAt` and `paidUntil` take a `Date` or an ISO 8601 string with an explicit offset and up to six fractional
+  digits (`"2026-12-30T12:00:00.123456Z"`), written with `::timestamptz` so the row keeps the microseconds a `Date`
+  cannot carry; the returned record has `Date` fields (cut to the millisecond). Any other string throws.
 - `setTestEntitlementState(target, { userId, state, now? })`: `state` is `{ status: "trial", days? }` (default 7),
   `{ status: "paid", days? }` (default 30), `{ status: "lifetime" }`, `{ status: "read_only", reason?, days? }`
   (default `trial_ended`, 1 day ago) or `{ status: "free", reason?, days? }` (the same record: `free` under a config
