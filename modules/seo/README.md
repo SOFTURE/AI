@@ -12,7 +12,9 @@ entries and other modules' contributors with a real `lastmod`; one canonical ori
 trailing slash rule) for `metadata.alternates.canonical`; the IndexNow key file and
 `submitToIndexNow(urls)`, a dry run unless told to commit; and a Markdown version of every sitemap page
 for agents that ask for it with `Accept: text/markdown` (`createPageMarkdown`, a proxy piece); and the
-fonts of the app's own OG cards (`loadOgFonts`).
+fonts of the app's own OG cards (`loadOgFonts`). A static site without Next (Vite, a prerendered SPA) gets
+the same rules as text: `robots.txt`, `sitemap.xml` and the page `<head>` with Open Graph, Twitter card and
+JSON-LD (see [Static sites](#static-sites)).
 
 ## 2. Installation
 
@@ -202,6 +204,48 @@ export default async function Image() {
   output.
 - The loader is `@softure-ai/core/og`'s; the blog's `createOgFontLoader` / `loadBrandOgFonts` are the
   same loader with `Blog OG card: brand.fonts` in its messages.
+
+### Static sites
+
+A site without Next and without `softure.config.ts` (Vite + React, a prerendered SPA) builds the same files
+in its build step or prerender script from the root entry, which needs no framework and runs on Workers:
+
+```ts
+import { writeFile } from "node:fs/promises";
+import { buildRobots, buildSitemap, formatRobotsTxt, formatSitemapXml, renderSeoHead, resolveStaticSeoSettings } from "@softure-ai/seo";
+
+const settings = resolveStaticSeoSettings({
+  origin: "https://example.com", // the seo() options otherwise: canonical, robots, crawlers, sitemap
+  canonical: { host: "apex" },
+  robots: { disallow: ["/account"] },
+  sitemap: { entries: [{ path: "/" }, { path: "/pricing" }] },
+});
+
+await writeFile("dist/robots.txt", formatRobotsTxt(buildRobots(settings)));
+await writeFile("dist/sitemap.xml", formatSitemapXml(await buildSitemap(settings)));
+
+const head = renderSeoHead(
+  {
+    title: "Pricing",
+    description: "Plans and prices.",
+    path: "/pricing", // canonical and og:url, on the canonical rule
+    siteName: "Example",
+    image: { url: "/og/pricing.png", alt: "Plans", width: 1200, height: 630 },
+    jsonLd: { "@context": "https://schema.org", "@type": "WebPage", name: "Pricing" },
+  },
+  settings,
+);
+// Inject `head` into the prerendered page's <head>.
+```
+
+- `resolveStaticSeoSettings` validates the options with the module's schema (it throws with every invalid option
+  named) and uses the module's routes (`SEO_ROUTES`).
+- `formatRobotsTxt` and `formatSitemapXml` write the same text Next writes for the same objects; the sitemap URL is
+  XML-escaped, and a robots value with a line break is refused.
+- `buildSeoHeadTags(page, settings)` returns the tags as a list (`title`, `meta` by `name` or `property`, `link`,
+  `script`) for a head manager; `renderSeoHead` (or `renderSeoHeadTags(tags)`) renders them as escaped HTML. The
+  Twitter card is `summary_large_image` with an image and `summary` without; `noindex: true` adds the robots meta.
+- `serializeJsonLd(data)` is the JSON-LD serializer the head uses: `<` is escaped, so no value can close the script.
 
 ## 5. Migrations and tables
 

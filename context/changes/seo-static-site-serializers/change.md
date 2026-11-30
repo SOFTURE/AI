@@ -1,7 +1,7 @@
 ---
 change_id: seo-static-site-serializers
 title: "seo: robots.txt, sitemap.xml and head/JSON-LD serializers a static site can use (issue #1539)"
-status: planned
+status: implementing
 roadmap_item: null
 issue: 1539
 branch: claude/project-thread-bctaqe

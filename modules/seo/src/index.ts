@@ -1,10 +1,10 @@
-// Public API of @softure-ai/seo: the module factory for softure.config.ts, the pure builders and
-// the crawler lists. The Next files an app mounts are in `@softure-ai/seo/next`, the IndexNow
+// Public API of @softure-ai/seo: the module factory for softure.config.ts, the pure builders, the
+// text serializers a static site writes its files and head with, and the crawler lists. The Next files an app mounts are in `@softure-ai/seo/next`, the IndexNow
 // submit in `@softure-ai/seo/server`.
 import { defineModule, getModule, type SiteUrls, type SoftureConfig } from "@softure-ai/core";
 import { seoMessages } from "./messages/index.js";
 import { seoOptionsSchema, type SeoOptions } from "./options.js";
-import { buildCanonicalUrl, resolveSeoSettings, type SeoRoutes } from "./settings.js";
+import { buildCanonicalUrl, resolveSeoSettings, SEO_ROUTES, type SeoRoutes } from "./settings.js";
 
 export const MODULE_ID = "seo";
 
@@ -38,7 +38,7 @@ export const seo = defineModule({
     tables: [],
     env: [],
     switches: [],
-    routes: { sitemap: "/sitemap.xml", indexNowKey: "/indexnow-key.txt" },
+    routes: { ...SEO_ROUTES },
     mount: [
       { kind: "route-handler", path: "app/robots.ts", export: "robots" },
       { kind: "route-handler", path: "app/sitemap.ts", export: "sitemap" },
@@ -64,5 +64,17 @@ export { prefersMarkdown } from "./accept.js";
 export { seoMessages, type SeoMessages } from "./messages/index.js";
 export type { SeoOptions, SeoOptionsInput } from "./options.js";
 export { buildRobots, type Robots, type RobotsRule } from "./robots.js";
+export { formatRobotsTxt } from "./robots-txt.js";
+export { formatSitemapXml } from "./sitemap-xml.js";
+export { resolveStaticSeoSettings, type StaticSeoOptionsInput } from "./static-settings.js";
+export {
+  buildSeoHeadTags,
+  renderSeoHead,
+  renderSeoHeadTags,
+  serializeJsonLd,
+  type SeoHeadTag,
+  type SeoPage,
+  type SeoPageImage,
+} from "./head.js";
 export { buildSitemap, type BuildSitemapOptions, type SitemapContributor, type SitemapContributorContext, type SitemapEntry, type SitemapUrl } from "./sitemap.js";
-export { buildCanonicalUrl, getSiteOrigin, resolveSeoSettings, type SeoRoutes, type SeoSettings } from "./settings.js";
+export { buildCanonicalUrl, getSiteOrigin, resolveSeoSettings, SEO_ROUTES, type SeoRoutes, type SeoSettings } from "./settings.js";

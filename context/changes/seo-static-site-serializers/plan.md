@@ -27,4 +27,5 @@ Four pure modules in the root entry of `@softure-ai/seo`, reusing the existing b
 - Patch release (0.2.4): the blog depends on `^0.2.0`, a minor would break that range.
 
 ## Progress
-- [ ] Phase 1: serializers
+- [x] Phase 1: serializers (four new test files red before the code, 13 failures; after: `npx vitest run modules/seo`
+  15 files, 132 tests passed; `npm run typecheck`, ESLint on modules/seo, `npm run build`, `npm run lint:language` pass) SHA_P1
