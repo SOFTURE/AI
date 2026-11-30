@@ -1,12 +1,13 @@
 ---
 change_id: billing-testing-micro-clocks
 title: "billing/testing: entitlement clocks that carry microseconds (issue #1546)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1546
 branch: claude/project-thread-h6t506
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -32,3 +33,9 @@ against billing's to the microsecond still writes `update billing.entitlements s
 
 ## Notes
 - frame skipped: the issue names the gap, the proposal and the acceptance test.
+- Archived 2026-11-30: `createTestEntitlement` writes ISO string clocks with microseconds, with tests, README and CHANGELOG.
+
+## Done
+`createTestEntitlement` takes `trialEndsAt` and `paidUntil` as a `Date` or an ISO 8601 string with an offset and up to
+six fractional digits, written with `::timestamptz`, so the row keeps microseconds; the record keeps `Date` fields. An
+adopting app drops its hand-written `update billing.entitlements` in microsecond tests.
