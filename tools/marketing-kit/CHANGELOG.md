@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.46.0
+
+- **A punch-in composes with its segment's own zoom (RMA-2 of an adopting app):** `resolveEdlOverlays` no longer
+  refuses a `punch_in` on a segment with a `camera` (a framing, a still full frame or a move) or a `kenburns` zoom;
+  its scale multiplies that zoom, lowered so the peak stays within `MAX_CAMERA_SCALE` (1.6, past it the source shows
+  its pixels; at a 1.6 framing it adds nothing and is still not refused). A punch-in on a `stutter` segment is drawn
+  over its tight framing too, and one starting inside the stutter's wide frames is refused with when they end. The
+  draft multiplies a stutter's zoom by its punch-ins (before, it dropped them); the render sets a moving zoom (a
+  camera move, Ken Burns) times its punch-ins at every film frame (`getComposedScaleSets`) in place of their tweens,
+  which would overwrite each other; a punch-in over a still zoom keeps its two tweens. New exports:
+  `getComposedScaleSets`, `getSegmentTightestScale`, `getKenBurnsFactor`, `isSegmentZoomMoving`. An EDL whose
+  punch-ins sit on segments without a zoom of their own draws exactly as before.
+
 ## 0.45.1
 
 - **A clip recorded in one channel plays on both (issue #1385):** a stereo clip whose sound lives in one channel only

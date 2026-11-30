@@ -179,7 +179,8 @@ describe("resolveEdlOverlays", () => {
         { film: { ...film, overlayMinSpacing: 8 } },
       ),
     ).toEqual(["overlays[1]: starts 4.5 s after overlays[0]; the film keeps overlays 8 s apart (overlayMinSpacing)"]);
-    expect(problems([{ kind: "punch_in", at: 8.5, duration: 1 }])).toEqual(['overlays[0]: segment "r1" has a Ken Burns zoom, which owns the picture\'s scale; put the punch-in on a still segment']);
+    // A punch-in on a Ken Burns segment multiplies its zoom (RMA-2 of an adopting app): nothing refused.
+    expect(problems([{ kind: "punch_in", at: 8.5, duration: 1 }])).toEqual([]);
     expect(problems([{ kind: "punch_in", at: 4, duration: 1 }], { film: { ...film, edit: { zoomEaseFrames: 9 } } })).toEqual([
       'overlays[0]: starts at 4 s, inside the zoom cut\'s ease of segment "s2" (until 4.3 s); start it later',
     ]);

@@ -21,8 +21,9 @@ import {
   type OverlaySide,
   type OverlaySize,
 } from "./overlay-schema.js";
-import { isCameraMoving, isSameCamera } from "./camera.js";
-import { getSegmentZoomEases } from "./compose.js";
+import { isCameraMoving, isSameCamera, MAX_CAMERA_SCALE } from "./camera.js";
+import { getSegmentTightestScale, getSegmentZoomEases } from "./compose.js";
+import { STUTTER_FRAMES } from "./drawn-transitions.js";
 import { normalizeWord } from "./words.js";
 import { NOTE_FIRST_WORD_LEAD, NOTE_TICK_DELAY, OVERLAY_TYPING_DELAY, getListItemStarts, getTypingStep } from "./overlay-motion.js";
 import { STYLE_PADDING_SCALES, type BrandStyle, type CornerRadius } from "./brand-style.js";
@@ -678,8 +679,9 @@ function findShotSpan(edl: Edl, starts: readonly number[], at: { segment: number
  * it is too short or runs past the cut or across a cut that changes the shot (`findShotBreak`: another clip, a
  * transition, a Ken Burns zoom, moved captions; a `hook_title` may stay across any cut, a `punch_in` across none), two overlap,
  * two start closer than `overlayMinSpacing`, a text overlay does not fit between the safe zone and the captions, an
- * anchor leaves the safe zone or sits on the captions, or a `punch_in` falls on a `kenburns` segment or inside a zoom
- * cut's ease. A `hook_title` lives in the top band: it does not count against one overlay at a time or the spacing,
+ * anchor leaves the safe zone or sits on the captions, or a `punch_in` starts inside a zoom cut's ease or a stutter's
+ * wide frames. A `punch_in` multiplies its segment's own zoom (a camera, a Ken Burns zoom, a stutter's framing), its
+ * scale lowered so the peak stays within `MAX_CAMERA_SCALE`. A `hook_title` lives in the top band: it does not count against one overlay at a time or the spacing,
  * but nothing drawn while it shows may sit on it. An EDL without overlays resolves to none.
  */
 export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlaysResult {
@@ -752,14 +754,17 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
       placed.overlay.tickAt = timed.tickAt;
     }
     if (placed.overlay.kind === "punch_in") {
-      if (edl.segments[segment]?.motion === "kenburns") {
-        problems.push(`${at}: segment "${segmentId}" has a Ken Burns zoom, which owns the picture's scale; put the punch-in on a still segment`);
-        return;
+      // The segment's own zoom (a camera, a Ken Burns zoom, a stutter's framing) is multiplied, never refused.
+      if (edl.segments[segment]?.transition === "stutter") {
+        const wideEnd = r3(segmentStart + STUTTER_FRAMES / FOOTAGE_FPS);
+        if (start < wideEnd) {
+          problems.push(`${at}: starts at ${start} s, inside the stutter's wide frames of segment "${segmentId}" (until ${wideEnd} s); start it later`);
+          return;
+        }
       }
-      if (edl.segments[segment]?.camera !== undefined) {
-        problems.push(`${at}: segment "${segmentId}" has a camera (a move or a framing), which owns the picture's scale; put the punch-in on a segment without one`);
-        return;
-      }
+      // The peak stays within the camera's cap: past it the source shows its pixels.
+      const tightest = getSegmentTightestScale(edl, segment, getFootageEdit(film));
+      placed.overlay.scale = Math.max(1, Math.min(placed.overlay.scale, Math.floor((MAX_CAMERA_SCALE / tightest) * 10000) / 10000));
       const easeEnd = r3(segmentStart + (eases[segment] ?? 0) / FOOTAGE_FPS);
       if (start < easeEnd) {
         problems.push(`${at}: starts at ${start} s, inside the zoom cut's ease of segment "${segmentId}" (until ${easeEnd} s); start it later`);

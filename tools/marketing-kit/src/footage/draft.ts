@@ -703,18 +703,19 @@ function buildPictureFilters(plan: DraftSegmentPlan, draft: Frame): string[] {
     `zoompan=z='${zoom}':x='(iw-iw/zoom)*${origin.x}':y='(ih-ih/zoom)*${origin.y}':d=1:s=${draft.width}x${draft.height}:fps=${FOOTAGE_FPS}`;
   // The zoom runs over the segment's own length, as the render's tween does, and holds through a fade's tail.
   const frames = Math.max(1, Math.round(plan.length * FOOTAGE_FPS));
-  // A stutter: the full frame for its first frames, then its tight framing (it has no move and no punch-in).
-  if (plan.isStutter) return [zoompan(`if(lt(on,${STUTTER_FRAMES}),1,${plan.scale})`)];
+  // A stutter: the full frame for its first frames, then its tight framing (it has no move; a punch-in multiplies it).
   const own =
-    plan.easeFrames > 0
-      ? `${plan.startScale}+(${r4(plan.scale - plan.startScale)})*(1-pow(1-min(on/${plan.easeFrames},1),2))`
-      : plan.camera !== null && plan.endScale !== plan.scale
-        ? getCameraScaleExpression(plan.camera.camera, plan.camera.frames)
-        : plan.endScale !== plan.scale
-          ? `${plan.scale}+${r4(plan.endScale - plan.scale)}*min(on/${frames},1)`
-          : null;
+    plan.isStutter
+      ? `if(lt(on,${STUTTER_FRAMES}),1,${plan.scale})`
+      : plan.easeFrames > 0
+        ? `${plan.startScale}+(${r4(plan.scale - plan.startScale)})*(1-pow(1-min(on/${plan.easeFrames},1),2))`
+        : plan.camera !== null && plan.endScale !== plan.scale
+          ? getCameraScaleExpression(plan.camera.camera, plan.camera.frames)
+          : plan.endScale !== plan.scale
+            ? `${plan.scale}+${r4(plan.endScale - plan.scale)}*min(on/${frames},1)`
+            : null;
   if (plan.punches.length > 0) {
-    // The segment's own zoom (an eased cut, a camera, Ken Burns or still) times each punch-in's rise, hold and fall.
+    // The segment's own zoom (an eased cut, a camera, Ken Burns, a stutter or still) times each punch-in's rise, hold and fall.
     const lifts = plan.punches.map((punch) => `${r4(punch.scale - 1)}*max(0,min(min(1,(on-${punch.from})/${punch.ease}),(${punch.from + punch.frames}-on)/${punch.ease}))`);
     return [zoompan(`(${own ?? String(plan.scale)})*(1+${lifts.join("+")})`)];
   }
