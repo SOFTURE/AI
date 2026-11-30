@@ -4,6 +4,7 @@
 export {
   createTestEntitlement,
   setTestEntitlementState,
+  type TestEntitlementClock,
   type TestEntitlementInput,
   type TestEntitlementState,
   type TestEntitlementStateInput,

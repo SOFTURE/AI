@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`billing@x.y.z`).
 
+## Unreleased
+
+- `createTestEntitlement` (`@softure-ai/billing/testing`) takes `trialEndsAt` and `paidUntil` as an ISO 8601 string
+  too (issue #1546): `"2026-12-30T12:00:00.123456Z"` is written with `::timestamptz`, so a test sets a period end with
+  microseconds without updating `billing.entitlements` by hand. The string needs an explicit offset and at most six
+  fractional digits; the returned record keeps `Date` fields. New type `TestEntitlementClock`.
+  - Migrate: nothing.
+
 ## 0.11.4
 
 - Works with `@softure-ai/mailing` `^0.3.0` (issue #1418), the release that keys a recipient with
