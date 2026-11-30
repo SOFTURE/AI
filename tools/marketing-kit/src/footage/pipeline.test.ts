@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -412,6 +412,110 @@ describe.runIf(hasFfmpeg)("prepareFootage with a local music file (issue #996)",
     const result = await prepareFootage(filmWithMusic(music), run());
     expect(result.ok).toBe(true);
     expect(lines).toContain(`music: ${music} (pcm_s16le, 2.0 s, 48000 Hz, 2 channels, 1536 kb/s).`);
+  });
+});
+
+describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () => {
+  let dir: string;
+  let lines: string[];
+  let source: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "footage-normalize-cache-"));
+    lines = [];
+    source = join(dir, "talk.mp4");
+    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=1", "-pix_fmt", "yuv420p", source], { encoding: "utf8" });
+    if (made.status !== 0) throw new Error(`ffmpeg could not make the clip: ${made.stderr}`);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function film(clip: Partial<FootageClip> = {}): FootageFilm {
+    return {
+      id: "street",
+      title: "Street",
+      format: "9:16",
+      language: "en",
+      clips: [{ id: "talk", source, role: "talk", fit: "auto", trim: { start: 0, end: null }, script: null, ...clip }],
+      isolateVoice: false,
+      cut: { fillers: [], pauseSeconds: 0.6, padSeconds: 0.1, maxSeconds: null },
+      transitions: DEFAULT_TRANSITIONS,
+      music: { source: { kind: "none" }, volume: 0.35, duckedVolume: 0.1 },
+      captions: false,
+      endCard: null,
+    };
+  }
+
+  const run = (build: string, normalizeCacheDir?: FootageRunOptions["normalizeCacheDir"]) => ({ buildDir: join(dir, build), log: (line: string) => lines.push(line), ...(normalizeCacheDir === undefined ? {} : { normalizeCacheDir }) });
+
+  async function prepare(built: FootageFilm, options: ReturnType<typeof run>): Promise<PreparedClip> {
+    const result = await prepareFootage(built, options);
+    if (!result.ok) throw new Error(result.error);
+    const [clip] = result.value;
+    if (clip === undefined) throw new Error("expected one clip");
+    return clip;
+  }
+
+  it("normalizes a clip once and serves a later film's build from the cache, without ffmpeg", async () => {
+    const cache = join(dir, "cache");
+    const first = await prepare(film(), run("build-1", cache));
+    expect(first.normalizeCache?.outcome).toBe("stored");
+    const entry = join(cache, `${first.normalizeCache?.key ?? ""}.normalized.mp4`);
+    expect(readdirSync(cache)).toEqual([`${first.normalizeCache?.key ?? ""}.normalized.mp4`]);
+    expect(statSync(entry).ino).toBe(statSync(first.file).ino);
+
+    const progress: { done: number; total: number }[] = [];
+    const second = await prepareFootage(film(), { ...run("build-2", cache), onProgress: ({ done, total }) => progress.push({ done, total }) });
+    if (!second.ok) throw new Error(second.error);
+    const [hit] = second.value;
+    expect(hit?.normalizeCache).toEqual({ key: first.normalizeCache?.key, outcome: "hit" });
+    expect(hit?.file).toBe(join(dir, "build-2", "clips", "talk.mp4"));
+    expect(statSync(hit?.file ?? "").ino).toBe(statSync(entry).ino);
+    expect(readFileSync(join(dir, "build-2", "clips", "talk.json"), "utf8")).toBe(readFileSync(join(dir, "build-1", "clips", "talk.json"), "utf8"));
+    expect(lines.filter((line) => line.startsWith("normalize: clip talk from the shared cache"))).toEqual([`normalize: clip talk from the shared cache (${first.normalizeCache?.key ?? ""})`]);
+    expect(progress.at(0)?.done).toBe(0);
+    expect(progress.at(-1)?.done).toBe(progress.at(-1)?.total);
+  });
+
+  it("leaves a clip the build folder already holds alone", async () => {
+    const cache = join(dir, "cache");
+    await prepare(film(), run("build-1", cache));
+    const again = await prepare(film(), run("build-1", cache));
+    expect(again.normalizeCache).toBeUndefined();
+  });
+
+  it("normalizes again under another key when the trim changes, never writing through the restored link", async () => {
+    const cache = join(dir, "cache");
+    const first = await prepare(film(), run("build-1", cache));
+    const entry = join(cache, `${first.normalizeCache?.key ?? ""}.normalized.mp4`);
+    const before = readFileSync(entry);
+    await prepare(film(), run("build-2", cache));
+    const trimmed = await prepare(film({ trim: { start: 0, end: 0.5 } }), run("build-2", cache));
+    expect(trimmed.normalizeCache?.outcome).toBe("stored");
+    expect(trimmed.normalizeCache?.key).not.toBe(first.normalizeCache?.key);
+    expect(readFileSync(entry).equals(before)).toBe(true);
+    expect(readdirSync(cache).sort()).toEqual([`${first.normalizeCache?.key ?? ""}.normalized.mp4`, `${trimmed.normalizeCache?.key ?? ""}.normalized.mp4`].sort());
+  });
+
+  it("keeps each clip's entries in the folder a function names", async () => {
+    const folders: string[] = [];
+    const prepared = await prepare(
+      film(),
+      run("build-1", (clip) => {
+        folders.push(clip.id);
+        return join(dir, "cache", clip.id);
+      }),
+    );
+    expect(folders).toEqual(["talk"]);
+    expect(readdirSync(join(dir, "cache", "talk"))).toEqual([`${prepared.normalizeCache?.key ?? ""}.normalized.mp4`]);
+  });
+
+  it("normalizes every film on its own without the cache", async () => {
+    const prepared = await prepare(film(), run("build-1"));
+    expect(prepared.normalizeCache).toBeUndefined();
+    expect(existsSync(join(dir, "cache"))).toBe(false);
   });
 });
 
