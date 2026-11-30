@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`billing@x.y.z`).
 
-## Unreleased
+## 0.12.0
 
 - `createTestEntitlement` (`@softure-ai/billing/testing`) takes `trialEndsAt` and `paidUntil` as an ISO 8601 string
   too (issue #1546): `"2026-12-30T12:00:00.123456Z"` is written with `::timestamptz`, so a test sets a period end with
