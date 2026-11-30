@@ -158,6 +158,8 @@ function getPunchInLift(punch: Extract<ResolvedOverlay, { kind: "punch_in" }>, t
 export interface ComposedScaleSet {
   t: number;
   scale: number;
+  /** The picture's turn in degrees, clockwise, when a punch-in tilts it (each punch-in's `tilt` times its lift); absent: none. */
+  rotation?: number;
 }
 
 /** What `getComposedScaleSets` reads: the segment, where it starts in the film, its starting scale and its punch-ins. */
@@ -189,12 +191,15 @@ export function getComposedScaleSets(input: ComposedScaleInput): ComposedScaleSe
     return scale + (scale * input.kenBurnsFactor - scale) * Math.min(local / length, 1);
   };
   const until = Math.max(start + moveFrames / FOOTAGE_FPS, ...punches.map((punch) => punch.end));
+  const isTilted = punches.some((punch) => punch.tilt !== undefined);
   const end = start + length;
   const sets: ComposedScaleSet[] = [];
   for (let frame = Math.ceil(start * FOOTAGE_FPS - 1e-6); frame / FOOTAGE_FPS <= until + 1e-6 && frame / FOOTAGE_FPS < end - 1e-6; frame += 1) {
     const t = frame / FOOTAGE_FPS;
     const lift = punches.reduce((sum, punch) => sum + (punch.scale - 1) * getPunchInLift(punch, t), 0);
-    sets.push({ t: Math.max(start, Math.floor(t * 1000 + 1e-6) / 1000), scale: r4(own(t - start) * (1 + lift)) });
+    const set: ComposedScaleSet = { t: Math.max(start, Math.floor(t * 1000 + 1e-6) / 1000), scale: r4(own(t - start) * (1 + lift)) };
+    if (isTilted) set.rotation = r3(punches.reduce((sum, punch) => sum + (punch.tilt ?? 0) * getPunchInLift(punch, t), 0));
+    sets.push(set);
   }
   return sets;
 }
@@ -268,6 +273,8 @@ export function composeFootage(input: FootageComposeInput): string {
     (input.overlays ?? []).filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "punch_in" }> => overlay.kind === "punch_in" && overlay.segment === index);
   // A punch-in over a moving zoom is set frame by frame with it (`getComposedScaleSets`); the rest keep their tweens.
   const isComposed = edl.segments.map((segment, index) => isSegmentZoomMoving(segment) && punchesOf(index).length > 0);
+  // A tilted punch-in turns the picture: each segment then opens upright, so no turn carries over a cut.
+  const upright = (input.overlays ?? []).some((overlay) => overlay.kind === "punch_in" && overlay.tilt !== undefined) ? ", rotation: 0" : "";
 
   const picture = assets.picture;
   // A split screen is drawn only into the cut's picture (`planFootagePicture`); one video per segment cannot show it.
@@ -296,7 +303,7 @@ export function composeFootage(input: FootageComposeInput): string {
     const isStutter = segment.transition === "stutter";
     // A stutter shows the full frame first, then cuts to its framing.
     const opening = isStutter ? 1 : scale;
-    if (picture !== undefined) tweens.push(hasCamera ? `tl.set("#picture", { scale: ${opening}, transformOrigin: "${originOf(segment)}" }, ${start});` : `tl.set("#picture", { scale: ${opening} }, ${start});`);
+    if (picture !== undefined) tweens.push(hasCamera ? `tl.set("#picture", { scale: ${opening}${upright}, transformOrigin: "${originOf(segment)}" }, ${start});` : `tl.set("#picture", { scale: ${opening}${upright} }, ${start});`);
     if (isStutter) {
       if (picture === undefined) tweens.push(`tl.set("${target}", { scale: 1 }, ${start});`);
       tweens.push(`tl.set("${target}", { scale: ${scale} }, ${r3(start + STUTTER_FRAMES / FOOTAGE_FPS)});`);
@@ -306,7 +313,7 @@ export function composeFootage(input: FootageComposeInput): string {
     }
     if (isComposed[index] === true) {
       for (const set of getComposedScaleSets({ segment, start, scale, kenBurnsFactor: kenBurnsScale, punches: punchesOf(index) })) {
-        tweens.push(`tl.set("${target}", { scale: ${set.scale} }, ${set.t});`);
+        tweens.push(`tl.set("${target}", { scale: ${set.scale}${set.rotation === undefined ? "" : `, rotation: ${set.rotation}`} }, ${set.t});`);
       }
       return;
     }
@@ -336,9 +343,11 @@ export function composeFootage(input: FootageComposeInput): string {
     const target = picture === undefined ? `#seg${overlay.segment}` : "#picture";
     const base = scales[overlay.segment] as number;
     const peak = r3(base * overlay.scale);
+    // A tilted punch-in turns the picture with its zoom, about the same origin, along the same ease.
+    const [level, turned] = overlay.tilt === undefined ? ["", ""] : [", rotation: 0", `, rotation: ${overlay.tilt}`];
     tweens.push(
-      `tl.fromTo("${target}", { scale: ${base} }, { scale: ${peak}, duration: ${overlay.ease}, ease: "sine.inOut", immediateRender: false }, ${overlay.start});`,
-      `tl.fromTo("${target}", { scale: ${peak} }, { scale: ${base}, duration: ${overlay.ease}, ease: "sine.inOut", immediateRender: false }, ${r3(overlay.end - overlay.ease)});`,
+      `tl.fromTo("${target}", { scale: ${base}${level} }, { scale: ${peak}${turned}, duration: ${overlay.ease}, ease: "sine.inOut", immediateRender: false }, ${overlay.start});`,
+      `tl.fromTo("${target}", { scale: ${peak}${turned} }, { scale: ${base}${level}, duration: ${overlay.ease}, ease: "sine.inOut", immediateRender: false }, ${r3(overlay.end - overlay.ease)});`,
     );
   }
 

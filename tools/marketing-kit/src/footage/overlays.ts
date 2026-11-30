@@ -7,6 +7,7 @@ import { FOOTAGE_FPS } from "./normalize.js";
 import {
   DEFAULT_OVERLAY_TYPING_SPEED,
   MAX_OVERLAY_SECONDS,
+  MAX_PUNCH_IN_TILT,
   isTypedOverlay,
   type EdlOverlay,
   type EdlOverlayColors,
@@ -20,8 +21,9 @@ import {
   type OverlayPosition,
   type OverlaySide,
   type OverlaySize,
+  type OverlayStickerIcon,
 } from "./overlay-schema.js";
-import { isCameraMoving, isSameCamera, MAX_CAMERA_SCALE } from "./camera.js";
+import { getCameraOrigin, isCameraMoving, isSameCamera, MAX_CAMERA_SCALE, type CameraAnchor } from "./camera.js";
 import { getSegmentTightestScale, getSegmentZoomEases } from "./compose.js";
 import { STUTTER_FRAMES } from "./drawn-transitions.js";
 import { normalizeWord } from "./words.js";
@@ -41,8 +43,8 @@ export const PUNCH_IN_SCALES: Record<OverlaySize, number> = { s: 1.08, m: 1.12, 
 /** The `punch_in`'s ease into its zoom and back out, in seconds (shorter when the overlay is short). */
 export const PUNCH_IN_EASE_SECONDS = 0.35;
 
-/** The kinds drawn with text: every kind but `punch_in`, `arrow` and `highlight`. */
-export type TextOverlayKind = Exclude<OverlayKind, "punch_in" | "arrow" | "highlight">;
+/** The kinds drawn with text: every kind but `punch_in`, `arrow`, `highlight`, `sticker` and `object_box`. */
+export type TextOverlayKind = Exclude<OverlayKind, "punch_in" | "arrow" | "highlight" | "sticker" | "object_box">;
 
 /** A text overlay's main type size in px of a 1080 px wide frame, by kind and size step. */
 export const OVERLAY_FONT_SIZES: Record<TextOverlayKind, Record<OverlaySize, number>> = {
@@ -56,6 +58,7 @@ export const OVERLAY_FONT_SIZES: Record<TextOverlayKind, Record<OverlaySize, num
   date_stamp: { s: 30, m: 36, l: 44 },
   note: { s: 46, m: 56, l: 68 },
   end_word: { s: 120, m: 150, l: 180 },
+  progress: { s: 34, m: 42, l: 52 },
 };
 /** A note strip's type size (its capitals), in px of a 1080 px wide frame; a note card's is `OVERLAY_FONT_SIZES.note`. */
 export const NOTE_STRIP_FONT_SIZES: Record<OverlaySize, number> = { s: 38, m: 46, l: 54 };
@@ -147,6 +150,7 @@ export const OVERLAY_FONT_ROLES: Record<TextOverlayKind, OverlayFontRole> = {
   // A note strip types in the heading font; a note card and an end word are handwritten (the kit's own `HAND_FONT`).
   note: "heading",
   end_word: "heading",
+  progress: "heading",
 };
 
 /** A box in the film's frame, in px. */
@@ -196,7 +200,13 @@ type Drawn = OverlayBase & OverlayLook;
  * may take (it shrinks to its text); for the others, the box its card takes.
  */
 export type ResolvedOverlay =
-  | (OverlayBase & { kind: "punch_in"; scale: number; ease: number })
+  | (OverlayBase & {
+      kind: "punch_in";
+      scale: number;
+      ease: number;
+      /** The picture's turn at the zoom's peak in degrees, clockwise (`style.tilt`, lowered to what the zoom covers); absent: none. */
+      tilt?: number;
+    })
   | (Drawn & {
       kind: "keyword";
       text: string;
@@ -226,6 +236,11 @@ export type ResolvedOverlay =
        * (a list resolved before it): the full row's middle.
        */
       chipAxis?: number;
+      /**
+       * A checklist (`style.list_layout` checklist): the film second each point's box is ticked, in the points' order;
+       * every point shows from the list's start. Absent: a stack or chips.
+       */
+      ticks?: number[];
     })
   | (Drawn & { kind: "arrow"; from: OverlayPoint; to: OverlayPoint })
   | (Drawn & { kind: "highlight"; rect: OverlayBox })
@@ -281,12 +296,26 @@ export type ResolvedOverlay =
       /** The film second its tick starts being drawn; null without one. */
       tickAt: number | null;
     })
-  | (Drawn & { kind: "end_word"; text: string; fontSize: number; box: OverlayBox });
+  | (Drawn & { kind: "end_word"; text: string; fontSize: number; box: OverlayBox })
+  | (Drawn & {
+      kind: "sticker";
+      icon: OverlayStickerIcon;
+      /** Its round badge's square, unturned; it is drawn turned by `tilt` degrees about its middle (the anchor). */
+      box: OverlayBox;
+      tilt: number;
+    })
+  | (Drawn & { kind: "progress"; value: number; total: number; fontSize: number; side: OverlaySide; box: OverlayBox })
+  | (Drawn & {
+      kind: "object_box";
+      /** Its rectangle at its start and at its end; it moves between them in a straight line over its stay. */
+      from: OverlayBox;
+      to: OverlayBox;
+    });
 
 export type ResolvedOverlaysResult = { ok: true; overlays: ResolvedOverlay[] } | { ok: false; problems: string[] };
 
 export interface ResolveOverlaysInput {
-  film: Pick<FootageFilm, "captions" | "captionMaxLines" | "format" | "captionPreset" | "edit" | "overlayMinSpacing">;
+  film: Pick<FootageFilm, "captions" | "captionMaxLines" | "format" | "captionPreset" | "edit" | "overlayMinSpacing" | "overlaySpacingByKind">;
   edl: Edl;
   /** The film's words in film time (`remapWords`). */
   words: TimedWord[];
@@ -414,6 +443,7 @@ function isOverlapping(a: OverlayBox, b: OverlayBox): boolean {
 export function getOverlayBounds(overlay: ResolvedOverlay): OverlayBox | null {
   if (overlay.kind === "punch_in") return null;
   if (overlay.kind === "highlight") return overlay.rect;
+  if (overlay.kind === "object_box") return getBoxesUnion([overlay.from, overlay.to]);
   if (overlay.kind === "arrow") {
     const [left, top] = [Math.min(overlay.from.x, overlay.to.x), Math.min(overlay.from.y, overlay.to.y)];
     return { left, top, width: Math.max(overlay.from.x, overlay.to.x) - left, height: Math.max(overlay.from.y, overlay.to.y) - top };
@@ -428,7 +458,7 @@ type SideTextOverlay = Extract<ResolvedOverlay, { kind: "keyword" | "lower_third
  * on its side; a centred stack and chips draw their points without bullets.
  */
 export function getSideTextLines(overlay: SideTextOverlay): string[] {
-  const hasBullets = overlay.kind === "list" && overlay.isCentred !== true && overlay.chips === undefined;
+  const hasBullets = overlay.kind === "list" && overlay.isCentred !== true && overlay.chips === undefined && overlay.ticks === undefined;
   const lines = overlay.kind === "list" ? overlay.items.map((item) => (hasBullets ? `• ${item}` : item)) : [overlay.text];
   return lines.map((line) => line.replace(/\s+/g, " ").trim());
 }
@@ -453,6 +483,7 @@ export function getDrawnOverlayCard(overlay: ResolvedOverlay, measure?: OverlayT
   if (measure !== undefined && overlay.kind === "counter") return getCounterCard(overlay, formatOverlayNumber(overlay.value, overlay.decimals, "en-US"), measure);
   if (overlay.kind !== "keyword" && overlay.kind !== "lower_third" && overlay.kind !== "list") return getOverlayBounds(overlay);
   if (overlay.kind === "list" && overlay.chips !== undefined) return getBoxesUnion(overlay.chips);
+  if (overlay.kind === "list" && overlay.ticks !== undefined) return getChecklistLayout(overlay).card;
   return getSideTextCard(overlay, getSideTextLines(overlay), overlay.box.height);
 }
 
@@ -614,6 +645,8 @@ export function getListCardsByItem(overlay: Extract<ResolvedOverlay, { kind: "li
       return chips.slice(0, index + 1).map((shown) => ({ ...shown, left: shown.left - first + left }));
     });
   }
+  // A checklist shows every point from its start: its one card throughout.
+  if (overlay.ticks !== undefined) return overlay.items.map(() => [getChecklistLayout(overlay).card]);
   const lines = getSideTextLines(overlay);
   const padY = getOverlayPadding(overlay).y;
   return lines.map((_line, index) => {
@@ -715,7 +748,8 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
       problems.push(`${at}: segment "${edl.segments[split]?.id ?? ""}" is a split screen with its own labels and arrows; keep overlays off it`);
       return;
     }
-    if (!isTitleBand(overlay.kind)) {
+    // A progress mark sits in a corner of the frame, as a title does at the top: it may stay across cuts.
+    if (!isTitleBand(overlay.kind) && overlay.kind !== "progress") {
       const shot = findShotSpan(edl, starts, { segment, end, isPunchIn: overlay.kind === "punch_in" });
       if (end > shot.end + 0.01) {
         const inside = shot.last === segment ? `segment "${segmentId}"` : `segments "${segmentId}" to "${edl.segments[shot.last]?.id ?? ""}"`;
@@ -731,7 +765,14 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
     }
     // Chips always come in one by one, as a countdown of the points (RV-181 of an adopting app); a stack only when asked.
     const isStaggered = overlay.style?.stagger === true || overlay.item_words !== undefined || overlay.item_at !== undefined;
-    if (placed.overlay.kind === "list" && (isStaggered || placed.overlay.chips !== undefined)) {
+    if (placed.overlay.kind === "list" && placed.overlay.ticks !== undefined) {
+      const ticked = getChecklistTicks(overlay, placed.overlay, input.words);
+      if (!ticked.ok) {
+        problems.push(...ticked.problems.map((problem) => `${at}${problem}`));
+        return;
+      }
+      placed.overlay.ticks = ticked.ticks;
+    } else if (placed.overlay.kind === "list" && (isStaggered || placed.overlay.chips !== undefined)) {
       const said = (overlay.item_words ?? []).map((word, item) => findWordStart(word, input.words, `item_words[${item}]`, start));
       const missing = said.flatMap((word) => (word.ok ? [] : [word.error]));
       if (missing.length > 0) {
@@ -765,6 +806,13 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
       // The peak stays within the camera's cap: past it the source shows its pixels.
       const tightest = getSegmentTightestScale(edl, segment, getFootageEdit(film));
       placed.overlay.scale = Math.max(1, Math.min(placed.overlay.scale, Math.floor((MAX_CAMERA_SCALE / tightest) * 10000) / 10000));
+      const tilt = overlay.style?.tilt ?? 0;
+      if (tilt !== 0) {
+        // Lowered to what the punch-in's own zoom covers about the segment's origin, so no edge of the picture shows.
+        const covered = getPunchInMaxTilt({ scale: placed.overlay.scale, origin: getCameraOrigin(edl.segments[segment]?.camera), frame, direction: Math.sign(tilt) });
+        const turn = Math.sign(tilt) * Math.min(Math.abs(tilt), covered);
+        if (turn !== 0) placed.overlay.tilt = turn;
+      }
       const easeEnd = r3(segmentStart + (eases[segment] ?? 0) / FOOTAGE_FPS);
       if (start < easeEnd) {
         problems.push(`${at}: starts at ${start} s, inside the zoom cut's ease of segment "${segmentId}" (until ${easeEnd} s); start it later`);
@@ -774,7 +822,7 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
     resolved.push(placed.overlay);
   });
   const ordered = [...resolved].sort((a, b) => a.start - b.start);
-  problems.push(...findTimingProblems(ordered, film.overlayMinSpacing ?? 0));
+  problems.push(...findTimingProblems(ordered, { spacing: film.overlayMinSpacing ?? 0, byKind: film.overlaySpacingByKind ?? {} }));
   return problems.length > 0 ? { ok: false, problems } : { ok: true, overlays: ordered };
 }
 
@@ -788,19 +836,35 @@ function isConcurrent(a: ResolvedOverlay, b: ResolvedOverlay): boolean {
   return a.start < b.end - 0.001 && b.start < a.end - 0.001;
 }
 
-/** Two overlays on screen at once, two too close, two hook titles at once, or a drawing on a hook title while it shows. */
-function findTimingProblems(ordered: readonly ResolvedOverlay[], spacing: number): string[] {
+/**
+ * The spacing two neighbouring overlays keep: the smaller of their kinds' own (`overlaySpacingByKind`), each kind
+ * without one keeping the film's `overlayMinSpacing`; and where it comes from, for the refusal.
+ */
+export function getOverlayPairSpacing(a: OverlayKind, b: OverlayKind, rule: { spacing: number; byKind: Partial<Record<OverlayKind, number>> }): { seconds: number; source: string } {
+  const own = (kind: OverlayKind) => rule.byKind[kind];
+  const [first, second] = [own(a) ?? rule.spacing, own(b) ?? rule.spacing];
+  const kind = first <= second ? a : b;
+  return { seconds: Math.min(first, second), source: own(kind) === undefined ? "overlayMinSpacing" : `overlaySpacingByKind.${kind}` };
+}
+
+/**
+ * Two overlays on screen at once, two too close, two hook titles at once, a drawing on a hook title while it shows,
+ * two progress marks at once, or a progress mark on anything that shows with it.
+ */
+function findTimingProblems(ordered: readonly ResolvedOverlay[], rule: { spacing: number; byKind: Partial<Record<OverlayKind, number>> }): string[] {
   const problems: string[] = [];
-  const counted = ordered.filter((overlay) => !isTitleBand(overlay.kind));
+  const counted = ordered.filter((overlay) => !isTitleBand(overlay.kind) && overlay.kind !== "progress");
   counted.forEach((overlay, place) => {
     const previous = counted[place - 1];
     if (previous === undefined) return;
+    const spacing = getOverlayPairSpacing(previous.kind, overlay.kind, rule);
     if (overlay.start < previous.end - 0.001) {
       problems.push(`overlays[${overlay.index}]: starts at ${overlay.start} s while overlays[${previous.index}] is on screen (until ${previous.end} s); one overlay at a time`);
-    } else if (overlay.start - previous.start < spacing - 0.001) {
-      problems.push(`overlays[${overlay.index}]: starts ${r1(overlay.start - previous.start)} s after overlays[${previous.index}]; the film keeps overlays ${spacing} s apart (overlayMinSpacing)`);
+    } else if (overlay.start - previous.start < spacing.seconds - 0.001) {
+      problems.push(`overlays[${overlay.index}]: starts ${r1(overlay.start - previous.start)} s after overlays[${previous.index}]; the film keeps overlays ${spacing.seconds} s apart (${spacing.source})`);
     }
   });
+  problems.push(...findProgressProblems(ordered));
   const titles = ordered.filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "hook_title" | "end_word" }> => isTitleBand(overlay.kind));
   titles.forEach((title, place) => {
     const name = title.kind.replace("_", " ");
@@ -815,6 +879,26 @@ function findTimingProblems(ordered: readonly ResolvedOverlay[], spacing: number
       problems.push(`overlays[${other.index}]: the ${other.kind.replace("_", " ")} would sit on the ${name} overlays[${title.index}] (on screen until ${title.end} s); move it lower or start it after the ${name}`);
     }
   });
+  return problems;
+}
+
+/** A progress mark on anything drawn while it shows (a title too), or two progress marks at once. */
+function findProgressProblems(ordered: readonly ResolvedOverlay[]): string[] {
+  const problems: string[] = [];
+  const marks = ordered.filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "progress" }> => overlay.kind === "progress");
+  for (const mark of marks) {
+    for (const other of ordered) {
+      if (other === mark || !isConcurrent(mark, other)) continue;
+      if (other.kind === "progress") {
+        if (other.start > mark.start || (other.start === mark.start && other.index > mark.index)) problems.push(`overlays[${other.index}]: starts at ${other.start} s while the progress mark overlays[${mark.index}] is on screen (until ${mark.end} s); one progress mark at a time`);
+        continue;
+      }
+      // The card it shows (a side text's fitted to its text), not the room it may take.
+      const bounds = getDrawnOverlayCard(other);
+      if (bounds === null || !isOverlapping(bounds, mark.box)) continue;
+      problems.push(`overlays[${mark.index}]: the progress mark would sit on the ${other.kind.replace("_", " ")} overlays[${other.index}] (on screen ${other.start}-${other.end} s); move it to the other side or position, or start it later`);
+    }
+  }
   return problems;
 }
 
@@ -916,6 +1000,9 @@ function placeOverlay(overlay: EdlOverlay, base: OverlayBase, place: Placement):
   if (overlay.kind === "keyword" || overlay.kind === "lower_third" || overlay.kind === "list") return placeSideText({ ...overlay, kind: overlay.kind }, drawn, place);
   if (overlay.kind === "note") return placeNote(overlay, drawn, place);
   if (overlay.kind === "end_word") return placeEndWord(overlay, drawn, place);
+  if (overlay.kind === "sticker") return placeSticker(overlay, drawn, place);
+  if (overlay.kind === "progress") return placeProgress(overlay, drawn, place);
+  if (overlay.kind === "object_box") return placeObjectBox(overlay, drawn, place);
   return placeCard({ ...overlay, kind: overlay.kind }, drawn, place);
 }
 
@@ -1105,7 +1192,8 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
   const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
   const margin = Math.round(OVERLAY_MARGIN * scale);
   const room = frame.width - zone.left - zone.right - 2 * margin;
-  const chips = overlay.kind === "list" ? measureCentred({
+  const isChecklist = overlay.kind === "list" && overlay.style?.list_layout === "checklist";
+  const chips = overlay.kind === "list" && !isChecklist ? measureCentred({
           whole: room,
           centred: getCentredSpan(place, margin).width,
           measure: (width: number, isCentred: boolean) =>
@@ -1129,6 +1217,12 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
   const box = { left: zone.left + margin, top, width: room, height };
   // A centred card (a stack without a side, a keyword aligned center) sits in a box centred on the frame's axis.
   const centred = { ...box, ...getCentredSpan(place, margin) };
+  if (isChecklist) {
+    const list = { ...drawn, kind: "list" as const, items: overlay.items ?? [], fontSize, side, box, ticks: [] as number[] };
+    const { card } = getChecklistLayout(list);
+    if (getChecklistContentWidth(list) > card.width) return { ok: false, error: "the checklist's widest point does not fit beside its box; shorten it or use a smaller size" };
+    return { ok: true, overlay: list };
+  }
   if (overlay.kind === "list") {
     const isCentred = row === null && overlay.style?.side === undefined;
     const layout = row !== null ? { chips: placeChipRow(row, { ...box, left: getCentredLeft(place, row.width, margin), width: row.width }), chipAxis: place.frame.width / 2 } : isCentred ? { isCentred: true } : {};
@@ -1622,4 +1716,292 @@ export function getNoteColors(note: Pick<NoteOverlay, "colors">): { paper: strin
 /** Whether the overlays draw in the kit's handwriting: a note card or an end word. */
 export function isHandFontNeeded(overlays: readonly ResolvedOverlay[]): boolean {
   return overlays.some((overlay) => overlay.kind === "end_word" || (overlay.kind === "note" && overlay.noteStyle === "card"));
+}
+
+/** A checklist's box before each point, in font sizes: its side, the room after it, its outline and its corner. */
+export const CHECKLIST_BOX_EM = { size: 0.72, gap: 0.42, stroke: 0.08, radius: 0.2 } as const;
+/** The seconds a checklist's tick takes to draw in, starting `CHECKLIST_TICK_LEAD` after its box starts filling. */
+export const CHECKLIST_TICK_SECONDS = 0.3;
+/** The seconds a checklist's box takes to fill. */
+export const CHECKLIST_FILL_SECONDS = 0.15;
+/** The seconds after its box starts filling that a checklist's tick starts drawing in. */
+export const CHECKLIST_TICK_LEAD = 0.08;
+/** A checklist tick's stroke, as a share of its box's side. */
+export const CHECKLIST_TICK_STROKE = 0.16;
+
+/** One point of a checklist: its box, where its text starts and the top of its line. */
+export interface ChecklistRow {
+  box: OverlayBox;
+  textX: number;
+  lineTop: number;
+}
+
+/** A checklist's widest content: its padding, the box, the room after it and its widest point. */
+function getChecklistContentWidth(list: Pick<Extract<ResolvedOverlay, { kind: "list" }>, "items" | "fontSize" | "padScale">): number {
+  const pad = getOverlayPadding(list);
+  const box = Math.round(list.fontSize * CHECKLIST_BOX_EM.size);
+  const gap = Math.round(list.fontSize * CHECKLIST_BOX_EM.gap);
+  const text = Math.max(0, ...list.items.map((item) => estimateTextWidth(item.replace(/\s+/g, " ").trim(), list.fontSize)));
+  return Math.ceil(2 * pad.x + box + gap + text);
+}
+
+/**
+ * A checklist's card and rows (the render and the draft draw both from it): one card on the list's side, fitted to its
+ * widest point, each point on its own line with its box before it, centred on the line.
+ */
+export function getChecklistLayout(list: Pick<Extract<ResolvedOverlay, { kind: "list" }>, "items" | "fontSize" | "padScale" | "box" | "side">): { card: OverlayBox; rows: ChecklistRow[] } {
+  const pad = getOverlayPadding(list);
+  const size = Math.round(list.fontSize * CHECKLIST_BOX_EM.size);
+  const gap = Math.round(list.fontSize * CHECKLIST_BOX_EM.gap);
+  const width = Math.min(list.box.width, getChecklistContentWidth(list));
+  const left = list.side === "right" ? list.box.left + list.box.width - width : list.box.left;
+  const card = { left, top: list.box.top, width, height: list.box.height };
+  const step = list.fontSize * OVERLAY_LIST_LINE_HEIGHT;
+  const rows = list.items.map((_item, index) => {
+    const lineTop = r1(card.top + pad.y + index * step);
+    return { box: { left: card.left + pad.x, top: Math.round(lineTop + (step - size) / 2), width: size, height: size }, textX: card.left + pad.x + size + gap, lineTop };
+  });
+  return { card, rows };
+}
+
+/**
+ * When each point of a checklist is ticked: on its `item_words` or `item_at`, never before the list nor after it
+ * leaves (`getListItemStarts`), else spread over its stay from half a second in to 0.8 s before its end. A list stays at
+ * most `MAX_OVERLAY_SECONDS` after its last tick.
+ */
+function getChecklistTicks(overlay: EdlOverlay, list: Extract<ResolvedOverlay, { kind: "list" }>, words: TimedWord[]): { ok: true; ticks: number[] } | { ok: false; problems: string[] } {
+  const { start, end } = list;
+  const said = (overlay.item_words ?? []).map((word, item) => findWordStart(word, words, `item_words[${item}]`, start));
+  const missing = said.flatMap((word) => (word.ok ? [] : [`.${word.error}`]));
+  if (missing.length > 0) return { ok: false, problems: missing };
+  const own = overlay.item_at ?? (overlay.item_words === undefined ? undefined : said.map((word) => (word as { start: number }).start));
+  const count = list.items.length;
+  const first = Math.min(end, start + 0.5);
+  const spread = Math.max(0, end - 0.8 - first);
+  const ticks = own === undefined ? list.items.map((_item, index) => r3(first + (count === 1 ? 0 : (spread * index) / (count - 1)))) : getListItemStarts({ start, end, count, words: own });
+  const last = Math.max(start, ...ticks);
+  if (own !== undefined && end - last > MAX_OVERLAY_SECONDS + 0.001) {
+    return { ok: false, problems: [`: a checklist stays at most ${MAX_OVERLAY_SECONDS} s after its last tick (at ${r3(last)} s); it ends at ${end} s, ${r1(end - last)} s after it`] };
+  }
+  return { ok: true, ticks };
+}
+
+/** A sticker's badge diameter in px of a 1080 px wide frame, by size step. */
+export const STICKER_SIZES: Record<OverlaySize, number> = { s: 96, m: 120, l: 150 };
+/** A sticker's lean, in degrees clockwise (a little to the left, as a sticker put on by hand). */
+export const STICKER_TILT = -8;
+/** The share of the badge's diameter its icon takes. */
+export const STICKER_ICON_SHARE = 0.6;
+/** The share of the badge's radius its ring (in the card's colour, round the accent) takes. */
+export const STICKER_RING_SHARE = 0.1;
+
+/** A regular star's points: `count` tips at `outer`, the notches between at `inner`, the first tip straight up. */
+function getStarPoints(count: number, outer: number, inner: number, centre: OverlayPoint): OverlayPoint[] {
+  return Array.from({ length: count * 2 }, (_point, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI) / count;
+    const radius = index % 2 === 0 ? outer : inner;
+    return { x: r3(centre.x + radius * Math.cos(angle)), y: r3(centre.y + radius * Math.sin(angle)) };
+  });
+}
+
+/** A heart's outline from the classic curve, 32 points, fitted to the 24-unit box with a unit of margin. */
+function getHeartPoints(): OverlayPoint[] {
+  const raw = Array.from({ length: 32 }, (_point, index) => {
+    const t = (index / 32) * 2 * Math.PI;
+    return { x: 16 * Math.sin(t) ** 3, y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) };
+  });
+  const [minX, maxX] = [Math.min(...raw.map((point) => point.x)), Math.max(...raw.map((point) => point.x))];
+  const [minY, maxY] = [Math.min(...raw.map((point) => point.y)), Math.max(...raw.map((point) => point.y))];
+  const fit = 22 / Math.max(maxX - minX, maxY - minY);
+  return raw.map((point) => ({ x: r3(12 + (point.x - (minX + maxX) / 2) * fit), y: r3(12 + (point.y - (minY + maxY) / 2) * fit) }));
+}
+
+/** Each icon's filled polygons in a 24-unit box (no holes, so the render's SVG and the draft's ASS fill them alike). */
+export const STICKER_ICON_POLYGONS: Record<OverlayStickerIcon, OverlayPoint[][]> = {
+  star: [getStarPoints(5, 11.5, 4.8, { x: 12, y: 12.8 })],
+  heart: [getHeartPoints()],
+  check: [
+    [
+      { x: 2.5, y: 12.5 },
+      { x: 5.5, y: 9.5 },
+      { x: 9.5, y: 13.5 },
+      { x: 18.5, y: 4.5 },
+      { x: 21.5, y: 7.5 },
+      { x: 9.5, y: 19.5 },
+    ],
+  ],
+  sparkle: [getStarPoints(4, 11.5, 3.2, { x: 12, y: 12 })],
+  bolt: [
+    [
+      { x: 14, y: 1.5 },
+      { x: 4.5, y: 14 },
+      { x: 11, y: 14 },
+      { x: 9.5, y: 22.5 },
+      { x: 19.5, y: 9.5 },
+      { x: 13, y: 9.5 },
+    ],
+  ],
+  exclamation: [
+    [
+      { x: 9.8, y: 2 },
+      { x: 14.2, y: 2 },
+      { x: 13.3, y: 15.5 },
+      { x: 10.7, y: 15.5 },
+    ],
+    Array.from({ length: 12 }, (_point, index) => {
+      const angle = (index / 12) * 2 * Math.PI;
+      return { x: r3(12 + 2.4 * Math.cos(angle)), y: r3(19.6 + 2.4 * Math.sin(angle)) };
+    }),
+  ],
+};
+
+/** A sticker's icon polygons in px of the frame, unturned, centred in its badge. */
+export function getStickerIconPolygons(sticker: Pick<Extract<ResolvedOverlay, { kind: "sticker" }>, "icon" | "box">): OverlayPoint[][] {
+  const unit = (sticker.box.width * STICKER_ICON_SHARE) / 24;
+  const left = sticker.box.left + sticker.box.width / 2 - 12 * unit;
+  const top = sticker.box.top + sticker.box.height / 2 - 12 * unit;
+  return STICKER_ICON_POLYGONS[sticker.icon].map((polygon) => polygon.map((point) => ({ x: r1(left + point.x * unit), y: r1(top + point.y * unit) })));
+}
+
+/** A sticker: its round badge centred on its anchor, inside the platform safe zone and off the captions. */
+function placeSticker(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
+  const anchor = overlay.anchor as NonNullable<EdlOverlay["anchor"]>;
+  const size = Math.round(STICKER_SIZES[overlay.style?.size ?? "m"] * (place.frame.width / 1080));
+  const box = { left: Math.round(anchor.x - size / 2), top: Math.round(anchor.y - size / 2), width: size, height: size };
+  const corner = { x: box.left + size, y: box.top + size };
+  if (!isInsideZone(place, { x: box.left, y: box.top }) || !isInsideZone(place, corner)) {
+    return { ok: false, error: `the sticker (${size} px round, centred on ${anchor.x}, ${anchor.y}) reaches outside the platform safe zone; move its anchor inwards or use a smaller size` };
+  }
+  if (isOnCaptions(place, box.top, corner.y)) return { ok: false, error: `the sticker (centred on ${anchor.x}, ${anchor.y}) sits on the captions` };
+  return { ok: true, overlay: { ...drawn, kind: "sticker", icon: overlay.icon as OverlayStickerIcon, box, tilt: STICKER_TILT } };
+}
+
+/** A progress mark's bar under its count, in font sizes: its height and the room above it; its least width. */
+export const PROGRESS_BAR_EM = { height: 0.16, gap: 0.24, minWidth: 2.4 } as const;
+/** When a progress bar starts filling after its mark enters, and how long it takes, in seconds. */
+export const PROGRESS_FILL = { delay: 0.2, seconds: 0.6, ease: "power2.out" } as const;
+
+/** A progress mark's count (`value/total`), the centre of its line, its bar's track and the share the bar fills from and to. */
+export function getProgressParts(progress: Pick<Extract<ResolvedOverlay, { kind: "progress" }>, "value" | "total" | "fontSize" | "box" | "padScale">): {
+  text: string;
+  textCentre: OverlayPoint;
+  track: OverlayBox;
+  from: number;
+  to: number;
+} {
+  const pad = getOverlayPadding(progress);
+  const { box, fontSize } = progress;
+  const lineHeight = fontSize * OVERLAY_LINE_HEIGHT;
+  const track = {
+    left: box.left + pad.x,
+    top: Math.round(box.top + pad.y + lineHeight + fontSize * PROGRESS_BAR_EM.gap),
+    width: box.width - 2 * pad.x,
+    height: Math.max(4, Math.round(fontSize * PROGRESS_BAR_EM.height)),
+  };
+  return {
+    text: `${progress.value}/${progress.total}`,
+    textCentre: { x: r1(box.left + box.width / 2), y: r1(box.top + pad.y + lineHeight / 2) },
+    track,
+    from: r3((progress.value - 1) / progress.total),
+    to: r3(progress.value / progress.total),
+  };
+}
+
+/** A progress mark: a small card in a corner of the room above (or below) the captions, on its side (right by default). */
+function placeProgress(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
+  const { zone, frame } = place;
+  const scale = frame.width / 1080;
+  const fontSize = Math.round(OVERLAY_FONT_SIZES.progress[overlay.style?.size ?? "m"] * scale);
+  const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
+  const value = overlay.value as number;
+  const total = overlay.total as number;
+  const content = Math.max(estimateTextWidth(`${value}/${total}`, fontSize), fontSize * PROGRESS_BAR_EM.minWidth);
+  const width = Math.ceil(content + 2 * pad.x);
+  const height = Math.ceil(fontSize * OVERLAY_LINE_HEIGHT + Math.round(fontSize * PROGRESS_BAR_EM.gap) + Math.max(4, Math.round(fontSize * PROGRESS_BAR_EM.height)) + 2 * pad.y);
+  const region = getTextRegion(place);
+  const top = getPositionTop(region, overlay.style?.position ?? "top", height);
+  if (top < region.top || top + height > region.bottom) return { ok: false, error: `the progress mark (${height} px tall) does not fit between the platform safe zone and the captions; use a smaller size` };
+  const side = overlay.style?.side ?? "right";
+  const margin = Math.round(OVERLAY_MARGIN * scale);
+  const left = side === "right" ? frame.width - zone.right - margin - width : zone.left + margin;
+  return { ok: true, overlay: { ...drawn, kind: "progress", value, total, fontSize, side, box: { left, top, width, height } } };
+}
+
+/** An object box's corner brackets: their stroke and the share of the box's shorter side each arm takes (within bounds), in px of a 1080 px wide frame. */
+export const OBJECT_BOX_BRACKET = { stroke: 8, share: 0.28, min: 16, max: 80 } as const;
+/** The seconds an object box fades in and out. */
+export const OBJECT_BOX_FADE = { in: 0.2, out: 0.3 } as const;
+
+/** An object box's rectangle at film second `seconds`: from its start's to its end's in a straight line, at an even pace. */
+export function getObjectBoxAt(box: Pick<Extract<ResolvedOverlay, { kind: "object_box" }>, "start" | "end" | "from" | "to">, seconds: number): OverlayBox {
+  const share = Math.min(1, Math.max(0, (seconds - box.start) / (box.end - box.start)));
+  const mix = (a: number, b: number) => r1(a + (b - a) * share);
+  return { left: mix(box.from.left, box.to.left), top: mix(box.from.top, box.to.top), width: mix(box.from.width, box.to.width), height: mix(box.from.height, box.to.height) };
+}
+
+/** An object box's bracket arm, in px: the share of its smaller rectangle's shorter side, within the bracket's bounds. */
+export function getObjectBoxArm(box: Pick<Extract<ResolvedOverlay, { kind: "object_box" }>, "from" | "to">, scale: number): number {
+  const shortest = Math.min(box.from.width, box.from.height, box.to.width, box.to.height);
+  return Math.round(Math.min(OBJECT_BOX_BRACKET.max * scale, Math.max(OBJECT_BOX_BRACKET.min * scale, shortest * OBJECT_BOX_BRACKET.share)));
+}
+
+/** The four corner brackets of `rect`, each a line of three points (along one edge, the corner, along the other), on its edge. */
+export function getObjectBoxBrackets(rect: OverlayBox, arm: number): OverlayPoint[][] {
+  const [x0, y0, x1, y1] = [rect.left, rect.top, rect.left + rect.width, rect.top + rect.height];
+  return [
+    [{ x: x0, y: y0 + arm }, { x: x0, y: y0 }, { x: x0 + arm, y: y0 }],
+    [{ x: x1 - arm, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y0 + arm }],
+    [{ x: x1, y: y1 - arm }, { x: x1, y: y1 }, { x: x1 - arm, y: y1 }],
+    [{ x: x0 + arm, y: y1 }, { x: x0, y: y1 }, { x: x0, y: y1 - arm }],
+  ];
+}
+
+/** An object box's opacity at film second `seconds`: faded in and out (`OBJECT_BOX_FADE`) unless its entrance or exit is `none`. */
+export function getObjectBoxOpacity(box: Pick<Extract<ResolvedOverlay, { kind: "object_box" }>, "start" | "end" | "entrance" | "exit">, seconds: number): number {
+  const fadeIn = box.entrance === "none" ? 1 : Math.min(1, Math.max(0, (seconds - box.start) / OBJECT_BOX_FADE.in));
+  const fadeOut = box.exit === "none" ? 1 : Math.min(1, Math.max(0, (box.end - seconds) / OBJECT_BOX_FADE.out));
+  return r3(Math.min(fadeIn, fadeOut));
+}
+
+/** An object box: its start's and end's rectangles, each at least `MIN_HIGHLIGHT_SIDE` px, inside the safe zone and off the captions. */
+function placeObjectBox(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
+  const toRect = (anchor: NonNullable<EdlOverlay["anchor"]>): OverlayBox => ({ left: anchor.x, top: anchor.y, width: anchor.width ?? 0, height: anchor.height ?? 0 });
+  const from = toRect(overlay.anchor as NonNullable<EdlOverlay["anchor"]>);
+  const to = overlay.anchor_to === undefined ? from : toRect(overlay.anchor_to);
+  for (const [name, rect] of [["anchor", from], ["anchor_to", to]] as const) {
+    if (rect.width < MIN_HIGHLIGHT_SIDE || rect.height < MIN_HIGHLIGHT_SIDE) return { ok: false, error: `the object box's ${name} is smaller than ${MIN_HIGHLIGHT_SIDE}×${MIN_HIGHLIGHT_SIDE} px` };
+    if (!isInsideZone(place, { x: rect.left, y: rect.top }) || !isInsideZone(place, { x: rect.left + rect.width, y: rect.top + rect.height })) return { ok: false, error: `the object box's ${name} reaches outside the platform safe zone` };
+  }
+  const path = getBoxesUnion([from, to]);
+  if (isOnCaptions(place, path.top, path.top + path.height)) return { ok: false, error: "the object box overlaps the captions on its way" };
+  return { ok: true, overlay: { ...drawn, kind: "object_box", from, to } };
+}
+
+/**
+ * The most a punch-in at `scale` may turn the picture (degrees, in `direction`) about `origin` (0 to 1 of the frame)
+ * with every corner of the frame still on the source, so no edge shows; the zoom's own rise covers the turn's on the
+ * way in and out (the turn needs less than a straight line). In tenths of a degree, at most `MAX_PUNCH_IN_TILT`.
+ */
+export function getPunchInMaxTilt(input: { scale: number; origin: CameraAnchor; frame: { width: number; height: number }; direction: number }): number {
+  const { scale, origin, frame } = input;
+  const o = { x: origin.x * frame.width, y: origin.y * frame.height };
+  const corners = [
+    { x: 0, y: 0 },
+    { x: frame.width, y: 0 },
+    { x: 0, y: frame.height },
+    { x: frame.width, y: frame.height },
+  ];
+  const isCovered = (degrees: number): boolean => {
+    const angle = (-degrees * Math.PI) / 180;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    return corners.every((corner) => {
+      const [dx, dy] = [(corner.x - o.x) / scale, (corner.y - o.y) / scale];
+      const source = { x: o.x + dx * cos - dy * sin, y: o.y + dx * sin + dy * cos };
+      return source.x >= -1e-6 && source.x <= frame.width + 1e-6 && source.y >= -1e-6 && source.y <= frame.height + 1e-6;
+    });
+  };
+  const sign = input.direction < 0 ? -1 : 1;
+  let tenths = MAX_PUNCH_IN_TILT * 10;
+  while (tenths > 0 && !isCovered((sign * tenths) / 10)) tenths -= 1;
+  return tenths / 10;
 }

@@ -15,6 +15,7 @@ import {
 import { bigNumberDataSchema, carouselDataSchema, headlineChartDataSchema, headlineCtaDataSchema } from "../og/templates/schemas.js";
 import { CHANNEL_CODE_MAX_LENGTH, CHANNEL_CODE_PATTERN, DEFAULT_LINK_IN_BIO, PLATFORMS } from "../platforms.js";
 import { DECLICK_LEVELS } from "../footage/declick.js";
+import { OVERLAY_KINDS } from "../footage/overlay-schema.js";
 import { CAPTION_ENTRANCES, CAPTION_HIGHLIGHT_STYLES, CAPTION_PRESETS, CAPTION_RIBBON_MAX_TILT, CAPTION_RIBBON_TILT, CAPTION_STYLES, CLIP_FITS, CLIP_ROLES, CUT_TRANSITIONS, JUMP_TRANSITIONS } from "../footage/film.js";
 import { normalizeKeyTerms } from "../footage/keyterms.js";
 import { ELEVENLABS_DEFAULT_MODEL } from "../voice/voiceover.js";
@@ -603,6 +604,10 @@ const footageSchema = z
       .max(60)
       .optional()
       .describe("The least seconds between the starts of two EDL overlays (the app's budget, e.g. 8); without it, only one overlay at a time."),
+    overlaySpacingByKind: z
+      .partialRecord(z.enum(OVERLAY_KINDS), z.number().min(0).max(60).describe("Seconds between this kind and its neighbours (0-60)."))
+      .optional()
+      .describe("A kind's own spacing in place of overlayMinSpacing (e.g. punch_in: 0); two neighbours keep the smaller of their kinds' spacings."),
     captionPreset: z
       .enum(CAPTION_PRESETS)
       .optional()

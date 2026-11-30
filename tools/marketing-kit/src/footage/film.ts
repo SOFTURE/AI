@@ -2,6 +2,7 @@ import type { VideoFormat } from "../compose/timeline.js";
 import type { EndCard } from "../film.js";
 import type { DeclickLevel } from "./declick.js";
 import type { LoudnessTarget, MixLoudnessTarget } from "./loudness.js";
+import type { OverlayKind } from "./overlay-schema.js";
 
 /**
  * A footage film: filmed clips (a person talking to camera, b-roll) cut by their transcript into a captioned
@@ -172,6 +173,12 @@ export interface FootageFilm {
    * 8 s); absent: only one overlay at a time.
    */
   overlayMinSpacing?: number;
+  /**
+   * A kind's own spacing in place of `overlayMinSpacing` (e.g. 0 for a punch-in): two neighbouring overlays keep the
+   * smaller of their kinds' spacings, so a kind at 0 may sit right after (or before) any other. Absent: every kind
+   * keeps `overlayMinSpacing`.
+   */
+  overlaySpacingByKind?: Partial<Record<OverlayKind, number>>;
   /** The cut's look: zoom size, fade length, Ken Burns, the end card's whoosh. Absent fields take `DEFAULT_EDIT`. */
   edit?: Partial<FootageEdit>;
   /** The closing card after the last segment (`FootageEndCard`); null: the film ends with its last segment. */

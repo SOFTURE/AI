@@ -18,9 +18,28 @@ import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
  * `place_card`: a big place title with a one-line subtitle. `counter`: a number with a unit counting up to its value.
  * `date_stamp`: a day or a date with a place, small, in a corner of the top band. `note`: a paper note (a handwritten
  * card whose words appear as they are said, or a torn strip that grows in and types its text). `end_word`: one big
- * handwritten word at the top over the film's last moment.
+ * handwritten word at the top over the film's last moment. `sticker`: a drawn icon on a round badge beside an object,
+ * centred on `anchor`. `progress`: a small `value/total` mark with a bar that fills to it, in a corner of the frame.
+ * `object_box`: corner brackets round a held object, moving from `anchor` to `anchor_to` over its stay.
  */
-export const OVERLAY_KINDS = ["punch_in", "keyword", "lower_third", "list", "arrow", "highlight", "hook_title", "search_bar", "place_card", "counter", "date_stamp", "note", "end_word"] as const;
+export const OVERLAY_KINDS = [
+  "punch_in",
+  "keyword",
+  "lower_third",
+  "list",
+  "arrow",
+  "highlight",
+  "hook_title",
+  "search_bar",
+  "place_card",
+  "counter",
+  "date_stamp",
+  "note",
+  "end_word",
+  "sticker",
+  "progress",
+  "object_box",
+] as const;
 
 export type OverlayKind = (typeof OVERLAY_KINDS)[number];
 
@@ -86,9 +105,11 @@ export type OverlayPin = (typeof OVERLAY_PINS)[number];
 /**
  * How a list draws its points: `stack` (one centred card, its points one under another, the card growing as each one
  * comes in), `chips` (each point its own small card, side by side in one row on the frame's axis, numbered, entering
- * one by one as a countdown: the newest point leads, the earlier ones step back with a tick) or `auto` (chips when every point fits one row at the list's size, else the stack). Without it: `stack`.
+ * one by one as a countdown: the newest point leads, the earlier ones step back with a tick), `auto` (chips when every
+ * point fits one row at the list's size, else the stack) or `checklist` (one card on its side with every point and an
+ * empty box before each, each box ticked on its point's word or second). Without it: `stack`.
  */
-export const OVERLAY_LIST_LAYOUTS = ["stack", "chips", "auto"] as const;
+export const OVERLAY_LIST_LAYOUTS = ["stack", "chips", "auto", "checklist"] as const;
 
 export type OverlayListLayout = (typeof OVERLAY_LIST_LAYOUTS)[number];
 
@@ -110,6 +131,17 @@ export const OVERLAY_BACKDROP_KINDS: readonly OverlayKind[] = ["hook_title", "ke
 export const OVERLAY_NOTE_STYLES = ["card", "strip"] as const;
 
 export type OverlayNoteStyle = (typeof OVERLAY_NOTE_STYLES)[number];
+
+/** A sticker's drawn icons: a star, a heart, a tick, a four-point sparkle, a lightning bolt, an exclamation mark. */
+export const OVERLAY_STICKER_ICONS = ["star", "heart", "check", "sparkle", "bolt", "exclamation"] as const;
+
+export type OverlayStickerIcon = (typeof OVERLAY_STICKER_ICONS)[number];
+
+/** The most a punch-in's picture is turned at its peak, in degrees either way (`style.tilt`). */
+export const MAX_PUNCH_IN_TILT = 4;
+/** The largest `total` of a progress mark, and the least. */
+export const MAX_OVERLAY_PROGRESS_TOTAL = 99;
+export const MIN_OVERLAY_PROGRESS_TOTAL = 2;
 
 /** The longest a place card's subtitle waits after its title, in seconds. */
 export const MAX_OVERLAY_SUBTITLE_DELAY = 0.6;
@@ -213,6 +245,8 @@ export interface EdlOverlayStyle {
   note_style?: OverlayNoteStyle;
   /** A note's hand-drawn tick after its last word. */
   tick?: boolean;
+  /** A punch-in's turn of the picture at its peak, in degrees (positive: clockwise), lowered to what its zoom covers. */
+  tilt?: number;
 }
 
 export interface EdlOverlay {
@@ -246,6 +280,12 @@ export interface EdlOverlay {
   from?: number;
   /** The `counter`'s unit after the number (km, days, a currency). */
   unit?: string;
+  /** The `progress` mark's whole count: it shows `value/total`. */
+  total?: number;
+  /** The `sticker`'s icon. */
+  icon?: OverlayStickerIcon;
+  /** The `object_box`'s rectangle at its end; it moves there in a straight line from `anchor` (absent: it stays). */
+  anchor_to?: EdlOverlayAnchor;
   style?: EdlOverlayStyle;
   /**
    * The sound of its entrance (`sound-effects.ts`), and of each later point of a list; `none` keeps every sound of the
@@ -266,6 +306,9 @@ interface KindFields {
 }
 
 const NO_FIELDS: KindFields = { text: "none", items: false, anchor: "none", place: false, subtitle: false, counter: false };
+
+/** The fields only one new kind takes: a progress mark's `value` and `total`, a sticker's `icon`, an object box's `anchor_to`. */
+const OWN_FIELDS = { total: "progress", icon: "sticker", anchor_to: "object_box" } as const satisfies Partial<Record<keyof EdlOverlay, OverlayKind>>;
 const TEXT_ONLY: KindFields = { ...NO_FIELDS, text: "required" };
 
 /** What each kind needs, takes and refuses. */
@@ -283,6 +326,9 @@ const KIND_FIELDS: Record<OverlayKind, KindFields> = {
   date_stamp: { ...TEXT_ONLY, place: true },
   note: TEXT_ONLY,
   end_word: TEXT_ONLY,
+  sticker: { ...NO_FIELDS, anchor: "point" },
+  progress: NO_FIELDS,
+  object_box: { ...NO_FIELDS, anchor: "rect" },
 };
 
 const TEXT_LIMITS: Partial<Record<OverlayKind, number>> = {
@@ -297,7 +343,7 @@ const TEXT_LIMITS: Partial<Record<OverlayKind, number>> = {
 };
 
 /** The kinds that take a side. */
-export const OVERLAY_SIDED_KINDS: readonly OverlayKind[] = ["keyword", "lower_third", "list", "date_stamp", "note"];
+export const OVERLAY_SIDED_KINDS: readonly OverlayKind[] = ["keyword", "lower_third", "list", "date_stamp", "note", "progress"];
 
 /** The positions a kind may take (none: its place is fixed). */
 export const OVERLAY_POSITIONS_BY_KIND: Partial<Record<OverlayKind, readonly OverlayPosition[]>> = {
@@ -308,6 +354,7 @@ export const OVERLAY_POSITIONS_BY_KIND: Partial<Record<OverlayKind, readonly Ove
   place_card: ["top", "middle", "bottom"],
   counter: ["top", "middle", "bottom"],
   note: ["top", "middle"],
+  progress: ["top", "bottom"],
 };
 
 const TEXT_ENTRANCES: readonly OverlayEntrance[] = ["fade", "slide", "type", "none", "pop", "rise", "blur", "wipe"];
@@ -328,6 +375,9 @@ export const OVERLAY_ENTRANCES_BY_KIND: Record<OverlayKind, readonly OverlayEntr
   date_stamp: TEXT_ENTRANCES,
   note: ["fade", "pop", "none"],
   end_word: ["drop", "pop", "fade", "rise", "none"],
+  sticker: ["pop", "fade", "none"],
+  progress: ["fade", "slide", "pop", "none"],
+  object_box: ["fade", "none"],
 };
 
 /** Whether an overlay types its text in: the `type` entrance, a search bar without another entrance, or a note strip. */
@@ -377,15 +427,30 @@ function checkOverlayFields(overlay: EdlOverlay, issue: (path: string[], message
   if (fields.anchor === "none" && overlay.anchor !== undefined) issue(["anchor"], `${article(kind)} has no anchor; leave it out`);
   if (fields.anchor !== "none" && overlay.anchor === undefined) issue(["anchor"], `${article(kind)} needs its anchor`);
   const isRect = overlay.anchor?.width !== undefined && overlay.anchor.height !== undefined;
-  if (fields.anchor === "rect" && overlay.anchor !== undefined && !isRect) issue(["anchor"], "a highlight needs the anchor's width and height");
-  if (fields.anchor === "point" && (overlay.anchor?.width !== undefined || overlay.anchor?.height !== undefined)) issue(["anchor"], "an arrow points at a point: leave width and height out");
+  if (fields.anchor === "rect" && overlay.anchor !== undefined && !isRect) issue(["anchor"], `${article(kind)} needs the anchor's width and height`);
+  if (fields.anchor === "point" && (overlay.anchor?.width !== undefined || overlay.anchor?.height !== undefined)) issue(["anchor"], `${article(kind)} sits on a point: leave width and height out`);
   if (!fields.place && overlay.place !== undefined) issue(["place"], `${article(kind)} has no place label; leave it out`);
   if (!fields.subtitle && overlay.subtitle !== undefined) issue(["subtitle"], `${article(kind)} has no subtitle; leave it out`);
   if (fields.counter && overlay.value === undefined) issue(["value"], "a counter needs its value");
-  if (!fields.counter) {
+  if (kind === "progress") checkProgressFields(overlay, issue);
+  else if (!fields.counter) {
     for (const key of ["value", "from", "unit"] as const) if (overlay[key] !== undefined) issue([key], `${article(kind)} counts nothing; leave ${key} out`);
   }
   if (overlay.value !== undefined && overlay.from !== undefined && overlay.from >= overlay.value) issue(["from"], "a counter counts up: from must be below value");
+  for (const [key, owner] of Object.entries(OWN_FIELDS) as [keyof typeof OWN_FIELDS, OverlayKind][]) {
+    if (kind !== owner && overlay[key] !== undefined) issue([key], `only ${article(owner)} takes ${key}; leave it out`);
+  }
+  if (kind === "sticker" && overlay.icon === undefined) issue(["icon"], `a sticker needs its icon (${OVERLAY_STICKER_ICONS.join(", ")})`);
+  if (kind === "object_box" && overlay.anchor_to !== undefined && (overlay.anchor_to.width === undefined || overlay.anchor_to.height === undefined)) issue(["anchor_to"], "an object_box needs the anchor_to's width and height");
+}
+
+/** A progress mark's step and whole count: whole numbers, `value` from 1 to `total`. */
+function checkProgressFields(overlay: EdlOverlay, issue: (path: string[], message: string) => void): void {
+  for (const key of ["from", "unit"] as const) if (overlay[key] !== undefined) issue([key], `a progress mark shows value/total; leave ${key} out`);
+  if (overlay.value === undefined) issue(["value"], "a progress mark needs its value (the step it shows)");
+  if (overlay.total === undefined) issue(["total"], `a progress mark needs its total (${MIN_OVERLAY_PROGRESS_TOTAL}-${MAX_OVERLAY_PROGRESS_TOTAL})`);
+  if (overlay.value === undefined || overlay.total === undefined) return;
+  if (!Number.isInteger(overlay.value) || overlay.value < 1 || overlay.value > overlay.total) issue(["value"], `a progress mark's value is a whole step from 1 to its total (${overlay.total})`);
 }
 
 /** Every issue of one overlay's style knobs against its kind. */
@@ -402,7 +467,7 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
     issue(["style", "entrance"], entrances.length === 0 ? `${article(kind)} has no entrance; leave it out` : `${article(kind)} enters by ${entrances.join(", ")}`);
   }
   if (style.typing_speed !== undefined && !isTypedOverlay(overlay)) issue(["style", "typing_speed"], "only a typed entrance, a search bar or a note strip has a typing speed");
-  if (style.corner_radius !== undefined && (kind === "punch_in" || kind === "arrow" || kind === "highlight")) issue(["style", "corner_radius"], `${article(kind)} draws no card; leave corner_radius out`);
+  if (style.corner_radius !== undefined && (kind === "punch_in" || kind === "arrow" || kind === "highlight" || kind === "sticker" || kind === "object_box")) issue(["style", "corner_radius"], `${article(kind)} draws no card; leave corner_radius out`);
   if (style.align !== undefined) {
     if (kind === "keyword") {
       if (style.side !== undefined) issue(["style", "align"], "give a keyword align or side, not both");
@@ -420,18 +485,23 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
   if (style.note_style !== undefined && kind !== "note") issue(["style", "note_style"], "only a note has a note_style; leave it out");
   if (style.tick !== undefined && kind !== "note") issue(["style", "tick"], "only a note draws a tick; leave it out");
   if ((style.exit !== undefined || style.easing !== undefined) && kind === "punch_in") issue(["style", style.exit === undefined ? "easing" : "exit"], "a punch_in eases the picture itself; leave exit and easing out");
+  if (style.tilt !== undefined && kind !== "punch_in") issue(["style", "tilt"], "only a punch_in turns the picture; leave tilt out");
+  if (style.list_layout === "checklist" && style.stagger !== undefined) issue(["style", "stagger"], "a checklist shows every point from its start and ticks each in turn; leave stagger out");
   if (style.colors === undefined) return;
   if (kind === "punch_in") issue(["style", "colors"], "a punch_in draws nothing to colour; leave colors out");
-  if ((kind === "arrow" || kind === "highlight") && (style.colors.card !== undefined || style.colors.text !== undefined)) {
+  if ((kind === "arrow" || kind === "highlight" || kind === "object_box") && (style.colors.card !== undefined || style.colors.text !== undefined)) {
     issue(["style", "colors"], `${article(kind)} draws in its accent only; leave card and text out`);
   }
+  if (kind === "sticker" && style.colors.text !== undefined) issue(["style", "colors"], "a sticker draws its badge in the accent and its icon in the card colour; leave text out");
 }
 
 export const overlaySchema = z
   .strictObject({
     kind: z
       .enum(OVERLAY_KINDS)
-      .describe("punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note or end_word."),
+      .describe(
+        "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner) or object_box (corner brackets round an object, moving from anchor to anchor_to).",
+      ),
     at_word: z
       .strictObject({
         text: overlayText.describe("The word as the transcript has it; compared without case and punctuation."),
@@ -481,7 +551,16 @@ export const overlaySchema = z
         height: z.number().positive().optional().describe("The highlight's height in px."),
       })
       .optional()
-      .describe("The point an arrow points at, or the rectangle a highlight marks (x, y its top left), in px of the film's frame."),
+      .describe("The point an arrow points at or a sticker sits on, or the rectangle a highlight marks or an object_box frames at its start (x, y its top left), in px of the film's frame."),
+    anchor_to: z
+      .strictObject({
+        x: z.number().min(0).describe("Px from the frame's left edge."),
+        y: z.number().min(0).describe("Px from the frame's top edge."),
+        width: z.number().positive().optional().describe("The box's width in px."),
+        height: z.number().positive().optional().describe("The box's height in px."),
+      })
+      .optional()
+      .describe("An object_box only: its rectangle at its end, read off the clip's frames; it moves there in a straight line from anchor. Without it the box stays."),
     place: overlayText
       .max(MAX_OVERLAY_PLACE_LENGTH, `is longer than ${MAX_OVERLAY_PLACE_LENGTH} characters`)
       .optional()
@@ -490,8 +569,16 @@ export const overlaySchema = z
       .max(MAX_OVERLAY_SUBTITLE_LENGTH, `is longer than ${MAX_OVERLAY_SUBTITLE_LENGTH} characters`)
       .optional()
       .describe(`A place_card's one-line subtitle (up to ${MAX_OVERLAY_SUBTITLE_LENGTH} characters).`),
-    value: counterNumber.optional().describe("The number a counter counts up to (at most two decimals)."),
+    value: counterNumber.optional().describe("The number a counter counts up to (at most two decimals), or the step a progress mark shows (1 to total)."),
     from: counterNumber.optional().describe("The number a counter counts from (0 by default), below its value."),
+    total: z
+      .number()
+      .int()
+      .min(MIN_OVERLAY_PROGRESS_TOTAL)
+      .max(MAX_OVERLAY_PROGRESS_TOTAL)
+      .optional()
+      .describe(`A progress mark's whole count (${MIN_OVERLAY_PROGRESS_TOTAL}-${MAX_OVERLAY_PROGRESS_TOTAL}); its value is the step shown, 1 to total.`),
+    icon: z.enum(OVERLAY_STICKER_ICONS).optional().describe(`A sticker's icon: ${OVERLAY_STICKER_ICONS.join(", ")}.`),
     unit: overlayText
       .max(MAX_OVERLAY_UNIT_LENGTH, `is longer than ${MAX_OVERLAY_UNIT_LENGTH} characters`)
       .optional()
@@ -499,11 +586,11 @@ export const overlaySchema = z
     style: z
       .strictObject({
         size: z.enum(OVERLAY_SIZES).optional().describe("s, m (the default) or l: the punch-in's zoom (108, 112, 115 %) or the type size."),
-        side: z.enum(OVERLAY_SIDES).optional().describe("The side a keyword, lower third, list, date stamp or note sits on; a note without a side sits on the frame's axis."),
+        side: z.enum(OVERLAY_SIDES).optional().describe("The side a keyword, lower third, list, date stamp, note or progress mark sits on; a note without a side sits on the frame's axis."),
         position: z
           .enum(OVERLAY_POSITIONS)
           .optional()
-          .describe("top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third (top or bottom), list and note (top or middle)."),
+          .describe("top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle)."),
         entrance: z
           .enum(OVERLAY_ENTRANCES)
           .optional()
@@ -542,7 +629,7 @@ export const overlaySchema = z
           .enum(OVERLAY_LIST_LAYOUTS)
           .optional()
           .describe(
-            "A list only: stack (the default: one centred card growing as each point comes in), chips (each point its own small numbered card in one centred row, coming in one by one as a countdown: the newest leads, the earlier ones step back with a tick) or auto (chips when they fit one row, else stack).",
+            "A list only: stack (the default: one centred card growing as each point comes in), chips (each point its own small numbered card in one centred row, coming in one by one as a countdown: the newest leads, the earlier ones step back with a tick), auto (chips when they fit one row, else stack) or checklist (every point from the start with an empty box, each ticked on its item_words or item_at, else spaced automatically).",
           ),
         subtitle_delay: z
           .number()
@@ -561,6 +648,12 @@ export const overlaySchema = z
           .optional()
           .describe("A note only: card (the default: a tilted paper card, handwritten words appearing as they are said) or strip (a torn paper strip that grows in, then types its text in capitals)."),
         tick: z.boolean().optional().describe("A note only: a hand-drawn tick after its last word."),
+        tilt: z
+          .number()
+          .min(-MAX_PUNCH_IN_TILT)
+          .max(MAX_PUNCH_IN_TILT)
+          .optional()
+          .describe(`A punch_in only: the picture's turn at the zoom's peak in degrees (-${MAX_PUNCH_IN_TILT} to ${MAX_PUNCH_IN_TILT}, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows.`),
       })
       .optional()
       .describe("The overlay's look: size, side, position, entrance, typing speed and colours; fonts are the brand's."),

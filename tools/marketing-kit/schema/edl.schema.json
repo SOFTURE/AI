@@ -356,7 +356,7 @@
       "description": "The kept parts of the clips, in film order."
     },
     "overlays": {
-      "description": "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
+      "description": "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp, sticker, object_box; a progress mark beside them in a corner; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
       "maxItems": 40,
       "type": "array",
       "items": {
@@ -377,9 +377,12 @@
               "counter",
               "date_stamp",
               "note",
-              "end_word"
+              "end_word",
+              "sticker",
+              "progress",
+              "object_box"
             ],
-            "description": "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note or end_word."
+            "description": "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner) or object_box (corner brackets round an object, moving from anchor to anchor_to)."
           },
           "at_word": {
             "description": "The transcript word the overlay starts on (its start after the cut); give this or at.",
@@ -466,7 +469,7 @@
             }
           },
           "anchor": {
-            "description": "The point an arrow points at, or the rectangle a highlight marks (x, y its top left), in px of the film's frame.",
+            "description": "The point an arrow points at or a sticker sits on, or the rectangle a highlight marks or an object_box frames at its start (x, y its top left), in px of the film's frame.",
             "type": "object",
             "properties": {
               "x": {
@@ -496,6 +499,37 @@
             ],
             "additionalProperties": false
           },
+          "anchor_to": {
+            "description": "An object_box only: its rectangle at its end, read off the clip's frames; it moves there in a straight line from anchor. Without it the box stays.",
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Px from the frame's left edge."
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Px from the frame's top edge."
+              },
+              "width": {
+                "description": "The box's width in px.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "height": {
+                "description": "The box's height in px.",
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          },
           "place": {
             "description": "A hook_title's place label above it (drawn with a pin) or a date_stamp's place, e.g. \"Hanoi, Vietnam\" (up to 40 characters).",
             "type": "string",
@@ -509,7 +543,7 @@
             "maxLength": 40
           },
           "value": {
-            "description": "The number a counter counts up to (at most two decimals).",
+            "description": "The number a counter counts up to (at most two decimals), or the step a progress mark shows (1 to total).",
             "type": "number",
             "minimum": 0,
             "maximum": 999999999
@@ -519,6 +553,24 @@
             "type": "number",
             "minimum": 0,
             "maximum": 999999999
+          },
+          "total": {
+            "description": "A progress mark's whole count (2-99); its value is the step shown, 1 to total.",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 99
+          },
+          "icon": {
+            "description": "A sticker's icon: star, heart, check, sparkle, bolt, exclamation.",
+            "type": "string",
+            "enum": [
+              "star",
+              "heart",
+              "check",
+              "sparkle",
+              "bolt",
+              "exclamation"
+            ]
           },
           "unit": {
             "description": "A counter's unit after the number, e.g. km (up to 12 characters).",
@@ -540,7 +592,7 @@
                 ]
               },
               "side": {
-                "description": "The side a keyword, lower third, list, date stamp or note sits on; a note without a side sits on the frame's axis.",
+                "description": "The side a keyword, lower third, list, date stamp, note or progress mark sits on; a note without a side sits on the frame's axis.",
                 "type": "string",
                 "enum": [
                   "left",
@@ -548,7 +600,7 @@
                 ]
               },
               "position": {
-                "description": "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third (top or bottom), list and note (top or middle).",
+                "description": "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle).",
                 "type": "string",
                 "enum": [
                   "top",
@@ -651,12 +703,13 @@
                 "type": "boolean"
               },
               "list_layout": {
-                "description": "A list only: stack (the default: one centred card growing as each point comes in), chips (each point its own small numbered card in one centred row, coming in one by one as a countdown: the newest leads, the earlier ones step back with a tick) or auto (chips when they fit one row, else stack).",
+                "description": "A list only: stack (the default: one centred card growing as each point comes in), chips (each point its own small numbered card in one centred row, coming in one by one as a countdown: the newest leads, the earlier ones step back with a tick), auto (chips when they fit one row, else stack) or checklist (every point from the start with an empty box, each ticked on its item_words or item_at, else spaced automatically).",
                 "type": "string",
                 "enum": [
                   "stack",
                   "chips",
-                  "auto"
+                  "auto",
+                  "checklist"
                 ]
               },
               "subtitle_delay": {
@@ -697,6 +750,12 @@
               "tick": {
                 "description": "A note only: a hand-drawn tick after its last word.",
                 "type": "boolean"
+              },
+              "tilt": {
+                "description": "A punch_in only: the picture's turn at the zoom's peak in degrees (-4 to 4, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows.",
+                "type": "number",
+                "minimum": -4,
+                "maximum": 4
               }
             },
             "additionalProperties": false

@@ -49,6 +49,19 @@ import {
   getChipCoveredTimes,
   getChipParts,
   getChipTickPoints,
+  getChecklistLayout,
+  CHECKLIST_TICK_SECONDS,
+  CHECKLIST_TICK_LEAD,
+  CHECKLIST_BOX_EM,
+  CHECKLIST_TICK_STROKE,
+  CHECKLIST_FILL_SECONDS,
+  getStickerIconPolygons,
+  STICKER_RING_SHARE,
+  getProgressParts,
+  PROGRESS_FILL,
+  getObjectBoxArm,
+  OBJECT_BOX_BRACKET,
+  OBJECT_BOX_FADE,
   getNoteColors,
   getNotePaperPoints,
   getNoteTextBox,
@@ -189,6 +202,21 @@ function getOverlayCss(colors: OverlayColors, fonts: { heading: string; interfac
     `.ov-strip .nt{font-family:${fonts.heading};font-weight:800;letter-spacing:${toCssEm(OVERLAY_LETTER_SPACING_EM.strip)}}`,
     `.ov-hand{font-family:"${HAND_FONT.family}",cursive;font-weight:400}`,
     `.ov-endword{white-space:nowrap;line-height:${OVERLAY_LINE_HEIGHT};text-shadow:0 3px 10px rgba(0,0,0,.45)}`,
+    // A checklist: its card holds each point's box (outlined, filled and ticked as the point is said) and line, placed in px.
+    `.ov-list .ov-card.ck{position:absolute;display:block;box-sizing:border-box}`,
+    `.ck-b{position:absolute;box-sizing:border-box;border-style:solid}`,
+    `.ck-f{position:absolute;opacity:0}`,
+    `.ck-b svg{position:absolute;overflow:visible}`,
+    `.ck-t{position:absolute;white-space:nowrap}`,
+    // A sticker: its round badge (a ring in the card's colour round the accent) and its icon, popping about its middle.
+    `.ov-sticker .sb{position:absolute;inset:0;box-sizing:border-box;border-radius:50%;transform-origin:50% 50%}`,
+    // A progress mark: its count over its bar, both placed in px on the card.
+    `.ov-progress .ov-card{position:absolute;inset:0;display:block;box-sizing:border-box;font-family:${fonts.heading};font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;transform-origin:50% 50%}`,
+    `.pg-t{position:absolute;left:0;right:0;text-align:center}`,
+    `.pg-k,.pg-f{position:absolute;box-sizing:border-box}`,
+    // An object box: four corner brackets on its edge, the box moving with the object.
+    `.ov-object-box .ob{position:absolute}`,
+    `.ob i{position:absolute;box-sizing:border-box;border-style:solid;border-width:0}`,
     // The brand's style (after the kinds' own rules, so it wins over them; the search bar stays a pill).
     ...(style === undefined
       ? []
@@ -260,7 +288,7 @@ function toTypedHtml(text: string): string {
 
 /** The inline colours of a card that has its own. */
 function getCardStyle(overlay: ResolvedOverlay, colors: OverlayColors, scale = 1): string {
-  if (overlay.kind === "punch_in") return "";
+  if (overlay.kind === "punch_in" || overlay.kind === "sticker" || overlay.kind === "object_box") return "";
   const own = overlay.colors;
   const isMarked = (overlay.kind === "hook_title" || overlay.kind === "keyword") && overlay.backdrop === "highlight";
   const parts = [own.card === undefined || isMarked ? "" : `background:${colors.background}`, own.text === undefined ? "" : `color:${colors.foreground}`];
@@ -269,7 +297,7 @@ function getCardStyle(overlay: ResolvedOverlay, colors: OverlayColors, scale = 1
     // The text block sits where the draft draws it: the card's padding is what its fitted box leaves round it.
     const content = getTitleContentBox(overlay);
     parts.push(`padding:${r3(content.top - overlay.box.top)}px ${r3(content.left - overlay.box.left)}px`);
-  } else if (overlay.padScale !== undefined && overlay.kind !== "search_bar" && overlay.kind !== "arrow" && overlay.kind !== "highlight") {
+  } else if (overlay.padScale !== undefined && overlay.kind !== "search_bar" && overlay.kind !== "arrow" && overlay.kind !== "highlight" && overlay.kind !== "progress") {
     const pad = getOverlayPadding(overlay);
     parts.push(`padding:${pad.y}px ${pad.x}px`);
   }
@@ -418,6 +446,10 @@ function getListCardSize(card: OverlayBox, pad: { x: number; y: number }): strin
  * the row stays on the list's axis (RV-185 of an adopting app). Every card leaves together.
  */
 function addList(overlay: Extract<ResolvedOverlay, { kind: "list" }>, id: string, context: MarkupContext, out: OverlayMarkup): void {
+  if (overlay.ticks !== undefined) {
+    addChecklist(overlay, overlay.ticks, id, context, out);
+    return;
+  }
   const { box, fontSize } = overlay;
   const colors = getOverlayColors(overlay, context.colors);
   const own = getCardStyle(overlay, colors, context.scale).replace(/^ style="|"$/g, "");
@@ -487,6 +519,118 @@ function addList(overlay: Extract<ResolvedOverlay, { kind: "list" }>, id: string
   out.tweens.push(
     ...getExitTweens(`#${id} .ov-card`, overlay, context.frame, `tl.to("#${id} .ov-card", { scale: 0.94, y: 14, opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`),
   );
+}
+
+/**
+ * A checklist: one card on the list's side with every point from its start, each with its outlined box before it
+ * (`getChecklistLayout`); as a point is said its box fills with the accent and its tick draws in, in the card's colour.
+ */
+function addChecklist(overlay: Extract<ResolvedOverlay, { kind: "list" }>, ticks: readonly number[], id: string, context: MarkupContext, out: OverlayMarkup): void {
+  const { box, fontSize } = overlay;
+  const colors = getOverlayColors(overlay, context.colors);
+  const own = getCardStyle(overlay, colors, context.scale).replace(/^ style="|"$/g, "");
+  const { card, rows } = getChecklistLayout(overlay);
+  const stroke = r3(fontSize * CHECKLIST_BOX_EM.stroke);
+  const radius = r3(fontSize * CHECKLIST_BOX_EM.radius);
+  const step = r3(fontSize * OVERLAY_LIST_LINE_HEIGHT);
+  const wipe = overlay.entrance === "wipe" ? `<i class="ov-wipe" id="${id}w"></i>` : "";
+  const items = rows.map((row, i) => {
+    const size = row.box.width;
+    const local = getChipTickPoints({ centre: { x: size / 2, y: size / 2 }, radius: size / 2 });
+    const tick = `<svg style="left:-${stroke}px;top:-${stroke}px;width:${size}px;height:${size}px" viewBox="0 0 ${size} ${size}"><polyline id="${id}k${i}" points="${local.map((point) => `${r3(point.x)},${r3(point.y)}`).join(" ")}" fill="none" stroke="${colors.background}" stroke-width="${r3(size * CHECKLIST_TICK_STROKE)}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>`;
+    const fill = `<i class="ck-f" id="${id}f${i}" style="left:-${stroke}px;top:-${stroke}px;width:${size}px;height:${size}px;border-radius:${radius}px;background:${colors.accent}"></i>`;
+    const place = `left:${row.box.left - card.left}px;top:${row.box.top - card.top}px;width:${size}px;height:${size}px;border-width:${stroke}px;border-radius:${radius}px;border-color:${colors.accent}`;
+    const text = `<span class="ck-t" style="left:${r3(row.textX - card.left)}px;top:${r3(row.lineTop - card.top)}px;line-height:${step}px">${escapeHtml(overlay.items[i] as string)}</span>`;
+    return `<i class="ck-b" style="${place}">${fill}${tick}</i>${text}`;
+  });
+  const cardStyle = `left:${card.left - box.left}px;top:${card.top - box.top}px;width:${card.width}px;height:${card.height}px;padding:0${own === "" ? "" : `;${own};padding:0`}`;
+  const style = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;font-size:${fontSize}px`;
+  out.html.push(clipDiv(overlay, id, `ov ov-list${overlay.side === "right" ? " right" : ""}`, style, `<div class="ov-card ck" style="${cardStyle}">${wipe}${items.join("")}</div>`));
+  out.tweens.push(...getListCardEntrance(overlay, `#${id} .ov-card`, overlay.start, context));
+  ticks.forEach((at, i) => {
+    if (at >= overlay.end) return;
+    out.tweens.push(`tl.fromTo("#${id}f${i}", { opacity: 0 }, { opacity: 1, duration: ${CHECKLIST_FILL_SECONDS}, ease: "none", immediateRender: false }, ${r3(at)});`);
+    out.tweens.push(`tl.fromTo("#${id}k${i}", { attr: { "stroke-dashoffset": 1 } }, { attr: { "stroke-dashoffset": 0 }, duration: ${CHECKLIST_TICK_SECONDS}, ease: "power2.out", immediateRender: false }, ${r3(at + CHECKLIST_TICK_LEAD)});`);
+  });
+  out.tweens.push(
+    ...getExitTweens(`#${id} .ov-card`, overlay, context.frame, `tl.to("#${id} .ov-card", { scale: 0.94, y: 14, opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`),
+  );
+}
+
+/**
+ * A sticker: a round accent badge ringed in the card's colour with its drawn icon on it, leaning by its tilt, popping
+ * in about its middle (or its own entrance) and fading out.
+ */
+function addSticker(overlay: Extract<ResolvedOverlay, { kind: "sticker" }>, id: string, context: MarkupContext, out: OverlayMarkup): void {
+  const { box } = overlay;
+  const colors = getOverlayColors(overlay, context.colors);
+  const size = box.width;
+  const ring = r3((size / 2) * STICKER_RING_SHARE);
+  const local = (point: { x: number; y: number }) => `${r3(point.x - box.left)},${r3(point.y - box.top)}`;
+  const icon = getStickerIconPolygons(overlay)
+    .map((polygon) => `<polygon points="${polygon.map(local).join(" ")}" fill="${colors.background}"/>`)
+    .join("");
+  const badge = `<div class="sb" style="background:${colors.accent};border:${ring}px solid ${colors.background}"><svg class="ov-svg" style="left:-${ring}px;top:-${ring}px;width:${size}px;height:${size}px" viewBox="0 0 ${size} ${size}">${icon}</svg></div>`;
+  const style = `left:${box.left}px;top:${box.top}px;width:${size}px;height:${size}px;transform:rotate(${r3(overlay.tilt)}deg)`;
+  out.html.push(clipDiv(overlay, id, "ov ov-sticker", style, badge));
+  out.tweens.push(...getEntranceTweens(`#${id} .sb`, overlay.entrance ?? "pop", overlay.start, { ...(overlay.easing === undefined ? {} : { easing: overlay.easing }), frame: context.frame }));
+  out.tweens.push(...getExitTweens(`#${id} .sb`, overlay, context.frame, `tl.to("#${id} .sb", { opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`));
+}
+
+/**
+ * A progress mark: its count (`value/total`) over a bar whose accent fill grows from the step before to this one
+ * (`getProgressParts`), `PROGRESS_FILL.delay` after the card enters.
+ */
+function addProgress(overlay: Extract<ResolvedOverlay, { kind: "progress" }>, id: string, context: MarkupContext, out: OverlayMarkup): void {
+  const { box, fontSize } = overlay;
+  const colors = getOverlayColors(overlay, context.colors);
+  const parts = getProgressParts(overlay);
+  const lineHeight = r3(fontSize * OVERLAY_LINE_HEIGHT);
+  const textTop = r3(parts.textCentre.y - lineHeight / 2 - box.top);
+  const track = parts.track;
+  const rect = `left:${track.left - box.left}px;top:${track.top - box.top}px;width:${track.width}px;height:${track.height}px;border-radius:${r3(track.height / 2)}px`;
+  const clip = (share: number) => `inset(0% ${r3((1 - share) * 100)}% 0% 0%)`;
+  const wipe = overlay.entrance === "wipe" ? `<i class="ov-wipe" id="${id}w"></i>` : "";
+  const body = `<div class="ov-card"${getCardStyle(overlay, colors, context.scale).replace(/"$/, ';padding:0"') || ' style="padding:0"'}>${wipe}<span class="pg-t" style="top:${textTop}px;line-height:${lineHeight}px">${escapeHtml(parts.text)}</span><i class="pg-k" style="${rect};background:${colors.foreground};opacity:0.25"></i><i class="pg-f" id="${id}b" style="${rect};background:${colors.accent};clip-path:${clip(parts.from)}"></i></div>`;
+  const style = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;font-size:${fontSize}px`;
+  out.html.push(clipDiv(overlay, id, `ov ov-progress${overlay.side === "right" ? " right" : ""}`, style, body));
+  out.tweens.push(...getEntranceTweens(`#${id} .ov-card`, overlay.entrance ?? "fade", overlay.start, { ...(overlay.easing === undefined ? {} : { easing: overlay.easing }), frame: context.frame }));
+  out.tweens.push(`tl.fromTo("#${id}b", { clipPath: "${clip(parts.from)}" }, { clipPath: "${clip(parts.to)}", duration: ${PROGRESS_FILL.seconds}, ease: "${PROGRESS_FILL.ease}", immediateRender: false }, ${r3(overlay.start + PROGRESS_FILL.delay)});`);
+  out.tweens.push(...getExitTweens(`#${id} .ov-card`, overlay, context.frame, `tl.to("#${id} .ov-card", { y: 10, opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`));
+}
+
+/**
+ * An object box: four accent corner brackets on its rectangle (`getObjectBoxBrackets`), moving at an even pace from its
+ * start's rectangle to its end's, fading in and out over `OBJECT_BOX_FADE` (`getObjectBoxOpacity`) unless it enters or
+ * leaves with `none`.
+ */
+function addObjectBox(overlay: Extract<ResolvedOverlay, { kind: "object_box" }>, id: string, context: MarkupContext, out: OverlayMarkup): void {
+  const { from, to } = overlay;
+  const { accent } = getOverlayColors(overlay, context.colors);
+  const stroke = r3(OBJECT_BOX_BRACKET.stroke * context.scale);
+  const arm = getObjectBoxArm(overlay, context.scale);
+  const half = r3(stroke / 2);
+  const side = r3(arm + stroke);
+  // Each bracket: a square corner of two arms `stroke` wide, centred on the box's edge as the draft's strokes are.
+  const corner = (place: string, edges: readonly [string, string]) =>
+    `<i style="${place};width:${side}px;height:${side}px;border-${edges[0]}-width:${stroke}px;border-${edges[1]}-width:${stroke}px;border-color:${accent}"></i>`;
+  const corners = [
+    corner(`left:-${half}px;top:-${half}px`, ["left", "top"]),
+    corner(`right:-${half}px;top:-${half}px`, ["right", "top"]),
+    corner(`right:-${half}px;bottom:-${half}px`, ["right", "bottom"]),
+    corner(`left:-${half}px;bottom:-${half}px`, ["left", "bottom"]),
+  ].join("");
+  const isFaded = { in: overlay.entrance !== "none", out: overlay.exit !== "none" };
+  const rect = (box: OverlayBox) => `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+  out.html.push(clipDiv(overlay, id, "ov ov-object-box", "inset:0", `<div class="ob" style="${rect(from)}${isFaded.in ? ";opacity:0" : ""}">${corners}</div>`));
+  if (isFaded.in) out.tweens.push(`tl.fromTo("#${id} .ob", { opacity: 0 }, { opacity: 1, duration: ${OBJECT_BOX_FADE.in}, ease: "none", immediateRender: false }, ${overlay.start});`);
+  const isMoving = from.left !== to.left || from.top !== to.top || from.width !== to.width || from.height !== to.height;
+  if (isMoving) {
+    out.tweens.push(
+      `tl.fromTo("#${id} .ob", { left: ${from.left}, top: ${from.top}, width: ${from.width}, height: ${from.height} }, { left: ${to.left}, top: ${to.top}, width: ${to.width}, height: ${to.height}, duration: ${r3(overlay.end - overlay.start)}, ease: "none", immediateRender: false }, ${overlay.start});`,
+    );
+  }
+  if (isFaded.out) out.tweens.push(`tl.to("#${id} .ob", { opacity: 0, duration: ${OBJECT_BOX_FADE.out}, ease: "none" }, ${r3(overlay.end - OBJECT_BOX_FADE.out)});`);
 }
 
 /** Where a keyword's underline sits in its card: under the text, inside the card's padding. */
@@ -715,6 +859,9 @@ export function getOverlayMarkup(
     else if (overlay.kind === "arrow" || overlay.kind === "highlight") addMark(overlay, id, context, out);
     else if (overlay.kind === "note") addNote(overlay, id, context, out);
     else if (overlay.kind === "end_word") addEndWord(overlay, id, context, out);
+    else if (overlay.kind === "sticker") addSticker(overlay, id, context, out);
+    else if (overlay.kind === "progress") addProgress(overlay, id, context, out);
+    else if (overlay.kind === "object_box") addObjectBox(overlay, id, context, out);
     else addCard(overlay, id, context, out);
   }
   return out;
