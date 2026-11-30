@@ -21,4 +21,4 @@
 - Released as a patch (testing 0.6.2): a behaviour fix with no API change.
 
 ## Progress
-- [ ] Phase 1: settle on a request that fails after its response (TDD)
+- [x] Phase 1: settle on a request that fails after its response (TDD) (478f337; red first: the new browser test timed out at 10 000 ms in `submitLogin`; after: `npx vitest run foundation/testing` 13 files, 180 passed, the browser file 17/17 three runs in a row; typecheck, ESLint, language gate and the testing build pass)
