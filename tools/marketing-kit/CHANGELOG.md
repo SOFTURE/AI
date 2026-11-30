@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## Unreleased
+## 0.46.0
 
 - **Sound effects under the cut's transitions and the overlays' entrances:** a segment's and an overlay's `sfx` in
   the EDL (`{ name, volume?, offset_seconds? }` or `none`, `sfxSchema`) and the film's defaults
