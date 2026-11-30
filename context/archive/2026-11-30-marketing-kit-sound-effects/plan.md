@@ -29,7 +29,7 @@ speech track.
 - [x] 2 Render and draft: `compose.test.ts` (`sfx1` audio element), `sound-effects.test.ts` (draft with and
   without `mixLoudness`, the -6 dB margin measured with ffmpeg).
 - [x] 3 Provider: `elevenlabs.test.ts` (3 tests).
-- [x] 4 Docs and release: exports, `schema/edl.schema.json`, README, CHANGELOG, 0.46.0.
+- [x] 4 Docs and release: exports, `schema/edl.schema.json`, README, CHANGELOG, 0.47.0 (renumbered: a parallel release took 0.46.0).
 
 ## Decisions (auto)
 - The cap under speech is absolute (`MAX_SOUND_EFFECT_UNDER_SPEECH` 0.25, -12 dB), not only a share of the volume:

@@ -6,7 +6,7 @@ import { CAPTION_LETTER_SPACING_EM, CAPTION_LINE_HEIGHT, CAPTION_RIBBON_LETTER_S
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionEntranceTween, getCaptionHighlight } from "./caption-highlight.js";
 import { CAPTION_SAFE_ZONES, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
-import { getCameraGsapEase, getCameraMoveSeconds, getCameraOrigin, isCameraMoving, toTransformOrigin } from "./camera.js";
+import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
 import { getEdlDuration, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
 import {
@@ -28,6 +28,7 @@ import { getCaptionCornerRadius, getCornerRadiusCss, getStyleBorderCss, getStyle
 import { CAPTION_PILL_PADDING } from "../compose/timeline.js";
 
 const r3 = (value: number): number => Math.round(value * 1000) / 1000 || 0;
+const r4 = (value: number): number => Math.round(value * 10000) / 10000 || 0;
 
 /**
  * The HyperFrames composition of a footage film (the same 0.8.85 contract as `composeFilm`): one `<video>` clip per
@@ -118,6 +119,86 @@ export function getSegmentScales(edl: Edl, zoomPercent = DEFAULT_EDIT.zoomPercen
   return scales;
 }
 
+/** How far a Ken Burns zoom goes over its segment: the film's `kenBurnsPercent`, or the hand-made films' 4 %. */
+export function getKenBurnsFactor(edit: Pick<FootageEdit, "kenBurnsPercent">): number {
+  return 1 + (edit.kenBurnsPercent > 0 ? edit.kenBurnsPercent : HAND_KEN_BURNS_PERCENT) / 100;
+}
+
+/**
+ * The tightest scale a segment's own zoom takes once a punch-in may start (after a zoom cut's ease and a stutter's
+ * wide frames): its camera's larger end, the end of its Ken Burns zoom, else its scale (`getSegmentScales`). A
+ * punch-in multiplies it.
+ */
+export function getSegmentTightestScale(edl: Edl, index: number, edit: Pick<FootageEdit, "zoomPercent" | "kenBurnsPercent">): number {
+  const segment = edl.segments[index];
+  const scale = getSegmentScales(edl, edit.zoomPercent)[index] ?? 1;
+  if (segment?.camera !== undefined) return Math.max(segment.camera.from, segment.camera.to);
+  return segment?.motion === "kenburns" ? r4(scale * getKenBurnsFactor(edit)) : scale;
+}
+
+/** Whether a segment's own zoom changes over it (a camera move or a Ken Burns zoom): a punch-in on it is drawn frame by frame. */
+export function isSegmentZoomMoving(segment: EdlSegment): boolean {
+  return isCameraMoving(segment.camera) || (segment.camera === undefined && segment.motion === "kenburns");
+}
+
+/** GSAP's `sine.inOut`, which the render's punch-in tweens ease with. */
+function easeSineInOut(progress: number): number {
+  return -(Math.cos(Math.PI * progress) - 1) / 2;
+}
+
+/** How far a punch-in has risen at film second `t`: 0 before it, 1 at its hold, eased in and back out as the render's tweens. */
+function getPunchInLift(punch: Extract<ResolvedOverlay, { kind: "punch_in" }>, t: number): number {
+  if (t <= punch.start) return 0;
+  const fall = r3(punch.end - punch.ease);
+  if (t >= fall) return 1 - easeSineInOut(Math.min((t - fall) / punch.ease, 1));
+  return t < punch.start + punch.ease ? easeSineInOut((t - punch.start) / punch.ease) : 1;
+}
+
+/** One scale the render sets at a film second. */
+export interface ComposedScaleSet {
+  t: number;
+  scale: number;
+}
+
+/** What `getComposedScaleSets` reads: the segment, where it starts in the film, its starting scale and its punch-ins. */
+export interface ComposedScaleInput {
+  segment: EdlSegment;
+  /** The film second the segment starts at. */
+  start: number;
+  /** The scale it starts at (`getSegmentScales`). */
+  scale: number;
+  /** How far its Ken Burns zoom goes (`getKenBurnsFactor`). */
+  kenBurnsFactor: number;
+  punches: readonly Extract<ResolvedOverlay, { kind: "punch_in" }>[];
+}
+
+/**
+ * A punch-in over a moving zoom (a camera move, Ken Burns): the picture's scale at every film frame from the
+ * segment's start to the later of the move's end and the last punch-in's end, the move's scale times the punch-ins'
+ * lift, as the draft's `zoompan` multiplies them. GSAP tweens on one property overwrite each other, so the render
+ * sets these in place of the move's and the punch-ins' tweens; each set sits at its frame's second floored to the
+ * millisecond, so a capture seeking that frame passes it.
+ */
+export function getComposedScaleSets(input: ComposedScaleInput): ComposedScaleSet[] {
+  const { segment, start, scale, punches } = input;
+  const length = segment.end - segment.start;
+  const { camera } = segment;
+  const moveFrames = camera === undefined ? Math.max(1, Math.round(length * FOOTAGE_FPS)) : getCameraMoveFrames(camera, length);
+  const own = (local: number): number => {
+    if (camera !== undefined) return getCameraScaleAt(camera, moveFrames, local * FOOTAGE_FPS);
+    return scale + (scale * input.kenBurnsFactor - scale) * Math.min(local / length, 1);
+  };
+  const until = Math.max(start + moveFrames / FOOTAGE_FPS, ...punches.map((punch) => punch.end));
+  const end = start + length;
+  const sets: ComposedScaleSet[] = [];
+  for (let frame = Math.ceil(start * FOOTAGE_FPS - 1e-6); frame / FOOTAGE_FPS <= until + 1e-6 && frame / FOOTAGE_FPS < end - 1e-6; frame += 1) {
+    const t = frame / FOOTAGE_FPS;
+    const lift = punches.reduce((sum, punch) => sum + (punch.scale - 1) * getPunchInLift(punch, t), 0);
+    sets.push({ t: Math.max(start, Math.floor(t * 1000 + 1e-6) / 1000), scale: r4(own(t - start) * (1 + lift)) });
+  }
+  return sets;
+}
+
 /** The frames a segment's cut cross-fades over: its own `fadeFrames` or the film's on a `fade` after the first segment, else 0. */
 export function getSegmentFadeFrames(edl: Pick<Edl, "segments">, index: number, edit: Pick<FootageEdit, "fadeFrames">): number {
   const segment: EdlSegment | undefined = edl.segments[index];
@@ -182,7 +263,11 @@ export function composeFootage(input: FootageComposeInput): string {
   // A film with a camera anchors its zooms per segment; one without keeps the stylesheet's origin (and its markup).
   const hasCamera = edl.segments.some((segment) => segment.camera !== undefined);
   const originOf = (segment: EdlSegment): string => toTransformOrigin(getCameraOrigin(segment.camera));
-  const kenBurnsScale = 1 + (edit.kenBurnsPercent > 0 ? edit.kenBurnsPercent : HAND_KEN_BURNS_PERCENT) / 100;
+  const kenBurnsScale = getKenBurnsFactor(edit);
+  const punchesOf = (index: number): Extract<ResolvedOverlay, { kind: "punch_in" }>[] =>
+    (input.overlays ?? []).filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "punch_in" }> => overlay.kind === "punch_in" && overlay.segment === index);
+  // A punch-in over a moving zoom is set frame by frame with it (`getComposedScaleSets`); the rest keep their tweens.
+  const isComposed = edl.segments.map((segment, index) => isSegmentZoomMoving(segment) && punchesOf(index).length > 0);
 
   const picture = assets.picture;
   // A split screen is drawn only into the cut's picture (`planFootagePicture`); one video per segment cannot show it.
@@ -219,6 +304,12 @@ export function composeFootage(input: FootageComposeInput): string {
     if (picture === undefined && segment.transition === "fade" && index > 0) {
       tweens.push(`tl.fromTo("${target}", { opacity: 0 }, { opacity: 1, duration: ${fadeSecondsAt(index)}, ease: "none", immediateRender: false }, ${start});`);
     }
+    if (isComposed[index] === true) {
+      for (const set of getComposedScaleSets({ segment, start, scale, kenBurnsFactor: kenBurnsScale, punches: punchesOf(index) })) {
+        tweens.push(`tl.set("${target}", { scale: ${set.scale} }, ${set.t});`);
+      }
+      return;
+    }
     const { camera } = segment;
     if (camera !== undefined && isCameraMoving(camera)) {
       const seconds = getCameraMoveSeconds(camera, segment.end - segment.start);
@@ -241,7 +332,7 @@ export function composeFootage(input: FootageComposeInput): string {
   // --- Overlays: the punch-in zooms the segment's picture (eased in, held, eased back), the others are clips of their own ---
   const overlays = input.overlays ?? [];
   for (const overlay of overlays) {
-    if (overlay.kind !== "punch_in") continue;
+    if (overlay.kind !== "punch_in" || isComposed[overlay.segment] === true) continue;
     const target = picture === undefined ? `#seg${overlay.segment}` : "#picture";
     const base = scales[overlay.segment] as number;
     const peak = r3(base * overlay.scale);

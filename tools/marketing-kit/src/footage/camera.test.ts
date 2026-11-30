@@ -21,15 +21,18 @@ import {
   toTransformOrigin,
   type EdlCamera,
 } from "./camera.js";
-import { composeFootage, getSegmentFadeFrames, getSegmentScales, getSegmentZoomEases, type FootageComposeInput } from "./compose.js";
+import { composeFootage, getComposedScaleSets, getSegmentFadeFrames, getSegmentScales, getSegmentTightestScale, getSegmentZoomEases, isSegmentZoomMoving, type FootageComposeInput } from "./compose.js";
 import { buildFootageDraftArgs, planFootageDraft, renderFootageDraft, type FootageDraftArgsInput } from "./draft.js";
 import { diffEdl, readEdl, validateEdl, type Edl, type EdlSegment } from "./edl.js";
 import { DEFAULT_EDIT, DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
+import type { EdlOverlay } from "./overlay-schema.js";
 import { findShotBreak, resolveEdlOverlays } from "./overlays.js";
 import { buildPicturePieceArgs, planFootagePicture } from "./picture.js";
 import type { PreparedClip } from "./pipeline.js";
 import type { FootageProbe } from "./probe.js";
 import { DRAFT_FILTERS, readFfmpegListing } from "./tools.js";
+
+const r4 = (value: number): number => Math.round(value * 10000) / 10000;
 
 /** A segment's camera (push-in, pull-out, settle, a framing): the schema, the helpers, the draft, the picture and the render. */
 
@@ -314,9 +317,93 @@ describe("overlays across a camera", () => {
     expect(findShotBreak(moving, 1)).toBe('a camera move or a new framing at segment "b"');
   });
 
-  it("refuses a punch-in on a camera segment", () => {
-    const result = resolveEdlOverlays({ film, edl: { ...edl, overlays: [{ kind: "punch_in", at: 3.5, duration: 1 }] }, words: WORDS, frame, caption });
-    expect(result).toEqual({ ok: false, problems: ['overlays[0]: segment "s2" has a camera (a move or a framing), which owns the picture\'s scale; put the punch-in on a segment without one'] });
+  it("multiplies a punch-in by a move or a framing instead of refusing it, its peak within the camera's cap", () => {
+    const punched = (overlays: EdlOverlay[], cut: Edl = edl) => resolveEdlOverlays({ film, edl: { ...cut, overlays }, words: WORDS, frame, caption });
+    // On the tight framing (1.45): 112 % would peak at 1.624, so it is lowered to 1.6 / 1.45.
+    expect(punched([{ kind: "punch_in", at: 3.5, duration: 1 }])).toEqual({ ok: true, overlays: [{ index: 0, start: 3.5, end: 4.5, segment: 1, kind: "punch_in", scale: 1.1034, ease: 0.35 }] });
+    // On the push-in (up to 1.12) and on a still full frame (camera: still) it keeps its own 112 %.
+    expect(punched([{ kind: "punch_in", at: 1, duration: 1.2 }])).toMatchObject({ ok: true, overlays: [{ segment: 0, scale: 1.12 }] });
+    const still: Edl = { ...edl, segments: [{ ...(edl.segments[0] as EdlSegment), camera: { from: 1, to: 1, ease: "linear" } }, ...edl.segments.slice(1)] };
+    expect(punched([{ kind: "punch_in", at: 1, duration: 1, style: { size: "l" } }], still)).toMatchObject({ ok: true, overlays: [{ segment: 0, scale: 1.15 }] });
+    // A camera already at the cap leaves the punch-in nothing to add: drawn at 100 %, never refused.
+    const capped: Edl = { ...edl, segments: [{ ...(edl.segments[0] as EdlSegment), camera: { from: 1.6, to: 1.6, ease: "linear" } }, ...edl.segments.slice(1)] };
+    expect(punched([{ kind: "punch_in", at: 1, duration: 1 }], capped)).toMatchObject({ ok: true, overlays: [{ scale: 1 }] });
+  });
+
+  it("multiplies a punch-in by a stutter's tight framing after its wide frames, and refuses one inside them", () => {
+    const stutter: Edl = { ...edl, segments: [edl.segments[0] as EdlSegment, { ...(edl.segments[1] as EdlSegment), transition: "stutter", camera: undefined }] };
+    const at = (seconds: number) => resolveEdlOverlays({ film, edl: { ...stutter, overlays: [{ kind: "punch_in", at: seconds, duration: 1 }] }, words: WORDS, frame, caption });
+    // STUTTER_SCALE 1.5: 112 % is lowered to 1.6 / 1.5.
+    expect(at(3.2)).toMatchObject({ ok: true, overlays: [{ segment: 1, scale: 1.0666 }] });
+    expect(at(3.167)).toMatchObject({ ok: true });
+    expect(at(3.1)).toEqual({ ok: false, problems: ['overlays[0]: starts at 3.1 s, inside the stutter\'s wide frames of segment "s2" (until 3.167 s); start it later'] });
+  });
+});
+
+describe("a punch-in over the segment's own zoom", () => {
+  const WORDS = [{ text: "We", start: 0.2, end: 0.4 }];
+  const frame = LAYOUTS["9:16"].frame;
+  const caption = { top: 1290, bottom: 420, left: 120, right: 120, fontSize: 64 };
+  const STUTTER: EdlSegment = { id: "s5", clip: "talk", start: 7, end: 9, transition: "stutter", motion: "none", camera: { from: 1.3, to: 1.3, ease: "linear" } };
+  const cut: Edl = { ...edl, segments: [...edl.segments, STUTTER] };
+  const overlays: EdlOverlay[] = [
+    { kind: "punch_in", at: 1, duration: 1.2 },
+    { kind: "punch_in", at: 3.5, duration: 1, style: { size: "s" } },
+    { kind: "punch_in", at: 8.5, duration: 1 },
+  ];
+  const result = resolveEdlOverlays({ film, edl: { ...cut, overlays }, words: WORDS, frame, caption });
+  if (!result.ok) throw new Error(result.problems.join("; "));
+  const resolved = result.overlays;
+
+  it("draws each punch-in into its segment's zoom in the draft: a move, a framing and a stutter", () => {
+    const args = buildFootageDraftArgs({ film, edl: cut, clips: { talk: "/clips/talk.mp4", street: "/clips/street.mp4" }, speech: "/s.mp3", frame: LAYOUTS["9:16"].frame, captions: null, fontsDir: null, output: "/out.mp4", overlays: resolved });
+    const graph = (args[args.indexOf("-filter_complex") + 1] as string).split(";");
+    expect(graph[0]).toContain("zoompan=z='(1+(0.12)*min(on/90,1))*(1+0.12*max(0,min(min(1,(on-30)/11),(66-on)/11)))':x='(iw-iw/zoom)*0.5':y='(ih-ih/zoom)*0.42'");
+    expect(graph[1]).toContain("zoompan=z='(1.45)*(1+0.08*max(0,min(min(1,(on-15)/11),(45-on)/11)))':x='(iw-iw/zoom)*0.4':y='(ih-ih/zoom)*0.35'");
+    expect(graph[4]).toContain("zoompan=z='(if(lt(on,5),1,1.3))*(1+0.12*max(0,min(min(1,(on-15)/11),(45-on)/11)))'");
+  });
+
+  it("sets a moving zoom times its punch-in frame by frame in the render, and tweens a punch-in over a still framing", () => {
+    const html = composeFootage({
+      film,
+      edl: cut,
+      words: [],
+      frame: LAYOUTS["9:16"].frame,
+      caption: LAYOUTS["9:16"].caption,
+      headlineSize: 96,
+      colors: { background: "#0c0c0d", foreground: "#f2f3f5", muted: "#a3a6ad", accent: "#cff26b", cta: "#2dd4bf", onCta: "#0c0c0d", captionBackground: "#ecf1f7", captionText: "#0c0c0d", captionHighlight: "#059669" },
+      fonts: { heading: null, body: null },
+      assets: { clips: { talk: "clips/talk.mp4", street: "clips/street.mp4" }, picture: "picture.mp4", speech: "s.mp3", music: null, lastFrame: "last.jpg", logo: null, sfx: {} },
+      brandName: "Acme",
+      locale: "en-US",
+      overlays: resolved,
+    });
+    // The push-in's tween is replaced by its sets: at its hold (1.6 s) 1.064 times 112 %, after the punch-in the move alone.
+    expect(html).not.toContain('tl.fromTo("#picture", { scale: 1 }, { scale: 1.12, duration: 3');
+    expect(html).toContain('tl.set("#picture", { scale: 1.1917 }, 1.6);');
+    expect(html).toContain('tl.set("#picture", { scale: 1.1 }, 2.5);');
+    expect(html).toContain('tl.set("#picture", { scale: 1.1187 }, 2.966);');
+    // One set per frame of the push-in (frames 0 to 89), none at the framing's start (3 s).
+    const sets = [...html.matchAll(/tl\.set\("#picture", \{ scale: [\d.]+ \}, ([\d.]+)\);/g)].map((match) => Number(match[1]));
+    expect(sets.filter((t) => t < 3)).toHaveLength(90);
+    expect(sets.filter((t) => t >= 3)).toEqual([8.167]);
+    // The framing and the stutter keep the punch-in's two tweens from their own scale.
+    expect(html).toContain('tl.fromTo("#picture", { scale: 1.45 }, { scale: 1.566, duration: 0.35, ease: "sine.inOut", immediateRender: false }, 3.5);');
+    expect(html).toContain('tl.fromTo("#picture", { scale: 1.3 }, { scale: 1.456, duration: 0.35, ease: "sine.inOut", immediateRender: false }, 8.5);');
+    expect(html).toContain('tl.fromTo("#picture", { scale: 1.2 }, { scale: 1, duration: 1, ease: "power1.out", immediateRender: false }, 5);');
+  });
+
+  it("composes a Ken Burns zoom and a punch-in, and starts no set before the segment nor at the next one's start", () => {
+    const kenBurns: EdlSegment = { id: "b", clip: "street", start: 0, end: 2, transition: "cut", motion: "kenburns" };
+    const punch = { index: 0, start: 10.5, end: 11.5, segment: 1, kind: "punch_in" as const, scale: 1.12, ease: 0.35 };
+    const sets = getComposedScaleSets({ segment: kenBurns, start: 10.01, scale: 1, kenBurnsFactor: 1.04, punches: [punch] });
+    expect(sets[0]).toEqual({ t: 10.033, scale: 1.0005 });
+    expect(sets.at(-1)).toEqual({ t: 12, scale: 1.0398 });
+    expect(sets.length).toBe(60);
+    expect(sets.find((set) => set.t === 11)).toEqual({ t: 11, scale: r4(1.0198 * 1.12) });
+    expect(getSegmentTightestScale({ version: 2, film: "street", segments: [kenBurns] }, 0, DEFAULT_EDIT)).toBe(1.04);
+    expect(isSegmentZoomMoving(kenBurns)).toBe(true);
+    expect(isSegmentZoomMoving({ ...kenBurns, motion: "none", camera: TIGHT })).toBe(false);
   });
 });
 
