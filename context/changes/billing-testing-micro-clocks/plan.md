@@ -27,4 +27,4 @@
 - Released as a minor: a widened input type, no change for existing callers.
 
 ## Progress
-- [ ] Phase 1: string clocks (TDD)
+- [x] Phase 1: string clocks (TDD) (12aff03; red first: `npx vitest run modules/billing/tests/testing.test.ts` 3 failed with `value.toISOString is not a function`; after: 12 passed, `npx vitest run modules/billing` 42 files, 723 passed, 10 skipped (Postgres-only); typecheck, ESLint, language gate and `npm run build` pass)
