@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -15,23 +15,36 @@ export interface CountryChipProps {
    * gives it a rounded frame; the flag is decorative, the name carries the meaning.
    */
   readonly flag?: ReactNode;
+  /**
+   * Makes the chip a button (`type="button"`, focusable, Enter and Space press it) that calls this on a click, e.g. to
+   * scroll to the country or open its details. Without it the chip is a plain label.
+   */
+  readonly onClick?: MouseEventHandler<HTMLButtonElement>;
   readonly className?: string;
 }
 
+/** The look a chip adds once it is a button: a pointer, a firmer outline on hover and the stamp-ink focus ring. */
+const BUTTON_LOOK =
+  "cursor-pointer transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 /**
  * A country label: the flag (or the ISO code on the stamp ink) and the name; a planned one in a dashed passport-blue
- * outline.
+ * outline. With `onClick` it is a button.
  */
-export function CountryChip({ code, name, status = "visited", flag, className }: CountryChipProps) {
+export function CountryChip({ code, name, status = "visited", flag, onClick, className }: CountryChipProps) {
   const isPlanned = status === "planned";
+  const Root = onClick === undefined ? "span" : "button";
   return (
-    <span
+    <Root
+      type={onClick === undefined ? undefined : "button"}
+      onClick={onClick}
       data-slot="country-chip"
       data-status={status}
       className={cn(
         "inline-flex h-chip items-center gap-2.5 rounded-pill border border-border bg-surface pr-3.5 pl-1 text-label text-foreground",
         flag !== undefined && "pl-2",
         isPlanned && "border-dashed border-planned",
+        onClick !== undefined && BUTTON_LOOK,
         className,
       )}
     >
@@ -54,6 +67,6 @@ export function CountryChip({ code, name, status = "visited", flag, className }:
         </span>
       )}
       {name}
-    </span>
+    </Root>
   );
 }

@@ -30,6 +30,12 @@ export interface WorldMapProps {
   /** The place whose popover is open. */
   readonly selectedPlaceKey?: string;
   readonly onPlaceClick?: (key: string, event: MouseEvent<HTMLButtonElement>) => void;
+  /**
+   * Called on a click on a country with its numeric code (the key `countries` uses, `"616"` for Poland); a click on the
+   * sea, a pin or an overlay calls nothing. Countries show a pointer while it is set. The shapes are not focusable: the
+   * list of countries as text beside the map (e.g. `CountryChip` with `onClick`) is the keyboard path.
+   */
+  readonly onCountryClick?: (id: string, event: MouseEvent<HTMLDivElement>) => void;
   /** Draws the 10 degree graticule; on by default. */
   readonly hasGraticule?: boolean;
   /**
@@ -127,7 +133,13 @@ function findHoveredCountry(event: PointerEvent<HTMLDivElement>, labels: Readonl
   return { id, x: ((event.clientX - box.left) / box.width) * 100, y: ((event.clientY - box.top) / box.height) * 100 };
 }
 
-export function WorldMap({ label, countries, places = [], selectedPlaceKey, onPlaceClick, hasGraticule = true, isFitted = false, fit = "contain", countryLabels, children, className }: WorldMapProps) {
+/** The id of the country a click landed on; `null` for the sea, a shape without an id, a pin or an overlay. */
+function findClickedCountryId(event: MouseEvent<HTMLDivElement>): string | null {
+  if (!(event.target instanceof Element)) return null;
+  return event.target.closest("path[data-id]")?.getAttribute("data-id") ?? null;
+}
+
+export function WorldMap({ label, countries, places = [], selectedPlaceKey, onPlaceClick, onCountryClick, hasGraticule = true, isFitted = false, fit = "contain", countryLabels, children, className }: WorldMapProps) {
   const [hovered, setHovered] = useState<HoveredCountry | null>(null);
   const plannedPatternId = toPatternId(useId());
   const onPointerMove =
@@ -148,6 +160,14 @@ export function WorldMap({ label, countries, places = [], selectedPlaceKey, onPl
         className={cn("relative min-w-map-min", isFitted && FITTED_MAP_LOOK[fit])}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerMove === undefined ? undefined : () => { setHovered(null); }}
+        onClick={
+          onCountryClick === undefined
+            ? undefined
+            : (event) => {
+                const id = findClickedCountryId(event);
+                if (id !== null) onCountryClick(id, event);
+              }
+        }
       >
         <svg
           viewBox={`0 0 ${String(WORLD_MAP_VIEWBOX.width)} ${String(WORLD_MAP_VIEWBOX.height)}`}
@@ -166,7 +186,11 @@ export function WorldMap({ label, countries, places = [], selectedPlaceKey, onPl
                 data-status={status}
                 data-hovered={hovered !== null && shape.id === hovered.id ? "" : undefined}
                 fill={status === "planned" ? `url(#${plannedPatternId})` : undefined}
-                className={cn("transition-[filter] [stroke-linejoin:round] data-hovered:brightness-90", COUNTRY_LOOK[status ?? "land"])}
+                className={cn(
+                  "transition-[filter] [stroke-linejoin:round] data-hovered:brightness-90",
+                  COUNTRY_LOOK[status ?? "land"],
+                  onCountryClick !== undefined && shape.id !== null && "cursor-pointer",
+                )}
               />
             );
           })}
