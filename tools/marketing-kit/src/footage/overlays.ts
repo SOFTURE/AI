@@ -857,11 +857,19 @@ function findTimingProblems(ordered: readonly ResolvedOverlay[], rule: { spacing
   counted.forEach((overlay, place) => {
     const previous = counted[place - 1];
     if (previous === undefined) return;
-    const spacing = getOverlayPairSpacing(previous.kind, overlay.kind, rule);
     if (overlay.start < previous.end - 0.001) {
       problems.push(`overlays[${overlay.index}]: starts at ${overlay.start} s while overlays[${previous.index}] is on screen (until ${previous.end} s); one overlay at a time`);
-    } else if (overlay.start - previous.start < spacing.seconds - 0.001) {
-      problems.push(`overlays[${overlay.index}]: starts ${r1(overlay.start - previous.start)} s after overlays[${previous.index}]; the film keeps overlays ${spacing.seconds} s apart (${spacing.source})`);
+      return;
+    }
+    // Every earlier overlay, not only the one before: a kind with no spacing of its own between two others does not
+    // let them sit closer (the nearest that is too close is named). With one spacing this is the one before.
+    const close = counted
+      .slice(0, place)
+      .reverse()
+      .map((earlier) => ({ earlier, spacing: getOverlayPairSpacing(earlier.kind, overlay.kind, rule) }))
+      .find(({ earlier, spacing }) => overlay.start - earlier.start < spacing.seconds - 0.001);
+    if (close !== undefined) {
+      problems.push(`overlays[${overlay.index}]: starts ${r1(overlay.start - close.earlier.start)} s after overlays[${close.earlier.index}]; the film keeps overlays ${close.spacing.seconds} s apart (${close.spacing.source})`);
     }
   });
   problems.push(...findProgressProblems(ordered));

@@ -366,6 +366,13 @@ describe("the spacing per kind", () => {
     ]);
   });
 
+  it("keeps two keywords the film's spacing apart though a punch-in with none of its own sits between them", () => {
+    const tight = { ...film, overlayMinSpacing: 8, overlaySpacingByKind: { punch_in: 0 } };
+    const second: EdlOverlay = { ...KEYWORD, at: 6 };
+    expect(problems([KEYWORD, { kind: "punch_in", at: 2.5, duration: 1 }, second], { film: tight })).toEqual(["overlays[2]: starts 5 s after overlays[0]; the film keeps overlays 8 s apart (overlayMinSpacing)"]);
+    expect(problems([KEYWORD, { kind: "punch_in", at: 2.5, duration: 1 }, { ...KEYWORD, at: 9 }], { film: tight })).toEqual([]);
+  });
+
   it("keeps the film's spacing for every kind when no kind has its own", () => {
     expect(problems([KEYWORD, { kind: "punch_in", at: 2.5, duration: 1 }], { film: { ...film, overlayMinSpacing: 8 } })).toEqual(["overlays[1]: starts 1.5 s after overlays[0]; the film keeps overlays 8 s apart (overlayMinSpacing)"]);
   });

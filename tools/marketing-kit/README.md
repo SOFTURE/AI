@@ -1027,7 +1027,8 @@ never calls it itself, so the app decides when a paid sound is made.
   what the zoom covers (`getPunchInMaxTilt`); the render tweens `rotation` with `scale`, the draft rotates before its
   `zoompan` and shifts the window by the turn about the origin.
 - `overlaySpacingByKind` on a footage film: a kind's own spacing in place of `overlayMinSpacing` (e.g.
-  `{ punch_in: 0 }`); two neighbours keep the smaller of their spacings (`getOverlayPairSpacing`).
+  `{ punch_in: 0 }`); two overlays keep the smaller of their spacings (`getOverlayPairSpacing`), each compared with
+  every earlier one, so a punch-in between two keywords does not bring them closer.
 - Sound moments `sticker`, `progress`, `object_box` and `list_tick` (each tick of a checklist; the list's entrance
   stays `list`).
 
