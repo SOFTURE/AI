@@ -46,11 +46,13 @@ export async function registerAccount(page: Page, input: AuthFormInput & AuthNav
 }
 
 /**
- * Fills the login form already on the page, submits it and waits for the action's answer and for the
+ * Fills the login form already on the page, submits it and waits for the action's whole answer and for the
  * form to settle, so a test that fills the form again is not reset by the answer arriving late. React
  * resets a form action's fields when the action's render commits, which comes after the response: the
- * submit button stops being busy in that same render. Asserts nothing about the outcome: the test
- * checks the URL or the error itself.
+ * submit button stops being busy in that same render. A login that redirects streams the landing page's
+ * server render in the response body after the headers, so the body is awaited first: the render counts
+ * against the test timeout, and the busy check's expect timeout covers only React's commit. Asserts nothing
+ * about the outcome: the test checks the URL or the error itself.
  */
 export async function submitLogin(page: Page, input: AuthFormInput): Promise<void> {
   const { copy, email, password } = input;
@@ -58,7 +60,8 @@ export async function submitLogin(page: Page, input: AuthFormInput): Promise<voi
   await page.getByLabel(copy.fields.password, { exact: true }).fill(password);
   const answered = page.waitForResponse((response) => response.request().method() === "POST");
   await page.getByRole("button", { name: copy.login.submit }).click();
-  await answered;
+  // `finished()` reports a failed request as a value; the test checks the outcome itself.
+  await (await answered).finished();
   // The button is busy until the action's render commits; the form's reset comes in that same render.
   await expect(page.locator("form button[aria-busy]")).toHaveCount(0);
 }

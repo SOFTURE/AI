@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `submitLogin` (and `logIn`, `signInPerFile` through it) waits for the login action's whole response, body included,
+  before it gives the busy submit button the expect timeout to clear. A login that redirects streams the landing page's
+  server render in the body after the headers; under parallel e2e workers that render could take more than the 5 s
+  expect timeout and fail the sign-in. The render now counts against the test timeout.
+  - Migrate: nothing.
+
 ## 0.6.0
 
 - `softureVitestConfig({ dom: true })` runs `*.dom.test.*` files in happy-dom (project `dom`) and every other test in
