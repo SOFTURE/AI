@@ -70,6 +70,27 @@ describe("Button", () => {
     expect(classesOf(renderToStaticMarkup(<Button size="icon-touch" aria-label="Add" />))).toContain("size-touch-target");
   });
 
+  it("draws the touch-compact sizes at 44 px below md and at the pointer size from md", () => {
+    const html = renderToStaticMarkup(<Button size="touch-compact">Save</Button>);
+
+    expect(html).toContain('data-size="touch-compact"');
+    expect(classesOf(html)).toEqual(
+      expect.arrayContaining([
+        "h-touch-target",
+        "px-3",
+        "has-[&gt;svg:first-child]:pl-2.5",
+        "has-[&gt;svg:last-child]:pr-2.5",
+        "md:h-7",
+        "md:px-2.5",
+        "md:has-[&gt;svg:first-child]:pl-2",
+        "md:has-[&gt;svg:last-child]:pr-2",
+      ]),
+    );
+    expect(classesOf(renderToStaticMarkup(<Button size="icon-touch-compact" aria-label="Add" />))).toEqual(
+      expect.arrayContaining(["size-touch-target", "md:size-7"]),
+    );
+  });
+
   it("keeps a caller's breakpoint size next to the touch size, so a desktop falls back to the pointer size", () => {
     expect(classesOf(renderToStaticMarkup(<Button size="touch" className="md:h-7">Save</Button>))).toEqual(expect.arrayContaining(["h-touch-target", "md:h-7"]));
     expect(classesOf(renderToStaticMarkup(<Button size="icon-touch" aria-label="Add" className="md:size-7" />))).toEqual(

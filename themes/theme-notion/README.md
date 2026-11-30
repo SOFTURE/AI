@@ -194,12 +194,18 @@ inside it and keeps the track's place in the layout (negative margins), so a pho
 md:h-4 md:w-[26px]"` brings the plain switch back on a desktop. `AccordionTrigger size="touch"` is at least 44 px high
 whatever its padding, and `DialogContent closeButtonSize="touch"` draws the close button 44 × 44 around the same
 icon. Each sets its height with a plain class, so one breakpoint class brings the pointer size back on a desktop.
+For the common case, a touch target on a phone and the theme's 28 px control from `md` up, `Button` has the sizes
+`touch-compact` (the `touch` size below `md`, the `default` size from `md`) and `icon-touch-compact` (44 × 44 below
+`md`, 28 × 28 from `md`), and `SelectTrigger` has `size="touch-compact"` (44 px below `md`, 28 px from `md`).
+`AlertDialogAction` and `AlertDialogCancel` take the button's sizes, so `size="touch-compact"` works there too.
 
 ```tsx
-<Button size="touch" className="md:h-7 md:px-2.5">Save</Button>
-<Button size="icon-touch" aria-label="Add" className="md:size-7"><Plus /></Button>
+<Button size="touch-compact">Save</Button>
+<Button size="icon-touch-compact" aria-label="Add"><Plus /></Button>
+<AlertDialogCancel size="touch-compact">Cancel</AlertDialogCancel>
+<Button size="touch" className="md:h-8">Save</Button>
 <Select>
-  <SelectTrigger size="touch" className="md:h-7" aria-label="View"><SelectValue /></SelectTrigger>
+  <SelectTrigger size="touch-compact" aria-label="View"><SelectValue /></SelectTrigger>
   <SelectContent size="touch" position="popper">
     <SelectItem value="table" className="md:min-h-7">Table</SelectItem>
   </SelectContent>

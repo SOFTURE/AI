@@ -33,5 +33,5 @@
 - Released as a minor: new size values, no change to existing ones.
 
 ## Progress
-- [ ] Phase 1: the sizes (TDD)
+- [x] Phase 1: the sizes (TDD) (red first: `npx vitest run themes/theme-notion/tests/ui/{button,select,alert-dialog}.test.tsx` 3 failed on the missing sizes; after: `npx vitest run themes/theme-notion` 77 files, 1558 tests passed; upstream deltas for button and select updated; fixture by `UPDATE_FIXTURES=1`; gallery gained the two button sizes in the cva grid and a `Select[size=touch-compact]` case; `gallery.png` baselines regenerated in Chromium 1243 (236 visual tests passed, axe clean); Chromium check of the bundled sizes: at 390 px button 44 px high with 10 px padding, icon 44 x 44, trigger 44 px; at 1280 px button 28 px with 8 px padding, icon 28 x 28, trigger 28 px; typecheck, ESLint, language gate and the package build pass)
 - [ ] Phase 2: Design System artifact
