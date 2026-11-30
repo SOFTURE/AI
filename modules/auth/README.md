@@ -444,8 +444,12 @@ Private prefixes still belong behind the route guard below; the option covers th
 
 **Route guard.** `createAuthGuard` returns `(request) => Response | null`: a redirect to the login
 page (with `?next=`, the path and query without Next's `_rsc` cache key) for a protected path without a session
-cookie, `null` otherwise. It only checks that the cookie is present, so **every private page and action still calls
-`requireUser`**: the guard is a convenience, not the access check. Paths are compared decoded and
+cookie, `null` otherwise. It only checks that the cookie is present (a cookie with any value passes) and never reads
+the session, so **every private page, route handler and server action still calls `requireUser`** (or
+`requireRole`): the guard is a convenience, not the access check. **A check in a layout does not protect the pages
+under it**: Next renders only the segments a request's router state says the client is missing, so a crafted RSC
+request with any cookie renders a page without its layout and without the layout's check (see "Checking every
+page" below). Paths are compared decoded and
 lowercased (`/%61ccount` and `/ACCOUNT` are guarded like `/account`). It imports nothing from Next,
 so it chains with other proxy pieces:
 
@@ -508,6 +512,31 @@ sets `redirect: "relative"`: the login URL is built on the request URL's own ori
 the browser as the path only (`/login?next=%2Faccount`), so the browser stays on the host and port it used and no
 request header is read. Outside Next's proxy the `Location` stays absolute on the request URL's origin. An app whose image serves hosts it
 does not know in advance can instead set the config's `origins.trustRequestHost` (core README).
+
+**Checking every page.** Because the guard and a layout prove nothing, a test in the app asserts that every private
+page runs the check itself. `findUncheckedPages` from `@softure-ai/auth/testing` walks the `app` directory and returns
+the `page` files under `protect` (whole segments, like the guard's; route groups `(x)` and parallel slots `@x` are not
+part of the route, private folders `_x` are skipped) whose source neither calls one of `checks` (default
+`requireUser`, `requireRole`) nor names one of `checkedComponents`, a ready page that checks inside:
+
+```ts
+// tests/pages-check.test.ts
+import { findUncheckedPages } from "@softure-ai/auth/testing";
+import { expect, it } from "vitest";
+
+it("every private page checks the session itself", () => {
+  const unchecked = findUncheckedPages({
+    appDir: "app",
+    protect: ["/account", "/dashboard"],
+    checkedComponents: ["ChangePasswordPage", "PrivacyPage", "McpAccessPage"],
+  });
+  expect(unchecked).toEqual([]);
+});
+```
+
+It reads text, not types: comments are ignored, a call counts wherever it is in the file, and a helper of the app's
+own that checks is named in `checks`. A missing `appDir` or a `protect` entry without a leading `/` throws. Route
+handlers and server actions are not covered; they call `requireUser` or `authorizeRole` first.
 
 **Roles.** A role is a declared name (`admin`, plus `auth({ roles: ["editor"] })`) held by an
 account: as a row in `auth.user_roles`, or, for `admin` only, through `adminEmails`. Nothing is
@@ -966,7 +995,8 @@ Rate limit rows of `security` hold only SHA-256 prefixes of the email and user i
 - No email verification, so `adminEmails` trusts whoever registers a listed email first. (A reset
   link goes to the account's email, so its owner can take the account back.)
 - Roles are flat: no hierarchy and no permissions per role; no UI to manage them (the scripts do).
-- The guard checks cookie presence only; the session is verified by `requireUser`.
+- The guard checks cookie presence only; the session is verified by `requireUser` in every page, route handler and
+  server action (a layout's check does not cover its pages). `findUncheckedPages` checks the pages, not the handlers.
 - A `next` path longer than 8192 characters is replaced by the default target, with a warning in
   the log that names its length.
 - A temporary password from the script is not forced to change at the next login.
