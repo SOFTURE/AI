@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.45.2
+
+- **Normalized clips shared across films:** `prepareFootage` takes `normalizeCacheDir` (a folder, or a function that
+  names one per clip). A clip the build folder lacks is restored from there when an entry holds the same source bytes
+  (SHA-256) with the same trim, fit and frame (and the same normalized format version), as a hard link (a copy across
+  file systems), with no ffmpeg run; a clip normalized now is stored there under a temporary name and renamed into
+  place. `PreparedClip.normalizeCache` says `hit` or `stored` with the entry's key; a `log` line names each hit. The
+  encoder settings stay out of the key, as they stay out of the build's stamp. A build clip restored earlier is
+  removed before ffmpeg writes a new one, so a re-normalize never writes through the link into the entry. New
+  exports: `getNormalizedCacheKey`, `getNormalizedCachePath`, `restoreNormalizedClip`, `storeNormalizedClip`.
+  Without the option nothing changes.
+
 ## 0.45.1
 
 - **A clip recorded in one channel plays on both (issue #1385):** a stereo clip whose sound lives in one channel only
