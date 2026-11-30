@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `submitLogin` (and `logIn`, `signInPerFile` through it) no longer hangs when the page leaves for the landing page
+  before the login action's body is in. 0.6.1 waited for `Response.finished()`, which Playwright never settles for a
+  request the navigation cuts off, so such a sign-in ran into the test timeout; it now waits for the request to finish
+  or fail.
+  - Migrate: nothing.
+
 ## 0.6.1
 
 - `submitLogin` (and `logIn`, `signInPerFile` through it) waits for the login action's whole response, body included,
