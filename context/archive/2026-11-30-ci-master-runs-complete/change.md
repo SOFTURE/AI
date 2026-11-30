@@ -1,12 +1,13 @@
 ---
 change_id: ci-master-runs-complete
 title: "Every master push run of ci.yml finishes, so a tag release can skip its repeated gates (issue #1560)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1560
 branch: claude/project-thread-wkp4f4
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -30,5 +31,11 @@ the CI usage report of the week to 2026-11-30 (issue #1560, label `ci-usage`).
 
 ## Notes
 - frame skipped: the cause and the fix are measured in the report and the run history; no product question.
+- Archived 2026-11-30: every push to master gets its own `ci.yml` concurrency group, so no master run is cancelled.
 
 ## Done
+- `.github/workflows/ci.yml`: a push gets the concurrency group `ci-master-<sha>`; pull request and manual runs keep
+  `ci-<pr number or ref>` and still cancel their superseded run.
+- `tests/repo/ci-workflows.test.ts`: pins the group expression (failed before the change).
+- Expected effect: a tag release on a pushed master commit skips its gates (about 5 minutes instead of 25 to 30);
+  the 4 of 30 releases this week that met a cancelled master run would have skipped them.
