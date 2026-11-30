@@ -677,19 +677,28 @@ export {
   type EdlCamera,
 } from "./footage/camera.js";
 export {
+  DEFAULT_TRANSITION_DIRECTION,
+  DIRECTED_TRANSITIONS,
   DRAWN_TRANSITIONS,
   DRAWN_TRANSITION_FRAMES,
   FRAME_TIMING,
+  TRANSITION_DIRECTIONS,
   PAPER_FADE_FRAMES,
   STUTTER_FRAMES,
   STUTTER_SCALE,
   WHIP_OUT_FRAMES,
   buildDrawnTransitionFilters,
   getCardFrame,
+  getDrawnTransitionStyle,
+  getMatchOffset,
   getTransitionOverlapFrames,
   isDrawnTransition,
   type DrawnTransition,
   type DrawnTransitionFiltersInput,
+  type DrawnTransitionStyle,
+  type TransitionDirection,
+  type TransitionMatch,
+  type TransitionPoint,
 } from "./footage/drawn-transitions.js";
 export {
   MAX_SPLIT_LABEL_CHARACTERS,

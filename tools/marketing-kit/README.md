@@ -795,6 +795,17 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   camera framing (or 150 %). A drawn transition needs a segment longer than its frames, a stutter one longer than 5
   frames and no moving camera or Ken Burns zoom (`validateEdl`). The paper costs the most (about 8 s of ffmpeg at
   1080x1920); the per-segment composition without a picture plays a drawn transition as a plain cut.
+- **More drawn transitions (0.48.0):** `zoom_blur` (10 frames: the outgoing shot zooms in to 130 % under a growing
+  blur, the incoming one settles back from it), `slide` (12 frames: the incoming shot slides in over the outgoing one),
+  `push` (12 frames: the incoming shot pushes the outgoing one out), `glitch` (6 frames: 3 of each shot, shifted
+  sideways and split into colour channels, the last one clean), `light_leak` (14 frames: a warm flare from the top
+  left corner over a dissolve), `spin` (12 frames: a turn away up to 12° and back, zoomed just enough to keep the
+  corners filled, blurred about the cut) and `match_cut` (8 frames: the incoming shot starts moved so its subject lies
+  on the outgoing one's and eases home while it fades in over 7 frames). A segment's `direction` (`left`, the default,
+  `right`, `up`, `down`) steers a `slide` or a `push`; its `match` (`{ from: {x, y}, to: {x, y} }`, fractions of the
+  frame: the subject on the outgoing shot's last frame and on the incoming shot's first one) places a `match_cut`;
+  without it the match cut is a short dissolve. `validateEdl` refuses a `direction` or a `match` on any other
+  transition. Each is a sound-effect moment of its own (`SOUND_EFFECT_MOMENTS`).
 - **Split screen (`split3`):** a segment's `split` stacks three shots in horizontal bands, to compare three places:
   `{ layout: "split3", bands: [{ clip, start, label, focus? }, ×3] }`. Each band plays its clip from `start` for the
   segment's length, scaled to cover the band and cropped at `focus` (0 its top, 1 its foot, 0.5 by default); the
@@ -998,7 +1009,7 @@ const result = await renderFootageFilm(film, {
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),
 the default sound of each moment (`moments`: a transition but the plain cut, `whoosh`, `whip`, `card`, `paper`,
-`stutter`, `zoom`, `fade`; an overlay's entrance, `punch_in`, `keyword`, `lower_third`, `arrow`, `highlight`,
+`stutter`, `zoom_blur`, `slide`, `push`, `glitch`, `light_leak`, `spin`, `match_cut`, `zoom`, `fade`; an overlay's entrance, `punch_in`, `keyword`, `lower_third`, `arrow`, `highlight`,
 `hook_title`, `search_bar`, `place_card`, `counter`, `date_stamp`, `note_card`, `note_strip`, `end_word`; each later
 point of a list, `list`; a note's drawn tick, `note_tick`), the volume between sentences and the share kept under
 speech. A segment's or an overlay's `sfx` in the EDL names its own sound (`{ name, volume?, offset_seconds? }`) or
@@ -1008,7 +1019,7 @@ click falls on its tight frame; a cue starting inside speech plays at most `MAX_
 `createElevenLabsSoundEffectsProvider` generates a library sound (`eleven_text_to_sound_v3`, 0.5 to 30 s); the kit
 never calls it itself, so the app decides when a paid sound is made.
 
-**More overlay animations (0.48.0).** Three kinds, a list layout, a punch-in knob and spacing per kind:
+**More overlay animations (0.49.0).** Three kinds, a list layout, a punch-in knob and spacing per kind:
 
 - `style.list_layout: "checklist"`: every point shows from the list's start in one card on its side, each with an
   empty box; each box fills in the accent and its tick draws on its point's `item_words` or `item_at`, else spread

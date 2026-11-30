@@ -2781,12 +2781,19 @@
                   "card",
                   "paper",
                   "stutter",
+                  "zoom_blur",
+                  "slide",
+                  "push",
+                  "glitch",
+                  "light_leak",
+                  "spin",
+                  "match_cut",
                   "auto"
                 ]
               },
               "clip": {
                 "default": "cut",
-                "description": "A cut from one clip to the next: cut (the default), fade, zoom, whoosh, whip, card, paper or stutter.",
+                "description": "A cut from one clip to the next: cut (the default), fade, zoom, whoosh, stutter or a drawn transition (whip, card, paper, zoom_blur, slide, push, glitch, light_leak, spin, match_cut).",
                 "type": "string",
                 "enum": [
                   "cut",
@@ -2796,7 +2803,14 @@
                   "whip",
                   "card",
                   "paper",
-                  "stutter"
+                  "stutter",
+                  "zoom_blur",
+                  "slide",
+                  "push",
+                  "glitch",
+                  "light_leak",
+                  "spin",
+                  "match_cut"
                 ]
               },
               "autoThreshold": {

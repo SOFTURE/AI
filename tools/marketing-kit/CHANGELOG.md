@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## 0.48.0
+## Unreleased
 
 - **More overlay animations** (README, "More overlay animations"): a `checklist` list layout whose boxes fill and tick
   on the points' words, a `sticker` (a drawn icon on a round badge that pops in, `OVERLAY_STICKER_ICONS`), a
@@ -14,6 +14,19 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - `overlaySpacingByKind` on a footage film: a kind's own spacing; two neighbours keep the smaller one.
 - Sound moments `sticker`, `progress`, `object_box`, `list_tick`.
 - An EDL without them renders exactly as before.
+
+## 0.48.0
+
+- **Seven more drawn transitions (RMA-6 of an adopting app):** `zoom_blur`, `slide`, `push`, `glitch`, `light_leak`,
+  `spin` and `match_cut` join `whip`, `card` and `paper` in `CUT_TRANSITIONS` and `DRAWN_TRANSITIONS`, drawn by
+  `buildDrawnTransitionFilters` alike in the draft and the render's picture (each compared frame by frame on ffmpeg).
+  A segment's new `direction` (`TRANSITION_DIRECTIONS`, default `left`) steers a `slide` and a `push`; its new
+  `match` (`TransitionMatch`) lays a `match_cut`'s incoming subject on the outgoing one's (`getMatchOffset`).
+  `validateEdl` refuses either field on another transition; `diffEdl` names their changes. Each new transition is a
+  `SOUND_EFFECT_MOMENTS` entry, so a film's `soundEffects.moments` can give it a sound. New exports:
+  `TRANSITION_DIRECTIONS`, `DEFAULT_TRANSITION_DIRECTION`, `DIRECTED_TRANSITIONS`, `getDrawnTransitionStyle`,
+  `getMatchOffset`, the types `DrawnTransitionStyle`, `TransitionDirection`, `TransitionMatch`, `TransitionPoint`.
+  An EDL without the new values is drawn as before.
 
 ## 0.47.0
 

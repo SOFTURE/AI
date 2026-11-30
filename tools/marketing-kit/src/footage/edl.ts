@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { TimedWord } from "../voice/voiceover.js";
 import { cameraSchema, describeCamera, isSameCamera, type EdlCamera } from "./camera.js";
 import { overlaySchema, type EdlOverlay } from "./overlay-schema.js";
-import { DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTTER_FRAMES } from "./drawn-transitions.js";
+import { DIRECTED_TRANSITIONS, DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTTER_FRAMES, TRANSITION_DIRECTIONS, type TransitionDirection, type TransitionMatch } from "./drawn-transitions.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
@@ -75,6 +75,10 @@ export interface EdlSegment {
   split?: EdlSplit;
   /** The sound under the segment's transition (`sound-effects.ts`); `none` keeps it silent; absent: the film's default. */
   sfx?: EdlSfx;
+  /** Where a `slide` or a `push` moves (`drawn-transitions.ts`); absent: `left`. Only on those two. */
+  direction?: TransitionDirection;
+  /** Where a `match_cut`'s subject is on each side (`drawn-transitions.ts`); absent: a short dissolve. Only on a match cut. */
+  match?: TransitionMatch;
 }
 
 export interface Edl {
@@ -100,9 +104,15 @@ const segmentFields = {
   clip: z.string().min(1).describe("The clip's id: the picture, and the sound unless audio says otherwise."),
   start: z.number().min(0).describe("Seconds in the trimmed clip where the segment starts."),
   end: z.number().positive().describe("Seconds in the trimmed clip where the segment ends."),
-  transition: z.enum(CUT_TRANSITIONS).describe("How the segment starts: cut, fade (a cross-fade from the segment before), zoom (a punch-in), whoosh, whip (a whip pan with motion blur, 14 frames), card (the shot grows from a small card, 13 frames), paper (a torn-paper wipe, 12 frames) or stutter (5 frames wide, then tight)."),
+  transition: z
+    .enum(CUT_TRANSITIONS)
+    .describe(
+      "How the segment starts: cut, fade (a cross-fade from the segment before), zoom (a punch-in), whoosh, stutter (5 frames wide, then tight), or a drawn transition: whip (a whip pan with motion blur, 14 frames), card (the shot grows from a small card, 13 frames), paper (a torn-paper wipe, 12 frames), zoom_blur (a zoom through a blur, 10 frames), slide (the shot slides in over the last one, 12 frames), push (the shot pushes the last one out, 12 frames), glitch (shifted, colour-split frames, 6 frames), light_leak (a warm flare over a dissolve, 14 frames), spin (a turn away and back with blur, 12 frames) or match_cut (the subject laid on the last shot's, 8 frames).",
+    ),
   motion: z.enum(SEGMENT_MOTIONS).describe("kenburns: a slow zoom over the segment; none: still."),
 };
+
+const matchPointSchema = z.strictObject({ x: z.number().min(0).max(1).describe("Across the frame, 0 (left) to 1 (right)."), y: z.number().min(0).max(1).describe("Down the frame, 0 (top) to 1 (bottom).") });
 
 export const edlSchema = z
   .strictObject({
@@ -133,6 +143,14 @@ export const edlSchema = z
             .describe("Moves the caption box for the captions that start in this segment (px of the film's frame). Without it, the film's caption box."),
           split: splitSchema.optional(),
           sfx: sfxSchema.optional(),
+          direction: z.enum(TRANSITION_DIRECTIONS).optional().describe("Where a slide or a push moves: left (the shot comes in from the right edge, the default), right, up or down. Only on a slide or a push."),
+          match: z
+            .strictObject({
+              from: matchPointSchema.describe("The subject on the last shot's final frame."),
+              to: matchPointSchema.describe("The same subject on this shot's first frame."),
+            })
+            .optional()
+            .describe("Where a match cut's subject is on each side (fractions of the frame): this shot starts moved so its subject lies on the last shot's, then eases to its own place. Only on a match_cut; without it, a short dissolve."),
         }),
       )
       .min(1, "the cut needs at least one segment")
@@ -399,6 +417,8 @@ function findTransitionProblems(at: string, segment: EdlSegment): string[] {
   if (isDrawnTransition(segment.transition) && frames <= DRAWN_TRANSITION_FRAMES[segment.transition]) {
     problems.push(`${at}.transition: a ${segment.transition} takes ${String(DRAWN_TRANSITION_FRAMES[segment.transition])} frames, longer than the segment (${String(frames)} frames)`);
   }
+  if (segment.direction !== undefined && !(DIRECTED_TRANSITIONS as readonly string[]).includes(segment.transition)) problems.push(`${at}.direction: only a slide or a push moves towards a direction; this segment starts on a ${segment.transition}`);
+  if (segment.match !== undefined && segment.transition !== "match_cut") problems.push(`${at}.match: only a match_cut lays its subject on the last shot's; this segment starts on a ${segment.transition}`);
   if (segment.transition !== "stutter") return problems;
   if (frames <= STUTTER_FRAMES) problems.push(`${at}.transition: a stutter shows ${String(STUTTER_FRAMES)} wide frames first, longer than the segment (${String(frames)} frames)`);
   if (segment.motion === "kenburns") problems.push(`${at}.transition: a stutter holds one tight framing; the segment's Ken Burns zoom would move it`);
@@ -508,6 +528,8 @@ export function diffEdl(before: Edl, after: Edl): string[] {
     const b = next.get(id) as EdlSegment;
     if (a.clip !== b.clip || a.start !== b.start || a.end !== b.end) lines.push(`${id}: ${a.clip} ${formatSpan(a)} → ${b.clip} ${formatSpan(b)}`);
     if (a.transition !== b.transition) lines.push(`${id}: ${a.transition} → ${b.transition}`);
+    if (a.direction !== b.direction) lines.push(`${id}: direction ${a.direction ?? "default"} → ${b.direction ?? "default"}`);
+    if (JSON.stringify(a.match) !== JSON.stringify(b.match)) lines.push(`${id}: ${b.match === undefined ? "match dropped" : "match set"}`);
     if (a.motion !== b.motion) lines.push(`${id}: motion ${a.motion} → ${b.motion}`);
     if (!isSameCamera(a.camera, b.camera)) lines.push(`${id}: camera ${describeCamera(a.camera)} → ${describeCamera(b.camera)}`);
     if (JSON.stringify(a.split) !== JSON.stringify(b.split)) lines.push(b.split === undefined ? `${id}: one shot again` : `${id}: split screen ${b.split.bands.map((band) => `${band.clip} "${band.label}"`).join(", ")}`);
