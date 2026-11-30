@@ -1,13 +1,13 @@
 ---
 change_id: seo-static-site-serializers
 title: "seo: robots.txt, sitemap.xml and head/JSON-LD serializers a static site can use (issue #1539)"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 1539
 branch: claude/project-thread-bctaqe
 created: 2026-11-30
 updated: 2026-11-30
-archived_at: null
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -33,5 +33,11 @@ by hand and duplicates the rules (found in an adopting app's quality and securit
 ## Constraints
 - Root entry only: no `next`, no Node-only API (the root is Workers-safe).
 
+## Done
+`@softure-ai/seo` (next release, patch): `resolveStaticSeoSettings`, `formatRobotsTxt`, `formatSitemapXml`,
+`buildSeoHeadTags`, `renderSeoHead`, `renderSeoHeadTags`, `serializeJsonLd`, `SEO_ROUTES` in the root entry; four new
+test files; README "Static sites"; CHANGELOG `Unreleased`.
+
 ## Notes
 - frame skipped: a reported gap with one proposed shape.
+- Archived 2026-11-30: static sites write robots.txt, sitemap.xml and the page head from the seo root entry.
