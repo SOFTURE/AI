@@ -1019,6 +1019,33 @@ click falls on its tight frame; a cue starting inside speech plays at most `MAX_
 `createElevenLabsSoundEffectsProvider` generates a library sound (`eleven_text_to_sound_v3`, 0.5 to 30 s); the kit
 never calls it itself, so the app decides when a paid sound is made.
 
+**More overlay animations (0.49.0).** Three kinds, a list layout, a punch-in knob and spacing per kind:
+
+- `style.list_layout: "checklist"`: every point shows from the list's start in one card on its side, each with an
+  empty box; each box fills in the accent and its tick draws on its point's `item_words` or `item_at`, else spread
+  over the stay (`getChecklistLayout`, `CHECKLIST_BOX_EM`, `CHECKLIST_TICK_SECONDS`). A checklist takes no `stagger`
+  and stays at most 8 s after its last tick.
+- `sticker`: a round badge in the accent, ringed in the card colour, centred on `anchor: { x, y }` and leaning
+  `STICKER_TILT` (-8 degrees), with a drawn `icon` (`OVERLAY_STICKER_ICONS`: star, heart, check, sparkle, bolt,
+  exclamation; drawn, not emoji, since libass draws no colour emoji) at three fifths of it; it pops in about its
+  middle (`STICKER_SIZES` by `style.size`).
+- `progress`: `value/total` (2-99) over a bar whose fill grows from the step before to this one, in the top right
+  corner of the room above the captions by default (`getProgressParts`, `PROGRESS_FILL`). It does not count against
+  one overlay at a time or the spacing, but never sits on what shows with it, titles included; one mark per step.
+- `object_box`: four corner brackets in the accent around `anchor: { x, y, width, height }`, moving linearly to
+  `anchor_to` over the stay when it is given (`getObjectBoxAt`, `getObjectBoxBrackets`); it fades in and out.
+- `style.tilt` on a `punch_in` (-4 to 4 degrees, `MAX_PUNCH_IN_TILT`) turns the picture with the zoom, lowered to
+  what the zoom covers (`getPunchInMaxTilt`); the render tweens `rotation` with `scale`, the draft rotates before its
+  `zoompan` and shifts the window by the turn about the origin.
+- `overlaySpacingByKind` on a footage film: a kind's own spacing in place of `overlayMinSpacing` (e.g.
+  `{ punch_in: 0 }`); two overlays keep the smaller of their spacings (`getOverlayPairSpacing`), each compared with
+  every earlier one, so a punch-in between two keywords does not bring them closer.
+- Sound moments `sticker`, `progress`, `object_box` and `list_tick` (each tick of a checklist; the list's entrance
+  stays `list`).
+
+The draft draws each in the same place at the same time (frame-by-frame comparisons in
+`tests/new-overlays-match-render.test.ts` and `tests/tilted-punch-in.test.ts`). An EDL without them renders as before.
+
 `cutFootage` (sync) builds and writes the EDL as it is; `cutFootageFilm` (async, what `renderFootageFilm` and the CLI
 run) does the same and resolves `transitions.jump: "auto"` from the frames, answering `{ edl, cuts }` where `cuts`
 lists each measured cut (`{ segment, difference, transition }`, `describeCutMeasures` for log lines). The measuring

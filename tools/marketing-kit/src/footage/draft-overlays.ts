@@ -40,6 +40,21 @@ import {
   getChipCoveredTimes,
   getChipParts,
   getChipTickPoints,
+  CHECKLIST_BOX_EM,
+  CHECKLIST_FILL_SECONDS,
+  CHECKLIST_TICK_LEAD,
+  CHECKLIST_TICK_SECONDS,
+  CHECKLIST_TICK_STROKE,
+  getChecklistLayout,
+  getStickerIconPolygons,
+  STICKER_RING_SHARE,
+  getProgressParts,
+  PROGRESS_FILL,
+  getObjectBoxArm,
+  getObjectBoxAt,
+  getObjectBoxBrackets,
+  getObjectBoxOpacity,
+  OBJECT_BOX_BRACKET,
   COUNTER_UNIT_GAP_EM,
   getCounterCard,
   getDrawnOverlayCard,
@@ -94,6 +109,7 @@ const SLIDE_MS = 300;
 const HIDDEN = "{\\1a&HFF&}";
 
 const r0 = (value: number): number => Math.round(value);
+const r3 = (value: number): number => Math.round(value * 1000) / 1000 || 0;
 
 /** An ASS colour for an override tag (`&HBBGGRR&`). */
 const toTagColor = (hex: string): string => `${toAssColor(hex).replace(/^&H../, "&H")}&`;
@@ -726,6 +742,7 @@ function getStackShapeEvents(overlay: Extract<ResolvedOverlay, { kind: "list" }>
  * its final place, each entering on its own second. A point after the first fades in from its second.
  */
 function getListEvents(overlay: Extract<ResolvedOverlay, { kind: "list" }>, context: DraftContext): string[] {
+  if (overlay.ticks !== undefined) return getChecklistEvents(overlay, overlay.ticks, context);
   const colors = getOverlayColors(overlay, context.brand);
   const { fontSize } = overlay;
   const pad = getOverlayPadding(overlay);
@@ -784,6 +801,61 @@ function getListEvents(overlay: Extract<ResolvedOverlay, { kind: "list" }>, cont
       return write(pos, align, [{ from, to: overlay.end, text: toAssText(line) }], withFadeEntrance(motion), clip);
     }),
   ];
+}
+
+/** A drawing's outline only, `stroke` px wide, in `colour` (libass grows a drawing's border outwards): its fill clear. */
+function getOutlineEvent(overlay: Pick<ResolvedOverlay, "start" | "end">, drawing: string, input: { colour: string; stroke: number; motion: DraftMotion; layer: number }): string {
+  const at = { isFirst: true, isLast: true, ms: toMs(overlay.end - overlay.start) };
+  const { position, rest } = getMotionTags(input.motion, { ...at, pos: { x: 0, y: 0 }, part: "card" });
+  return `Dialogue: ${input.layer},${toAssTime(overlay.start)},${toAssTime(overlay.end)},OverlayShape,,0,0,0,,{\\an7${position}${rest}\\1a&HFF&\\3c${toTagColor(input.colour)}\\bord${r3(input.stroke)}\\p1}${drawing}{\\p0}`;
+}
+
+/** A part drawn in from `start` (a filled box, a drawn tick) that keeps to its overlay's way out: a fade unless it leaves with none. */
+function getExitFade(motion: DraftMotion, fadeInMs = 0): string {
+  const out = motion.exit.kind === "none" ? 0 : motion.isSnappy ? r0(FADE_OUT_MS * 0.7) : FADE_OUT_MS;
+  return fadeInMs === 0 && out === 0 ? "" : `\\fad(${fadeInMs},${out})`;
+}
+
+/**
+ * A checklist (`getChecklistLayout`): its card with every point from its start, each point's box outlined in the accent
+ * (layer 4); from its tick the box fills with the accent (layer 5, over `CHECKLIST_FILL_SECONDS`) and its tick draws in
+ * from the left in the card's colour (layer 6), as a chip's tick does.
+ */
+function getChecklistEvents(overlay: Extract<ResolvedOverlay, { kind: "list" }>, ticks: readonly number[], context: DraftContext): string[] {
+  const colors = getOverlayColors(overlay, context.brand);
+  const { fontSize } = overlay;
+  const { card, rows } = getChecklistLayout(overlay);
+  const name = overlay.entrance === null || overlay.entrance === "type" ? "fade" : overlay.entrance;
+  const motion = getDraftMotion(overlay, name, card, context);
+  const stroke = fontSize * CHECKLIST_BOX_EM.stroke;
+  const radius = fontSize * CHECKLIST_BOX_EM.radius;
+  const step = fontSize * OVERLAY_LIST_LINE_HEIGHT;
+  const lead = (step - fontSize * OVERLAY_LINE_HEIGHT) / 2;
+  const shift = context.lineShift(OVERLAY_FONT_ROLES.list, fontSize, OVERLAY_LINE_HEIGHT);
+  const tags = `\\an7\\fs${context.toAssSize(OVERLAY_FONT_ROLES.list, fontSize)}${context.spacing(OVERLAY_LETTER_SPACING_EM.card, fontSize)}${getTextTags(overlay, colors, context, OVERLAY_FONT_ROLES.list)}`;
+  const events = getCardShapeEvents(overlay, card, fontSize, colors, motion, context);
+  rows.forEach((row, index) => {
+    const { box } = row;
+    // The outline inside the box, as the render's border is: the shape inset by the stroke, bordered outwards by it.
+    const inset = { left: box.left + stroke, top: box.top + stroke, width: box.width - 2 * stroke, height: box.height - 2 * stroke };
+    events.push(getOutlineEvent(overlay, getRoundedRectDrawing(inset, Math.max(0, radius - stroke)), { colour: colors.accent, stroke, motion, layer: 4 }));
+    events.push(...getTextEvents({ layer: 4, style: "OverlayPlain", pos: { x: row.textX, y: row.lineTop + lead + shift }, tags, steps: [{ from: overlay.start, to: overlay.end, text: toAssText(overlay.items[index] as string) }], motion }));
+    const at = ticks[index];
+    if (at === undefined || at >= overlay.end) return;
+    const filled = `Dialogue: 5,${toAssTime(at)},${toAssTime(overlay.end)},OverlayShape,,0,0,0,,{\\an7\\pos(0,0)${getExitFade(motion, toMs(CHECKLIST_FILL_SECONDS))}\\1c${toTagColor(colors.accent)}\\p1}${getRoundedRectDrawing(box, radius)}{\\p0}`;
+    const drawFrom = at + CHECKLIST_TICK_LEAD;
+    if (drawFrom >= overlay.end) {
+      events.push(filled);
+      return;
+    }
+    const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const points = getChipTickPoints({ centre, radius: box.width / 2 });
+    const clip = { x0: r0(box.left), y0: r0(box.top), x1: r0(box.left + box.width), y1: r0(box.top + box.height) };
+    const draw = `${toClip({ ...clip, x1: clip.x0 })}\\t(0,${toMs(CHECKLIST_TICK_SECONDS)},${toClip(clip)})`;
+    const tick = `Dialogue: 6,${toAssTime(drawFrom)},${toAssTime(overlay.end)},OverlayShape,,0,0,0,,{\\an7\\pos(0,0)${getExitFade(motion)}${draw}\\1c${toTagColor(colors.background)}\\p1}${getStrokeDrawing(points, box.width * CHECKLIST_TICK_STROKE)}{\\p0}`;
+    events.push(filled, tick);
+  });
+  return events;
 }
 
 /** An ASS alpha tag value for an opacity from 0 (clear) to 1 (solid). */
@@ -1157,6 +1229,86 @@ function getNoteEvents(overlay: Extract<ResolvedOverlay, { kind: "note" }>, cont
   return events;
 }
 
+/** A drawing turned by `tilt` degrees clockwise about `centre` (ASS turns counter-clockwise), with the overlay's motion. */
+function getTurnedShapeEvent(overlay: Pick<ResolvedOverlay, "start" | "end">, drawing: string, input: { colour: string; motion: DraftMotion; layer: number; centre: OverlayPoint; tilt: number }): string {
+  const at = { isFirst: true, isLast: true, ms: toMs(overlay.end - overlay.start) };
+  const { position, rest } = getMotionTags(input.motion, { ...at, pos: { x: 0, y: 0 }, part: "card" });
+  const turn = `\\org(${r0(input.centre.x)},${r0(input.centre.y)})\\frz${r3(-input.tilt)}`;
+  return `Dialogue: ${input.layer},${toAssTime(overlay.start)},${toAssTime(overlay.end)},OverlayShape,,0,0,0,,{\\an7${position}${rest}${turn}\\1c${toTagColor(input.colour)}\\p1}${drawing}{\\p0}`;
+}
+
+/** A sticker: its ring in the card's colour (layer 3), its accent badge (layer 4) and its icon in the card's colour (layer 5), turned by its tilt and popping about its middle. */
+function getStickerEvents(overlay: Extract<ResolvedOverlay, { kind: "sticker" }>, context: DraftContext): string[] {
+  const colors = getOverlayColors(overlay, context.brand);
+  const { box, tilt } = overlay;
+  const motion = getDraftMotion(overlay, overlay.entrance ?? "pop", box, context);
+  const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  const radius = box.width / 2;
+  const turned = (drawing: string, colour: string, layer: number) => getTurnedShapeEvent(overlay, drawing, { colour, motion, layer, centre, tilt });
+  return [
+    turned(getCircleDrawing(centre, radius), colors.background, 3),
+    turned(getCircleDrawing(centre, radius * (1 - STICKER_RING_SHARE)), colors.accent, 4),
+    turned(getStickerIconPolygons(overlay).map((polygon) => getPolygonDrawing(polygon)).join(" "), colors.background, 5),
+  ];
+}
+
+/**
+ * A progress mark: its card (layer 3), its bar's track in the text colour at a quarter (layer 4), its accent fill
+ * clipped from the step before to this one along the render's ease (layer 5), and its count in the middle of its line.
+ */
+function getProgressEvents(overlay: Extract<ResolvedOverlay, { kind: "progress" }>, context: DraftContext): string[] {
+  const colors = getOverlayColors(overlay, context.brand);
+  const { box, fontSize } = overlay;
+  const motion = getDraftMotion(overlay, overlay.entrance ?? "fade", box, context);
+  const parts = getProgressParts(overlay);
+  const { track } = parts;
+  const bar = getRoundedRectDrawing(track, track.height / 2);
+  const at = { isFirst: true, isLast: true, ms: toMs(overlay.end - overlay.start) };
+  const { position, rest } = getMotionTags(motion, { ...at, pos: { x: 0, y: 0 }, part: "card" });
+  const time = `${toAssTime(overlay.start)},${toAssTime(overlay.end)}`;
+  const reach = (share: number) => ({ x0: r0(track.left), y0: r0(track.top), x1: r0(track.left + track.width * share), y1: r0(track.top + track.height) });
+  const fillFrom = toMs(PROGRESS_FILL.delay);
+  const fill = `${toClip(reach(parts.from))}${getEasedClipTags(reach(parts.from), reach(parts.to), { fromMs: fillFrom, toMs: fillFrom + toMs(PROGRESS_FILL.seconds), ease: PROGRESS_FILL.ease })}`;
+  return [
+    ...getCardShapeEvents(overlay, box, fontSize, colors, motion, context),
+    `Dialogue: 4,${time},OverlayShape,,0,0,0,,{\\an7${position}${rest}\\1c${toTagColor(colors.foreground)}\\1a${toAssAlpha(0.25)}\\p1}${bar}{\\p0}`,
+    `Dialogue: 5,${time},OverlayShape,,0,0,0,,{\\an7${position}${rest}${fill}\\1c${toTagColor(colors.accent)}\\p1}${bar}{\\p0}`,
+    ...getTextEvents({
+      layer: 6,
+      style: "OverlayPlain",
+      pos: { x: parts.textCentre.x, y: parts.textCentre.y + context.middleShift("heading", fontSize) },
+      tags: `\\an5\\fs${context.toAssSize("heading", fontSize)}${context.spacing(OVERLAY_LETTER_SPACING_EM.card, fontSize)}${getTextTags(overlay, colors, context, "heading")}`,
+      steps: [{ from: overlay.start, to: overlay.end, text: toAssText(parts.text) }],
+      motion,
+    }),
+  ];
+}
+
+/**
+ * An object box: its four accent corner brackets (`getObjectBoxBrackets`) at the rectangle and opacity of each film
+ * frame (`getObjectBoxAt`, `getObjectBoxOpacity`), one event per frame that differs, as the render's linear tween.
+ */
+function getObjectBoxEvents(overlay: Extract<ResolvedOverlay, { kind: "object_box" }>, context: DraftContext): string[] {
+  const { accent } = getOverlayColors(overlay, context.brand);
+  const stroke = OBJECT_BOX_BRACKET.stroke * context.scale;
+  const arm = getObjectBoxArm(overlay, context.scale);
+  const steps = getFrameSteps({
+    start: overlay.start,
+    end: overlay.end,
+    fps: FOOTAGE_FPS,
+    valueAt: (seconds) => {
+      const brackets = getObjectBoxBrackets(getObjectBoxAt(overlay, seconds), arm).map((points) => getStrokeDrawing(points, stroke));
+      return `${toAssAlpha(getObjectBoxOpacity(overlay, seconds))}|${brackets.join(" ")}`;
+    },
+  });
+  return steps.flatMap((step) => {
+    const [alpha, drawing] = step.text.split("|") as [string, string];
+    // A frame it is clear in draws nothing.
+    if (alpha === "&HFF&") return [];
+    return [`Dialogue: 3,${toAssTime(step.from)},${toAssTime(step.to)},OverlayShape,,0,0,0,,{\\an7\\pos(0,0)\\1c${toTagColor(accent)}\\1a${alpha}\\p1}${drawing}{\\p0}`];
+  });
+}
+
 /** An end word: one big handwritten line at the top, no card, white with a soft shadow, its letters dropping in (or its own entrance). */
 function getEndWordEvents(overlay: Extract<ResolvedOverlay, { kind: "end_word" }>, context: DraftContext): string[] {
   const name = overlay.entrance ?? "drop";
@@ -1214,6 +1366,9 @@ export function buildDraftOverlayEvents(
     if (overlay.kind === "keyword" || overlay.kind === "lower_third" || overlay.kind === "list") return getSideTextEvents(overlay, context);
     if (overlay.kind === "note") return getNoteEvents(overlay, context);
     if (overlay.kind === "end_word") return getEndWordEvents(overlay, context);
+    if (overlay.kind === "sticker") return getStickerEvents(overlay, context);
+    if (overlay.kind === "progress") return getProgressEvents(overlay, context);
+    if (overlay.kind === "object_box") return getObjectBoxEvents(overlay, context);
     return getCardEvents(overlay, context);
   });
 }

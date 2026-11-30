@@ -2932,6 +2932,37 @@
             "minimum": 0,
             "maximum": 60
           },
+          "overlaySpacingByKind": {
+            "description": "A kind's own spacing in place of overlayMinSpacing (e.g. punch_in: 0); two neighbours keep the smaller of their kinds' spacings.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "punch_in",
+                "keyword",
+                "lower_third",
+                "list",
+                "arrow",
+                "highlight",
+                "hook_title",
+                "search_bar",
+                "place_card",
+                "counter",
+                "date_stamp",
+                "note",
+                "end_word",
+                "sticker",
+                "progress",
+                "object_box"
+              ]
+            },
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 60,
+              "description": "Seconds between this kind and its neighbours (0-60)."
+            }
+          },
           "captionPreset": {
             "description": "Keeps a 9:16 film's captions inside a platform's safe zone: reels, shorts, tiktok or all; without it, layout decides.",
             "type": "string",

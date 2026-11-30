@@ -21,7 +21,8 @@ import type { EdlSfx } from "./sound-effect-schema.js";
 
 /**
  * The moments a sound can sit on: each transition but the plain cut, each overlay kind's entrance (a note's split by
- * its look), every later point of a list (`list`, as its entrance), and a note's drawn tick.
+ * its look), every later point of a list (`list`, as its entrance), a note's drawn tick, and each tick of a checklist
+ * (`list_tick`; its entrance is `list`).
  */
 export const SOUND_EFFECT_MOMENTS = [
   "whoosh",
@@ -53,6 +54,10 @@ export const SOUND_EFFECT_MOMENTS = [
   "note_strip",
   "note_tick",
   "end_word",
+  "sticker",
+  "progress",
+  "object_box",
+  "list_tick",
 ] as const;
 
 export type SoundEffectMoment = (typeof SOUND_EFFECT_MOMENTS)[number];
@@ -136,6 +141,7 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 
 /** The moments an overlay's sounds sit on, each with its film second. */
 function getOverlayMoments(overlay: ResolvedOverlay): { moment: SoundEffectMoment; at: number }[] {
+  if (overlay.kind === "list" && overlay.ticks !== undefined) return [{ moment: "list", at: overlay.start }, ...overlay.ticks.map((at) => ({ moment: "list_tick" as const, at }))];
   if (overlay.kind === "list") return getListItemTimes(overlay).filter((at, index, times) => times.indexOf(at) === index).map((at) => ({ moment: "list", at }));
   if (overlay.kind === "note") {
     const entrance = { moment: overlay.noteStyle === "strip" ? ("note_strip" as const) : ("note_card" as const), at: overlay.start };

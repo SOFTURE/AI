@@ -637,9 +637,10 @@ export interface DraftSegmentPlan {
   origin: CameraAnchor;
   /**
    * The EDL's `punch_in` overlays in this segment, in frames from its start: each multiplies the zoom by up to `scale`,
-   * rising over `ease` frames from `from` and falling over the last `ease` of its `frames` (linear, the render eases).
+   * rising over `ease` frames from `from` and falling over the last `ease` of its `frames` (linear, the render eases);
+   * a tilted one turns the picture by up to `tilt` degrees (clockwise) with the same rise and fall.
    */
-  punches: { from: number; frames: number; ease: number; scale: number }[];
+  punches: { from: number; frames: number; ease: number; scale: number; tilt?: number }[];
 }
 
 /** A drawn transition as the draft plays it: its kind, frames and style. */
@@ -692,6 +693,7 @@ export function planFootageDraft(film: Pick<FootageFilm, "edit">, edl: Edl, over
                 frames: Math.round((overlay.end - overlay.start) * FOOTAGE_FPS),
                 ease: Math.max(1, Math.round(overlay.ease * FOOTAGE_FPS)),
                 scale: overlay.scale,
+                ...(overlay.tilt === undefined ? {} : { tilt: overlay.tilt }),
               },
             ]
           : [],
@@ -724,14 +726,36 @@ function buildPictureFilters(plan: DraftSegmentPlan, draft: Frame): string[] {
             : null;
   if (plan.punches.length > 0) {
     // The segment's own zoom (an eased cut, a camera, Ken Burns, a stutter or still) times each punch-in's rise, hold and fall.
-    const lifts = plan.punches.map((punch) => `${r4(punch.scale - 1)}*max(0,min(min(1,(on-${punch.from})/${punch.ease}),(${punch.from + punch.frames}-on)/${punch.ease}))`);
-    return [zoompan(`(${own ?? String(plan.scale)})*(1+${lifts.join("+")})`)];
+    const rise = (punch: DraftSegmentPlan["punches"][number], frame: string) => `max(0,min(min(1,(${frame}-${punch.from})/${punch.ease}),(${punch.from + punch.frames}-${frame})/${punch.ease}))`;
+    const lifts = plan.punches.map((punch) => `${r4(punch.scale - 1)}*${rise(punch, "on")}`);
+    const zoom = `(${own ?? String(plan.scale)})*(1+${lifts.join("+")})`;
+    const tilted = plan.punches.filter((punch) => punch.tilt !== undefined);
+    if (tilted.length === 0) return [zoompan(zoom)];
+    return getTiltedPictureFilters({ zoom, origin, draft, angle: (frame) => `(${tilted.map((punch) => `${r4((((punch.tilt as number) * Math.PI) / 180))}*${rise(punch, frame)}`).join("+")})` });
   }
   if (own !== null) return [zoompan(own)];
   if (plan.scale !== 1) {
     return [`crop=iw/${plan.scale}:ih/${plan.scale}:(iw-iw/${plan.scale})*${origin.x}:(ih-ih/${plan.scale})*${origin.y}`, `scale=${size}`];
   }
   return [`scale=${size}`];
+}
+
+/**
+ * A tilted punch-in's picture: the source turned by `angle` (radians, clockwise, per frame), then zoomed about `origin`
+ * as before. The render turns and zooms about the same origin; turning and zooming about one point commute, so the
+ * draft turns the source first (ffmpeg's `rotate` turns about the middle) and moves `zoompan`'s window by what the
+ * turn about the middle puts the origin off, `(I - R)(O - C)`. The punch-in's tilt is lowered to what its zoom covers,
+ * so the window never reaches the turned source's black corners.
+ */
+function getTiltedPictureFilters(input: { zoom: string; origin: CameraAnchor; draft: Frame; angle: (frame: string) => string }): string[] {
+  const { origin, draft } = input;
+  const a = input.angle("on");
+  const v = { x: `(${r4(origin.x - 0.5)}*iw)`, y: `(${r4(origin.y - 0.5)}*ih)` };
+  const shift = { x: `((1-cos(${a}))*${v.x}+sin(${a})*${v.y})`, y: `((1-cos(${a}))*${v.y}-sin(${a})*${v.x})` };
+  return [
+    `rotate=a='${input.angle("n")}'`,
+    `zoompan=z='${input.zoom}':x='(iw-iw/zoom)*${origin.x}-${shift.x}':y='(ih-ih/zoom)*${origin.y}-${shift.y}':d=1:s=${draft.width}x${draft.height}:fps=${FOOTAGE_FPS}`,
+  ];
 }
 
 /**

@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.49.0
+
+- **More overlay animations** (README, "More overlay animations"): a `checklist` list layout whose boxes fill and tick
+  on the points' words, a `sticker` (a drawn icon on a round badge that pops in, `OVERLAY_STICKER_ICONS`), a
+  `progress` mark (`value/total` over a filling bar in a corner, outside the one-at-a-time rule but never on what
+  shows with it), an `object_box` (corner brackets moving linearly from `anchor` to `anchor_to`), and `style.tilt` on
+  a `punch_in` (up to 4 degrees, lowered to what the zoom covers). The draft draws each like the render.
+- `overlaySpacingByKind` on a footage film: a kind's own spacing; two neighbours keep the smaller one.
+- Sound moments `sticker`, `progress`, `object_box`, `list_tick`.
+- An EDL without them renders exactly as before.
+
 ## 0.48.0
 
 - **Seven more drawn transitions (RMA-6 of an adopting app):** `zoom_blur`, `slide`, `push`, `glitch`, `light_leak`,
