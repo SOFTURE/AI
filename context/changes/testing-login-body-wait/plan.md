@@ -20,4 +20,4 @@
 - Released as a patch: a behaviour fix with no API change.
 
 ## Progress
-- [ ] Phase 1: wait for the body (TDD)
+- [x] Phase 1: wait for the body (TDD) (6e7fe29; red first: the new browser test failed at `toHaveCount(0)` after 5000 ms with the busy button still present (14 polls); after: `npx vitest run foundation/testing` 13 files, 179 passed; typecheck, ESLint, language gate and the testing build pass)
