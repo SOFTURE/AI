@@ -13,7 +13,7 @@ import type { TtsResult } from "../voice/provider.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { checkMusicFileType, describeAudioProbe, probeAudio } from "./audio.js";
 import { prepareClipSounds, type SpeechPeaks, type SpeechPreGain } from "./clip-sound.js";
-import { readCachedTranscript, writeCacheFile, writeTranscript } from "./cache.js";
+import { hashFile, readCachedTranscript, writeCacheFile, writeTranscript } from "./cache.js";
 import { composeFootage, getFootageFilmSeconds, getFootageSfxCues } from "./compose.js";
 import { getCaptionHighlight } from "./caption-highlight.js";
 import { getOverlayTextsByRole, isHandFontNeeded, resolveEdlOverlays } from "./overlays.js";
@@ -50,6 +50,7 @@ import {
 } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { FOOTAGE_FPS, normalizeFootage, type Frame, type NormalizeEncoder } from "./normalize.js";
+import { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip } from "./normalize-cache.js";
 import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildPictureConcatArgs, buildPictureList, buildPicturePieceArgs, getPictureFrames, planFootagePicture } from "./picture.js";
@@ -155,6 +156,13 @@ export interface FootageRunOptions {
    */
   normalize?: NormalizeEncoder;
   /**
+   * The folder of normalized clips shared across films (`normalize-cache.ts`), or a function naming it per clip (an
+   * app that removes a clip's entries with the clip keeps them in the clip's own folder). A clip the build folder
+   * lacks is taken from there when it holds the same source bytes with the same trim, fit and frame, and stored there
+   * after it is normalized. Absent: every film normalizes its own clips, as before.
+   */
+  normalizeCacheDir?: string | ((clip: FootageClip) => string);
+  /**
    * Called when an ffmpeg step fails, before the run throws, with exactly what ran: the arguments, the folder, the
    * whole stderr and the inputs (`FfmpegFailure`). A promise is awaited, so `writeFfmpegFailure` can keep it for a
    * person to run again. Every failure also gets one `log` line with the step and its full command.
@@ -176,6 +184,12 @@ export interface PreparedClip {
   file: string;
   /** Seconds after the trim. */
   duration: number;
+  /**
+   * How the shared cache served this run (`FootageRunOptions.normalizeCacheDir`): `hit` when the normalized clip came
+   * from it, `stored` when it was normalized now and stored there. Absent without the cache, or when the build folder
+   * already held the clip.
+   */
+  normalizeCache?: { key: string; outcome: "hit" | "stored" };
 }
 
 
@@ -256,14 +270,17 @@ function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): str
 }
 
 /** Downloads URL clips, probes every clip (all problems at once) and a local music file, normalizes each clip that changed. */
-export function prepareFootage(film: FootageFilm, options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "onFfmpegFailure">): Promise<FootageResult<PreparedClip[]>> {
+export function prepareFootage(
+  film: FootageFilm,
+  options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir" | "onFfmpegFailure">,
+): Promise<FootageResult<PreparedClip[]>> {
   return withFfmpegFailureReporting(getFfmpegReporting(options), () => runPrepareFootage(film, options));
 }
 
 /** The body of `prepareFootage`, inside its ffmpeg failure reporting. */
 async function runPrepareFootage(
   film: FootageFilm,
-  options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize">,
+  options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir">,
 ): Promise<FootageResult<PreparedClip[]>> {
   const { buildDir, log, signal } = options;
   if (film.clips.length === 0) return err(`footage film ${film.id} has no clips.`, { kind: "input" });
@@ -303,14 +320,34 @@ async function runPrepareFootage(
     progress(index, 0);
     // The stamp goes first, so a normalize stopped half-way never leaves a stamp that vouches for a partial clip.
     rmSync(stampPath, { force: true });
-    await normalizeFootage(
-      { clip: clip.clip, file: clip.source, probe: clip.probe, frame, output: clip.file, ...(options.normalize === undefined ? {} : { encoder: options.normalize }) },
-      { ...(signal === undefined ? {} : { signal }), onSeconds: (seconds) => progress(index, seconds) },
-    );
+    const cachePath = await getNormalizedCacheEntry(clip, frame, options.normalizeCacheDir);
+    if (cachePath !== null && restoreNormalizedClip(cachePath.path, clip.file)) {
+      clip.normalizeCache = { key: cachePath.key, outcome: "hit" };
+      log(`normalize: clip ${clip.clip.id} from the shared cache (${cachePath.key})`);
+    } else {
+      // A clip restored earlier is a hard link to a cache entry: ffmpeg would write through it, so the old file goes.
+      rmSync(clip.file, { force: true });
+      await normalizeFootage(
+        { clip: clip.clip, file: clip.source, probe: clip.probe, frame, output: clip.file, ...(options.normalize === undefined ? {} : { encoder: options.normalize }) },
+        { ...(signal === undefined ? {} : { signal }), onSeconds: (seconds) => progress(index, seconds) },
+      );
+      if (cachePath !== null) {
+        storeNormalizedClip(clip.file, cachePath.path);
+        clip.normalizeCache = { key: cachePath.key, outcome: "stored" };
+      }
+    }
     writeFileSync(stampPath, stamp);
     progress(index, clip.duration);
   }
   return ok(prepared);
+}
+
+/** The shared cache's entry for a clip (`normalize-cache.ts`): its key and path; null without the cache. */
+async function getNormalizedCacheEntry(clip: PreparedClip, frame: Frame, cacheDir: FootageRunOptions["normalizeCacheDir"]): Promise<{ key: string; path: string } | null> {
+  if (cacheDir === undefined) return null;
+  const dir = typeof cacheDir === "string" ? cacheDir : cacheDir(clip.clip);
+  const key = getNormalizedCacheKey({ version: NORMALIZE_VERSION, sha256: await hashFile(clip.source), trim: clip.clip.trim, fit: clip.clip.fit, frame });
+  return { key, path: getNormalizedCachePath(dir, key) };
 }
 
 /** The cache identity of a clip's source part: its bytes and its trim. */

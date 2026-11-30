@@ -547,6 +547,7 @@ export {
   type NormalizeInput,
   type X264Preset,
 } from "./footage/normalize.js";
+export { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip, type NormalizedCacheKeyParts } from "./footage/normalize-cache.js";
 export { ensureToneMapLut, getToneMapLutName, getToneMapTransfer, TONE_MAP_LUT_SIZE, type ToneMapTransfer } from "./footage/tonemap-lut.js";
 export {
   describePaidSteps,

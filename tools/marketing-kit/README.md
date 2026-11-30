@@ -635,7 +635,10 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   made into one intermediate format: the film's frame (`format`: 9:16 1080×1920, 1:1 or 16:9) at 30 fps, upright
   (a phone's rotation applied), SDR BT.709 (HDR from PQ, HLG or Dolby Vision tone-mapped with zscale, so an iPhone clip
   is not washed out), 48 kHz stereo sound (silence for a clip without). A clip is normalized again only when it or
-  its settings change. Frames are dropped to 30 fps and scaled to the frame (covered and cropped, or fitted for the
+  its settings change. With `normalizeCacheDir` (a folder, or a function naming one per clip) the normalized clips are
+  shared across films: a clip the build lacks is taken from there when it holds the same source bytes (SHA-256) with
+  the same trim, fit and frame, as a hard link (a copy across file systems), and a clip normalized now is stored there
+  (`PreparedClip.normalizeCache` says `hit` or `stored`). The app owns the folder and removes an entry with its clip. Frames are dropped to 30 fps and scaled to the frame (covered and cropped, or fitted for the
   blur) before the HDR tone map, so it runs on frame-sized pictures. The tone map is the Hable curve applied through
   a 3D LUT (`lut3d`, 65 points, 16-bit): the first HDR clip of a transfer makes the LUT once in the build's `clips/`
   folder (`tonemap-v1-<transfer>.cube`, about 7 MB, 0.2 s) by running the float chain over every lattice point.
