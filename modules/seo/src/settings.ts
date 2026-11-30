@@ -8,6 +8,9 @@ export interface SeoRoutes {
   readonly indexNowKey: string;
 }
 
+/** The module's routes: the manifest declares them, a static site reads them from here. */
+export const SEO_ROUTES = { sitemap: "/sitemap.xml", indexNowKey: "/indexnow-key.txt" } as const satisfies SeoRoutes;
+
 export interface SeoSettings {
   /** Scheme and host (and port) of the public site, after the canonical host rule. */
   readonly siteOrigin: string;

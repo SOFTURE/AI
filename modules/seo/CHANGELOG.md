@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
+## Unreleased
+
+- Static sites (#1539): `resolveStaticSeoSettings({ origin, ...seoOptions })` resolves the settings without
+  `softure.config.ts`; `formatRobotsTxt(robots)` and `formatSitemapXml(urls)` write the text Next writes for the same
+  objects (the sitemap URL XML-escaped); `buildSeoHeadTags(page, settings)` and `renderSeoHead(page, settings)` give
+  a page's title, description, canonical, Open Graph, Twitter card, robots `noindex` and JSON-LD scripts, escaped;
+  `serializeJsonLd(data)`; `SEO_ROUTES`. All in the root entry, framework-free and Workers-safe.
+  - Migrate: nothing. A static site that writes these files by hand can replace that code (README, "Static sites").
+
 ## 0.2.3
 
 - Runs on Cloudflare Workers (runtime-providers RP-7): the manifest lists `runtimes: ["node", "workers"]` and the
