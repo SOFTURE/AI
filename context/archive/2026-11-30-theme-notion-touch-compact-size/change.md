@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-touch-compact-size
 title: "theme-notion: a responsive control size, touch on a phone and compact from md up (issue #1536)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1536
 branch: claude/project-thread-d6rti5
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -34,3 +35,10 @@ adopting app repeats that override 16 times across about 9 files.
 
 ## Notes
 - frame skipped: the issue names the gap and the proposed size.
+- Archived 2026-11-30: `touch-compact` sizes ship in theme-notion with tests, gallery, README and the Design System artifact (v115-116).
+
+## Done
+`Button` sizes `touch-compact` and `icon-touch-compact` and `SelectTrigger size="touch-compact"`: the 44 px touch target
+below `md`, the theme's 28 px control from `md` up; `AlertDialogAction` and `AlertDialogCancel` take them through
+their `size`. Tests, gallery, fixture, visual baselines, README, CHANGELOG `Unreleased`, the Design System artifact
+(v115-116). An app drops its `md:h-7 md:px-2.5` overrides.
