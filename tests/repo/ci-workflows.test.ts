@@ -55,6 +55,15 @@ describe.each(["ci.yml", "e2e.yml"])("%s", (name) => {
 });
 
 describe("ci.yml", () => {
+  // A tag release skips its gates only when its commit has a successful master run (scripts/release/master-gates.mjs).
+  // One shared master group let the next merge cancel that run, and the release repeated the gates for 25 minutes.
+  it("gives every push to master a group of its own, so no master run is cancelled", () => {
+    expect(readWorkflow("ci.yml").concurrency?.group).toBe(
+      "${{ github.event_name == 'push' && format('ci-master-{0}', github.sha) || " +
+        "format('ci-{0}', github.event.pull_request.number || github.ref) }}",
+    );
+  });
+
   it("has no paths filter: its repository tests guard the Markdown too", () => {
     const workflow = readWorkflow("ci.yml");
     for (const trigger of Object.values(workflow.on)) {
