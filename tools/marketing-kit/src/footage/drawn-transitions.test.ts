@@ -14,6 +14,8 @@ import {
   STUTTER_SCALE,
   buildDrawnTransitionFilters,
   getCardFrame,
+  getDrawnTransitionStyle,
+  getMatchOffset,
   getTransitionOverlapFrames,
   isDrawnTransition,
   type DrawnTransition,
@@ -40,8 +42,9 @@ const clips = [
 
 describe("drawn transitions", () => {
   it("names the drawn transitions and their frames", () => {
-    expect(DRAWN_TRANSITIONS).toEqual(["whip", "card", "paper"]);
-    expect(DRAWN_TRANSITION_FRAMES).toEqual({ whip: 14, card: 13, paper: 12 });
+    expect(DRAWN_TRANSITIONS).toEqual(["whip", "card", "paper", "zoom_blur", "slide", "push", "glitch", "light_leak", "spin", "match_cut"]);
+    expect(DRAWN_TRANSITION_FRAMES).toEqual({ whip: 14, card: 13, paper: 12, zoom_blur: 10, slide: 12, push: 12, glitch: 6, light_leak: 14, spin: 12, match_cut: 8 });
+    expect(isDrawnTransition("match_cut")).toBe(true);
     expect(isDrawnTransition("whip")).toBe(true);
     expect(isDrawnTransition("fade")).toBe(false);
     expect(isDrawnTransition("stutter")).toBe(false);
@@ -96,12 +99,89 @@ describe("drawn transitions", () => {
     expect(filters).toContain("if(lt(");
     expect(filters.endsWith("format=yuv420p,setsar=1,settb=1/30,setpts=N[o]")).toBe(true);
   });
+
+  it("builds a zoom blur of 5 outgoing frames zooming in to 130 % and 5 incoming ones settling back, blurred about the cut", () => {
+    const filters = buildDrawnTransitionFilters({ kind: "zoom_blur", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "z" });
+    expect(filters[0]).toBe("[a]trim=end_frame=5,setpts=PTS-STARTPTS,zoompan=z='1+0.3*pow(on/4,2)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=1080x1920:fps=30,gblur=sigma=2.16:enable='eq(n,1)',gblur=sigma=6.48:enable='eq(n,2)',gblur=sigma=14.04:enable='eq(n,3)',gblur=sigma=25.92:enable='eq(n,4)',settb=1/30,setpts=N[zout]");
+    expect(filters[1]).toContain("[b]trim=start_frame=5:end_frame=10,setpts=PTS-STARTPTS,zoompan=z='1.3-0.3*(1-pow(1-on/4,2))'");
+    expect(filters[1]).not.toContain("enable='eq(n,4)'");
+    expect(filters[2]).toBe("[zout][zin]concat=n=2:v=1:a=0,format=yuv420p,setsar=1,settb=1/30,setpts=N[o]");
+  });
+
+  it("slides the incoming shot in from the side its direction names, eased out, left by default", () => {
+    const slide = (direction?: "left" | "right" | "up" | "down"): string => buildDrawnTransitionFilters({ kind: "slide", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "s", ...(direction === undefined ? {} : { direction }) }).at(-1) as string;
+    const rest = "(1-(1-pow(1-(n+1)/12,2)))";
+    expect(slide()).toBe(`[sunder][sover]overlay=x='W*${rest}':y='0':eval=frame,format=yuv420p,setsar=1,settb=1/30,setpts=N[o]`);
+    expect(slide("right")).toContain(`overlay=x='-W*${rest}':y='0'`);
+    expect(slide("up")).toContain(`overlay=x='0':y='H*${rest}'`);
+    expect(slide("down")).toContain(`overlay=x='0':y='-H*${rest}'`);
+  });
+
+  it("pushes the outgoing shot out with the incoming one beside it, in the direction named", () => {
+    const push = (direction: "left" | "right" | "up" | "down"): string => buildDrawnTransitionFilters({ kind: "push", direction, outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "p" }).at(-1) as string;
+    const eased = "(1-pow(1-(n+1)/12,2))";
+    expect(push("left")).toBe(`[po][pi]hstack,crop=w=1080:h=1920:x='1080*${eased}':y=0,format=yuv420p,setsar=1,settb=1/30,setpts=N[o]`);
+    expect(push("right")).toBe(`[pi][po]hstack,crop=w=1080:h=1920:x='1080*(1-${eased})':y=0,format=yuv420p,setsar=1,settb=1/30,setpts=N[o]`);
+    expect(push("up")).toBe(`[po][pi]vstack,crop=w=1080:h=1920:x=0:y='1920*${eased}',format=yuv420p,setsar=1,settb=1/30,setpts=N[o]`);
+    expect(push("down")).toBe(`[pi][po]vstack,crop=w=1080:h=1920:x=0:y='1920*(1-${eased})',format=yuv420p,setsar=1,settb=1/30,setpts=N[o]`);
+  });
+
+  it("builds a glitch of 3 outgoing and 3 incoming frames, each shifted and colour-split, the last one clean", () => {
+    const filters = buildDrawnTransitionFilters({ kind: "glitch", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "g" });
+    expect(filters[0]).toBe("[a]trim=end_frame=3,setpts=PTS-STARTPTS,format=yuv420p,settb=1/30,setpts=N[gout]");
+    expect(filters[1]).toBe("[b]trim=start_frame=3:end_frame=6,setpts=PTS-STARTPTS,format=yuv420p,settb=1/30,setpts=N[gin]");
+    expect(filters[3]).toContain("crop=w=1080:h=1920:x='1080*if(eq(n,0),0.02,if(eq(n,1),0.94,if(eq(n,2),0.11,if(eq(n,3),0.92,if(eq(n,4),0.035,if(eq(n,5),0,0))))))':y=0");
+    expect(filters[3]).toContain("rgbashift=rh=-9:bh=9:enable='eq(n,0)'");
+    expect(filters[3]).toContain("rgbashift=rh=-38:bh=38:enable='eq(n,2)'");
+    expect(filters[3]).not.toContain("enable='eq(n,5)'");
+  });
+
+  it("dissolves under a warm flare for a light leak, the flare strongest mid-transition and gone on the last frame", () => {
+    const filters = buildDrawnTransitionFilters({ kind: "light_leak", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "l" });
+    expect(filters[0]).toBe("color=c=0xFFB060:s=1080x1920:r=30,trim=end_frame=14,format=yuv420p,settb=1/30,setpts=N[lleak]");
+    expect(filters[3]).toBe("[lover][lunder]blend=all_expr='A*(0.5-0.5*cos(PI*(N+1)/14))+B*(1-(0.5-0.5*cos(PI*(N+1)/14)))'[lmixed]");
+    expect(filters[4]).toContain("0.8*sin(PI*(N+1)/14)*max(0,min(1,1.25-X/W-0.5*Y/H))");
+  });
+
+  it("turns the outgoing shot away and the incoming one back for a spin, zoomed to keep the corners filled", () => {
+    const filters = buildDrawnTransitionFilters({ kind: "spin", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "r" });
+    expect(filters[0]).toContain("rotate=a='0.2094*pow(n/5,2)':c=black:ow=iw:oh=ih,zoompan=z='cos(0.2094*pow(on/5,2))+1.7778*sin(abs(0.2094*pow(on/5,2)))'");
+    expect(filters[1]).toContain("[b]trim=start_frame=6:end_frame=12,");
+    expect(filters[1]).toContain("rotate=a='-0.2094*pow(1-(n+1)/6,2)'");
+    // A landscape frame takes its own ratio.
+    expect(buildDrawnTransitionFilters({ kind: "spin", outgoing: "a", incoming: "b", output: "o", frame: { width: 1920, height: 1080 }, prefix: "r" })[0]).toContain("+1.7778*sin(");
+  });
+
+  it("lays a match cut's incoming subject on the outgoing one's and eases it home, or dissolves without a match", () => {
+    const match = { from: { x: 0.3, y: 0.4 }, to: { x: 0.6, y: 0.5 } };
+    expect(getMatchOffset(match, FRAME)).toEqual({ x: -324, y: -192 });
+    expect(getMatchOffset(undefined, FRAME)).toEqual({ x: 0, y: 0 });
+    const filters = buildDrawnTransitionFilters({ kind: "match_cut", match, outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "m" });
+    expect(filters[2]).toBe("[mu1][min]overlay=x='-324*(1-(1-pow(1-(n+1)/8,2)))':y='-192*(1-(1-pow(1-(n+1)/8,2)))':eval=frame[mmoved]");
+    expect(filters[3]).toBe("[mmoved][mu2]blend=all_expr='A*min(1,(N+1)/7)+B*(1-min(1,(N+1)/7))',format=yuv420p,setsar=1,settb=1/30,setpts=N[o]");
+    expect(buildDrawnTransitionFilters({ kind: "match_cut", outgoing: "a", incoming: "b", output: "o", frame: FRAME, prefix: "m" })[2]).toContain("overlay=x='0*");
+  });
+
+  it("keeps only the style fields a segment sets", () => {
+    expect(getDrawnTransitionStyle({})).toEqual({});
+    expect(getDrawnTransitionStyle({ direction: "up" })).toEqual({ direction: "up" });
+    const match = { from: { x: 0.1, y: 0.2 }, to: { x: 0.3, y: 0.4 } };
+    expect(getDrawnTransitionStyle({ match })).toEqual({ match });
+  });
 });
 
 describe("the EDL with drawn transitions and a stutter", () => {
   it("accepts each drawn transition and a stutter on a long enough segment", () => {
     for (const transition of [...DRAWN_TRANSITIONS, "stutter"] as const) expect(validateEdl(twoShots(transition), clips, "street")).toEqual([]);
     expect(validateEdl(twoShots("stutter", { camera: { from: 1.4, to: 1.4, ease: "linear" } }), clips, "street")).toEqual([]);
+  });
+
+  it("accepts a direction on a slide or a push and a match on a match cut, and refuses them on any other transition", () => {
+    expect(validateEdl(twoShots("slide", { direction: "up" }), clips, "street")).toEqual([]);
+    expect(validateEdl(twoShots("push", { direction: "right" }), clips, "street")).toEqual([]);
+    expect(validateEdl(twoShots("match_cut", { match: { from: { x: 0.5, y: 0.4 }, to: { x: 0.4, y: 0.4 } } }), clips, "street")).toEqual([]);
+    expect(validateEdl(twoShots("whip", { direction: "up" }), clips, "street")).toEqual(["segments[1].direction: only a slide or a push moves towards a direction; this segment starts on a whip"]);
+    expect(validateEdl(twoShots("cut", { match: { from: { x: 0.5, y: 0.4 }, to: { x: 0.4, y: 0.4 } } }), clips, "street")).toEqual(["segments[1].match: only a match_cut lays its subject on the last shot's; this segment starts on a cut"]);
   });
 
   it("refuses a drawn transition longer than its segment", () => {
@@ -244,6 +324,36 @@ describe.skipIf(!hasFfmpeg)("drawn transitions with ffmpeg: the draft and the re
     expect(diff(drafted[60 + frames + 2], streetFrames[frames + 2])).toBeLessThan(4);
   }, 120_000);
 
+  it.each([
+    ["slide", { direction: "right" }],
+    ["slide", { direction: "down" }],
+    ["push", { direction: "up" }],
+    ["match_cut", { match: { from: { x: 0.3, y: 0.4 }, to: { x: 0.7, y: 0.5 } } }],
+  ] as const)("draws a %s with its style %j alike in the draft and the picture, ending on the incoming shot", (kind, style) => {
+    dir = mkdtempSync(join(tmpdir(), "drawn-"));
+    const files = { talk: make("talk", "testsrc2"), street: make("street", "smptehdbars") };
+    const speech = join(dir, "speech.m4a");
+    expect(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "4", "-c:a", "aac", speech]).status).toBe(0);
+    const edl = twoShots(kind, style);
+    const frames = DRAWN_TRANSITION_FRAMES[kind];
+    const draftFile = join(dir, "draft.mp4");
+    const draft = spawnSync("ffmpeg", buildFootageDraftArgs({ film: {}, edl, clips: files, speech, frame: SMALL, width: SMALL.width, captions: null, fontsDir: null, output: draftFile }), { encoding: "utf8" });
+    expect(draft.status, draft.stderr).toBe(0);
+    const pieceFile = join(dir, "piece.mp4");
+    const [, piece] = planFootagePicture({}, edl);
+    expect(piece?.fade).toMatchObject({ kind, ...style });
+    const picture = spawnSync("ffmpeg", buildPicturePieceArgs({ piece: piece!, clips: files, frame: SMALL, output: pieceFile, encoder: { preset: "ultrafast" } }), { encoding: "utf8" });
+    expect(picture.status, picture.stderr).toBe(0);
+    const drafted = readFrames(draftFile);
+    const pictured = readFrames(pieceFile);
+    for (let k = 0; k < frames; k++) expect(diff(drafted[60 + k], pictured[k]), `frame ${String(k)}`).toBeLessThan(6);
+    // The style changes the frames: a styled transition differs mid-way from the default one.
+    const plain = join(dir, "plain.mp4");
+    expect(spawnSync("ffmpeg", buildFootageDraftArgs({ film: {}, edl: twoShots(kind), clips: files, speech, frame: SMALL, width: SMALL.width, captions: null, fontsDir: null, output: plain })).status).toBe(0);
+    expect(diff(drafted[60 + Math.floor(frames / 2)], readFrames(plain)[60 + Math.floor(frames / 2)])).toBeGreaterThan(4);
+    expect(diff(drafted[60 + frames + 2], readFrames(files.street)[frames + 2])).toBeLessThan(4);
+  }, 120_000);
+
   it.each(DRAWN_TRANSITIONS.map((kind) => [kind]))("draws a %s without a coloured fringe between a black and a grey shot", (kind: DrawnTransition) => {
     dir = mkdtempSync(join(tmpdir(), "drawn-"));
     // A transparent pixel left at zero chroma shows green where it is blended into a yuv420p frame.
@@ -261,7 +371,8 @@ describe.skipIf(!hasFfmpeg)("drawn transitions with ffmpeg: the draft and the re
       if (Math.abs(red - green) > 20 || Math.abs(green - blue) > 20 || Math.abs(red - blue) > 20) tinted++;
     }
     expect(run.stdout.length).toBe(20 * SMALL.width * SMALL.height * 3);
-    // Only the paper is tinted on purpose (its warm grain); a black and a grey shot carry no colour of their own.
-    if (kind !== "paper") expect(tinted).toBe(0);
+    // Only the paper and the light leak are tinted on purpose (a warm grain, a warm flare); a black and a grey shot
+    // carry no colour of their own.
+    if (kind !== "paper" && kind !== "light_leak") expect(tinted).toBe(0);
   }, 120_000);
 });

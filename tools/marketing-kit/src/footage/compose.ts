@@ -34,8 +34,8 @@ const r4 = (value: number): number => Math.round(value * 10000) / 10000 || 0;
  * The HyperFrames composition of a footage film (the same 0.8.85 contract as `composeFilm`): one `<video>` clip per
  * EDL segment over the normalized clip with its media start, the transitions (`fade` cross-fades from the segment
  * before over `fadeFrames`, `zoom` punches in by `zoomPercent` on alternate jump cuts, eased over `zoomEaseFrames`, `whoosh` plays the whoosh
- * sound, `stutter` holds the full frame for `STUTTER_FRAMES` and then its tight framing; the drawn `whip`, `card` and
- * `paper` are in the picture, and the per-segment videos without one play them as plain cuts), a slow zoom on `kenburns` segments, the captions (plain phrases, or the word-highlight pill), the end card
+ * sound, `stutter` holds the full frame for `STUTTER_FRAMES` and then its tight framing; the drawn transitions (`whip`, `card`,
+ * `paper`, `zoom_blur`, `slide`, `push`, `glitch`, `light_leak`, `spin`, `match_cut`) are in the picture, and the per-segment videos without one play them as plain cuts), a slow zoom on `kenburns` segments, the captions (plain phrases, or the word-highlight pill), the end card
  * over the cut's last frame (the full card, or the short logo card; its whoosh only with `isEndCardWhoosh`), the cut
  * speech track and the ducked music.
  */
