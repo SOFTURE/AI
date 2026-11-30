@@ -20,4 +20,7 @@ both. `e2e.yml` is not read by releases and stays as it is.
   next tag release shows the notice "This commit passed ci.yml on master".
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1: per-commit push group in `ci.yml` and its repository test (461d0fb); the new test failed
+  before the workflow change (1 failed, 36 passed) and passes after (37/37,
+  `npx vitest run tests/repo/ci-workflows.test.ts`); typecheck, ESLint and the language gate green in the hooks;
+  actionlint runs in the pull request CI.
