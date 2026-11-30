@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.6.0
 
 - **`CountryChip` `onClick`:** with a handler the chip is a `<button type="button">` with the stamp-ink focus ring
   and a firmer outline on hover, so keyboard and focus work; without it the chip is the same label as before.
