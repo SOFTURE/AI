@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Button` sizes `touch-compact` and `icon-touch-compact`, `SelectTrigger size="touch-compact"` (#1536): the 44 px
+  touch target below `md` and the theme's 28 px control from `md` up (`touch-compact` pads like `touch` on a phone
+  and like `default` on a desktop). `AlertDialogAction` and `AlertDialogCancel` take them through their `size`. An
+  app drops its `size="touch" className="md:h-7 md:px-2.5"`, `size="icon-touch" className="md:size-7"` and
+  `SelectTrigger size="touch" className="md:h-7"` overrides.
+
 ## 0.42.0
 
 - `TableSortHead`, `sortRows` and `nextSortDirection` (#1528): a sortable column header for `Table`, a ghost button

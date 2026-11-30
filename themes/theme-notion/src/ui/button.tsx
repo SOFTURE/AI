@@ -32,6 +32,10 @@ const buttonVariants = cva(
         touch:
           "h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5",
         "icon-touch": "size-touch-target",
+        // The touch size below `md`, the pointer size from `md` up.
+        "touch-compact":
+          "h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 md:h-7 md:px-2.5 md:has-[>svg:first-child]:pl-2 md:has-[>svg:last-child]:pr-2",
+        "icon-touch-compact": "size-touch-target md:size-7",
       },
     },
     defaultVariants: {

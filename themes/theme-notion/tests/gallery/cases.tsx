@@ -332,7 +332,7 @@ export const CVA_AXES: Readonly<Record<string, { readonly component: string; rea
     component: "Button",
     axes: {
       variant: ["default", "destructive", "outline", "secondary", "ghost", "link", "floating"],
-      size: ["default", "xs", "sm", "lg", "icon", "icon-xs", "icon-sm", "icon-lg", "touch", "icon-touch"],
+      size: ["default", "xs", "sm", "lg", "icon", "icon-xs", "icon-sm", "icon-lg", "touch", "icon-touch", "touch-compact", "icon-touch-compact"],
     },
   },
   emptyMediaVariants: { component: "EmptyMedia", axes: { variant: ["default", "icon"] } },
@@ -1174,6 +1174,22 @@ const UI_CASES: readonly GalleryCase[] = [
     render: () => (
       <Select defaultValue="table" defaultOpen>
         <SelectTrigger aria-label="View" size="touch" className="w-48">
+          <SelectValue placeholder="View" />
+        </SelectTrigger>
+        <SelectContent position="popper" size="touch">
+          <SelectItem value="table">Table</SelectItem>
+          <SelectItem value="board">Board</SelectItem>
+        </SelectContent>
+      </Select>
+    ),
+  },
+  {
+    name: "Select[size=touch-compact]",
+    component: "Select",
+    root: '[data-slot="select-trigger"]',
+    render: () => (
+      <Select defaultValue="table">
+        <SelectTrigger aria-label="View" size="touch-compact" className="w-48">
           <SelectValue placeholder="View" />
         </SelectTrigger>
         <SelectContent position="popper" size="touch">

@@ -86,6 +86,23 @@ describe("Select", () => {
     expect(readClasses(trigger)).toEqual(expect.arrayContaining(["h-touch-target", "md:h-7"]));
   });
 
+  it("draws a touch-compact trigger at 44 px below md and at 28 px from md", () => {
+    render(
+      <Select value="a">
+        <SelectTrigger aria-label="Status" size="touch-compact">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="a">Alpha</SelectItem>
+        </SelectContent>
+      </Select>,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Status" });
+
+    expect(trigger.getAttribute("data-size")).toBe("touch-compact");
+    expect(readClasses(trigger)).toEqual(expect.arrayContaining(["h-touch-target", "md:h-7"]));
+  });
+
   it("keeps the 28 px trigger and items by default", () => {
     render(
       <Select open value="a">

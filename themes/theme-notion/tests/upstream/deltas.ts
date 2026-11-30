@@ -222,9 +222,9 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "        \"icon-sm\": \"size-6\",\n        \"icon-lg\": \"size-8\",",
     },
     {
-      reason: "button: the touch sizes at the `touch-target` token, 44 px (#859)",
+      reason: "button: the touch sizes at the `touch-target` token, 44 px (#859); the touch-compact sizes, 44 px below `md` and the pointer size from `md` (#1536)",
       upstream: "        \"icon-lg\": \"size-8\",\n      },",
-      ours: "        \"icon-lg\": \"size-8\",\n        touch:\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5\",\n        \"icon-touch\": \"size-touch-target\",\n      },",
+      ours: "        \"icon-lg\": \"size-8\",\n        touch:\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5\",\n        \"icon-touch\": \"size-touch-target\",\n        // The touch size below `md`, the pointer size from `md` up.\n        \"touch-compact\":\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 md:h-7 md:px-2.5 md:has-[>svg:first-child]:pl-2 md:has-[>svg:last-child]:pr-2\",\n        \"icon-touch-compact\": \"size-touch-target md:size-7\",\n      },",
     },
   ],
   "card": [
@@ -770,7 +770,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "select: the touch size at the `touch-target` token, 44 px; the items take their list's size through context (#859)",
       upstream: "  size?: \"sm\" | \"default\"\n",
-      ours: "  size?: \"sm\" | \"default\" | \"touch\"\n",
+      ours: "  // `touch-compact` is the touch size below `md` and the default size from `md` up.\n  size?: \"sm\" | \"default\" | \"touch\" | \"touch-compact\"\n",
     },
     {
       reason: "field: 28 px high, grey `field` background, no shadow, the theme's focus ring; shrinks to its cell (`min-w-0 max-w-full`, the value clipped) instead of overflowing a narrow grid column",
@@ -780,7 +780,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "select: the touch size at the `touch-target` token, 44 px; the items take their list's size through context (#859)",
       upstream: "        className\n      )}\n      {...props}\n    >\n      {children}\n      <SelectPrimitive.Icon asChild>",
-      ours: "        size === \"touch\" && \"h-touch-target\",\n        className\n      )}\n      {...props}\n    >\n      {children}\n      <SelectPrimitive.Icon asChild>",
+      ours: "        size === \"touch\" && \"h-touch-target\",\n        size === \"touch-compact\" && \"h-touch-target md:h-7\",\n        className\n      )}\n      {...props}\n    >\n      {children}\n      <SelectPrimitive.Icon asChild>",
     },
     {
       reason: "select: the touch size at the `touch-target` token, 44 px; the items take their list's size through context (#859)",
