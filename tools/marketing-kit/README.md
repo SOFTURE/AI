@@ -685,8 +685,12 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   `punch_in` runs on across a jump cut: the same clip, a plain `cut`, no Ken Burns zoom, the same caption box;
   `findShotBreak` names why a cut ends the shot), two on screen at once, two starting
   closer than the film's `overlayMinSpacing` (the app's budget, e.g. 8), a text overlay that does not fit between the
-  platform safe zone and the captions, an anchor outside the safe zone or on the captions, a `punch_in` on a
-  `kenburns` segment or inside a zoom cut's ease. An EDL without `overlays` renders exactly as before.
+  platform safe zone and the captions, an anchor outside the safe zone or on the captions, a `punch_in` inside a zoom
+  cut's ease or (since 0.46.0) a stutter's wide frames. Since 0.46.0 a `punch_in` multiplies its segment's own zoom
+  (a camera's framing or move, a Ken Burns zoom, a stutter's tight framing) instead of being refused on it, its scale
+  lowered so the peak stays within `MAX_CAMERA_SCALE` (1.6); the render sets a moving zoom times the punch-in at every
+  frame (`getComposedScaleSets`), the draft's `zoompan` multiplies them alike. An EDL without `overlays` renders
+  exactly as before.
 - **Travel overlays and style knobs** (0.24.0): five more kinds. `hook_title` (the hook's question or title at the
   top of the frame, up to 64 characters on one or two lines, with an optional `place` label above it drawn with a pin,
   e.g. "Hanoi, Vietnam"; it may stay up to 180 s and across cuts, does not count against one overlay at a time or
