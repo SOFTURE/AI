@@ -45,9 +45,11 @@
 - Prop `isZoomable` (booleans read as questions, AGENTS.md) rather than the issue's `zoomable`.
 - A hook (`useMapView`) rather than a context: the app places `MapControls` where it wants, or in `controls`.
 - Zoom step 2, max 8, min 1 (the whole map); a zoomable map always fits its box (no 720 px minimum, `fit` ignored).
+- `controls` sit in the bottom right corner of the map box (`absolute right-3 bottom-3 z-40`), found in the Chromium
+  check: a slot the app had to position itself rendered off-box.
 - Strokes divide by the zoom so borders stay hairline; the planned dots grow with the land, as a printed map would.
 - Released as a minor: new opt-in props and exports, nothing changes for a map that is not zoomable.
 
 ## Progress
-- [ ] Phase 1: view math and hook (TDD)
-- [ ] Phase 2: WorldMap zoom layer and gestures (TDD)
+- [x] Phase 1: view math and hook (TDD) (a85d803; `tests/map-view.test.ts` 7 and `tests/use-map-view.test.tsx` 3 red first, then green)
+- [x] Phase 2: WorldMap zoom layer and gestures (TDD) (`tests/world-map-zoom.test.tsx` 8 red first, then green; `npx vitest run themes/theme-flat-atlas` 108 passed; typecheck, lint incl. language, build green; Chromium 1243 on a fitted map with `useMapView` and `MapControls`: wheel at 1200 px zoomed to 6.05 about the pointer with the page at scrollY 0, a mouse drag panned, pins stayed 40 px, the country edge computed to 0.099 map units (about 0.7 px on screen), reset and `+`/ArrowLeft on the focused map worked, iPhone 13 taps on zoom in reached zoom 4 with no page overflow (scrollWidth 390), no console errors)

@@ -115,13 +115,43 @@ A separate entry, so a page without the map does not load its shapes (about 160 
 
 | Export | What it is |
 | --- | --- |
-| `WorldMap` (`label`, `countries`, `places`, `selectedPlaceKey`, `onPlaceClick`, `hasGraticule`, `isFitted`, `fit`, `countryLabels`, children) | The hero map: a static 1000 × 500 SVG with the countries painted by status, pins as HTML over it in the order given, children as an overlay (the open `MapPopover`). On a phone it keeps 720 px and scrolls sideways inside its own container. `isFitted` fills a box of a given height (a map that is the whole screen): the map stands in the middle, as large as the whole map fits, never below 720 px. `countryLabels` (numeric id → name) shows the name of the country under a mouse pointer in a tag above it and darkens that country; touch shows nothing |
+| `WorldMap` (`label`, `countries`, `places`, `selectedPlaceKey`, `onPlaceClick`, `hasGraticule`, `isFitted`, `fit`, `countryLabels`, `isZoomable`, `view`, `onViewChange`, `minZoom`, `maxZoom`, `zoomStep`, `controls`, children) | The hero map: a static 1000 × 500 SVG with the countries painted by status, pins as HTML over it in the order given, children as an overlay (the open `MapPopover`). On a phone it keeps 720 px and scrolls sideways inside its own container. `isFitted` fills a box of a given height (a map that is the whole screen): the map stands in the middle, as large as the whole map fits, never below 720 px. `countryLabels` (numeric id → name) shows the name of the country under a mouse pointer in a tag above it and darkens that country; touch shows nothing |
 | `WORLD_COUNTRY_SHAPES`, `WORLD_GRATICULE_PATH`, `WORLD_MAP_VIEWBOX`, `WORLD_MAP_FIT` | The data: Natural Earth 1:110m countries (`world-atlas`, public domain) without Antarctica, keyed by ISO 3166-1 numeric code (`"616"` Poland, `"620"` Portugal), projected with Natural Earth II at build time |
 | `projectToMapPercent(longitude, latitude)`, `projectNaturalEarth2`, `projectToFit` | The same projection at run time, for pins and a popover's position, without d3 in the bundle |
 
 `countries` takes ISO numeric codes as world-atlas keys them; three Natural Earth units have none (Kosovo, Northern
 Cyprus, Somaliland) and are always drawn as land. To start a phone's scroll on a region, set the container's
 `scrollLeft` from `projectToMapPercent` once after the first render.
+
+#### Zoom and pan
+
+`isZoomable` turns on zoom and pan: the wheel and a pinch zoom about the pointer, a drag pans, and the map itself
+takes focus (`+` and `-` zoom, `0` shows the whole map, the arrows pan). The view never leaves the map; a drag
+swallows the click that ends it, so a pin or a country is not clicked by a pan. A zoomable map always fits its box
+(no 720 px phone minimum, `fit` is ignored): zoom replaces the sideways scroll. Borders stay hairline and pins and
+popovers keep their size at every zoom; steps from the buttons and keys animate unless the system asks for reduced
+motion. A map that is not zoomable keeps its markup. `useMapView()` (from the package root) holds the view and hands
+out the props of both the map and `MapControls`, which `controls` puts in the map's bottom right corner:
+
+```tsx
+import { MapControls, useMapView } from "@softure-ai/theme-flat-atlas";
+import { WorldMap } from "@softure-ai/theme-flat-atlas/world-map";
+
+const mapView = useMapView({ maxZoom: 8 });
+
+<WorldMap
+  label={t.mapLabel}
+  countries={countries}
+  isFitted
+  {...mapView.mapProps}
+  controls={<MapControls label={t.zoom} zoomInLabel={t.zoomIn} zoomOutLabel={t.zoomOut} resetLabel={t.reset} {...mapView.controlsProps} />}
+/>
+```
+
+Without `view` the map keeps its own view. `MapView` is `{ zoom, x, y }`: the zoom (1 is the whole map) and the
+point in the middle of the box in percent of the map; `clampMapView`, `zoomMapViewAt`, `panMapView`,
+`isStartMapView` and `START_MAP_VIEW` (package root) compute views, e.g. to open the map on a region:
+`useMapView({ initialView: { zoom: 4, ...projectToMapPercent(longitude, latitude) } })`.
 
 The shapes are generated: after a `world-atlas` or projection change run `npm run map:build -w
 @softure-ai/theme-flat-atlas`; `tests/world-map-data.test.ts` fails when the file and the generator disagree.

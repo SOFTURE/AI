@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **Zoom and pan on the map:** `WorldMap` takes `isZoomable` (wheel and pinch zoom about the pointer, drag to pan,
+  `+` / `-` / `0` / arrows on the focused map, clamped to the map, a drag swallows its click), a controlled `view` /
+  `onViewChange`, `minZoom` / `maxZoom` / `zoomStep` and a `controls` slot in the map's bottom right corner. Borders
+  stay hairline and pins keep their size when zoomed; steps animate unless reduced motion is asked for. The new
+  `useMapView()` hook holds the view and hands out the props of `WorldMap` and `MapControls`, which now has behaviour
+  behind it; `clampMapView`, `zoomMapViewAt`, `panMapView`, `isStartMapView`, `toMapTransform` and `START_MAP_VIEW`
+  compute views. A zoomable map always fits its box (no 720 px phone minimum). Maps that are not zoomable are
+  unchanged. An app can drop its own zoom layer and its overrides of the map's internal markup.
+
 ## 0.5.0
 
 - **Planned countries are dotted:** `WorldMap` fills a planned country with a grid of passport-blue dots on land

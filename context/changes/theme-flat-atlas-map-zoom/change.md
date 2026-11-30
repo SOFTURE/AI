@@ -1,7 +1,7 @@
 ---
 change_id: theme-flat-atlas-map-zoom
 title: "theme-flat-atlas: built-in zoom and pan for WorldMap, wired to MapControls (issue #1538)"
-status: planned
+status: impl_reviewed
 roadmap_item: null
 issue: 1538
 branch: claude/project-thread-ib127f
