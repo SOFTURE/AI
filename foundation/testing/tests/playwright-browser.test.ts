@@ -85,6 +85,28 @@ const RESETTING_LOGIN_PAGE = `<main><form id="form">
   });
 </script></main>`;
 
+// A login form whose action answers like a redirecting server action: the headers come at once, the body (the landing
+// page's server render) more than 5 s later, and the button stays busy until the body is in.
+const STREAMING_LOGIN_PAGE = `<main><form id="form">
+  <label for="email">${COPY.fields.email}</label><input id="email" name="email" type="email" required>
+  <label for="password">${COPY.fields.password}</label><input id="password" name="password" type="password" required>
+  <button id="submit">${COPY.login.submit}</button>
+</form>
+<div id="landing"></div>
+<script>
+  const form = document.getElementById("form");
+  const submit = document.getElementById("submit");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    submit.setAttribute("aria-busy", "true");
+    const response = await fetch("/api/login-streaming", { method: "POST", body: new FormData(form) });
+    document.getElementById("landing").textContent = await response.text();
+    submit.removeAttribute("aria-busy");
+  });
+</script></main>`;
+
+const STREAMED_BODY_DELAY_MS = 5_500;
+
 const SELECT_PAGE = `<main><form>
   <div>
     <input type="hidden" name="currency" value="PLN">
@@ -141,6 +163,12 @@ beforeAll(async () => {
         const email = /name="email"\r\n\r\n([^\r]*)/.exec(body)?.[1] ?? "";
         const password = /name="password"\r\n\r\n([^\r]*)/.exec(body)?.[1] ?? "";
         submissions.push(path);
+        if (path === "/api/login-streaming") {
+          response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+          response.flushHeaders();
+          setTimeout(() => response.end("Landing"), STREAMED_BODY_DELAY_MS);
+          return;
+        }
         // An address that starts with "refused-" cannot register; an address put in `registered` by a test has PASSWORD.
         const isAccepted =
           path === "/api/register"
@@ -158,6 +186,7 @@ beforeAll(async () => {
       if (path === "/register-hidden-consent") return sendHtml(response, 200, renderAuthForm("register", HIDDEN_CONSENT));
       if (path === "/checkboxes") return sendHtml(response, 200, CHECKBOX_PAGE);
       if (path === "/login") return sendHtml(response, 200, renderAuthForm("login"));
+      if (path === "/login-streaming") return sendHtml(response, 200, STREAMING_LOGIN_PAGE);
       if (path === "/login-resetting") return sendHtml(response, 200, RESETTING_LOGIN_PAGE);
       if (path === "/account") return sendHtml(response, 200, "<h1>Account</h1>");
       if (path === "/select") return sendHtml(response, 200, SELECT_PAGE);
@@ -239,6 +268,18 @@ describe.skipIf(!hasChromium)("Playwright helpers in a browser", () => {
     }
 
     expect(submissions).toEqual(["/api/login", "/api/login", "/api/login"]);
+    await page.context().close();
+  });
+
+  it("waits for the action's whole answer, so a body that streams past the expect timeout still settles", async () => {
+    const page = await openPage();
+    await page.goto("/login-streaming");
+
+    await submitLogin(page, { copy: COPY, email: "ada@example.com", password: PASSWORD });
+
+    expect(await page.locator("#landing").textContent()).toBe("Landing");
+    expect(await page.locator("form button[aria-busy]").count()).toBe(0);
+    expect(submissions).toEqual(["/api/login-streaming"]);
     await page.context().close();
   });
 
