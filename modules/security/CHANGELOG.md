@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
-## Unreleased
+## 0.2.13
 
 - **`createGuardedFetch(options?, seam?)`: a guarded `fetch` for a client library** that signs and sends its own
   requests (an S3 client against an endpoint a user typed): the caller's headers and body go out, the response body
