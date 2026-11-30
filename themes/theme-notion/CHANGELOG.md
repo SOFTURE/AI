@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.43.0
 
 - `Button` sizes `touch-compact` and `icon-touch-compact`, `SelectTrigger size="touch-compact"` (#1536): the 44 px
   touch target below `md` and the theme's 28 px control from `md` up (`touch-compact` pads like `touch` on a phone
