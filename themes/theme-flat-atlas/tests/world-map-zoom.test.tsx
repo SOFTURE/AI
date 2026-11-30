@@ -91,6 +91,20 @@ describe("WorldMap zoom and pan", () => {
     expect(onPlaceClick).toHaveBeenCalledTimes(1);
   });
 
+  it("does not report a country click after a drag that ends over it", () => {
+    const onCountryClick = vi.fn();
+    const { view } = renderMap({ isZoomable: true, view: { zoom: 2, x: 50, y: 50 }, onCountryClick });
+    const poland = view.container.querySelector('path[data-id="616"]');
+    if (poland === null) throw new Error("no Poland");
+    fireEvent.pointerDown(poland, { pointerId: 1, pointerType: "mouse", button: 0, clientX: 500, clientY: 250 });
+    fireEvent.pointerMove(poland, { pointerId: 1, pointerType: "mouse", clientX: 560, clientY: 250 });
+    fireEvent.pointerUp(poland, { pointerId: 1, pointerType: "mouse", clientX: 560, clientY: 250 });
+    fireEvent.click(poland);
+    expect(onCountryClick).not.toHaveBeenCalled();
+    fireEvent.click(poland);
+    expect(onCountryClick).toHaveBeenCalledWith("616", expect.anything());
+  });
+
   it("zooms with a pinch about the fingers' midpoint", () => {
     const onViewChange = vi.fn<(view: MapView) => void>();
     const { viewport } = renderMap({ isZoomable: true, view: { zoom: 1, x: 50, y: 50 }, onViewChange });

@@ -85,6 +85,8 @@ const COMPONENT_CLASSES = [
   "h-chip",
   "h-chip-code",
   "text-iso-sm",
+  "hover:border-line-strong",
+  "focus-visible:outline-offset-2",
   "border-planned",
   "text-planned",
   "size-touch",

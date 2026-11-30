@@ -96,7 +96,7 @@ language and the plural forms.
 | `SiteHeader` (`brand`, `variant` `over-map` / `solid`, children as the right slot) | The 64 px header: transparent on the hero, solid with a hairline on subpages |
 | `Wordmark` (`href`, `mark`, `name`, `suffix`), `WORDMARK_LOOK` | The project's logo (44 px) and name in Open Sans capitals at 0.1em, as one link; the logo belongs to the project |
 | `CountryCounter` (`value`, `total`, `unit`, `totalLabel`, `label`, `parts`, `size`) | The hero figure: the number (`hero` from `md`, `display` on a phone), the unit on a stamp flag, a bar filled by `scaleX`, a split. `WORLD_COUNTRY_TOTAL` is 195 (193 UN members and 2 observer states) |
-| `CountryChip` (`code`, `name`, `status`, `flag`) | The ISO code on the stamp ink (or, with `flag`, the app's flag image in a 24 × 16 frame) and the name; a planned country dashed in passport blue |
+| `CountryChip` (`code`, `name`, `status`, `flag`, `onClick`) | The ISO code on the stamp ink (or, with `flag`, the app's flag image in a 24 × 16 frame) and the name; a planned country dashed in passport blue. With `onClick` it is a `<button type="button">` with the focus ring, so a list of countries can scroll to or open one by keyboard too |
 | `MapPin` (`x`, `y` in percent, `label`, `status`, `tag`, `isTagShown`, `isSelected`, `onClick`) | A place: a 14 px dot (10 px on a phone) in a 40 px button, its flag on hover and focus |
 | `MapPinCluster` (`x`, `y`, `count`, `label`) | Dense pins merged on a phone: a 22 px stamp-ink dot with the count |
 | `MapPopover` (`place`, `meta`, `coordinates`, children) | A pin's popover, 260 px on the raised surface; the app positions it |
@@ -115,7 +115,7 @@ A separate entry, so a page without the map does not load its shapes (about 160 
 
 | Export | What it is |
 | --- | --- |
-| `WorldMap` (`label`, `countries`, `places`, `selectedPlaceKey`, `onPlaceClick`, `hasGraticule`, `isFitted`, `fit`, `countryLabels`, `isZoomable`, `view`, `onViewChange`, `minZoom`, `maxZoom`, `zoomStep`, `controls`, children) | The hero map: a static 1000 × 500 SVG with the countries painted by status, pins as HTML over it in the order given, children as an overlay (the open `MapPopover`). On a phone it keeps 720 px and scrolls sideways inside its own container. `isFitted` fills a box of a given height (a map that is the whole screen): the map stands in the middle, as large as the whole map fits, never below 720 px. `countryLabels` (numeric id → name) shows the name of the country under a mouse pointer in a tag above it and darkens that country; touch shows nothing |
+| `WorldMap` (`label`, `countries`, `places`, `selectedPlaceKey`, `onPlaceClick`, `onCountryClick`, `hasGraticule`, `isFitted`, `fit`, `countryLabels`, `isZoomable`, `view`, `onViewChange`, `minZoom`, `maxZoom`, `zoomStep`, `controls`, children) | The hero map: a static 1000 × 500 SVG with the countries painted by status, pins as HTML over it in the order given, children as an overlay (the open `MapPopover`). On a phone it keeps 720 px and scrolls sideways inside its own container. `isFitted` fills a box of a given height (a map that is the whole screen): the map stands in the middle, as large as the whole map fits, never below 720 px. `countryLabels` (numeric id → name) shows the name of the country under a mouse pointer in a tag above it and darkens that country; touch shows nothing |
 | `WORLD_COUNTRY_SHAPES`, `WORLD_GRATICULE_PATH`, `WORLD_MAP_VIEWBOX`, `WORLD_MAP_FIT` | The data: Natural Earth 1:110m countries (`world-atlas`, public domain) without Antarctica, keyed by ISO 3166-1 numeric code (`"616"` Poland, `"620"` Portugal), projected with Natural Earth II at build time |
 | `projectToMapPercent(longitude, latitude)`, `projectNaturalEarth2`, `projectToFit` | The same projection at run time, for pins and a popover's position, without d3 in the bundle |
 
@@ -152,6 +152,10 @@ Without `view` the map keeps its own view. `MapView` is `{ zoom, x, y }`: the zo
 point in the middle of the box in percent of the map; `clampMapView`, `zoomMapViewAt`, `panMapView`,
 `isStartMapView` and `START_MAP_VIEW` (package root) compute views, e.g. to open the map on a region:
 `useMapView({ initialView: { zoom: 4, ...projectToMapPercent(longitude, latitude) } })`.
+
+The `data-*` attributes on the components (`data-slot`, `data-id`, `data-status`, `data-hovered`) are styling and test
+hooks, not an API: they can change with the markup. React to a click through `onClick`, `onPlaceClick` and
+`onCountryClick`, not a listener that reads them.
 
 The shapes are generated: after a `world-atlas` or projection change run `npm run map:build -w
 @softure-ai/theme-flat-atlas`; `tests/world-map-data.test.ts` fails when the file and the generator disagree.
