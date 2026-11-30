@@ -24,5 +24,21 @@ export { MapLegend, type MapLegendItem, type MapLegendKind, type MapLegendProps 
 export { MapLegendTooltip, type MapLegendTooltipProps } from "./atlas/MapLegendTooltip.js";
 export { MapPin, MapPinCluster, type MapPinClusterProps, type MapPinProps, type MapPinTag } from "./atlas/MapPin.js";
 export { MapPopover, type MapPopoverProps } from "./atlas/MapPopover.js";
+export { useMapView, type MapViewState, type UseMapViewOptions } from "./atlas/use-map-view.js";
 export { SiteHeader, Wordmark, type SiteHeaderProps, type SiteHeaderVariant, type WordmarkProps } from "./atlas/SiteHeader.js";
 export { WORLD_COUNTRY_TOTAL, formatCoordinates, getShare, type TravelStatus } from "./atlas/status.js";
+export {
+  DEFAULT_MAX_ZOOM,
+  DEFAULT_MIN_ZOOM,
+  DEFAULT_ZOOM_STEP,
+  START_MAP_VIEW,
+  clampMapView,
+  isStartMapView,
+  panMapView,
+  toMapTransform,
+  zoomMapViewAt,
+  type MapTransform,
+  type MapView,
+  type MapViewportPoint,
+  type MapZoomLimits,
+} from "./map/map-view.js";
