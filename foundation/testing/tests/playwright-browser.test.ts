@@ -107,6 +107,24 @@ const STREAMING_LOGIN_PAGE = `<main><form id="form">
 
 const STREAMED_BODY_DELAY_MS = 5_500;
 
+// A login form that leaves for the landing page on the answer's headers, before its body is in: the browser cuts the
+// request off when the landing page commits.
+const LEAVING_LOGIN_PAGE = `<main><form id="form">
+  <label for="email">${COPY.fields.email}</label><input id="email" name="email" type="email" required>
+  <label for="password">${COPY.fields.password}</label><input id="password" name="password" type="password" required>
+  <button id="submit">${COPY.login.submit}</button>
+</form>
+<script>
+  const form = document.getElementById("form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const response = await fetch("/api/login-leaving", { method: "POST", body: new FormData(form) });
+    if (response.ok) location.assign("/account");
+  });
+</script></main>`;
+
+const LEAVING_BODY_DELAY_MS = 1_000;
+
 const SELECT_PAGE = `<main><form>
   <div>
     <input type="hidden" name="currency" value="PLN">
@@ -169,6 +187,12 @@ beforeAll(async () => {
           setTimeout(() => response.end("Landing"), STREAMED_BODY_DELAY_MS);
           return;
         }
+        if (path === "/api/login-leaving") {
+          response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+          response.flushHeaders();
+          setTimeout(() => response.end("Landing"), LEAVING_BODY_DELAY_MS);
+          return;
+        }
         // An address that starts with "refused-" cannot register; an address put in `registered` by a test has PASSWORD.
         const isAccepted =
           path === "/api/register"
@@ -187,6 +211,7 @@ beforeAll(async () => {
       if (path === "/checkboxes") return sendHtml(response, 200, CHECKBOX_PAGE);
       if (path === "/login") return sendHtml(response, 200, renderAuthForm("login"));
       if (path === "/login-streaming") return sendHtml(response, 200, STREAMING_LOGIN_PAGE);
+      if (path === "/login-leaving") return sendHtml(response, 200, LEAVING_LOGIN_PAGE);
       if (path === "/login-resetting") return sendHtml(response, 200, RESETTING_LOGIN_PAGE);
       if (path === "/account") return sendHtml(response, 200, "<h1>Account</h1>");
       if (path === "/select") return sendHtml(response, 200, SELECT_PAGE);
@@ -280,6 +305,20 @@ describe.skipIf(!hasChromium)("Playwright helpers in a browser", () => {
     expect(await page.locator("#landing").textContent()).toBe("Landing");
     expect(await page.locator("form button[aria-busy]").count()).toBe(0);
     expect(submissions).toEqual(["/api/login-streaming"]);
+    await page.context().close();
+  });
+
+  it("returns when the page leaves before the action's body is in, which cuts the request off", { timeout: 10_000 }, async () => {
+    const page = await openPage();
+    await page.goto("/login-leaving");
+    const failed: string[] = [];
+    page.on("requestfailed", (request) => failed.push(new URL(request.url()).pathname));
+
+    await submitLogin(page, { copy: COPY, email: "ada@example.com", password: PASSWORD });
+
+    expect(new URL(page.url()).pathname).toBe("/account");
+    expect(failed).toEqual(["/api/login-leaving"]);
+    expect(submissions).toEqual(["/api/login-leaving"]);
     await page.context().close();
   });
 

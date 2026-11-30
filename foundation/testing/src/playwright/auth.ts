@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 import { tickCheckbox } from "./checkbox.js";
 import { uniqueEmail } from "./test-data.js";
 
@@ -51,19 +51,63 @@ export async function registerAccount(page: Page, input: AuthFormInput & AuthNav
  * resets a form action's fields when the action's render commits, which comes after the response: the
  * submit button stops being busy in that same render. A login that redirects streams the landing page's
  * server render in the response body after the headers, so the body is awaited first: the render counts
- * against the test timeout, and the busy check's expect timeout covers only React's commit. Asserts nothing
- * about the outcome: the test checks the URL or the error itself.
+ * against the test timeout, and the busy check's expect timeout covers only React's commit. The request's end is
+ * awaited, not `Response.finished()`: a page that leaves on the headers cuts the request off, and Playwright never
+ * settles `finished()` for a request that fails after its response. Asserts nothing about the outcome: the test
+ * checks the URL or the error itself.
  */
 export async function submitLogin(page: Page, input: AuthFormInput): Promise<void> {
   const { copy, email, password } = input;
   await page.getByLabel(copy.fields.email, { exact: true }).fill(email);
   await page.getByLabel(copy.fields.password, { exact: true }).fill(password);
-  const answered = page.waitForResponse((response) => response.request().method() === "POST");
-  await page.getByRole("button", { name: copy.login.submit }).click();
-  // `finished()` reports a failed request as a value; the test checks the outcome itself.
-  await (await answered).finished();
+  const ends = watchRequestEnds(page);
+  try {
+    const answered = page.waitForResponse((response) => response.request().method() === "POST");
+    await page.getByRole("button", { name: copy.login.submit }).click();
+    // A body cut off by the page leaving ends the request too; the test checks the outcome itself.
+    await ends.waitForEnd((await answered).request());
+  } finally {
+    ends.stop();
+  }
   // The button is busy until the action's render commits; the form's reset comes in that same render.
   await expect(page.locator("form button[aria-busy]")).toHaveCount(0);
+}
+
+interface RequestEnds {
+  /** Resolves once the request has finished or failed, or the page has closed. */
+  waitForEnd(request: Request): Promise<void>;
+  /** Removes the page listeners. */
+  stop(): void;
+}
+
+/**
+ * Records every request of the page that finishes or fails from now on, so a request that ends before the caller
+ * asks for it is not missed.
+ */
+function watchRequestEnds(page: Page): RequestEnds {
+  const ended = new Set<Request>();
+  const waiters = new Map<Request, () => void>();
+  let isClosed = false;
+  const onEnd = (request: Request): void => {
+    ended.add(request);
+    waiters.get(request)?.();
+  };
+  const onClose = (): void => {
+    isClosed = true;
+    for (const resolve of waiters.values()) resolve();
+  };
+  page.on("requestfinished", onEnd);
+  page.on("requestfailed", onEnd);
+  page.on("close", onClose);
+  return {
+    waitForEnd: (request) =>
+      isClosed || ended.has(request) ? Promise.resolve() : new Promise((resolve) => waiters.set(request, resolve)),
+    stop: () => {
+      page.off("requestfinished", onEnd);
+      page.off("requestfailed", onEnd);
+      page.off("close", onClose);
+    },
+  };
 }
 
 /** Opens the login page, logs in and waits for the landing page. */
