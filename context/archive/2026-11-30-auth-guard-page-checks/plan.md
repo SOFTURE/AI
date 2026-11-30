@@ -39,3 +39,5 @@
 - Released as a patch: a new test helper and docs, no runtime change.
 
 ## Progress
+- [x] Phase 1: findUncheckedPages (TDD) (602d940; `npx vitest run modules/auth/tests/unchecked-pages.test.ts`: 10 failed before the code, 10 passed after)
+- [x] Phase 2: docs and the example's check (aac51a9; `npm run typecheck` 0, ESLint on `modules/auth` and the new test with zero warnings, `npm run lint:language` clean, `npx vitest run modules/auth` plus the repository tests `example-pages-check`, `links`, `readme-layout`, `packages`: 47 files, 897 passed, 80 skipped; `npm run build` 0)

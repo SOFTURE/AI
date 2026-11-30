@@ -1,12 +1,13 @@
 ---
 change_id: auth-guard-page-checks
 title: "auth: make createAuthGuard harder to over-trust (issue #1535)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1535
 branch: claude/project-thread-q9omzs
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
@@ -31,3 +32,9 @@ page without its layout, and without a check that lives only in that layout.
 
 ## Notes
 - frame skipped: the issue names the gap and the three possible remedies.
+
+## Done
+`createAuthGuard` says on its doc comment and in the README that it is not an access check (any session cookie value
+passes) and that a `requireUser()` in a layout does not protect the pages under it; new `findUncheckedPages` in
+`@softure-ai/auth/testing` lists the private `page` files that do not call the check themselves, with a README test
+recipe; a repository test runs it over the example app's `/account` pages. Released as a patch of `@softure-ai/auth`.
