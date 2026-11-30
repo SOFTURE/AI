@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`auth@x.y.z`).
 
+## Unreleased
+
+- **The route guard says it is not an access check, and `findUncheckedPages` proves the pages check** (issue #1535):
+  `createAuthGuard`'s doc comment and the README state that it sees only a session cookie (any value passes) and that
+  a `requireUser()` in a layout does not protect the pages under it, since Next can render a page without its layout.
+  New in `@softure-ai/auth/testing`: `findUncheckedPages({ appDir, protect?, checks?, checkedComponents? })` lists the
+  `page` files under the private paths that do not call `requireUser` / `requireRole` themselves.
+  - Migrate: nothing required. An app that checks in a layout only moves the check into every page, and adds a test
+    with `findUncheckedPages` (README, "Checking every page").
+
 ## 0.2.24
 
 - **`InvitationPanel` confirms Revoke** (issue #1470): Revoke opens a dialog titled with the invited email ("Revoke the

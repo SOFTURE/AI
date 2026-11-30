@@ -4,8 +4,12 @@
 // (the channel piece of @softure-ai/analytics/proxy).
 //
 // It checks that the session cookie is present, nothing more: an optimistic check that keeps
-// anonymous visitors off private pages without a database round trip in the proxy. Pages and
-// actions still call `requireUser`, which reads the session row. An app that is private by default
+// anonymous visitors off private pages without a database round trip in the proxy. It is not an
+// access check: a cookie with any value passes. Every private page, route handler and server action
+// calls `requireUser` (or `requireRole`) itself, which reads the session row. A check in a layout does
+// not protect the pages under it: Next renders only the segments a request's router state says are
+// missing, so a crafted request renders a page without its layout. `findUncheckedPages` from
+// `@softure-ai/auth/testing` lists the pages that skip it. An app that is private by default
 // protects "/" and lists its public paths in `exclude`; auth's own public pages are never guarded.
 import { parseOrigin, resolveAppOrigin, type SoftureConfig } from "@softure-ai/core";
 import { getAuthOptions, getAuthRoutes } from "../server/options.js";
@@ -48,7 +52,14 @@ const OIDC_ROUTES = "/api/auth/oidc";
 
 export type AuthGuard = (request: Request) => Response | null;
 
-/** A guard that redirects to the login page (with `?next=`) for protected paths without a session cookie. */
+/**
+ * A guard that redirects to the login page (with `?next=`) for protected paths without a session cookie.
+ *
+ * Not an access check: it sees only that a session cookie is present, whatever its value, and never reads the
+ * session. Every private page, route handler and server action still calls `requireUser` (or `requireRole`) itself;
+ * a check in a layout does not cover the pages under it, because Next can render a page without its layout. Assert it
+ * in the app's tests with `findUncheckedPages` from `@softure-ai/auth/testing`.
+ */
 export function createAuthGuard(config: SoftureConfig, options: AuthGuardOptions): AuthGuard {
   const routes = getAuthRoutes(config);
   const cookieNames = [getSessionCookie(config).name, getAuthOptions(config).legacySession?.cookieName].filter((name) => name !== undefined);
