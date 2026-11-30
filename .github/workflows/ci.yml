@@ -20,9 +20,11 @@ on:
 permissions:
   contents: read
 
-# One run per pull request (or per branch), the newest wins.
+# One run per pull request (or per branch), the newest wins. A push to master gets a group per commit instead: every
+# master commit keeps its run, because a tag release skips its gates only when its commit passed here
+# (scripts/release/master-gates.mjs), and a cancelled run made it repeat them for 25 minutes.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.event_name == 'push' && format('ci-master-{0}', github.sha) || format('ci-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 jobs:
