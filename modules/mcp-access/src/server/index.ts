@@ -150,7 +150,7 @@ export {
   type RequireApiTokenOptions,
   type VerifiedApiToken,
 } from "./api-tokens.js";
-export { createMcpServerFactory, type McpServerFactoryOptions } from "./server-factory.js";
+export { createMcpServerFactory, type McpServerFactoryOptions, type McpServerOptionsReader } from "./server-factory.js";
 export {
   registerServerInfoTool,
   SERVER_INFO_TOOL_NAME,

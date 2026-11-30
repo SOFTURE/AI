@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- **`createMcpServerFactory` builds server options per request:** `serverOptions` may be a function of the identity
+  (`(identity) => McpServerOptions | Promise<McpServerOptions>`, exported type `McpServerOptionsReader`), so an app's
+  instructions can carry the account's own text. The function runs for served servers only; the tool list is still
+  measured once per access level without it, so its options must not change the tool list. A rejected promise fails
+  that request's server. README.
+  - Migrate: nothing. An app that copied the factory to vary its instructions passes the function and drops the copy.
+
 ## 0.7.10
 
 - **The identity names the calling client:** `McpServerIdentity` carries `via` (`"oauth"` for an OAuth client's access

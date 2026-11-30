@@ -7,10 +7,13 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { err, ok, type Err, type Ok } from "@softure-ai/core";
 import { BlockedAddressError, checkGuardedUrl, openGuardedRequest, type GuardedRequestErrorCode, type GuardedRequestSeam } from "./guarded-request.js";
 
-/** A failure inside a guarded GET, carried to the one place that turns it into a code. */
+/** A failure of a guarded request, with its code; `createGuardedFetch` rejects with it. */
 export class GuardedFetchError extends Error {
-  constructor(readonly code: GuardedRequestErrorCode | "security.outbound_too_large") {
-    super(`guarded fetch: ${code}`);
+  constructor(
+    readonly code: GuardedRequestErrorCode | "security.outbound_too_large",
+    options?: ErrorOptions,
+  ) {
+    super(`guarded fetch: ${code}`, options);
     this.name = "GuardedFetchError";
   }
 }

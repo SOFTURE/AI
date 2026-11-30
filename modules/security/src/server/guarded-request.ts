@@ -57,7 +57,7 @@ export class BlockedAddressError extends Error {
   }
 }
 
-const resolveWithDns: ResolveHost = (hostname, family, callback) => {
+export const resolveWithDns: ResolveHost = (hostname, family, callback) => {
   lookupHost(hostname, { all: true, family }, (error, addresses) => {
     callback(error, addresses);
   });
@@ -239,7 +239,7 @@ export async function sendGuardedRequest(
  * them is not allowed. It answers in the shape Node asked for: a list with `all: true` (what `net.connect`
  * asks when `autoSelectFamily` is on, the default since Node 20), else one address and its family.
  */
-function guardLookup(isAllowedAddress: (address: string) => boolean, resolveHost: ResolveHost): LookupFunction {
+export function guardLookup(isAllowedAddress: (address: string) => boolean, resolveHost: ResolveHost): LookupFunction {
   return (hostname, lookupOptions, callback) => {
     const family = lookupOptions.family === 4 || lookupOptions.family === 6 ? lookupOptions.family : 0;
     resolveHost(hostname, family, (error, addresses) => {
