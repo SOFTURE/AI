@@ -11,7 +11,7 @@ import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UN
 import { getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, getFootageCaptionLayout, isSameCaptionPlace, toCaptionDisplayText, type CaptionWordsFilm } from "./captions.js";
 import { getCameraMoveFrames, getCameraOrigin, getCameraScaleExpression, type CameraAnchor, type EdlCamera } from "./camera.js";
 import { getSegmentFadeFrames, getSegmentScales, getSegmentZoomEases } from "./compose.js";
-import { buildDrawnTransitionFilters, DRAWN_TRANSITION_FRAMES, FRAME_TIMING, isDrawnTransition, STUTTER_FRAMES, type DrawnTransition } from "./drawn-transitions.js";
+import { buildDrawnTransitionFilters, DRAWN_TRANSITION_FRAMES, FRAME_TIMING, getDrawnTransitionStyle, isDrawnTransition, STUTTER_FRAMES, type DrawnTransition, type DrawnTransitionStyle } from "./drawn-transitions.js";
 import { toAssColor } from "./draft-color.js";
 import { buildDraftOverlayEvents, getDraftOverlayStyles, getRoundedRectDrawing } from "./draft-overlays.js";
 import { getCaptionCornerRadius, getCornerRadiusPx, getStylePadding, type BrandStyle } from "./brand-style.js";
@@ -616,10 +616,11 @@ export interface DraftSegmentPlan {
   /** The cross-fade from the segment before, in seconds; 0 for a plain cut. */
   fade: number;
   /**
-   * The drawn transition from the segment before (`whip`, `card`, `paper`) and its frames, over which the outgoing
-   * segment plays on under this one as under a fade; null for any other cut, or a segment too short for it.
+   * The drawn transition from the segment before (`whip`, `card`, `paper`, ...), its frames and its style (a
+   * direction, a match), over which the outgoing segment plays on under this one as under a fade; null for any other
+   * cut, or a segment too short for it.
    */
-  drawn: { kind: DrawnTransition; frames: number } | null;
+  drawn: DraftDrawnTransition | null;
   /** Whether the segment starts on a `stutter`: `STUTTER_FRAMES` frames at the full frame, then `scale`. */
   isStutter: boolean;
   /** The zoom the segment starts at (`getSegmentScales`). */
@@ -641,6 +642,12 @@ export interface DraftSegmentPlan {
   punches: { from: number; frames: number; ease: number; scale: number }[];
 }
 
+/** A drawn transition as the draft plays it: its kind, frames and style. */
+export interface DraftDrawnTransition extends DrawnTransitionStyle {
+  kind: DrawnTransition;
+  frames: number;
+}
+
 /**
  * How each segment plays in the draft. A `fade` cut lasts its own `fadeFrames` or the film's (clamped to the incoming
  * segment, so the cross-fade never outlasts it) and the outgoing segment runs on under it, as in the render.
@@ -655,7 +662,7 @@ export function planFootageDraft(film: Pick<FootageFilm, "edit">, edl: Edl, over
   // A drawn transition only on a segment longer than its frames (the EDL check refuses a shorter one).
   const drawn = edl.segments.map((segment, index) =>
     index > 0 && isDrawnTransition(segment.transition) && Math.round((segment.end - segment.start) * FOOTAGE_FPS) > DRAWN_TRANSITION_FRAMES[segment.transition]
-      ? { kind: segment.transition, frames: DRAWN_TRANSITION_FRAMES[segment.transition] }
+      ? { kind: segment.transition, frames: DRAWN_TRANSITION_FRAMES[segment.transition], ...getDrawnTransitionStyle(segment) }
       : null,
   );
   const overlaps = edl.segments.map((_, index) => {
@@ -732,7 +739,7 @@ function buildPictureFilters(plan: DraftSegmentPlan, draft: Frame): string[] {
  * segment playing on) blended with the incoming head as the render's picture blends them, and the rest of the
  * incoming segment follows.
  */
-function buildDrawnJoin(input: { joined: string; incoming: string; output: string; at: number; drawn: { kind: DrawnTransition; frames: number }; frame: Frame; index: number }): string[] {
+function buildDrawnJoin(input: { joined: string; incoming: string; output: string; at: number; drawn: DraftDrawnTransition; frame: Frame; index: number }): string[] {
   const { joined, incoming, output, drawn, index, at } = input;
   const p = `d${String(index)}`;
   return [
@@ -742,7 +749,7 @@ function buildDrawnJoin(input: { joined: string; incoming: string; output: strin
     `[${incoming}]split[${p}c][${p}d]`,
     `[${p}c]trim=end_frame=${String(drawn.frames)},setpts=PTS-STARTPTS,${FRAME_TIMING}[${p}in]`,
     `[${p}d]trim=start_frame=${String(drawn.frames)},setpts=PTS-STARTPTS,${FRAME_TIMING}[${p}rest]`,
-    ...buildDrawnTransitionFilters({ kind: drawn.kind, outgoing: `${p}tail`, incoming: `${p}in`, output: `${p}blend`, frame: input.frame, prefix: `${p}t` }),
+    ...buildDrawnTransitionFilters({ kind: drawn.kind, ...getDrawnTransitionStyle(drawn), outgoing: `${p}tail`, incoming: `${p}in`, output: `${p}blend`, frame: input.frame, prefix: `${p}t` }),
     // concat changes the time base; a later xfade needs both of its inputs on the segments' own.
     `[${p}head][${p}blend][${p}rest]concat=n=3:v=1:a=0,settb=1/${FOOTAGE_FPS},fps=${FOOTAGE_FPS}[${output}]`,
   ];

@@ -7,6 +7,7 @@ import { getSegmentStarts, type Edl } from "./edl.js";
 import { getSpeechSpans } from "./music.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import { STUTTER_FRAMES } from "./drawn-transitions.js";
+import type { CutTransition } from "./film.js";
 import { getListItemTimes, type ResolvedOverlay } from "./overlays.js";
 import type { EdlSfx } from "./sound-effect-schema.js";
 
@@ -28,6 +29,13 @@ export const SOUND_EFFECT_MOMENTS = [
   "card",
   "paper",
   "stutter",
+  "zoom_blur",
+  "slide",
+  "push",
+  "glitch",
+  "light_leak",
+  "spin",
+  "match_cut",
   "zoom",
   "fade",
   "punch_in",
@@ -50,9 +58,9 @@ export const SOUND_EFFECT_MOMENTS = [
 export type SoundEffectMoment = (typeof SOUND_EFFECT_MOMENTS)[number];
 
 /** A transition's moment: every transition but the plain cut. */
-type TransitionMoment = Extract<SoundEffectMoment, "whoosh" | "whip" | "card" | "paper" | "stutter" | "zoom" | "fade">;
+type TransitionMoment = Extract<SoundEffectMoment, CutTransition>;
 
-const TRANSITION_MOMENTS: ReadonlySet<string> = new Set<TransitionMoment>(["whoosh", "whip", "card", "paper", "stutter", "zoom", "fade"]);
+const TRANSITION_MOMENTS: ReadonlySet<string> = new Set<TransitionMoment>(["whoosh", "whip", "card", "paper", "stutter", "zoom_blur", "slide", "push", "glitch", "light_leak", "spin", "match_cut", "zoom", "fade"]);
 
 /**
  * Seconds from each moment to where its sound starts: a whoosh leads its cut a little so its rush lands on it (the

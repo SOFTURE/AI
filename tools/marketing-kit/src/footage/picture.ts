@@ -1,6 +1,6 @@
 import { CAMERA_ORIGIN, getCameraOrigin, type CameraAnchor } from "./camera.js";
 import { getSegmentScales } from "./compose.js";
-import { buildDrawnTransitionFilters, FRAME_TIMING, getTransitionOverlapFrames, isDrawnTransition, type DrawnTransition } from "./drawn-transitions.js";
+import { buildDrawnTransitionFilters, FRAME_TIMING, getDrawnTransitionStyle, getTransitionOverlapFrames, isDrawnTransition, type DrawnTransition, type DrawnTransitionStyle } from "./drawn-transitions.js";
 import { getEdlDuration, getSegmentStarts, type Edl } from "./edl.js";
 import { getFootageEdit, type FootageFilm } from "./film.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame, type NormalizeEncoder } from "./normalize.js";
@@ -28,8 +28,8 @@ const r3 = (value: number): number => Math.round(value * 1000) / 1000 || 0;
 const r4 = (value: number): number => Math.round(value * 10000) / 10000 || 0;
 
 /** The outgoing segment's tail under a cross-fade or a drawn transition. */
-export interface PictureFadeTail {
-  /** How the tail meets the piece: a drawn transition of exactly `frames`; absent: a dissolve. */
+export interface PictureFadeTail extends DrawnTransitionStyle {
+  /** How the tail meets the piece: a drawn transition of exactly `frames` (drawn in its `direction` or on its `match`); absent: a dissolve. */
   kind?: DrawnTransition;
   clip: string;
   /** Seconds in the clip: where the outgoing segment ends. */
@@ -87,7 +87,7 @@ export function planFootagePicture(film: Pick<FootageFilm, "edit">, edl: Edl): P
       // baked at what is left of its zoom (never below the full frame: a fade into a tighter camera is a hard cut's job).
       const isCamera = previous.camera !== undefined || segment.camera !== undefined;
       const scale = isCamera ? r4(Math.max(1, reached / (scales[index] as number))) : reached;
-      fade = { ...(kind === "fade" ? {} : { kind }), clip: previous.clip, start: r3(previous.end), frames: fadeFrames, scale, origin: getCameraOrigin(previous.camera) };
+      fade = { ...(kind === "fade" ? {} : { kind, ...getDrawnTransitionStyle(segment) }), clip: previous.clip, start: r3(previous.end), frames: fadeFrames, scale, origin: getCameraOrigin(previous.camera) };
     }
     return { clip: segment.clip, start: r3(segment.start), frame, frames, fade, ...(segment.split === undefined ? {} : { split: segment.split }) };
   });
@@ -173,7 +173,7 @@ export function buildPicturePieceArgs(input: PicturePieceArgsInput): string[] {
       `[${String(tailInput)}:v]${tail.join(",")}[outgoing]`,
       // xfade's output is the outgoing tail plus the incoming piece minus the fade: the piece's own length.
       `[outgoing][incoming]xfade=transition=fade:duration=${r3(fade.frames / FOOTAGE_FPS)}:offset=0,trim=end_frame=${piece.frames}[picture]`,
-    ].join(";") : buildDrawnPieceGraph({ kind: fade.kind, piece, tail, frame: input.frame, source, tailInput });
+    ].join(";") : buildDrawnPieceGraph({ kind: fade.kind, style: getDrawnTransitionStyle(fade), piece, tail, frame: input.frame, source, tailInput });
   }
   if (prelude.length > 0) graph = [...prelude, graph].join(";");
   return [
@@ -214,7 +214,7 @@ export function buildPicturePieceArgs(input: PicturePieceArgsInput): string[] {
  * A piece that starts on a drawn transition: its first `frames` blended with the outgoing tail, then the rest of its
  * own frames (the plan gives a drawn transition only to a piece longer than it).
  */
-function buildDrawnPieceGraph(input: { kind: DrawnTransition; piece: PicturePiece; tail: string[]; frame: Frame; source: string; tailInput: number }): string {
+function buildDrawnPieceGraph(input: { kind: DrawnTransition; style: DrawnTransitionStyle; piece: PicturePiece; tail: string[]; frame: Frame; source: string; tailInput: number }): string {
   const { piece } = input;
   const frames = piece.fade?.frames ?? 0;
   return [
@@ -222,7 +222,7 @@ function buildDrawnPieceGraph(input: { kind: DrawnTransition; piece: PicturePiec
     `[full1]trim=end_frame=${frames},setpts=PTS-STARTPTS,${FRAME_TIMING}[incoming]`,
     `[full2]trim=start_frame=${frames},setpts=PTS-STARTPTS,${FRAME_TIMING}[rest]`,
     `[${String(input.tailInput)}:v]${input.tail.join(",")}[outgoing]`,
-    ...buildDrawnTransitionFilters({ kind: input.kind, outgoing: "outgoing", incoming: "incoming", output: "blend", frame: input.frame, prefix: "dt" }),
+    ...buildDrawnTransitionFilters({ kind: input.kind, ...input.style, outgoing: "outgoing", incoming: "incoming", output: "blend", frame: input.frame, prefix: "dt" }),
     `[blend][rest]concat=n=2:v=1:a=0,settb=1/${FOOTAGE_FPS},fps=${FOOTAGE_FPS}[picture]`,
   ].join(";");
 }

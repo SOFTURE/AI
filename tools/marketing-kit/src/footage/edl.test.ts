@@ -132,9 +132,9 @@ describe("readEdl and findEdlProblems", () => {
   });
 
   it("names the field of a broken file", () => {
-    expect(readEdl({ ...edl, segments: [{ ...edl.segments[0], transition: "spin" }] })).toEqual({
+    expect(readEdl({ ...edl, segments: [{ ...edl.segments[0], transition: "wobble" }] })).toEqual({
       ok: false,
-      error: 'segments.0.transition: Invalid option: expected one of "cut"|"fade"|"zoom"|"whoosh"|"whip"|"card"|"paper"|"stutter"',
+      error: 'segments.0.transition: Invalid option: expected one of "cut"|"fade"|"zoom"|"whoosh"|"whip"|"card"|"paper"|"stutter"|"zoom_blur"|"slide"|"push"|"glitch"|"light_leak"|"spin"|"match_cut"',
     });
   });
 

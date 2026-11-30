@@ -48,9 +48,16 @@
               "whip",
               "card",
               "paper",
-              "stutter"
+              "stutter",
+              "zoom_blur",
+              "slide",
+              "push",
+              "glitch",
+              "light_leak",
+              "spin",
+              "match_cut"
             ],
-            "description": "How the segment starts: cut, fade (a cross-fade from the segment before), zoom (a punch-in), whoosh, whip (a whip pan with motion blur, 14 frames), card (the shot grows from a small card, 13 frames), paper (a torn-paper wipe, 12 frames) or stutter (5 frames wide, then tight)."
+            "description": "How the segment starts: cut, fade (a cross-fade from the segment before), zoom (a punch-in), whoosh, stutter (5 frames wide, then tight), or a drawn transition: whip (a whip pan with motion blur, 14 frames), card (the shot grows from a small card, 13 frames), paper (a torn-paper wipe, 12 frames), zoom_blur (a zoom through a blur, 10 frames), slide (the shot slides in over the last one, 12 frames), push (the shot pushes the last one out, 12 frames), glitch (shifted, colour-split frames, 6 frames), light_leak (a warm flare over a dissolve, 14 frames), spin (a turn away and back with blur, 12 frames) or match_cut (the subject laid on the last shot's, 8 frames)."
           },
           "motion": {
             "type": "string",
@@ -341,6 +348,73 @@
               }
             ],
             "description": "The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any."
+          },
+          "direction": {
+            "description": "Where a slide or a push moves: left (the shot comes in from the right edge, the default), right, up or down. Only on a slide or a push.",
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "up",
+              "down"
+            ]
+          },
+          "match": {
+            "description": "Where a match cut's subject is on each side (fractions of the frame): this shot starts moved so its subject lies on the last shot's, then eases to its own place. Only on a match_cut; without it, a short dissolve.",
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Across the frame, 0 (left) to 1 (right)."
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Down the frame, 0 (top) to 1 (bottom)."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false,
+                "description": "The subject on the last shot's final frame."
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Across the frame, 0 (left) to 1 (right)."
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Down the frame, 0 (top) to 1 (bottom)."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false,
+                "description": "The same subject on this shot's first frame."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
