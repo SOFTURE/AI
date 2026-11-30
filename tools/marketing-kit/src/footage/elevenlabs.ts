@@ -7,17 +7,21 @@ import { ELEVENLABS_API_KEY_ENV } from "../voice/elevenlabs.js";
 import { err, ok, type TtsResult } from "../voice/provider.js";
 import { getConnectionFailure, getLocalRefusal, getProviderFailure } from "../voice/provider-failure.js";
 import { ELEVENLABS_API_URL, type TimedWord } from "../voice/voiceover.js";
-import type { IsolationProvider, MusicProvider, PaidAudio, SttProvider, SttTranscript } from "./providers.js";
+import type { IsolationProvider, MusicProvider, PaidAudio, SoundEffectsProvider, SttProvider, SttTranscript } from "./providers.js";
 
 /**
  * ElevenLabs behind the footage providers (API reference checked 2026-10-29): Scribe speech to text
  * (`/v1/speech-to-text`, word timestamps), Voice Isolator (`/v1/audio-isolation`), Music (`/v1/music`) and Video to
- * Music (`/v1/music/video-to-music`). Each takes an injected `fetch`, so tests reach no network, and passes the
+ * Music (`/v1/music/video-to-music`), and Sound Effects (`/v1/sound-generation`, checked 2026-11-30). Each takes an injected `fetch`, so tests reach no network, and passes the
  * caller's `signal` to it. A `character-cost` header, when a response carries one, becomes the call's `credits`.
  */
 
 export const ELEVENLABS_STT_MODEL = "scribe_v2";
 export const ELEVENLABS_MUSIC_MODEL = "music_v1";
+/** Sound Effects' model: v3 (v2 is deprecated and goes away on 2027-03-01). */
+export const ELEVENLABS_SOUND_EFFECTS_MODEL = "eleven_text_to_sound_v3";
+/** Sound Effects takes 0.5 s to 30 s. */
+export const ELEVENLABS_SOUND_EFFECT_SECONDS = { min: 0.5, max: 30 } as const;
 const ERROR_DETAIL_LENGTH = 300;
 /** ElevenLabs Music takes 3 s to 10 min. */
 const MUSIC_MIN_MS = 3000;
@@ -30,6 +34,7 @@ export interface ElevenLabsFootageOptions {
   /** Scribe's model; `scribe_v2` by default. */
   sttModel?: string;
   musicModel?: string;
+  soundEffectsModel?: string;
 }
 
 const scribeSchema = z.looseObject({
@@ -165,6 +170,30 @@ export function createElevenLabsMusicProvider(options: ElevenLabsFootageOptions)
       for (const tag of input.tags) form.append("tags", tag);
       const response = await send(options, "video to music", "/v1/music/video-to-music?output_format=mp3_44100_128", { method: "POST", body: form, signal: input.signal ?? null });
       return response.ok ? readAudio("video to music", response.value) : response;
+    },
+  };
+}
+
+/** A sound effect's length as ElevenLabs takes it: inside its 0.5 to 30 s, to the hundredth. */
+export function getSoundEffectSeconds(seconds: number): number {
+  const { min, max } = ELEVENLABS_SOUND_EFFECT_SECONDS;
+  return Math.round(Math.min(max, Math.max(min, seconds)) * 100) / 100;
+}
+
+export function createElevenLabsSoundEffectsProvider(options: ElevenLabsFootageOptions): SoundEffectsProvider {
+  const model = options.soundEffectsModel ?? ELEVENLABS_SOUND_EFFECTS_MODEL;
+  return {
+    id: "elevenlabs",
+    model,
+    async generate(input) {
+      const body = { text: input.prompt, duration_seconds: getSoundEffectSeconds(input.seconds), model_id: model, ...(input.promptInfluence === undefined ? {} : { prompt_influence: input.promptInfluence }) };
+      const response = await send(options, "sound effects", "/v1/sound-generation?output_format=mp3_44100_128", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: input.signal ?? null,
+      });
+      return response.ok ? readAudio("sound effects", response.value) : response;
     },
   };
 }

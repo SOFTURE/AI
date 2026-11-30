@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createElevenLabsFootageProviders, createElevenLabsIsolationProvider, createElevenLabsMusicProvider, createElevenLabsSttProvider, getMusicLengthMs, readScribeResponse } from "./elevenlabs.js";
+import { createElevenLabsFootageProviders, createElevenLabsIsolationProvider, createElevenLabsMusicProvider, createElevenLabsSoundEffectsProvider, createElevenLabsSttProvider, getMusicLengthMs, getSoundEffectSeconds, readScribeResponse } from "./elevenlabs.js";
 
 const dir = mkdtempSync(join(tmpdir(), "footage-elevenlabs-"));
 const audio = join(dir, "talk.mp3");
@@ -152,6 +152,28 @@ describe("ElevenLabs footage providers", () => {
     const down: typeof globalThis.fetch = () => Promise.reject(new TypeError("fetch failed"));
     const failed = await createElevenLabsIsolationProvider({ apiKey: "key", fetch: down }).isolate({ audio });
     expect(!failed.ok && failed.providerFailure).toEqual({ kind: "connection", status: null, code: null, message: null, requestId: null, isRetryable: true });
+  });
+
+  it("asks Sound Effects for a sound of its length on the v3 model, with the prompt influence when given, and keeps the charge", async () => {
+    const { sent, fetch } = fakeFetch(() => new Response("whoosh", { headers: { "character-cost": "200" } }));
+    const provider = createElevenLabsSoundEffectsProvider({ apiKey: "key", fetch });
+    expect([provider.id, provider.model]).toEqual(["elevenlabs", "eleven_text_to_sound_v3"]);
+    expect(await provider.generate({ prompt: "a soft air whoosh", seconds: 0.8, promptInfluence: 0.6 })).toEqual({ ok: true, value: { audio: Buffer.from("whoosh"), credits: 200 } });
+    expect(sent[0]?.url).toBe("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128");
+    expect(JSON.parse(sent[0]?.init?.body as string)).toEqual({ text: "a soft air whoosh", duration_seconds: 0.8, model_id: "eleven_text_to_sound_v3", prompt_influence: 0.6 });
+    await createElevenLabsSoundEffectsProvider({ apiKey: "key", fetch, soundEffectsModel: "eleven_text_to_sound_v2" }).generate({ prompt: "pop", seconds: 0.2 });
+    expect(JSON.parse(sent[1]?.init?.body as string)).toEqual({ text: "pop", duration_seconds: 0.5, model_id: "eleven_text_to_sound_v2" });
+  });
+
+  it("names Sound Effects in a refused call and an empty answer", async () => {
+    const refused = await createElevenLabsSoundEffectsProvider({ apiKey: "key", fetch: fakeFetch(() => new Response("bad prompt", { status: 422 })).fetch }).generate({ prompt: "x", seconds: 1 });
+    expect(!refused.ok && refused.error).toBe("ElevenLabs sound effects answered 422: bad prompt");
+    const empty = await createElevenLabsSoundEffectsProvider({ apiKey: "key", fetch: fakeFetch(() => new Response("")).fetch }).generate({ prompt: "x", seconds: 1 });
+    expect(!empty.ok && empty.error).toBe("ElevenLabs sound effects: the response has no audio.");
+  });
+
+  it("clamps a sound effect's length to 0.5 - 30 s, to the hundredth", () => {
+    expect([getSoundEffectSeconds(0.1), getSoundEffectSeconds(1.234), getSoundEffectSeconds(45)]).toEqual([0.5, 1.23, 30]);
   });
 
   it("clamps the music length to 3 s - 10 min", () => {

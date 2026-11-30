@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## Unreleased
+
+- **Sound effects under the cut's transitions and the overlays' entrances:** a segment's and an overlay's `sfx` in
+  the EDL (`{ name, volume?, offset_seconds? }` or `none`, `sfxSchema`) and the film's defaults
+  (`FootageSoundEffects`: a library of named files, the default sound of each moment, a volume and the share kept
+  under speech) become cues (`planSoundEffects`, `SOUND_EFFECT_MOMENTS`, `SOUND_EFFECT_LEADS`) that the render's mix
+  and composition and the draft's mix play (`soundEffects` on `renderFootage` and `renderFootageDraft`). A cue that
+  starts inside speech plays at most `MAX_SOUND_EFFECT_UNDER_SPEECH` (0.25): at least 6 dB under the voice. A name
+  without a file plays nothing and is logged (`describeSoundEffects`). A draft without a mix stage premixes the
+  effects into its speech track. Without `soundEffects` nothing changes.
+- `createElevenLabsSoundEffectsProvider` (`eleven_text_to_sound_v3`, `getSoundEffectSeconds` keeps a length within
+  0.5 to 30 s) generates a library sound; `SoundEffectsProvider` is the provider's shape. The kit never calls it on
+  its own.
+
 ## 0.45.1
 
 - **A clip recorded in one channel plays on both (issue #1385):** a stereo clip whose sound lives in one channel only

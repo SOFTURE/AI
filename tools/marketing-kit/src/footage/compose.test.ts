@@ -140,6 +140,9 @@ describe("composeFootage", () => {
     const loud = composeFootage(input({ film: { ...film, edit: { isEndCardWhoosh: true } } }));
     expect(loud).toContain('src="assets/sfx/whoosh.mp3" data-start="8"');
     expect(loud).toContain('src="assets/sfx/pop.mp3" data-start="8.9"');
+    // The cut's sound effects play after the built-in events', each at its own time and volume.
+    const effects = composeFootage(input({ assets: { ...input().assets, soundEffects: [{ src: "assets/sfx/fx-pop.mp3", t: 2.5, volume: 0.2, dur: 0.5 }] } }));
+    expect(effects).toContain('<audio id="sfx1" src="assets/sfx/fx-pop.mp3" data-start="2.5" data-duration="0.5" data-volume="0.2"></audio>');
   });
 
   it("lays the cut speech and the ducked music under the film and lasts the cut plus the end card", () => {

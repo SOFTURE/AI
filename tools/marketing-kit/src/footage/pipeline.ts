@@ -51,6 +51,7 @@ import {
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { FOOTAGE_FPS, normalizeFootage, type Frame, type NormalizeEncoder } from "./normalize.js";
 import { writeSplitLayers } from "./split-screen.js";
+import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildPictureConcatArgs, buildPictureList, buildPicturePieceArgs, getPictureFrames, planFootagePicture } from "./picture.js";
 import { describeProbe, getTrimmedDuration, probeFootage, type FootageProbe } from "./probe.js";
 import {
@@ -670,6 +671,11 @@ export function getSpeechChainFiles(assetsDir: string, stages: { isDeclick: bool
 export interface RenderFootageOptions extends FootageRunOptions {
   brand: FootageBrand;
   sfx: Partial<Record<SfxEvent, string>>;
+  /**
+   * The cut's sound effects (`sound-effects.ts`): the library, each moment's default sound and the volumes; the EDL's
+   * segments and overlays may name others or `none`. Absent: none, whatever the EDL names.
+   */
+  soundEffects?: FootageSoundEffects;
   /** hyperframes' `--quality`: `draft`, `standard` or `high`. */
   quality: string;
   /** The finished MP4. */
@@ -810,6 +816,8 @@ async function runRenderFootage(
     cpSync(source, join(assetsDir, "sfx", name));
     sfx[event] = `assets/sfx/${name}`;
   }
+  // The cut's sound effects, copied next to the composition under their names so the mix and the composition play the same files.
+  const soundEffects = copySoundEffects(planCutSoundEffects({ edl, overlays: overlays.overlays, words, seconds }, options.soundEffects, log), assetsDir);
   // The film's mix, brought to `mixLoudness` and gated before hyperframes captures a frame (issue #1124).
   const mixLoudness = getMixLoudnessTarget(film);
   // Widened: the mix track assigns it inside a closure, which narrowing does not see.
@@ -817,7 +825,7 @@ async function runRenderFootage(
   if (mixLoudness !== null) {
     const mixSource = join(buildDir, "mix.wav");
     const musicTrack = musicFile === null ? null : { file: join(assetsDir, "music.mp3"), seconds };
-    const cues = getFootageSfxCues(film, edl, sfx).map((cue) => ({ ...cue, src: join(buildDir, cue.src) }));
+    const cues = [...getFootageSfxCues(film, edl, sfx), ...soundEffects].map((cue) => ({ ...cue, src: join(buildDir, cue.src) }));
     tracks.push({
       item: "mix",
       seconds,
@@ -891,6 +899,7 @@ async function runRenderFootage(
       lastFrame: "assets/last.jpg",
       logo: logoAsset,
       sfx,
+      ...(soundEffects.length === 0 ? {} : { soundEffects }),
     },
     brandName: options.brand.name,
     locale: options.brand.locale,

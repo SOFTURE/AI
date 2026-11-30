@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CORNER_RADII, type CornerRadius } from "./brand-style.js";
+import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 
 /**
  * An EDL's overlays (issue #1200): small graphics and an emphasis zoom placed on a word of the transcript or at a film
@@ -246,6 +247,11 @@ export interface EdlOverlay {
   /** The `counter`'s unit after the number (km, days, a currency). */
   unit?: string;
   style?: EdlOverlayStyle;
+  /**
+   * The sound of its entrance (`sound-effects.ts`), and of each later point of a list; `none` keeps every sound of the
+   * overlay silent (a note's tick too); absent: the film's defaults.
+   */
+  sfx?: EdlSfx;
 }
 
 type FieldRule = "required" | "optional" | "none";
@@ -558,6 +564,7 @@ export const overlaySchema = z
       })
       .optional()
       .describe("The overlay's look: size, side, position, entrance, typing speed and colours; fonts are the brand's."),
+    sfx: sfxSchema.optional(),
   })
   .superRefine((overlay, context) => {
     const issue = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });

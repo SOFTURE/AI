@@ -69,6 +69,11 @@ export interface FootageComposeAssets {
   /** The end card's logo (the logo card's own, else the brand's), an SVG or a PNG; null for the brand name alone. */
   logo: string | null;
   sfx: Partial<Record<SfxEvent, string>>;
+  /**
+   * The cut's sound effects (`planSoundEffects`), their `src` relative to the composition, played after the built-in
+   * events' cues; absent: none.
+   */
+  soundEffects?: readonly FootageSfxCue[];
 }
 
 export interface FootageComposeInput {
@@ -277,7 +282,7 @@ export function composeFootage(input: FootageComposeInput): string {
   const captionFit = film.captions && film.captionMaxLines !== undefined ? getCaptionFitScript(film.captionMaxLines, Math.round(captionBox.fontSize * CAPTION_MIN_FONT_SCALE)) : "";
 
   // --- Sound ---
-  const sfx = getFootageSfxCues(film, edl, assets.sfx);
+  const sfx = [...getFootageSfxCues(film, edl, assets.sfx), ...(assets.soundEffects ?? [])];
   const audio = [
     `<audio id="speech" src="${escapeHtml(assets.speech)}" data-start="0" data-duration="${cutEnd}" data-volume="1"></audio>`,
     ...(assets.music === null ? [] : [`<audio id="music" src="${escapeHtml(assets.music)}" data-start="0" data-duration="${end}" data-volume="1"></audio>`]),

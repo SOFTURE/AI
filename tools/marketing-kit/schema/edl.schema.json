@@ -306,6 +306,41 @@
             ],
             "additionalProperties": false,
             "description": "A split screen: the segment's picture is three shots stacked in bands, each with a handwritten label and a drawn arrow; the segment's sound stays its own. Still (no camera, Ken Burns, zoom or stutter), not the cut's last segment, and the segment after it starts on a plain cut."
+          },
+          "sfx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "none"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                    "description": "The sound's name in the film's library (whoosh, swish, pop)."
+                  },
+                  "volume": {
+                    "description": "A share of the film's sound-effect volume (0-1); absent: 1.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "offset_seconds": {
+                    "description": "Seconds the sound moves from its moment (-1 to 1; negative: earlier); absent: 0.",
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any."
           }
         },
         "required": [
@@ -665,6 +700,41 @@
               }
             },
             "additionalProperties": false
+          },
+          "sfx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "none"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                    "description": "The sound's name in the film's library (whoosh, swish, pop)."
+                  },
+                  "volume": {
+                    "description": "A share of the film's sound-effect volume (0-1); absent: 1.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "offset_seconds": {
+                    "description": "Seconds the sound moves from its moment (-1 to 1; negative: earlier); absent: 0.",
+                    "type": "number",
+                    "minimum": -1,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any."
           }
         },
         "required": [

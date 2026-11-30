@@ -988,6 +988,19 @@ const result = await renderFootageFilm(film, {
 });
 ```
 
+**Sound effects under the cut (0.46.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
+`soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),
+the default sound of each moment (`moments`: a transition but the plain cut, `whoosh`, `whip`, `card`, `paper`,
+`stutter`, `zoom`, `fade`; an overlay's entrance, `punch_in`, `keyword`, `lower_third`, `arrow`, `highlight`,
+`hook_title`, `search_bar`, `place_card`, `counter`, `date_stamp`, `note_card`, `note_strip`, `end_word`; each later
+point of a list, `list`; a note's drawn tick, `note_tick`), the volume between sentences and the share kept under
+speech. A segment's or an overlay's `sfx` in the EDL names its own sound (`{ name, volume?, offset_seconds? }`) or
+`none`. `planSoundEffects` turns the cut into cues: a whoosh leads its cut by 0.1 s, a whip by 0.05 s, a stutter's
+click falls on its tight frame; a cue starting inside speech plays at most `MAX_SOUND_EFFECT_UNDER_SPEECH` (0.25,
+-12 dB), so an effect peaks at least 6 dB under the voice. A name without a file plays nothing and is logged.
+`createElevenLabsSoundEffectsProvider` generates a library sound (`eleven_text_to_sound_v3`, 0.5 to 30 s); the kit
+never calls it itself, so the app decides when a paid sound is made.
+
 `cutFootage` (sync) builds and writes the EDL as it is; `cutFootageFilm` (async, what `renderFootageFilm` and the CLI
 run) does the same and resolves `transitions.jump: "auto"` from the frames, answering `{ edl, cuts }` where `cuts`
 lists each measured cut (`{ segment, difference, transition }`, `describeCutMeasures` for log lines). The measuring
@@ -1396,7 +1409,9 @@ What the draft matches and what it leaves out:
   longer drafts 18 dB under the film. The draft answers as the render does: `loudness` (`integrated`, `truePeak`,
   `warning` on a near miss) and `mix` (what the stage did); a mix that misses its target fails with
   `{ kind: "loudness" }`. `loudness: null` and `mixLoudness: null` skip those stages as in the render.
-- **Left out:** the end card, the cover and the sound effects (whoosh, pop); the mix has speech and music only.
+- **Left out:** the end card, the cover and the built-in sound effects (whoosh, pop). The cut's sound effects
+  (`soundEffects`, below) play in the draft as in the render: through the mix stage, or premixed into the speech
+  track (`draft/sound.wav`) when `mixLoudness` is null.
 - `buildFootageDraftArgs` (one run), `buildFootageDraftPieceArgs` and `buildFootageDraftJoinArgs` (pieces),
   `buildFootageDraftCaptions` (an ASS file), `planFootageDraft` and `planFootageDraftPieces` are the pure builders, for
   an app that runs ffmpeg its own way. ffmpeg runs in `<buildDir>/draft/`, so the captions and font paths are relative.
