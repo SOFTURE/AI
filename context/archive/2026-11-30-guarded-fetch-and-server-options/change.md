@@ -1,12 +1,13 @@
 ---
 change_id: guarded-fetch-and-server-options
 title: "security: createGuardedFetch; mcp-access: server options per identity"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-345xxk
 created: 2026-11-30
 updated: 2026-11-30
+archived_at: 2026-11-30
 ---
 
 ## Intent
