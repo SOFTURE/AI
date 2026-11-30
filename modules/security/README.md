@@ -513,6 +513,32 @@ returned as its code even when `consume` catches and rethrows it. Any other erro
 failure) propagates to the caller. `consume` reads the body to its end or throws; what it leaves unread is discarded
 when the download returns.
 
+### A guarded `fetch` for a client library
+
+A client that signs and sends its own requests (an S3 client against an endpoint a user typed, a feed reader) needs a
+`fetch`, not a status. `createGuardedFetch` returns a `fetch` (`FetchFunction` of `@softure-ai/core`) with the same
+guard: the caller's headers and body go out as they are, the response streams back, and a redirect is returned, never
+followed. On Node every connection is opened through the guarded lookup on the fetch's own keep-alive agents, so the
+address that was checked is the one connected to, and a pooled connection is always a checked one. On Cloudflare
+Workers the host's addresses are checked before the runtime's `fetch`, and a host found public is not resolved again
+for `rememberPublicHostMs`.
+
+```ts
+import { createGuardedFetch, findHostReach, GuardedFetchError } from "@softure-ai/security/server";
+
+if ((await findHostReach(endpoint.hostname)) === "private") return refuse("endpoint_private");
+const s3 = createS3Client({ endpoint, fetch: createGuardedFetch({ knownPublicHosts: [endpoint.hostname] }) });
+```
+
+| Function (`@softure-ai/security/server`) | Returns |
+| --- | --- |
+| `createGuardedFetch({ allowedPorts?, allowHttp?, knownPublicHosts?, rememberPublicHostMs? }, seam?)` | a `fetch` that rejects with `GuardedFetchError` (`code`: `security.outbound_invalid_url` for a URL that does not parse, carries credentials or is plain `http:` without `allowHttp`; `security.outbound_blocked` for a port outside `allowedPorts` (default 443) or a host with an address that is not public; `security.outbound_failed` for a host that does not resolve or any other network failure, the original as `cause`), or with the reason of an aborted `init.signal` |
+| `findHostReach(hostname, { resolveHost?, isAllowedAddress? }?)` | `"public"` when every address is public, `"private"` when any is not, `"unresolved"` when the name has none; an IP literal is checked without resolving |
+
+The fetch sets no time limit of its own: pass `init.signal` (`AbortSignal.timeout`), as `requestJson` and
+`requestBytes` of `@softure-ai/core` do. `knownPublicHosts` saves the resolution on Workers only; on Node the lookup
+checks each new connection anyway.
+
 ## 5. Migrations and tables
 
 Schema `security`, two migrations:
@@ -595,7 +621,8 @@ its own cron.
 - The delivery ledger remembers ids for `webhookDeliveries.retentionDays`; a replay older than that is processed
   again, unless `handleWebhook` gets `eventTime` for a provider whose events carry their creation time.
 - `sendGuardedRequest` returns the status only: no response body and no redirect following
-  (`fetchGuardedPage` reads the body and follows redirects, GET only). Neither supports an outbound proxy: a request
+  (`fetchGuardedPage` reads the body and follows redirects, GET only; `createGuardedFetch` streams any response and
+  never follows a redirect). Neither supports an outbound proxy: a request
   that must go through one needs its own client.
 - On Cloudflare Workers the guarded requests check the resolved addresses before the request, not inside the socket
   (no DNS pinning; see "Requests to third-party URLs").

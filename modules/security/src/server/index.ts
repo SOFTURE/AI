@@ -29,6 +29,14 @@ export {
   type ResolveHost,
 } from "./guarded-request.js";
 export {
+  createGuardedFetch,
+  findHostReach,
+  type GuardedFetchOptions,
+  type GuardedFetchSeam,
+  type HostReach,
+} from "./guarded-fetch.js";
+export { GuardedFetchError } from "./guarded-get.js";
+export {
   fetchGuardedPage,
   GUARDED_PAGE_DEFAULT_PORTS,
   GUARDED_PAGE_USER_AGENT,

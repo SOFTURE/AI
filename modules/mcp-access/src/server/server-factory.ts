@@ -24,7 +24,12 @@ export interface McpServerFactoryOptions {
   readonly release?: string;
   /** A fixed `serverInfo.version` instead of the measured one. */
   readonly version?: string;
-  readonly serverOptions?: McpServerOptions;
+  /**
+   * The server's options (`instructions`, `capabilities`). A function builds them per request from the identity, so
+   * the instructions can carry the account's own text; it runs only for served servers, never for the measurement,
+   * so its options must not change the tool list.
+   */
+  readonly serverOptions?: McpServerOptions | McpServerOptionsReader;
   /**
    * Registers the tools for one request. The tool list may depend on `identity.canWrite` only: it is
    * measured once per access level. A list that depends on the account needs `measureToolList` per call.
@@ -39,6 +44,9 @@ export interface McpServerFactoryOptions {
    */
   readonly serverInfoTool?: ServerInfoToolOptions;
 }
+
+/** Builds one request's server options from its identity. */
+export type McpServerOptionsReader = (identity: McpServerIdentity) => McpServerOptions | Promise<McpServerOptions>;
 
 /**
  * An `McpServerFactory` whose servers carry the tool list's version for the identity's access level. Its
@@ -60,6 +68,9 @@ export function createMcpServerFactory(options: McpServerFactoryOptions): Versio
       });
     }
   };
+  const fixedOptions = typeof options.serverOptions === "function" ? undefined : options.serverOptions;
+  const readServerOptions = async (identity: McpServerIdentity): Promise<McpServerOptions | undefined> =>
+    typeof options.serverOptions === "function" ? await options.serverOptions(identity) : fixedOptions;
   const measurements = new Map<boolean, Promise<MeasuredToolList>>();
 
   // The promise is cached, so parallel first requests measure once; a failed measurement is dropped so
@@ -71,7 +82,7 @@ export function createMcpServerFactory(options: McpServerFactoryOptions): Versio
     const measurement = listRecordedTools((server) => registerTools(server, identity), {
       ...(release === undefined ? {} : { release }),
       name: options.name,
-      ...(options.serverOptions === undefined ? {} : { serverOptions: options.serverOptions }),
+      ...(fixedOptions === undefined ? {} : { serverOptions: fixedOptions }),
     }).then((tools) => ({ ...describeToolList(tools, release), tools }));
     measurements.set(identity.canWrite, measurement);
     void measurement.catch(() => measurements.delete(identity.canWrite));
@@ -80,11 +91,8 @@ export function createMcpServerFactory(options: McpServerFactoryOptions): Versio
 
   const toolListVersion = async (identity: McpServerIdentity): Promise<string> => options.version ?? (await measure(identity)).toolListVersion;
   const factory = async (identity: McpServerIdentity): Promise<McpServer> => {
-    const version = await toolListVersion(identity);
-    const server = new McpServer(
-      { name: options.name, version, ...(options.title === undefined ? {} : { title: options.title }) },
-      options.serverOptions,
-    );
+    const [version, serverOptions] = await Promise.all([toolListVersion(identity), readServerOptions(identity)]);
+    const server = new McpServer({ name: options.name, version, ...(options.title === undefined ? {} : { title: options.title }) }, serverOptions);
     await registerTools(server, identity, { version, measure: () => measure(identity) });
     return server;
   };

@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.13
+
+- **`createGuardedFetch(options?, seam?)`: a guarded `fetch` for a client library** that signs and sends its own
+  requests (an S3 client against an endpoint a user typed): the caller's headers and body go out, the response body
+  streams back, a redirect is returned and never followed. On Node every connection goes through the guarded lookup
+  on the fetch's own keep-alive agents, so the address checked is the one connected to (no DNS rebinding window); on
+  Cloudflare Workers the host's addresses are checked before the runtime's `fetch`. Only `https:` and port 443 by
+  default (`allowHttp`, `allowedPorts`). It rejects with `GuardedFetchError` (now exported, with `code`) or with the
+  reason of an aborted `init.signal`. README "A guarded `fetch` for a client library".
+- **`findHostReach(hostname)`**: `"public"`, `"private"` or `"unresolved"`, for a screen that names why a typed host
+  is refused before any request. New type `HostReach`.
+  - Migrate: nothing. An app with its own resolve-then-fetch wrapper takes `createGuardedFetch` and drops it.
+
 ## 0.2.12
 
 - **`handleWebhook` can refuse old events:** new option `eventTime(event)`. An event created longer ago than

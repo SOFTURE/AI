@@ -191,7 +191,10 @@ export const createServer = createMcpServerFactory({
   sha256 of every tool as `tools/list` serves it (name, title, description, annotations, input and output JSON
   Schema), in name order with keys sorted: the same registrations always give the same version, any change of a
   name, description or schema changes it, a different registration order does not.
-- It is measured once per access level, on a recording server with the same name and `serverOptions`, so a
+- `serverOptions` may be a function of the identity (`async (identity) => ({ instructions })`), for instructions
+  that carry the account's own text. It runs for each served server only; the measurement uses no options then, so
+  such options must not change the tool list.
+- It is measured once per access level, on a recording server with the same name and fixed `serverOptions`, so a
   read-only token gets the version of its smaller list. The list may depend on `canWrite` only; for one that depends
   on the account, call `measureToolList(registerTools, { release, name })` → `{ toolListVersion, toolCount }` per
   server instead. `version` passes a fixed value instead of the measured one.
