@@ -1,12 +1,13 @@
 ---
 change_id: example-cross-spawn-7-1
 title: "Move the example app's cross-spawn to 7.1.2 (issue #1585)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1585
 branch: claude/project-thread-f2ojp5
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -25,3 +26,8 @@ Issue #1585 (labels `security`), opened by `.github/workflows/security-alerts.ym
 
 ## Notes
 - frame skipped: no product question; the advisory names the outcome.
+
+## Done
+- `examples/next-app/package-lock.json`: `cross-spawn` 7.0.6 to 7.1.2 (lockfile only, within `@ai-sdk/mcp`'s
+  `^7.0.6`), outside GHSA-ghv9-86vm-4v8m; `npm audit --package-lock-only` in the example app finds 0 vulnerabilities.
+- No release: the example app is not published.
