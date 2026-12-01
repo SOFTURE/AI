@@ -47,5 +47,6 @@
   820 and 390 px: chip shown, ready past the threshold, the release reloads the page, a short pull does not, a browser
   tab gets nothing)
 - [x] Phase 2: the indicator in theme-notion (TDD) (`npx vitest run themes/theme-notion` 1582 passed, parity fixture
-  regenerated; the three gallery baselines are taken from this pull request's CI run, because Playwright's Chromium
-  1255 cannot be downloaded in the authoring session)
+  regenerated; the 12 new gallery baselines (3 cases x desktop/phone x light/dark) written with Chromium headless
+  shell 1243 standing in for 1255, which cannot be downloaded in the authoring session, after the existing
+  UpdatePrompt, InstallBar and TopLoadingBar baselines matched under it (16 passed); axe clean on the new cases)
