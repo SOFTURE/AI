@@ -60,6 +60,8 @@ mark.
   reads the shared link (from `url`, else from `text`), text and title, streams the shared files part by part and lets
   the app's `handle` answer where to go; a signed-out user goes to sign-in and comes back with the link and text (§4,
   "Share target").
+- **Pull down to refresh** in the installed app, where the browser has none (`usePullToRefresh`, §4, "Pull to
+  refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`).
 - **`useIsOnline()`** over `navigator.onLine` (the server render counts as online).
 - **Clearing the device on sign-out**: a registry of what the device keeps for the signed-in user
   (`registerDeviceData`, for the app and its modules) and `clearDeviceData()`, which clears every part and the pages
@@ -298,6 +300,30 @@ The kept prompt listens from the moment `@softure-ai/pwa/react` loads: import it
 the root layout, so the module is in the first page's bundle. Without React, `installPromptStore` (`subscribe`,
 `getSnapshot`) and `openInstallPrompt()` give the same prompt, and `pickInstallOffer` with the device facts and
 `isInstallOfferClosed(getInstallOfferKey(app))` the same offer.
+### Pull to refresh
+
+An installed app runs in `display-mode: standalone`, where the browser offers no pull to refresh. Mount the gesture
+once, in a client component rendered by the root layout, and hand its state to the theme's indicator:
+
+```tsx
+"use client";
+import type { PwaMessages } from "@softure-ai/pwa";
+import { usePullToRefresh } from "@softure-ai/pwa/react";
+import { PullToRefresh } from "@softure-ai/theme-notion";
+export function AppPullToRefresh({ messages }: { messages: PwaMessages }) {
+  return <PullToRefresh {...usePullToRefresh()} {...messages.pullToRefresh} />;
+}
+```
+
+It listens only in the installed app (`isInstalledApp()`; `isEnabled` overrides it) and only to one finger that starts
+at the top of the page. A touch inside a dialog, on a scroll-locked page (`data-scroll-locked` on the body), inside a
+container scrolled away from its top, or inside a part marked `data-pull-to-refresh="off"` (a map, a canvas that pans)
+starts nothing (`isPullBlocked`). After 8 px a move up or sideways is left to the page; a move down stops the page's
+own overscroll and moves the indicator by half the finger's move, up to `maxPx` (120). Released past `thresholdPx`
+(72), it calls `onRefresh` (`location.reload()` by default, which also picks up a new build) and shows `refreshing`
+until a returned promise settles; a failure goes to `onError` (`console.error` by default) and the indicator goes back
+to idle. Without React, `watchPullToRefresh({ onChange, onRefresh, … })` is the same gesture and returns `stop()`.
+
 ### Share target
 
 An installed app on Android appears in the system share sheet. One options object goes to both the manifest and the
@@ -386,14 +412,16 @@ None.
 
 The package draws nothing on the page. The icons take the theme's colours (`tone`, `primary` by default, through
 theme-kit's `drawAppIcon`), the manifest the theme's `background` value. The update prompt is the theme's
-`UpdatePrompt`, the install bar its `InstallBar`, the launch screen its `LaunchScreen`: theme-notion's own, or
+`UpdatePrompt`, the install bar its `InstallBar`, the pull to refresh its `PullToRefresh`, the launch screen its
+`LaunchScreen`: theme-notion's own, or
 `@softure-ai/ui`'s with the theme's look maps on a theme built on ui (theme-flat-paint).
 
 ## 9. Copy
 
 `pwaMessages.en.update`: `title`, `description`, `reload`, the update prompt's copy. `pwaMessages.en.install`: `title`,
 `description`, `install` (the prompt button), `shareStep` and `addStep` (the iOS steps), `close` (the close button's
-accessible name), the install bar's copy. `pwaMessages.en.launch`: `label`, the launch screen's progress bar name. The manifest's `name`,
+accessible name), the install bar's copy. `pwaMessages.en.pullToRefresh`: `pull`, `release`, `refreshing`, the pull to
+refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch screen's progress bar name. The manifest's `name`,
 `shortName` and `description` are the app's own copy, passed to `createManifestRoute`.
 
 ## 10. Hooks
@@ -404,6 +432,9 @@ accessible name), the install bar's copy. `pwaMessages.en.launch`: `label`, the 
 - `useInstallOffer({ app, store })`: `store` replaces the page's `installPromptStore` (tests, or a store over another
   event target from `createInstallPromptStore(target)`). The device facts and the storage helpers take the navigator,
   the window and the storage as arguments, the browser's own by default.
+- `usePullToRefresh({ isEnabled, onRefresh, onError, thresholdPx, maxPx, resistance })` and
+  `watchPullToRefresh({ onChange, onRefresh, onError, thresholdPx, maxPx, resistance, target, getScrollTop, isBlocked })`:
+  the event target, the page's scroll and the blocked check are injectable for tests.
 - `extraOrigins`: the worker's extension point for another origin with its own cache.
 - `@softure-ai/pwa/testing`: `FakeWorkerScope` (caches in memory, a network the test answers per URL with `route`,
   `dispatchLifecycle`, `dispatchFetch`, `dispatchMessage`), `answer` (a response with the browser's `type` and

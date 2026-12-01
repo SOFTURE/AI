@@ -170,6 +170,7 @@ stages with a state, below), `Timeline` (dated entries on a vertical rail, below
 `MiniProgress` (a compact bar with its figure inside, for a table cell or a tile, below),
 `UpdatePrompt` (the offer to reload into a new build, for an installed app, below),
 `InstallBar` (the offer to install the app on a phone, below),
+`PullToRefresh` (the pull down to refresh of an installed app, below),
 `LaunchScreen` (an installed app's icon, name and progress while its first page loads, below),
 `TopLoadingBar` (a thin bar at the top while a route loads on a wide screen, below),
 `RouteLoading` (the launch screen or the top bar, picked by the browser, below),
@@ -941,6 +942,18 @@ is a polite `status` and draws nothing for `offer="none"`. The copy is props, ke
 ```tsx
 const { offer, install, close } = useInstallOffer({ app: "fire" }); // @softure-ai/pwa/react
 <InstallBar offer={offer} onInstall={() => void install()} onClose={close} {...messages.install} />
+```
+
+**`PullToRefresh`.** The pull down to refresh of an installed app on `@softure-ai/pwa`, where the browser has none of
+its own: a round `bg-popover` chip (`size-10`, `shadow-menu`) that starts just above the top edge, inside the
+safe-area inset, and slides down by `distance` with the finger, fading in until `thresholdPx`; its refresh icon turns
+with the pull, takes the primary colour once a release would refresh (`phase="ready"`) and spins while `refreshing`. Fixed and `pointer-events-none`, so it
+never takes a tap. The phase's copy is a polite `status` (screen readers only); it draws nothing while `idle`. The
+copy is props, keyed like `pwaMessages.en.pullToRefresh`; `data-slot="pull-to-refresh"` and `data-phase` mark the root.
+
+```tsx
+const pull = usePullToRefresh(); // @softure-ai/pwa/react: on in the installed app, reloads the page on release
+<PullToRefresh {...pull} {...messages.pullToRefresh} />
 ```
 
 **`LaunchScreen`.** What an installed app on `@softure-ai/pwa` shows from its first byte until the page arrives,

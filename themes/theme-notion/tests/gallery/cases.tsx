@@ -230,6 +230,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
   UpdatePrompt,
+  PullToRefresh,
   InstallBar,
   LaunchScreen,
   RouteLoading,
@@ -272,6 +273,9 @@ const INSTALL_COPY = {
   addStep: "Choose Add to Home Screen",
   close: "Close",
 };
+
+// The pull to refresh's copy, as `pwaMessages.en.pullToRefresh` in @softure-ai/pwa has it.
+const PULL_COPY = { pull: "Pull down to refresh", release: "Release to refresh", refreshing: "Refreshing" };
 
 // The document viewer's engine in the gallery: two blank A4 pages, drawn at once, so the page needs no PDF and no
 // pdf.js chunk and its picture never waits on a render.
@@ -2577,6 +2581,29 @@ const NOTION_CASES: readonly GalleryCase[] = [
         onReload={() => undefined}
       />
     ),
+  },
+  {
+    name: "PullToRefresh",
+    component: "PullToRefresh",
+    // The root is a zero-height strip along the top edge; the chip inside it is what shows.
+    root: '[data-slot="pull-to-refresh-chip"]',
+    // Fixed to the top of the screen, so it is drawn on a page of its own.
+    isIsolated: true,
+    render: () => <PullToRefresh phase="pulling" distance={48} thresholdPx={72} {...PULL_COPY} />,
+  },
+  {
+    name: "PullToRefresh[ready]",
+    component: "PullToRefresh",
+    root: '[data-slot="pull-to-refresh-chip"]',
+    isIsolated: true,
+    render: () => <PullToRefresh phase="ready" distance={96} thresholdPx={72} {...PULL_COPY} />,
+  },
+  {
+    name: "PullToRefresh[refreshing]",
+    component: "PullToRefresh",
+    root: '[data-slot="pull-to-refresh-chip"]',
+    isIsolated: true,
+    render: () => <PullToRefresh phase="refreshing" distance={72} thresholdPx={72} {...PULL_COPY} />,
   },
   {
     name: "InstallBar",

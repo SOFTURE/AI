@@ -12,6 +12,11 @@ export const en = {
     addStep: "Choose Add to Home Screen",
     close: "Close",
   },
+  pullToRefresh: {
+    pull: "Pull down to refresh",
+    release: "Release to refresh",
+    refreshing: "Refreshing",
+  },
   launch: {
     label: "Loading",
   },
