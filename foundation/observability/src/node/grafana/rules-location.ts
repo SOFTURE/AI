@@ -10,8 +10,10 @@ export const GRAFANA_RULES_PATH = "ops/grafana/rules.json";
  */
 export function toGrafanaFolderUid(appName: string): string {
   const unscoped = appName.startsWith("@") ? appName.slice(appName.indexOf("/") + 1) : appName;
+  // Split and join instead of trimming dashes with an anchored regex, which backtracks on long runs of "-".
   return unscoped
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .split(/[^a-z0-9]+/)
+    .filter((part) => part !== "")
+    .join("-");
 }
