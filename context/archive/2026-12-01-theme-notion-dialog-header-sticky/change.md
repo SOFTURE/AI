@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-dialog-header-sticky
 title: "theme-notion: DialogHeader sticky, the mirror of DialogFooter sticky (issue #1576)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1576
 branch: claude/project-thread-cgoete
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -33,3 +34,10 @@ close button is `absolute` inside the scrolling content, so it scrolls away with
 
 ## Notes
 - frame skipped: the issue names the gap and the proposed classes.
+- Archived 2026-12-01: `DialogHeader sticky` ships in theme-notion with tests, gallery, README and the Design System artifact (v117-118).
+
+## Done
+`DialogHeader sticky`: a long details dialog keeps its header at the top edge with a bottom border while the body
+scrolls, and the content's close button stays above it at the same corner in every size and at both close button
+sizes. README documents the details-header pattern (a line of facts above the title). Tests, gallery, fixture, visual
+baselines, CHANGELOG `Unreleased`, the Design System artifact (v117-118). Rides the next theme-notion release.
