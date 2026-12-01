@@ -1,6 +1,6 @@
 ---
 change_id: config-language-owner-fields-1590
-status: planned
+status: archived
 ---
 
 # Plan: owner fields in chatLanguage pass the language gate (issue #1590)

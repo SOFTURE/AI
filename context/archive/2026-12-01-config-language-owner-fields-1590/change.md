@@ -1,12 +1,13 @@
 ---
 change_id: config-language-owner-fields-1590
 title: "config: the language gate skips the owner fields the SOFTURE block writes in chatLanguage (issue #1590)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1590
 branch: claude/project-thread-z8qins
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -34,3 +35,11 @@ bin. The two rules must agree; the block's rule stays (owner fields in `chatLang
 ## Notes
 
 - Framing: skipped. The issue names the conflict, the evidence and two proposals; the block's rule is kept.
+- Archived 2026-12-01: the gate skips owner fields, with tests, README and CHANGELOG under Unreleased.
+
+## Done
+`softure-check-language` skips owner fields written in `chatLanguage`: the owner-field sub-items of entries under
+`## Owner decisions and checks`, `## Before the next release` and `## Roadmap handoff`, and their values in
+`context/state.json` (`owner_queue[]`) and `context/workflow.json` (`routines.packageUpdates`). The checkbox
+line and everything else stay checked. Tests, README, CHANGELOG under `## Unreleased`; ships in the next
+`@softure-ai/config` release.
