@@ -881,7 +881,7 @@
             "description": "The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any."
           },
           "captions_yield": {
-            "description": "true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in.",
+            "description": "true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in or a shrink.",
             "type": "boolean"
           }
         },
