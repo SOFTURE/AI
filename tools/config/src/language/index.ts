@@ -1,5 +1,6 @@
 // Language gate: finds Polish text outside message dictionaries ("English only in code", the rule
 // `@softure-ai/skills` installs). Pure functions; `softure-check-language` reads the files.
+import { blankOwnerFieldValues, findOwnerFieldLines, readOwnerFieldValues } from "./owner-fields.js";
 import { POLISH_DIACRITIC, POLISH_WORDS } from "./pl/polish.js";
 
 export interface LineHit {
@@ -117,22 +118,26 @@ function readMarkdownLine(line: string, isQuoteOpenBefore: boolean): MarkdownLin
 
 /**
  * Lines of `text` that contain Polish, the first reason per line. In Markdown, code spans are skipped by the word
- * check and a quote marked with `<!-- language: xx -->` … `<!-- /language -->` is skipped entirely.
+ * check and a quote marked with `<!-- language: xx -->` … `<!-- /language -->` is skipped entirely. Owner fields,
+ * which the SOFTURE rules write in the owner's chat language, are skipped too (`owner-fields.ts`).
  */
 export function findPolishText(path: string, text: string): LineHit[] {
   if (text.includes("\0")) return [];
   const isMarkdown = path.toLowerCase().endsWith(".md");
+  const ownerFieldLines = isMarkdown ? findOwnerFieldLines(text) : new Set<number>();
+  const ownerFieldValues = readOwnerFieldValues(path, text);
   const hits: LineHit[] = [];
   let isQuoteOpen = false;
   let quoteOpenedOn = 0;
   text.split("\n").forEach((rawLine, index) => {
-    let kept = rawLine;
-    let prose = rawLine;
+    let kept = ownerFieldValues ? blankOwnerFieldValues(rawLine, ownerFieldValues) : rawLine;
+    let prose = kept;
     if (isMarkdown) {
       let isOpenedHere;
       ({ kept, prose, isQuoteOpen, isOpenedHere } = readMarkdownLine(rawLine, isQuoteOpen));
       if (isOpenedHere) quoteOpenedOn = index + 1;
     }
+    if (ownerFieldLines.has(index)) return;
     const diacritic = POLISH_DIACRITIC.exec(kept);
     if (diacritic) {
       hits.push({ line: index + 1, reason: `Polish diacritic "${diacritic[0]}"` });

@@ -277,5 +277,25 @@ The owner, verbatim: "<!-- language: pl -->...<!-- /language -->"
 <!-- /language -->
 ```
 
+Owner fields are skipped too: the rule `@softure-ai/skills` installs (WORKFLOW §12.1.1) has them written in the owner's
+`chatLanguage`, since the owner reads them in an aggregator without reading the roadmap. In Markdown these are the
+indented `- <key>:` sub-items (`title`, `kind`, `why`, `what`, `steps`, `done`, `yes`, `no`, `later`, `refs`,
+`origin`) of an entry under `## Owner decisions and checks`, `## Before the next release` or a change's
+`## Roadmap handoff`, with the lines indented deeper than their bullet. The entry's own checkbox (or
+`- **Owner step:**` line), the same sub-items under any other heading and everything after a blank line stay checked.
+In `context/state.json` the owner-field values of `owner_queue[]` are skipped (`text` stays checked), in
+`context/workflow.json` those of `routines.packageUpdates.hold[]` and `ownerSteps[]`; a file that does not parse is
+checked in full.
+
+```markdown
+## Owner decisions and checks
+
+- [ ] **VC-17** Create the directory reviewer account
+  - why: <chatLanguage>
+  - steps:
+    1. <chatLanguage>
+  - done: <chatLanguage>
+```
+
 The functions (`findPolishText`, `checkFiles`, `isExempt`, `getCommitMessageText`) are
 exported from `@softure-ai/config/language` for an app's own tests.

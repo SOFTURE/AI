@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- The language gate skips owner fields (#1590): the sub-items of an owner entry (`- why:`, `- steps:`, `- done:` /
+  `- yes:`, `- no:`, `- later:`, `- refs:`, `- title:`, `- what:`, `- origin:`, `- kind:`) under
+  `## Owner decisions and checks`, `## Before the next release` and a change's `## Roadmap handoff`, and their copies
+  in `context/state.json` (`owner_queue[]`) and `context/workflow.json` (`routines.packageUpdates`), which the rule
+  `@softure-ai/skills` installs has written in `chatLanguage`. The checkbox line and everything else stay checked.
+- Migration for an app: nothing to do; owner fields in `chatLanguage` no longer turn `npm run lint` red.
+
 ## 0.1.7
 
 - `--since <commit>` for `softure-context-only-push` and `softure-merge-push-scope` (#1371), so a CI job, which has
