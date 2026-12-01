@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.5.0
 
 - Pull down to refresh for the installed app, where the browser has none of its own: `usePullToRefresh(options)` in
   `@softure-ai/pwa/react` → `{ phase, distance, thresholdPx }` for the theme's indicator (`PullToRefresh` in
