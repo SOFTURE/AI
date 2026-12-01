@@ -34,5 +34,15 @@ In `src/ui/dialog.tsx`:
 - Release: a minor (a new prop, no change for existing callers, no dependent range broken).
 
 ## Progress
-- [ ] Phase 1: sticky header and close button (TDD)
+- [x] Phase 1: sticky header and close button (TDD) (e4f3f48; red first: 3 of the 5 new tests in
+  `tests/ui/dialog.test.tsx` failed (no sticky header, no peer classes on the close button); after:
+  `npx vitest run themes/theme-notion` 1565 passed (parity fixture regenerated with `UPDATE_FIXTURES=1`: the new
+  `Dialog[header=sticky]` entry plus the close button's peer classes), `visual/gallery.spec.ts` 160 passed with only the
+  4 new `Dialog-header-sticky-.png` baselines written (axe clean, `gallery.png` unchanged); Chromium (headless shell
+  1243) on the gallery case at 1280 x 500 and 390 x 600, sizes `form` and `lg`, both close button sizes, at scroll top,
+  middle and end: header top, left and right offsets 0, close button 16 px (default) or 2 px (touch, 44 px wide) from
+  the top and right edges inside the header and topmost at its centre, footer bottom equal to the dialog's, title clear
+  of the close button; clicking the close button at scroll end closes the dialog at both widths. A first try with
+  `h-0` on the default close button left it unclickable (zero box), so it is `h-4` with `-mb-6`; typecheck, lint, the
+  language gate and `npm run build` passed)
 - [ ] Phase 2: Design System artifact
