@@ -430,7 +430,7 @@
       "description": "The kept parts of the clips, in film order."
     },
     "overlays": {
-      "description": "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp, sticker, object_box; a progress mark beside them in a corner; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
+      "description": "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in or a shrink inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp, sticker, object_box, shrink (shown alone, with no title or progress mark on screen); a progress mark beside them in a corner; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
       "maxItems": 40,
       "type": "array",
       "items": {
@@ -454,9 +454,10 @@
               "end_word",
               "sticker",
               "progress",
-              "object_box"
+              "object_box",
+              "shrink"
             ],
-            "description": "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner) or object_box (corner brackets round an object, moving from anchor to anchor_to)."
+            "description": "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner), object_box (corner brackets round an object, moving from anchor to anchor_to) or shrink (the picture and its captions drop into a smaller window on a backdrop for a quick aside; alone on screen, inside one segment)."
           },
           "at_word": {
             "description": "The transcript word the overlay starts on (its start after the cut); give this or at.",
@@ -657,7 +658,7 @@
             "type": "object",
             "properties": {
               "size": {
-                "description": "s, m (the default) or l: the punch-in's zoom (108, 112, 115 %) or the type size.",
+                "description": "s, m (the default) or l: the punch-in's zoom (108, 112, 115 %), the shrink's window (86, 79, 72 % of the frame) or the type size.",
                 "type": "string",
                 "enum": [
                   "s",
@@ -826,8 +827,17 @@
                 "description": "A note only: a hand-drawn tick after its last word.",
                 "type": "boolean"
               },
+              "fill": {
+                "description": "A shrink only: what shows round its window: black (the default), blur (the same frames blurred and darkened) or brand (colors.card, else the brand's background).",
+                "type": "string",
+                "enum": [
+                  "black",
+                  "blur",
+                  "brand"
+                ]
+              },
               "tilt": {
-                "description": "A punch_in only: the picture's turn at the zoom's peak in degrees (-4 to 4, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows.",
+                "description": "A punch_in: the picture's turn at the zoom's peak in degrees (-4 to 4, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows. A shrink: its window's turn about its middle.",
                 "type": "number",
                 "minimum": -4,
                 "maximum": 4

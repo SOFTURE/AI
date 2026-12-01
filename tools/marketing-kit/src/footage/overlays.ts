@@ -21,6 +21,7 @@ import {
   type OverlayPosition,
   type OverlaySide,
   type OverlaySize,
+  type OverlayShrinkFill,
   type OverlayStickerIcon,
 } from "./overlay-schema.js";
 import { getCameraOrigin, isCameraMoving, isSameCamera, MAX_CAMERA_SCALE, type CameraAnchor } from "./camera.js";
@@ -28,7 +29,7 @@ import { getSegmentTightestScale, getSegmentZoomEases } from "./compose.js";
 import { STUTTER_FRAMES } from "./drawn-transitions.js";
 import { normalizeWord } from "./words.js";
 import { NOTE_FIRST_WORD_LEAD, NOTE_TICK_DELAY, OVERLAY_TYPING_DELAY, getListItemStarts, getTypingStep } from "./overlay-motion.js";
-import { STYLE_PADDING_SCALES, type BrandStyle, type CornerRadius } from "./brand-style.js";
+import { CORNER_RADIUS_PX, STYLE_PADDING_SCALES, type BrandStyle, type CornerRadius } from "./brand-style.js";
 import { measureHandText } from "./hand-font.js";
 
 /**
@@ -43,8 +44,28 @@ export const PUNCH_IN_SCALES: Record<OverlaySize, number> = { s: 1.08, m: 1.12, 
 /** The `punch_in`'s ease into its zoom and back out, in seconds (shorter when the overlay is short). */
 export const PUNCH_IN_EASE_SECONDS = 0.35;
 
-/** The kinds drawn with text: every kind but `punch_in`, `arrow`, `highlight`, `sticker` and `object_box`. */
-export type TextOverlayKind = Exclude<OverlayKind, "punch_in" | "arrow" | "highlight" | "sticker" | "object_box">;
+/** The kinds drawn with text: every kind but `punch_in`, `arrow`, `highlight`, `sticker`, `object_box` and `shrink`. */
+export type TextOverlayKind = Exclude<OverlayKind, "punch_in" | "arrow" | "highlight" | "sticker" | "object_box" | "shrink">;
+
+/** The kinds that move the picture itself and draw nothing of their own: a `punch_in` and a `shrink`. */
+export type PictureOverlayKind = "punch_in" | "shrink";
+
+/** A resolved overlay the render and the draft draw as a drawing of its own: every kind but a `punch_in` and a `shrink`. */
+export type DrawnOverlay = Exclude<ResolvedOverlay, { kind: PictureOverlayKind }>;
+
+/** Whether an overlay moves the picture itself (`PictureOverlayKind`) rather than drawing over it. */
+export function isPictureOverlay(overlay: ResolvedOverlay): overlay is Extract<ResolvedOverlay, { kind: PictureOverlayKind }> {
+  return overlay.kind === "punch_in" || overlay.kind === "shrink";
+}
+
+/** How much of the frame a `shrink`'s window takes, by size step (`l` is the reference reel's 72 %). */
+export const SHRINK_SCALES: Record<OverlaySize, number> = { s: 0.86, m: 0.79, l: 0.72 };
+/** A `shrink` at the `bottom`: the share of the free height above its window (the reference's 16.9 % over 11.7 %). */
+export const SHRINK_BOTTOM_SHARE = 0.59;
+/** The frames a `pop` shrink takes to drop into its window, and to grow back out of it (shorter on a short shrink). */
+export const SHRINK_POP_FRAMES = 8;
+/** How a blurred backdrop round a shrink is drawn: its blur radius in px of a 1080 px wide frame, and how bright it stays. */
+export const SHRINK_BLUR = { radius: 40, brightness: 0.55 } as const;
 
 /** A text overlay's main type size in px of a 1080 px wide frame, by kind and size step. */
 export const OVERLAY_FONT_SIZES: Record<TextOverlayKind, Record<OverlaySize, number>> = {
@@ -214,6 +235,23 @@ export type ResolvedOverlay =
       ease: number;
       /** The picture's turn at the zoom's peak in degrees, clockwise (`style.tilt`, lowered to what the zoom covers); absent: none. */
       tilt?: number;
+    })
+  | (OverlayBase & {
+      kind: "shrink";
+      /** Its window in the frame, in px (even, centred across): where the whole picture is drawn while it holds. */
+      rect: OverlayBox;
+      /** The window's share of the frame (`SHRINK_SCALES`, then rounded to the window's px). */
+      scale: number;
+      /** What shows round the window. */
+      fill: OverlayShrinkFill;
+      /** The `brand` fill's own colour (`style.colors.card`); absent: the brand's background. */
+      color?: string;
+      /** The window's corner in px of the frame; 0 for square. */
+      radius: number;
+      /** The window's turn in degrees, clockwise, about its middle; absent: none. */
+      tilt?: number;
+      /** Seconds it takes to drop into the window and to grow back (`pop`); 0: a hard cut in and out. */
+      pop: number;
     })
   | (Drawn & {
       kind: "keyword";
@@ -387,6 +425,7 @@ const WORD_START_TOLERANCE = 0.034;
 
 const r1 = (value: number): number => Math.round(value * 10) / 10;
 const r3 = (value: number): number => Math.round(value * 1000) / 1000 || 0;
+const r4 = (value: number): number => Math.round(value * 10000) / 10000 || 0;
 
 /** A drawn overlay's padding round its text, in px: `OVERLAY_PADDING_EM` of its font size, scaled by its `padScale`. */
 export function getOverlayPadding(overlay: { fontSize: number; padScale?: number }): { x: number; y: number } {
@@ -447,9 +486,9 @@ function isOverlapping(a: OverlayBox, b: OverlayBox): boolean {
   return a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 }
 
-/** The box a drawn overlay takes in the frame, or null for a `punch_in` (it draws nothing). */
+/** The box a drawn overlay takes in the frame, or null for a `punch_in` and a `shrink` (they draw on the picture itself). */
 export function getOverlayBounds(overlay: ResolvedOverlay): OverlayBox | null {
-  if (overlay.kind === "punch_in") return null;
+  if (overlay.kind === "punch_in" || overlay.kind === "shrink") return null;
   if (overlay.kind === "highlight") return overlay.rect;
   if (overlay.kind === "object_box") return getBoxesUnion([overlay.from, overlay.to]);
   if (overlay.kind === "arrow") {
@@ -705,11 +744,12 @@ export function findShotBreak(edl: Pick<Edl, "segments">, index: number): string
  * (`findShotBreak`) until `end`, then the first cut that breaks the shot with its reason. A punch-in zooms its own
  * segment's picture, so it never crosses a cut.
  */
-function findShotSpan(edl: Edl, starts: readonly number[], at: { segment: number; end: number; isPunchIn: boolean }): { last: number; end: number; reason: string } {
+function findShotSpan(edl: Edl, starts: readonly number[], at: { segment: number; end: number; kind: OverlayKind }): { last: number; end: number; reason: string } {
   const getEnd = (index: number): number => r3((starts[index] as number) + ((edl.segments[index]?.end ?? 0) - (edl.segments[index]?.start ?? 0)));
+  const own = at.kind === "punch_in" ? "a punch-in stays in its segment" : at.kind === "shrink" ? "a shrink stays in its segment" : null;
   let last = at.segment;
   for (;;) {
-    const reason = at.isPunchIn ? "a punch-in stays in its segment" : findShotBreak(edl, last + 1);
+    const reason = own ?? findShotBreak(edl, last + 1);
     if (reason !== null || at.end <= getEnd(last) + 0.01) return { last, end: getEnd(last), reason: reason ?? "" };
     last += 1;
   }
@@ -758,7 +798,7 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
     }
     // A progress mark sits in a corner of the frame, as a title does at the top: it may stay across cuts.
     if (!isTitleBand(overlay.kind) && overlay.kind !== "progress") {
-      const shot = findShotSpan(edl, starts, { segment, end, isPunchIn: overlay.kind === "punch_in" });
+      const shot = findShotSpan(edl, starts, { segment, end, kind: overlay.kind });
       if (end > shot.end + 0.01) {
         const inside = shot.last === segment ? `segment "${segmentId}"` : `segments "${segmentId}" to "${edl.segments[shot.last]?.id ?? ""}"`;
         problems.push(`${at}: runs ${r1(end - shot.end)} s past the cut at ${shot.end} s (${shot.reason}); keep it inside ${inside} (${segmentStart}-${shot.end} s) or shorten it`);
@@ -836,6 +876,20 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
   return problems.length > 0 ? { ok: false, problems } : { ok: true, overlays: ordered };
 }
 
+/**
+ * A shrink shows alone: a title or a progress mark on screen with it (the others already break one overlay at a time),
+ * because the window moves the whole picture and the draft burns every drawing before it shrinks.
+ */
+function findShrinkProblems(ordered: readonly ResolvedOverlay[]): string[] {
+  return ordered.flatMap((shrink) =>
+    shrink.kind !== "shrink"
+      ? []
+      : ordered
+          .filter((other) => (isTitleBand(other.kind) || other.kind === "progress") && isConcurrent(shrink, other))
+          .map((other) => `overlays[${other.index}]: the ${other.kind.replace("_", " ")} would show during the shrink overlays[${shrink.index}] (${shrink.start}-${shrink.end} s); a shrink shows alone, so end it before or start it after`),
+  );
+}
+
 /** The kinds that live in the top band (a hook title, an end word): not counted against one overlay at a time. */
 export function isTitleBand(kind: OverlayKind): boolean {
   return kind === "hook_title" || kind === "end_word";
@@ -882,7 +936,7 @@ function findTimingProblems(ordered: readonly ResolvedOverlay[], rule: { spacing
       problems.push(`overlays[${overlay.index}]: starts ${r1(overlay.start - close.earlier.start)} s after overlays[${close.earlier.index}]; the film keeps overlays ${close.spacing.seconds} s apart (${close.spacing.source})`);
     }
   });
-  problems.push(...findProgressProblems(ordered));
+  problems.push(...findProgressProblems(ordered), ...findShrinkProblems(ordered));
   const titles = ordered.filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "hook_title" | "end_word" }> => isTitleBand(overlay.kind));
   titles.forEach((title, place) => {
     const name = title.kind.replace("_", " ");
@@ -1029,11 +1083,46 @@ function getLook(overlay: EdlOverlay): OverlayLook {
   };
 }
 
+/**
+ * A `shrink`'s window in the frame: its size step's share of the frame, the aspect kept, centred across with even
+ * margins (so the draft's half-size frame lands on whole px); at the `bottom` its free height split
+ * `SHRINK_BOTTOM_SHARE` above it, in the `middle` evenly.
+ */
+export function getShrinkRect(frame: { width: number; height: number }, size: OverlaySize, position: "bottom" | "middle"): OverlayBox {
+  const left = 2 * Math.round((frame.width * (1 - SHRINK_SCALES[size])) / 4);
+  const width = frame.width - 2 * left;
+  const height = 2 * Math.round((width * frame.height) / frame.width / 2);
+  const share = position === "middle" ? 0.5 : SHRINK_BOTTOM_SHARE;
+  return { left, top: 2 * Math.round(((frame.height - height) * share) / 2), width, height };
+}
+
+function placeShrink(overlay: EdlOverlay, base: OverlayBase, frame: { width: number; height: number }): Placed {
+  const style = overlay.style ?? {};
+  const rect = getShrinkRect(frame, style.size ?? "l", style.position === "middle" ? "middle" : "bottom");
+  const corner = style.corner_radius === undefined || style.corner_radius === "pill" ? "none" : style.corner_radius;
+  const pop = style.entrance === "pop" ? r3(Math.min(SHRINK_POP_FRAMES / FOOTAGE_FPS, (base.end - base.start) / 2)) : 0;
+  return {
+    ok: true,
+    overlay: {
+      ...base,
+      kind: "shrink",
+      rect,
+      scale: r4(rect.width / frame.width),
+      fill: style.fill ?? "black",
+      ...(style.fill === "brand" && style.colors?.card !== undefined ? { color: style.colors.card } : {}),
+      radius: r3((CORNER_RADIUS_PX[corner] * frame.width) / 1080),
+      ...(style.tilt === undefined || style.tilt === 0 ? {} : { tilt: style.tilt }),
+      pop,
+    },
+  };
+}
+
 function placeOverlay(overlay: EdlOverlay, base: OverlayBase, place: Placement): Placed {
   if (overlay.kind === "punch_in") {
     const ease = r3(Math.min(PUNCH_IN_EASE_SECONDS, (base.end - base.start) / 2));
     return { ok: true, overlay: { ...base, kind: "punch_in", scale: PUNCH_IN_SCALES[overlay.style?.size ?? "m"], ease } };
   }
+  if (overlay.kind === "shrink") return placeShrink(overlay, base, place.frame);
   const drawn = { ...base, ...getLook(overlay), ...(place.padScale === 1 ? {} : { padScale: place.padScale }) };
   if (overlay.kind === "arrow" || overlay.kind === "highlight") return placeMark(overlay, drawn, place);
   if (overlay.kind === "keyword" || overlay.kind === "lower_third" || overlay.kind === "list") return placeSideText({ ...overlay, kind: overlay.kind }, drawn, place);

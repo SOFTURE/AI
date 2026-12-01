@@ -1062,6 +1062,27 @@ and the captions low:
 
 An EDL without either renders and drafts exactly as before.
 
+**A shrink aside (0.51.0).** `kind: "shrink"` drops the picture, with its burned captions, into a smaller window on
+a backdrop for a quick aside (1-3 s is the natural length), then gives the whole frame back:
+
+- The window (`getShrinkRect`) is 72, 79 or 86 % of the frame by `style.size` (`l`, the default, `m`, `s`;
+  `SHRINK_SCALES`), centred across, at `position: "bottom"` (the default, 59:41 above and below,
+  `SHRINK_BOTTOM_SHARE`) or `"middle"`, in even px. `style.corner_radius` rounds it (`none` to `l`, no `pill`),
+  `style.tilt` turns it about its middle.
+- `style.fill` paints round it: `black` (the default), `blur` (the same frames blurred and darkened, `SHRINK_BLUR`)
+  or `brand` (`style.colors.card`, else the brand's background).
+- `style.entrance`: `none` (the default, a hard cut in and out) or `pop` (the picture eases into the window over
+  `SHRINK_POP_FRAMES`, 8 frames, `power1.out`, and back out over its last 8, `power1.in`). `exit` and `easing` are
+  refused.
+- A shrink stays inside one segment and shows alone: no other overlay (a `punch_in`, a `hook_title`, an `end_word`
+  and a `progress` mark included) may be on screen with it. Sound moment `shrink`.
+
+The render wraps the picture and the captions in two stages (`#stage`, `#stage-captions`) only when the cut has a
+shrink and moves both onto the window about the frame's middle (`getShrinkStageVars`); the draft burns its captions
+first and draws each window over them (`buildShrinkFilters`: a canvas of the backdrop, `zoompan` for a pop), in a
+`pieces` draft at the join. Both put the window on the same rectangle within 2 px on every frame
+(`tests/shrink-aside.test.ts`). An EDL without a shrink renders and drafts exactly as before.
+
 `cutFootage` (sync) builds and writes the EDL as it is; `cutFootageFilm` (async, what `renderFootageFilm` and the CLI
 run) does the same and resolves `transitions.jump: "auto"` from the frames, answering `{ edl, cuts }` where `cuts`
 lists each measured cut (`{ segment, difference, transition }`, `describeCutMeasures` for log lines). The measuring

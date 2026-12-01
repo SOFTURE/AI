@@ -21,7 +21,7 @@ import { CAPTION_LETTER_SPACING_EM, CAPTION_PILL_PADDING, CAPTION_RIBBON_LETTER_
 import { estimateTextWidth, isHandFontNeeded } from "./overlays.js";
 import { HAND_FONT } from "./hand-font.js";
 import type { OverlayColors } from "./overlay-html.js";
-import { getCaptionYieldWindows, resolveEdlOverlays, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
+import { getCaptionYieldWindows, resolveEdlOverlays, SHRINK_BLUR, type OverlayBox, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
 import { chooseFootageDraftFont } from "./draft-font.js";
 import { getEdlDuration, getSegmentStarts, remapWords, type Edl } from "./edl.js";
 import { declickSpeech, describeDeclick, type DeclickReport } from "./declick.js";
@@ -592,8 +592,13 @@ export interface FootageDraftArgsInput {
   width?: number;
   /** The ASS captions file (`buildFootageDraftCaptions`), or null for none. */
   captions: string | null;
-  /** The EDL's resolved overlays: their `punch_in` zooms are drawn into the picture (the rest is in the ASS file). */
+  /**
+   * The EDL's resolved overlays: their `punch_in` zooms are drawn into the picture, their `shrink` windows over the
+   * picture with its burned captions (`buildShrinkFilters`); the rest is in the ASS file.
+   */
   overlays?: readonly ResolvedOverlay[];
+  /** The brand's colours: a `shrink`'s `brand` fill without its own colour takes `background`; absent: the draft's own. */
+  overlayColors?: Pick<OverlayColors, "background">;
   /** The folder libass loads the captions' font from, or null for the system's fonts. */
   fontsDir: string | null;
   /** Each split segment's layer (`renderSplitLayerPng` at the draft's size), by segment id; needed for every split. */
@@ -891,10 +896,105 @@ function getDraftSound(input: Pick<FootageDraftArgsInput, "speech" | "music" | "
   };
 }
 
-/** The filter that burns the captions into `joined` (or passes it through) as `[draft]`. */
-function getCaptionsFilter(joined: string, input: Pick<FootageDraftArgsInput, "captions" | "fontsDir">): string {
-  if (input.captions === null) return `[${joined}]null[draft]`;
-  return `[${joined}]ass=filename=${input.captions}${input.fontsDir === null ? "" : `:fontsdir=${input.fontsDir}`}[draft]`;
+/**
+ * The filters that burn the captions into `joined` (or pass it through) as `[draft]`, then draw every `shrink` window
+ * over the burned picture, so its captions shrink with it as in the render.
+ */
+function getCaptionsFilters(joined: string, input: Pick<FootageDraftArgsInput, "captions" | "fontsDir" | "overlays" | "overlayColors" | "frame" | "width">): string[] {
+  const shrinks = (input.overlays ?? []).filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "shrink" }> => overlay.kind === "shrink");
+  const burned = shrinks.length === 0 ? "draft" : "burned";
+  const burn = input.captions === null ? `[${joined}]null[${burned}]` : `[${joined}]ass=filename=${input.captions}${input.fontsDir === null ? "" : `:fontsdir=${input.fontsDir}`}[${burned}]`;
+  if (shrinks.length === 0) return [burn];
+  const draft = getFootageDraftFrame(input.frame, input.width);
+  const background = input.overlayColors?.background ?? FOOTAGE_DRAFT_OVERLAY_COLORS.background;
+  return [burn, ...buildShrinkFilters({ from: burned, to: "draft", shrinks, frame: input.frame, draft, background })];
+}
+
+/** A `#rrggbb` colour as ffmpeg's `0xrrggbb`. */
+function toFfmpegColor(hex: string): string {
+  return `0x${hex.slice(1)}`;
+}
+
+/** The film frame a film second falls on or after: a window shows on the frames from its start up to before its end. */
+function toWindowFrame(seconds: number): number {
+  return Math.ceil(seconds * FOOTAGE_FPS - 1e-6);
+}
+
+export interface ShrinkFiltersInput {
+  /** The stream label the windows are drawn over (the picture with its captions burned in), and the result's. */
+  from: string;
+  to: string;
+  shrinks: readonly Extract<ResolvedOverlay, { kind: "shrink" }>[];
+  /** The film's frame (the windows' px) and the draft's. */
+  frame: Frame;
+  draft: Frame;
+  /** The `brand` fill's colour when a shrink has none of its own. */
+  background: string;
+}
+
+/**
+ * Each `shrink` drawn over `from`, as the render moves its stage: the shrink's frames are cut out, laid (rounded and
+ * turned about their middle) on a canvas of the backdrop at the window's place, at the scale where the window is the
+ * draft's full frame, then brought down to the draft's size (`scale`) or, for a `pop`, zoomed from the window to the
+ * whole canvas and back (`zoompan`, the render's `power1.out` in and `power1.in` out: the window's rectangle moves
+ * linearly with the eased factor in both), and laid back over the stream on exactly the shrink's frames.
+ */
+export function buildShrinkFilters(input: ShrinkFiltersInput): string[] {
+  const { draft, frame } = input;
+  const k = draft.width / frame.width;
+  const parts: string[] = [];
+  let current = input.from;
+  input.shrinks.forEach((shrink, index) => {
+    const id = `sk${String(index)}`;
+    const first = toWindowFrame(shrink.start);
+    const last = toWindowFrame(shrink.end);
+    const win = { left: shrink.rect.left * k, top: shrink.rect.top * k, width: shrink.rect.width * k, height: shrink.rect.height * k };
+    // The canvas: the window at the draft's own size, so the picture in it keeps every one of its px.
+    const grow = draft.width / win.width;
+    const canvas = { width: 2 * Math.round((draft.width * grow) / 2), height: 2 * Math.round((draft.height * grow) / 2) };
+    const isBlur = shrink.fill === "blur";
+    const radius = r3(shrink.radius * k * grow);
+    const backdrop = isBlur
+      ? `[${id}b]scale=${String(canvas.width)}:${String(canvas.height)},gblur=sigma=${String(r3(SHRINK_BLUR.radius * k * grow))},colorchannelmixer=rr=${String(SHRINK_BLUR.brightness)}:gg=${String(SHRINK_BLUR.brightness)}:bb=${String(SHRINK_BLUR.brightness)}[${id}c]`
+      : `[${id}b]scale=${String(canvas.width)}:${String(canvas.height)},drawbox=x=0:y=0:w=iw:h=ih:color=${shrink.fill === "brand" ? toFfmpegColor(shrink.color ?? input.background) : "black"}@1:t=fill[${id}c]`;
+    const shape = [
+      "format=yuva444p",
+      ...(radius > 0 ? [`geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='if(gt(hypot(max(0,abs(X-W/2)-(W/2-${String(radius)})),max(0,abs(Y-H/2)-(H/2-${String(radius)}))),${String(radius)}),0,255)'`] : []),
+      ...(shrink.tilt === undefined ? [] : [`rotate=a=${String(r4((shrink.tilt * Math.PI) / 180))}:c=none:ow=rotw(${String(r4((shrink.tilt * Math.PI) / 180))}):oh=roth(${String(r4((shrink.tilt * Math.PI) / 180))})`]),
+    ];
+    const middle = { x: r3((win.left + win.width / 2) * grow), y: r3((win.top + win.height / 2) * grow) };
+    parts.push(
+      `[${current}]split=2[${id}m][${id}s]`,
+      `[${id}s]trim=start_frame=${String(first)}:end_frame=${String(last)},setpts=PTS-STARTPTS,split=2[${id}w][${id}b]`,
+      backdrop,
+      `[${id}w]${shape.join(",")}[${id}p]`,
+      `[${id}c][${id}p]overlay=x=${String(middle.x)}-w/2:y=${String(middle.y)}-h/2:format=yuv444[${id}k]`,
+      `[${id}k]${getShrinkZoom({ shrink, first, win, draft, grow }).join(",")},format=yuv420p,setpts=PTS-STARTPTS+${String(first)}/${String(FOOTAGE_FPS)}/TB[${id}l]`,
+      `[${id}m][${id}l]overlay=eof_action=pass:repeatlast=0[${id}o]`,
+    );
+    current = `${id}o`;
+  });
+  parts.push(`[${current}]null[${input.to}]`);
+  return parts;
+}
+
+/** The canvas brought to the draft's size: a hard cut holds the window; a `pop` zooms the canvas with its eased factor. */
+function getShrinkZoom(input: { shrink: Extract<ResolvedOverlay, { kind: "shrink" }>; first: number; win: OverlayBox; draft: Frame; grow: number }): string[] {
+  const { shrink, win, draft } = input;
+  const grow = r4(input.grow);
+  if (shrink.pop === 0) return [`scale=${String(draft.width)}:${String(draft.height)}`];
+  // The film second of output frame `on` from the shrink's start, and the eased factor: 0 the full frame, 1 the window.
+  const local = `((${String(input.first)}+on)/${String(FOOTAGE_FPS)}-${String(shrink.start)})`;
+  const into = `(1-pow(1-max(0,min(1,${local}/${String(shrink.pop)})),2))`;
+  const out = `(1-pow(max(0,min(1,(${local}-${String(r3(shrink.end - shrink.start - shrink.pop))})/${String(shrink.pop)})),2))`;
+  const f = `min(${into},${out})`;
+  // The window's width and height on the draft at the factor, and what of the canvas the draft then shows.
+  const width = `(${String(draft.width)}+${f}*(${String(win.width)}-${String(draft.width)}))`;
+  const height = `(${String(draft.height)}+${f}*(${String(win.height)}-${String(draft.height)}))`;
+  const zoom = `(${String(grow)}*(1-${f})+${f})`;
+  const x = `(${String(grow)}*(${String(win.left)}-${f}*${String(win.left)}*${String(win.width)}/${width}))`;
+  const y = `(${String(grow)}*(${String(win.top)}-${f}*${String(win.top)}*${String(win.height)}/${height}))`;
+  return [`zoompan=z='${zoom}':x='${x}':y='${y}':d=1:s=${String(draft.width)}x${String(draft.height)}:fps=${String(FOOTAGE_FPS)}`];
 }
 
 /** The draft's output: the picture and sound mapped, exactly `seconds` long, H.264 yuv420p with fast start. */
@@ -936,7 +1036,7 @@ export function buildFootageDraftArgs(input: FootageDraftArgsInput): string[] {
   const threads = getThreadArgs(input.threads, "draft.threads");
   const graph = buildDraftPictureGraph({ input, plans, draft, threads, first: 0, last: edl.segments.length - 1 });
   const sound = getDraftSound(input, graph.inputCount);
-  const parts = [...graph.parts, getCaptionsFilter(graph.joined, input), ...sound.parts];
+  const parts = [...graph.parts, ...getCaptionsFilters(graph.joined, input), ...sound.parts];
   return ["-v", "error", "-y", ...threads.global, ...graph.inputs, ...sound.inputs, "-filter_complex", parts.join(";"), ...getDraftOutputArgs({ sound, seconds: getEdlDuration(edl), threads: threads.output, output: input.output })];
 }
 
@@ -1034,7 +1134,9 @@ export function buildFootageDraftPieceArgs(input: FootageDraftPieceArgsInput): s
   ];
 }
 
-export interface FootageDraftJoinArgsInput extends Pick<FootageDraftArgsInput, "speech" | "music" | "mix" | "captions" | "fontsDir" | "threads" | "output"> {
+export interface FootageDraftJoinArgsInput extends Pick<FootageDraftArgsInput, "speech" | "music" | "mix" | "captions" | "fontsDir" | "threads" | "output" | "overlays" | "overlayColors" | "width"> {
+  /** The film's frame: the `shrink` windows' px (`overlays`). */
+  frame?: Frame;
   /** The concat demuxer's list of the pieces (`buildPictureList`). */
   list: string;
   /** The cut's length. */
@@ -1048,7 +1150,7 @@ export interface FootageDraftJoinArgsInput extends Pick<FootageDraftArgsInput, "
 export function buildFootageDraftJoinArgs(input: FootageDraftJoinArgsInput): string[] {
   const threads = getThreadArgs(input.threads, "draft.threads");
   const sound = getDraftSound(input, 1);
-  const parts = [getCaptionsFilter("0:v", input), ...sound.parts];
+  const parts = [...getCaptionsFilters("0:v", { ...input, frame: input.frame ?? { width: 1080, height: 1920 } }), ...sound.parts];
   return ["-v", "error", "-y", ...threads.global, ...threads.output, "-f", "concat", "-safe", "0", "-i", input.list, ...sound.inputs, "-filter_complex", parts.join(";"), ...getDraftOutputArgs({ sound, seconds: input.seconds, threads: threads.output, output: input.output })];
 }
 
@@ -1336,6 +1438,7 @@ async function runRenderFootageDraft(
     ...(options.width === undefined ? {} : { width: options.width }),
     ...(options.threads === undefined ? {} : { threads: options.threads }),
     ...(overlays.length === 0 ? {} : { overlays }),
+    ...(overlays.some((overlay) => overlay.kind === "shrink") ? { overlayColors } : {}),
     ...(Object.keys(splitLayers).length === 0 ? {} : { splitLayers }),
   };
   const sound = { speech: soundFile, music: soundMusic, mix: prepared?.audioFile ?? null, captions: captions === null ? null : "captions.ass", fontsDir: captions === null ? null : "fonts" };
@@ -1415,7 +1518,9 @@ async function assembleDraftInPieces(run: PiecesRun): Promise<number> {
   }
   const list = join(piecesDir, "pieces.txt");
   writeFileSync(list, buildPictureList(files));
-  await runFfmpeg("The footage draft's join", buildFootageDraftJoinArgs({ ...run.sound, list: join("pieces", "pieces.txt"), seconds: run.seconds, ...(picture.threads === undefined ? {} : { threads: picture.threads }), output: run.output }), {
+  const shrinks = (picture.overlays ?? []).filter((overlay) => overlay.kind === "shrink");
+  const windows = shrinks.length === 0 ? {} : { overlays: shrinks, frame: picture.frame, ...(picture.width === undefined ? {} : { width: picture.width }), ...(picture.overlayColors === undefined ? {} : { overlayColors: picture.overlayColors }) };
+  await runFfmpeg("The footage draft's join", buildFootageDraftJoinArgs({ ...run.sound, ...windows, list: join("pieces", "pieces.txt"), seconds: run.seconds, ...(picture.threads === undefined ? {} : { threads: picture.threads }), output: run.output }), {
     ...aborting,
     output: run.output,
     cwd: draftDir,

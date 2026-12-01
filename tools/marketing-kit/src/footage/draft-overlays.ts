@@ -83,6 +83,8 @@ import {
   type OverlayTextMeasure,
   type ResolvedOverlay,
   type SideTextLayout,
+  isPictureOverlay,
+  type DrawnOverlay,
 } from "./overlays.js";
 
 /**
@@ -262,7 +264,7 @@ interface DraftMotion {
 }
 
 /** An overlay's draft motion with its entrance `name` (already the kind's own when it names none). */
-function getDraftMotion(overlay: Exclude<ResolvedOverlay, { kind: "punch_in" }>, name: OverlayEntrance, card: OverlayBox, context: DraftContext): DraftMotion {
+function getDraftMotion(overlay: DrawnOverlay, name: OverlayEntrance, card: OverlayBox, context: DraftContext): DraftMotion {
   const easing = overlay.easing ?? "smooth";
   const frame = { width: 1080 * context.scale, height: 1920 * context.scale };
   return {
@@ -407,7 +409,7 @@ function getTypedSteps(text: string, span: { start: number; end: number }, typin
 
 /** The colour and font override tags of an overlay's text: only what differs from the style. */
 function getTextTags(overlay: ResolvedOverlay, colors: OverlayColors, context: DraftContext, role: OverlayFontRole): string {
-  if (overlay.kind === "punch_in") return "";
+  if (isPictureOverlay(overlay)) return "";
   const own = overlay.colors;
   const font = context.fonts[role];
   return [
@@ -427,7 +429,7 @@ function getOwnCardRadius(overlay: Pick<ResolvedOverlay, "kind">, box: { height:
  * wipe's accent panel over it.
  */
 function getCardShapeEvents(
-  overlay: Exclude<ResolvedOverlay, { kind: "punch_in" }>,
+  overlay: DrawnOverlay,
   box: OverlayBox,
   fontSize: number,
   colors: { background: string; accent: string },
@@ -1361,7 +1363,7 @@ export function buildDraftOverlayEvents(
     ...(drawn === undefined ? {} : { layout: (role: OverlayFontRole, text: string, cssPx: number, spacingEm: number) => drawn[role].measure(text, cssPx) + getSpacingWidth(text, spacingEm, cssPx) }),
   };
   return overlays.flatMap((overlay) => {
-    if (overlay.kind === "punch_in") return [];
+    if (isPictureOverlay(overlay)) return [];
     if (overlay.kind === "arrow" || overlay.kind === "highlight") return getMarkEvents(overlay, context);
     if (overlay.kind === "keyword" || overlay.kind === "lower_third" || overlay.kind === "list") return getSideTextEvents(overlay, context);
     if (overlay.kind === "note") return getNoteEvents(overlay, context);

@@ -23,7 +23,7 @@ import {
 } from "./film.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import { getOverlayMarkup } from "./overlay-html.js";
-import { getCaptionYieldWindows, type ResolvedOverlay } from "./overlays.js";
+import { getCaptionYieldWindows, SHRINK_BLUR, type ResolvedOverlay } from "./overlays.js";
 import { getCaptionCornerRadius, getCornerRadiusCss, getStyleBorderCss, getStylePadding, getStyleShadowCss, type BrandStyle } from "./brand-style.js";
 import { CAPTION_PILL_PADDING } from "../compose/timeline.js";
 
@@ -351,6 +351,11 @@ export function composeFootage(input: FootageComposeInput): string {
     );
   }
 
+  // --- Shrinks: the picture and the captions, each in a stage of its own, drop into the window together ---
+  const shrinks = overlays.filter((overlay): overlay is Extract<ResolvedOverlay, { kind: "shrink" }> => overlay.kind === "shrink");
+  const shrink = getShrinkMarkup(shrinks, { frame, colors: c, picture, edl, starts, clips: assets.clips });
+  tweens.push(...shrink.tweens);
+
   // --- Captions: plain phrases, the pill that lights each word, or the turned ribbon ---
   const isHighlight = film.captionStyle === "highlight";
   const isRibbon = film.captionStyle === "ribbon";
@@ -466,13 +471,13 @@ ${isBox ? `.pill{position:relative;z-index:0}
 .mark.vector{width:min(100%,${LOGO_CARD_MARK.width}px);height:${LOGO_CARD_MARK.height}px;object-fit:contain}
 .markname{font-family:${headingFont};font-weight:600;font-size:96px;letter-spacing:-.02em}
 .logoline{font-family:${headingFont};font-weight:600;font-size:${LOGO_CARD_LINE_SIZE}px;line-height:1.15;letter-spacing:-.01em}
-${overlayMarkup.css.map((rule) => `${rule}\n`).join("")}</style>
+${overlayMarkup.css.map((rule) => `${rule}\n`).join("")}${shrink.css.map((rule) => `${rule}\n`).join("")}</style>
 </head>
 <body>
 <div id="root" data-composition-id="${COMPOSITION_ID}" data-start="0" data-duration="${end}" data-width="${frame.width}" data-height="${frame.height}">
-  ${segments.join("\n  ")}
+  ${shrinks.length === 0 ? segments.join("\n  ") : `${shrink.fills.map((element) => `${element}\n  `).join("")}<div id="stage" class="stage">\n  ${segments.join("\n  ")}\n  </div>`}
   ${endCardHtml}
-  ${overlayMarkup.html.map((element) => `${element}\n  `).join("")}${captionHtml}
+  ${overlayMarkup.html.map((element) => `${element}\n  `).join("")}${shrinks.length === 0 ? captionHtml : `<div id="stage-captions" class="stage">\n  ${captionHtml}\n  </div>`}
   ${audio}
 </div>
 ${captionFit}<script>
@@ -501,6 +506,59 @@ window.__timelines["${COMPOSITION_ID}"] = tl;
 </body>
 </html>
 `);
+}
+
+/** The stages a shrink moves: the picture's and the captions', so the captions keep their place inside the window. */
+const SHRINK_TARGETS = "#stage, #stage-captions";
+
+/** A shrink's stage transform at its window, about the frame's middle (GSAP's default origin), as tween vars. */
+export function getShrinkStageVars(shrink: Extract<ResolvedOverlay, { kind: "shrink" }>, frame: { width: number; height: number }): { x: number; y: number; scaleX: number; scaleY: number } {
+  const scaleX = shrink.rect.width / frame.width;
+  const scaleY = shrink.rect.height / frame.height;
+  return { x: r3(shrink.rect.left - (frame.width / 2) * (1 - scaleX)), y: r3(shrink.rect.top - (frame.height / 2) * (1 - scaleY)), scaleX: r4(scaleX), scaleY: r4(scaleY) };
+}
+
+/**
+ * The shrinks' backdrops, CSS and tweens: a `brand` fill is a timed full-frame block of its colour, a `blur` fill a
+ * timed copy of the picture over the shrink's span, blurred and darkened, under the stages; `black` is the root's own.
+ * At its start a shrink turns and rounds the stages (both constant over it) and moves them into its window, at once or
+ * over its `pop` (`power1.out, a quadratic ease`), and back at its end (or over its last `pop`, `power1.in`).
+ */
+function getShrinkMarkup(
+  shrinks: readonly Extract<ResolvedOverlay, { kind: "shrink" }>[],
+  input: { frame: { width: number; height: number }; colors: BrandColors; picture: string | undefined; edl: Edl; starts: readonly number[]; clips: Record<string, string> },
+): { fills: string[]; css: string[]; tweens: string[] } {
+  if (shrinks.length === 0) return { fills: [], css: [], tweens: [] };
+  const { frame } = input;
+  const blur = r3((SHRINK_BLUR.radius * frame.width) / 1080);
+  const css = [".stage{position:absolute;inset:0;overflow:hidden}", ".shrinkfill{position:absolute;inset:0}", `.shrinkblur{filter:blur(${String(blur)}px) brightness(${String(SHRINK_BLUR.brightness)})}`];
+  const fills: string[] = [];
+  const tweens: string[] = [];
+  for (const shrink of shrinks) {
+    const span = `data-start="${String(shrink.start)}" data-duration="${String(r3(shrink.end - shrink.start))}"`;
+    if (shrink.fill === "brand") fills.push(`<div id="sf${String(shrink.index)}" class="clip shrinkfill" ${span} style="background:${shrink.color ?? input.colors.background}"></div>`);
+    if (shrink.fill === "blur") {
+      const segment = input.edl.segments[shrink.segment] as EdlSegment;
+      const [src, media] = input.picture === undefined ? [input.clips[segment.clip] ?? "", r3(segment.start + shrink.start - (input.starts[shrink.segment] as number))] : [input.picture, shrink.start];
+      fills.push(`<video id="sf${String(shrink.index)}" class="clip shot shrinkblur" src="${escapeHtml(src)}" ${span.replace("data-duration", `data-media-start="${String(media)}" data-duration`)} muted playsinline></video>`);
+    }
+    const window = getShrinkStageVars(shrink, frame);
+    const held = `x: ${String(window.x)}, y: ${String(window.y)}, scaleX: ${String(window.scaleX)}, scaleY: ${String(window.scaleY)}`;
+    const full = "x: 0, y: 0, scaleX: 1, scaleY: 1";
+    const look = [`rotation: ${String(shrink.tilt ?? 0)}`, ...(shrink.radius > 0 ? [`borderRadius: "${String(r3(shrink.radius / window.scaleX))}px / ${String(r3(shrink.radius / window.scaleY))}px"`] : [])].join(", ");
+    const plain = ["rotation: 0", ...(shrink.radius > 0 ? ['borderRadius: "0px"'] : [])].join(", ");
+    if (shrink.pop === 0) {
+      tweens.push(`tl.set("${SHRINK_TARGETS}", { ${held}, ${look} }, ${String(shrink.start)});`, `tl.set("${SHRINK_TARGETS}", { ${full}, ${plain} }, ${String(shrink.end)});`);
+      continue;
+    }
+    tweens.push(
+      `tl.set("${SHRINK_TARGETS}", { ${look} }, ${String(shrink.start)});`,
+      `tl.fromTo("${SHRINK_TARGETS}", { ${full} }, { ${held}, duration: ${String(shrink.pop)}, ease: "power1.out", immediateRender: false }, ${String(shrink.start)});`,
+      `tl.fromTo("${SHRINK_TARGETS}", { ${held} }, { ${full}, duration: ${String(shrink.pop)}, ease: "power1.in", immediateRender: false }, ${String(r3(shrink.end - shrink.pop))});`,
+      `tl.set("${SHRINK_TARGETS}", { ${plain} }, ${String(shrink.end)});`,
+    );
+  }
+  return { fills, css, tweens };
 }
 
 /** Tween vars as the page's script writes them: `{ y: 14, opacity: 0 }`, strings quoted. */

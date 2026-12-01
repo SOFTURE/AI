@@ -57,6 +57,7 @@ export const SOUND_EFFECT_MOMENTS = [
   "sticker",
   "progress",
   "object_box",
+  "shrink",
   "list_tick",
 ] as const;
 
