@@ -26,3 +26,4 @@
 - Released as a patch: a new subcommand and a default, nothing breaks, and dependents range on `^0.8`.
 
 ## Progress
+- [x] Phase 1: contract and check (TDD) (98edaa4; red first: `npx vitest run foundation/observability/tests/grafana-cli.test.ts` failed, `rules-location.js` missing; after: `npx vitest run foundation/observability` 19 files, 233 tests passed; `npm run typecheck`, `npx eslint foundation/observability`, `npm run lint:language` and the package build pass)

@@ -1,12 +1,13 @@
 ---
 change_id: observability-rules-file-contract
 title: "observability: one documented place for an app's alert rules file (issue #1589)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1589
 branch: claude/project-thread-od4uup
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -35,3 +36,11 @@ whose UID is the app's kebab-case name, but the README does not say so (its exam
 
 ## Notes
 - frame skipped: the issue names the gap, its evidence and the fix.
+- Archived 2026-12-01: the rules file location and folder UID convention ship in observability with `grafana check`,
+  tests, README and CHANGELOG `Unreleased`.
+
+## Done
+An app's Grafana alert rules live at `ops/grafana/rules.json` in a folder whose UID is the app's kebab-case name.
+`grafana apply` reads that path by default; `grafana check [--rules] [--app]` checks the file and its folder UID
+without Grafana, for an app's CI. `/node` exports `GRAFANA_RULES_PATH` and `toGrafanaFolderUid`. Released in the next
+observability patch.
