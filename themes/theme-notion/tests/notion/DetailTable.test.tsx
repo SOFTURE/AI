@@ -68,6 +68,37 @@ describe("DetailTable", () => {
     expect(classes.some((name) => name.startsWith("max-sm:"))).toBe(false);
   });
 
+  it("#1577 draws a toned value in its tone's text colour and marks its cell with data-tone", () => {
+    const html = renderToStaticMarkup(
+      <DetailTable
+        label="Results"
+        rows={[
+          { key: "build", label: "Build", value: "Failed", tone: "danger" },
+          { key: "deploy", label: "Deploy", value: "Done", tone: "success" },
+        ]}
+      />,
+    );
+
+    // A link inside a toned value takes the cell's colour (the markup escapes `&`).
+    expect(html).toContain('<td data-tone="danger" class="text-red [&amp;_a]:text-inherit">Failed</td>');
+    expect(html).toContain('<td data-tone="success" class="text-green [&amp;_a]:text-inherit">Done</td>');
+  });
+
+  it("#1577 leaves a value without a tone in the default text colour, its cell unmarked", () => {
+    const html = renderToStaticMarkup(
+      <DetailTable
+        label="Results"
+        rows={[
+          { key: "build", label: "Build", value: "Failed", tone: "danger" },
+          { key: "took", label: "Took", value: "3 min" },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('<tr data-detail="took"><th scope="row">Took</th><td>3 min</td></tr>');
+    expect(html.match(/data-tone=/g)).toHaveLength(1);
+  });
+
   it("renders nothing when no row has a value", () => {
     expect(renderToStaticMarkup(<DetailTable label="Details" rows={[]} />)).toBe("");
     expect(

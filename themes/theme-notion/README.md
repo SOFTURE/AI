@@ -268,6 +268,22 @@ address points at; only the first render reads it, and the reader can still fold
 <FoldRow sideLayout="inline" title="softure/ai" badges={[]} status={<ResultBadge tone="success">Readable</ResultBadge>} actions={<DeleteButton />} />
 ```
 
+**`DetailTable`.** An item's details as label and value rows (`DetailRow { key, label, value, tone? }`); a row whose
+value is `null`, `undefined` or empty is left out. `tone` (a `Tone`) draws a value that is a state in its colour
+(`TONE_TEXT[tone]`, `data-tone` on its cell), links inside it included, so a `FoldRow`'s opened table reads like its
+result badges; a value without a tone (a count, a time) keeps the default text colour.
+
+```tsx
+<DetailTable
+  label="Check results"
+  rows={[
+    { key: "build", label: "Build", value: "Done", tone: "success" },
+    { key: "deploy", label: "Deploy", value: <a href="/runs/42">Failed</a>, tone: "danger" },
+    { key: "took", label: "Took", value: "3 min" },
+  ]}
+/>
+```
+
 **`FilterChip`.** The filters above a list or a table, drawn the way a Notion database view draws them: a 24 px pill
 `icon · Label: value ▾` that opens a menu of options in the design system's popover. While the default value is
 chosen the pill is muted; `isActive` (a non-default value) turns it into the blue tag and sets `data-active`. The

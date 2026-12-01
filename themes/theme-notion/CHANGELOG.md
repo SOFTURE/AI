@@ -6,6 +6,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.44.0
 
+- `DetailRow` takes `tone` (#1577), a `Tone`: `DetailTable` (and so a `FoldRow`'s opened table) draws a toned value in
+  `TONE_TEXT[tone]` with `data-tone` on its cell, and links inside it take the same colour, so the table reads at a
+  glance like the row's result badges. A row without a tone renders unchanged. Migration: an app that wraps each value
+  in `<span className={TONE_TEXT[tone]}>` passes `tone` on the row instead.
 - `DialogHeader sticky` (#1576), the mirror of `DialogFooter sticky`: a long details dialog keeps its header (title,
   description, a line of facts above the title) at the top edge with a bottom border while the body scrolls, and the
   content's close button stays above it at the same corner, in every size (`lg` included) and at both close button
