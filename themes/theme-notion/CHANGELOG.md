@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `TabBar` takes `linkComponent` (#1575), exported type `TabBarLinkComponent`: every tab renders through it (a
+  router's link such as `next/link`) with `href`, `className`, `data-tab`, `data-size` and `aria-current`, so a tab
+  click in a Next.js App Router app is a client navigation instead of a full document load. Without it the tabs stay
+  plain `a` links, unchanged.
+
 ## 0.43.0
 
 - `Button` sizes `touch-compact` and `icon-touch-compact`, `SelectTrigger size="touch-compact"` (#1536): the 44 px
