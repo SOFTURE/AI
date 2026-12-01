@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findPolishText } from "../../src/language/index.js";
+import { blankOwnerFieldValues } from "../../src/language/owner-fields.js";
 
 // This file lives in a folder named pl/, so the language gate exempts it: owner fields are written in Polish here.
 // Owner fields (WORKFLOW §12.1.1 of @softure-ai/skills) are addressed to the owner in chatLanguage (issue #1590).
@@ -178,5 +179,25 @@ describe("findPolishText on owner fields in JSON", () => {
   it("checks a state.json that does not parse in full", () => {
     const text = `${JSON.stringify({ owner_queue: [ENTRY] }, null, 2)},`;
     expect(findPolishText("context/state.json", text).length).toBeGreaterThan(0);
+  });
+});
+
+describe("blankOwnerFieldValues", () => {
+  it("empties only the literals whose value is an owner field", () => {
+    expect(blankOwnerFieldValues('  "why": "Bez planu nic.", "x": "Bez"', new Set(["Bez planu nic."]))).toBe(
+      '  "why": "", "x": "Bez"',
+    );
+  });
+
+  it("reads escaped quotes and an unterminated literal", () => {
+    expect(blankOwnerFieldValues('"a \\" b", "c', new Set(['a " b']))).toBe('"", "c');
+  });
+
+  it("reads a line of thousands of escaped quotes in linear time", () => {
+    const started = performance.now();
+    const line = `"${'\\"'.repeat(50_000)}`;
+    expect(blankOwnerFieldValues(line, new Set(["a"]))).toBe(line);
+    expect(blankOwnerFieldValues('"\\"", '.repeat(50_000), new Set(['"']))).toBe('"", '.repeat(50_000));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

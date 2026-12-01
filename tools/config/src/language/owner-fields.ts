@@ -140,13 +140,34 @@ export function readOwnerFieldValues(path: string, text: string): ReadonlySet<st
   return values;
 }
 
-const JSON_STRING = /"(?:[^"\\\n]|\\.)*"/g;
+/** The end (exclusive) of the JSON string literal opening at `start`; `null` when the line ends first. */
+function findStringEnd(line: string, start: number): number | null {
+  for (let index = start + 1; index < line.length; index += 1) {
+    const character = line.charAt(index);
+    if (character === "\\") index += 1;
+    else if (character === '"') return index + 1;
+  }
+  return null;
+}
 
-/** `line` with every JSON string literal whose value is one of `values` emptied. */
+/**
+ * `line` with every JSON string literal whose value is one of `values` emptied. One pass over the line, so a line full
+ * of quotes and backslashes costs linear time (a regex rescanning from every quote is polynomial).
+ */
 export function blankOwnerFieldValues(line: string, values: ReadonlySet<string>): string {
   if (values.size === 0) return line;
-  return line.replace(JSON_STRING, (literal) => {
-    const value = parseJson(literal);
-    return typeof value === "string" && values.has(value) ? '""' : literal;
-  });
+  let result = "";
+  let from = 0;
+  let index = line.indexOf('"');
+  while (index !== -1) {
+    const end = findStringEnd(line, index);
+    if (end === null) break;
+    const value = parseJson(line.slice(index, end));
+    if (typeof value === "string" && values.has(value)) {
+      result += `${line.slice(from, index)}""`;
+      from = end;
+    }
+    index = line.indexOf('"', end);
+  }
+  return result + line.slice(from);
 }
