@@ -165,6 +165,61 @@ export function getCaptionSpans(chunks: readonly { start: number; end: number }[
   });
 }
 
+/** How long the captions take to fade out and back in around an overlay they give way to (`captions_yield`), in seconds. */
+export const CAPTION_YIELD_FADE_SECONDS = 0.15;
+
+/**
+ * The render's tweens that hide the captions while an overlay they give way to shows: every caption fades out from the
+ * window's start and back in by its end; none without windows.
+ */
+export function getCaptionYieldTweens(windows: readonly { start: number; end: number }[]): string[] {
+  return windows.flatMap((window) => {
+    const fade = Math.min(CAPTION_YIELD_FADE_SECONDS, Math.round(((window.end - window.start) / 2) * 1000) / 1000);
+    const back = Math.round((window.end - fade) * 1000) / 1000;
+    return [
+      `tl.fromTo(".caption", { opacity: 1 }, { opacity: 0, duration: ${fade}, ease: "power1.out", immediateRender: false }, ${window.start});`,
+      `tl.fromTo(".caption", { opacity: 0 }, { opacity: 1, duration: ${fade}, ease: "power1.in", immediateRender: false }, ${back});`,
+    ];
+  });
+}
+
+/**
+ * The draft's caption events with the windows the captions give way in cut out (`captions_yield`): an event that ends
+ * before or starts after every window is kept as it is, one a window falls inside is split round it, one inside a
+ * window is dropped. Any line that is not an ASS `Dialogue` passes as it is.
+ */
+export function withholdCaptionEvents(events: readonly string[], windows: readonly { start: number; end: number }[]): string[] {
+  if (windows.length === 0) return [...events];
+  return events.flatMap((event) => {
+    const match = /^(Dialogue: [^,]*,)([^,]+),([^,]+)(,.*)$/s.exec(event);
+    if (match === null) return [event];
+    const [, head, from, to, rest] = match as unknown as [string, string, string, string, string];
+    let pieces = [{ start: fromAssTime(from), end: fromAssTime(to) }];
+    for (const window of windows) {
+      pieces = pieces.flatMap((piece) => [
+        ...(piece.start < window.start ? [{ start: piece.start, end: Math.min(piece.end, window.start) }] : []),
+        ...(piece.end > window.end ? [{ start: Math.max(piece.start, window.end), end: piece.end }] : []),
+      ]);
+    }
+    return pieces.filter((piece) => piece.end - piece.start >= 0.01).map((piece) => `${head}${toYieldAssTime(piece.start)},${toYieldAssTime(piece.end)}${rest}`);
+  });
+}
+
+/** An ASS time (`h:mm:ss.cc`) in seconds. */
+function fromAssTime(time: string): number {
+  const [hours, minutes, seconds] = time.split(":").map(Number) as [number, number, number];
+  return Math.round((hours * 3600 + minutes * 60 + seconds) * 100) / 100;
+}
+
+/** Seconds as an ASS time (`h:mm:ss.cc`), to the centisecond. */
+function toYieldAssTime(seconds: number): string {
+  const centis = Math.round(seconds * 100);
+  const hours = Math.floor(centis / 360000);
+  const minutes = Math.floor((centis % 360000) / 6000);
+  const rest = (centis % 6000) / 100;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${rest.toFixed(2).padStart(5, "0")}`;
+}
+
 /** Margins of a 1080×1920 frame that a platform's own buttons and text cover. */
 export interface SafeZone {
   top: number;

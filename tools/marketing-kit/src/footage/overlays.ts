@@ -127,6 +127,12 @@ export const OVERLAY_CHAR_EM = 0.56;
 export const MAX_OVERLAY_TITLE_LINES = 2;
 /** The room kept between an overlay and the safe zone's edge or the captions, in px. */
 export const OVERLAY_MARGIN = 24;
+/** The share of the safe width a keyword at the `side` takes: a column beside a face, on its side. */
+export const SIDE_COLUMN_SHARE = 0.45;
+/** The most lines a keyword at the `side` wraps to. */
+export const MAX_SIDE_KEYWORD_LINES = 2;
+/** The smallest a keyword at the `side` shrinks to, in shares of its kind's `s` size, before it is refused. */
+export const SIDE_KEYWORD_MIN_SCALE = 0.75;
 /** How far an arrow's tail sits from the point it points at, in px. */
 const ARROW_REACH = { x: 220, y: 180 } as const;
 /** The smallest highlight rectangle, in px. */
@@ -174,6 +180,8 @@ interface OverlayBase {
   end: number;
   /** The segment it starts in. */
   segment: number;
+  /** The captions give way while it shows (`captions_yield`): hidden from `start` to `end`; absent: they stay. */
+  captionsYield?: true;
 }
 
 /** How a drawn overlay looks besides its place: its entrance (null: the kind's own), typing speed and own colours. */
@@ -757,8 +765,10 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
         return;
       }
     }
-    const base = { index, start, end, segment };
-    const placed = placeOverlay(overlay, base, { zone, frame, band: getCaptionBand(input, base), padScale: STYLE_PADDING_SCALES[input.style?.padding ?? "m"] });
+    const base = { index, start, end, segment, ...(overlay.captions_yield === true ? { captionsYield: true as const } : {}) };
+    // An overlay the captions give way to is placed as if there were none: they are hidden while it shows.
+    const band = overlay.captions_yield === true ? null : getCaptionBand(input, base);
+    const placed = placeOverlay(overlay, base, { zone, frame, band, padScale: STYLE_PADDING_SCALES[input.style?.padding ?? "m"] });
     if (!placed.ok) {
       problems.push(`${at}: ${placed.error}`);
       return;
@@ -979,11 +989,32 @@ function measureCentred<T extends { ok: true } | { ok: false; error: string }>(i
   return narrow.ok ? narrow : wide;
 }
 
-/** The top of a box `height` tall at a named position of the text region. */
+/** The top of a box `height` tall at a named position of the text region (a `side` column at the middle row). */
 function getPositionTop(region: { top: number; bottom: number }, position: OverlayPosition, height: number): number {
   if (position === "top") return region.top;
   if (position === "bottom") return region.bottom - height;
   return Math.round(region.top + (region.bottom - region.top) * 0.4 - height / 2);
+}
+
+/** The windows the captions give way in (`captions_yield`), in film seconds, in the order of the overlays. */
+export function getCaptionYieldWindows(overlays: readonly ResolvedOverlay[]): { start: number; end: number }[] {
+  return overlays.filter((overlay) => overlay.captionsYield === true).map((overlay) => ({ start: overlay.start, end: overlay.end }));
+}
+
+/**
+ * A keyword at the `side`: its column (`SIDE_COLUMN_SHARE` of the room) and its type size, wrapped to at most
+ * `MAX_SIDE_KEYWORD_LINES` lines at its own size, else smaller by `OVERLAY_TITLE_SHRINK` down to
+ * `SIDE_KEYWORD_MIN_SCALE` of the `s` size; refused when it never fits.
+ */
+function fitSideKeyword(input: { text: string; fontSize: number; minFontSize: number; room: number; padScale: number }): { ok: true; width: number; fontSize: number; lines: number } | { ok: false; error: string } {
+  const width = Math.floor(input.room * SIDE_COLUMN_SHARE);
+  for (let size = input.fontSize; size >= input.minFontSize; size = Math.round(size * OVERLAY_TITLE_SHRINK)) {
+    const pad = getOverlayPadding({ fontSize: size, padScale: input.padScale });
+    const inner = width - 2 * pad.x;
+    const lines = wrapOverlayText(input.text, size, inner);
+    if (lines.length <= MAX_SIDE_KEYWORD_LINES && lines.every((line) => estimateTextWidth(line, size) <= inner)) return { ok: true, width, fontSize: size, lines: lines.length };
+  }
+  return { ok: false, error: `the keyword does not fit a column at the side (${width} px, two lines) even at a smaller size; shorten it or use another position` };
 }
 
 function getLook(overlay: EdlOverlay): OverlayLook {
@@ -1196,10 +1227,12 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
   const align = overlay.kind === "keyword" ? overlay.style?.align : undefined;
   // A keyword's align left or right is its side; center puts its card in the middle (`isCentred`).
   const side = align === "left" || align === "right" ? align : (overlay.style?.side ?? (overlay.kind === "keyword" ? "right" : "left"));
-  const fontSize = Math.round(OVERLAY_FONT_SIZES[overlay.kind][overlay.style?.size ?? "m"] * scale);
-  const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
+  const ownFontSize = Math.round(OVERLAY_FONT_SIZES[overlay.kind][overlay.style?.size ?? "m"] * scale);
   const margin = Math.round(OVERLAY_MARGIN * scale);
   const room = frame.width - zone.left - zone.right - 2 * margin;
+  if (overlay.kind === "keyword" && overlay.style?.position === "side") return placeSideKeyword({ ...overlay, kind: "keyword" }, drawn, { place, side, fontSize: ownFontSize, room, margin });
+  const fontSize = ownFontSize;
+  const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
   const isChecklist = overlay.kind === "list" && overlay.style?.list_layout === "checklist";
   const chips = overlay.kind === "list" && !isChecklist ? measureCentred({
           whole: room,
@@ -1248,6 +1281,38 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
       ...(overlay.style?.underline === true ? { underline: true } : {}),
       ...(align === "center" ? { isCentred: true } : {}),
       ...(overlay.style?.backdrop === "highlight" ? { backdrop: "highlight" as const } : {}),
+    },
+  };
+}
+
+/** A keyword at the `side` (`fitSideKeyword`): a column on its side at the text region's middle row. */
+function placeSideKeyword(overlay: EdlOverlay & { kind: "keyword" }, drawn: Drawn, input: { place: Placement; side: OverlaySide; fontSize: number; room: number; margin: number }): Placed {
+  const { place, side, room, margin } = input;
+  const minFontSize = Math.round(OVERLAY_FONT_SIZES.keyword.s * (place.frame.width / 1080) * SIDE_KEYWORD_MIN_SCALE);
+  const fitted = fitSideKeyword({ text: overlay.text ?? "", fontSize: input.fontSize, minFontSize: Math.min(minFontSize, input.fontSize), room, padScale: place.padScale });
+  if (!fitted.ok) return fitted;
+  const { fontSize, width } = fitted;
+  const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
+  const isMarked = overlay.style?.backdrop === "highlight";
+  const edge = isMarked ? 0 : Math.round(fontSize * KEYWORD_EDGE_EM);
+  const height = Math.ceil(fitted.lines * fontSize * OVERLAY_LINE_HEIGHT + 2 * pad.y + edge + (isMarked ? 2 * fontSize * MARK_PADDING_EM.y : 0));
+  const region = getTextRegion(place);
+  const top = getPositionTop(region, "middle", height);
+  if (top < region.top || top + height > region.bottom) {
+    return { ok: false, error: `the keyword (${height} px tall) does not fit between the platform safe zone and the captions; use a smaller size or shorter text` };
+  }
+  const left = side === "right" ? place.frame.width - place.zone.right - margin - width : place.zone.left + margin;
+  return {
+    ok: true,
+    overlay: {
+      ...drawn,
+      kind: "keyword",
+      text: overlay.text ?? "",
+      fontSize,
+      side,
+      box: { left, top, width, height },
+      ...(overlay.style?.underline === true ? { underline: true } : {}),
+      ...(isMarked ? { backdrop: "highlight" as const } : {}),
     },
   };
 }

@@ -5,7 +5,7 @@ import { assertLocalReferences, escapeHtml, fontFaces, fontStack } from "../comp
 import { CAPTION_LETTER_SPACING_EM, CAPTION_LINE_HEIGHT, CAPTION_RIBBON_LETTER_SPACING_EM, getCaptionPillCss, getCaptionPositionCss, toCssEm, type CaptionLayout } from "../compose/timeline.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionEntranceTween, getCaptionHighlight } from "./caption-highlight.js";
-import { CAPTION_SAFE_ZONES, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
+import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
 import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
 import { getEdlDuration, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
@@ -23,7 +23,7 @@ import {
 } from "./film.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import { getOverlayMarkup } from "./overlay-html.js";
-import type { ResolvedOverlay } from "./overlays.js";
+import { getCaptionYieldWindows, type ResolvedOverlay } from "./overlays.js";
 import { getCaptionCornerRadius, getCornerRadiusCss, getStyleBorderCss, getStylePadding, getStyleShadowCss, type BrandStyle } from "./brand-style.js";
 import { CAPTION_PILL_PADDING } from "../compose/timeline.js";
 
@@ -379,6 +379,8 @@ export function composeFootage(input: FootageComposeInput): string {
     })
     .join("\n  ");
 
+  // The captions give way to an overlay that asks for it (`captions_yield`): faded out while it shows.
+  const captionYield = film.captions ? getCaptionYieldTweens(getCaptionYieldWindows(overlays)) : [];
   const captionFit = film.captions && film.captionMaxLines !== undefined ? getCaptionFitScript(film.captionMaxLines, Math.round(captionBox.fontSize * CAPTION_MIN_FONT_SCALE)) : "";
 
   // --- Sound ---
@@ -491,7 +493,7 @@ ${entrance === null ? "" : `  tl.fromTo("#cap" + i + " ${isRibbon ? ".ribbon" : 
     : `  words.forEach((t, j) => tl.fromTo("#cw" + i + "_" + j, { color: "${c.captionText}" }, { color: "${look.color}", duration: 0.06, immediateRender: false }, t).to("#cw" + i + "_" + j, { color: "${c.captionText}", duration: 0.2 }, t + 0.32));`
 }
 });
-${overlayMarkup.tweens.map((tween) => `${tween}\n`).join("")}${endCardTweens.join("\n")}
+${captionYield.map((tween) => `${tween}\n`).join("")}${overlayMarkup.tweens.map((tween) => `${tween}\n`).join("")}${endCardTweens.join("\n")}
 tl.set({}, {}, ${end});
 window.__timelines = window.__timelines || {};
 window.__timelines["${COMPOSITION_ID}"] = tl;

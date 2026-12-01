@@ -674,12 +674,13 @@
                 ]
               },
               "position": {
-                "description": "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle).",
+                "description": "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle); side (a keyword only): a narrow column on its side at the middle row, beside a face high in the frame, its text wrapped to two lines and shrunk a little when needed.",
                 "type": "string",
                 "enum": [
                   "top",
                   "middle",
-                  "bottom"
+                  "bottom",
+                  "side"
                 ]
               },
               "entrance": {
@@ -868,6 +869,10 @@
               }
             ],
             "description": "The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any."
+          },
+          "captions_yield": {
+            "description": "true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in.",
+            "type": "boolean"
           }
         },
         "required": [
