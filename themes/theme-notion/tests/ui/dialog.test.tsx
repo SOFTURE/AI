@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Button } from "../../src/ui/button.js";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../../src/ui/dialog.js";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../src/ui/dialog.js";
 
 afterEach(cleanup);
 
@@ -249,5 +249,93 @@ describe("DialogFooter sticky", () => {
     expect(readClasses(footer)).not.toContain("sticky");
     expect(readClasses(footer)).not.toContain("border-t");
     expect(footer?.hasAttribute("data-sticky")).toBe(false);
+  });
+});
+
+const STICKY_HEADER = "peer-data-[sticky=true]/dialog-header:";
+
+function renderStickyHeader(options: { isSticky?: boolean; closeButtonSize?: "default" | "touch" } = {}) {
+  const { isSticky, closeButtonSize } = options;
+  render(
+    <Dialog open>
+      <DialogContent size="form" {...(closeButtonSize === undefined ? {} : { closeButtonSize })}>
+        <DialogHeader {...(isSticky === undefined ? {} : { sticky: isSticky })}>
+          <DialogTitle>Release the package</DialogTitle>
+          <DialogDescription>The entry's steps and answers.</DialogDescription>
+        </DialogHeader>
+        <p>Body</p>
+        <DialogFooter sticky showCloseButton closeLabel="Cancel" />
+      </DialogContent>
+    </Dialog>,
+  );
+  return {
+    header: document.querySelector('[data-slot="dialog-header"]'),
+    closeClasses: readClasses(screen.getByRole("button", { name: "Close" })),
+  };
+}
+
+describe("DialogHeader sticky", () => {
+  it("stays at the top edge of a scrolling dialog with a bottom border, bleeding over the content's padding", () => {
+    const { header } = renderStickyHeader({ isSticky: true });
+
+    expect(readClasses(header)).toEqual(
+      expect.arrayContaining([
+        "peer/dialog-header",
+        "sticky",
+        "-top-6",
+        "z-10",
+        "row-start-1",
+        "col-start-1",
+        "-mx-6",
+        "-mt-6",
+        "border-b",
+        "border-border",
+        "bg-popover",
+        "px-6",
+        "py-4",
+        "pr-12",
+      ]),
+    );
+    expect(header?.getAttribute("data-sticky")).toBe("true");
+  });
+
+  it("keeps the header's column, centred on a phone and left-aligned from sm", () => {
+    const { header } = renderStickyHeader({ isSticky: true });
+
+    expect(readClasses(header)).toEqual(expect.arrayContaining(["flex", "flex-col", "gap-2", "text-center", "sm:text-left"]));
+  });
+
+  it("flows with the content by default", () => {
+    const { header } = renderStickyHeader();
+
+    expect(readClasses(header)).not.toContain("sticky");
+    expect(readClasses(header)).not.toContain("border-b");
+    expect(readClasses(header)).not.toContain("peer/dialog-header");
+    expect(header?.hasAttribute("data-sticky")).toBe(false);
+  });
+
+  it("keeps the close button in view above a sticky header, 16 px from the top and right edges", () => {
+    const { closeClasses } = renderStickyHeader({ isSticky: true });
+
+    expect(closeClasses).toEqual(
+      expect.arrayContaining(
+        ["sticky", "z-20", "col-start-1", "row-start-1", "order-first", "self-start", "ml-auto", "right-auto", "-top-2", "-mt-2", "-mr-2", "-mb-6", "h-4"].map(
+          (name) => `${STICKY_HEADER}${name}`,
+        ),
+      ),
+    );
+    expect(closeClasses).toEqual(expect.arrayContaining(["absolute", "top-4", "right-4"]));
+  });
+
+  it("keeps the 44 x 44 touch close button in view at the same 2 px offsets", () => {
+    const { closeClasses } = renderStickyHeader({ isSticky: true, closeButtonSize: "touch" });
+
+    expect(closeClasses).toEqual(
+      expect.arrayContaining(
+        ["sticky", "z-20", "-top-[1.375rem]", "-mt-[1.375rem]", "-mr-[1.375rem]", "-mb-[2.375rem]"].map((name) => `${STICKY_HEADER}${name}`),
+      ),
+    );
+    expect(closeClasses).not.toContain(`${STICKY_HEADER}h-4`);
+    expect(closeClasses).not.toContain(`${STICKY_HEADER}-top-2`);
   });
 });

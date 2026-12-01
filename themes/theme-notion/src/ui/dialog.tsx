@@ -94,7 +94,12 @@ function DialogContent({
             className={cn(
               "absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
               closeButtonSize === "touch" &&
-                "top-0.5 right-0.5 inline-flex size-touch-target items-center justify-center rounded-md"
+                "top-0.5 right-0.5 inline-flex size-touch-target items-center justify-center rounded-md",
+              // Above a sticky header: sticky in the header's grid cell, or first in the `lg` column with its gap cancelled.
+              "peer-data-[sticky=true]/dialog-header:sticky peer-data-[sticky=true]/dialog-header:z-20 peer-data-[sticky=true]/dialog-header:col-start-1 peer-data-[sticky=true]/dialog-header:row-start-1 peer-data-[sticky=true]/dialog-header:order-first peer-data-[sticky=true]/dialog-header:self-start peer-data-[sticky=true]/dialog-header:ml-auto peer-data-[sticky=true]/dialog-header:right-auto",
+              closeButtonSize === "touch"
+                ? "peer-data-[sticky=true]/dialog-header:-top-[1.375rem] peer-data-[sticky=true]/dialog-header:-mt-[1.375rem] peer-data-[sticky=true]/dialog-header:-mr-[1.375rem] peer-data-[sticky=true]/dialog-header:-mb-[2.375rem]"
+                : "peer-data-[sticky=true]/dialog-header:-top-2 peer-data-[sticky=true]/dialog-header:-mt-2 peer-data-[sticky=true]/dialog-header:-mr-2 peer-data-[sticky=true]/dialog-header:-mb-6 peer-data-[sticky=true]/dialog-header:h-4"
             )}
           >
             <XIcon />
@@ -106,11 +111,24 @@ function DialogContent({
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader({
+  className,
+  sticky = false,
+  ...props
+}: React.ComponentProps<"div"> & {
+  // Keeps the header at the top edge of a scrolling dialog, over the content's `p-6`, the close button above it.
+  sticky?: boolean
+}) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2 text-center sm:text-left", className)}
+      data-sticky={sticky ? "true" : undefined}
+      className={cn(
+        "flex flex-col gap-2 text-center sm:text-left",
+        sticky &&
+          "peer/dialog-header sticky -top-6 z-10 col-start-1 row-start-1 -mx-6 -mt-6 border-b border-border bg-popover px-6 py-4 pr-12",
+        className
+      )}
       {...props}
     />
   )

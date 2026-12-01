@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `DialogHeader sticky` (#1576), the mirror of `DialogFooter sticky`: a long details dialog keeps its header (title,
+  description, a line of facts above the title) at the top edge with a bottom border while the body scrolls, and the
+  content's close button stays above it at the same corner, in every size (`lg` included) and at both close button
+  sizes. Migration: an app with `sticky -top-6 -mx-6 -mt-6 border-b bg-popover px-6 …` on `DialogHeader` replaces
+  them with `sticky`.
+
 ## 0.43.0
 
 - `Button` sizes `touch-compact` and `icon-touch-compact`, `SelectTrigger size="touch-compact"` (#1536): the 44 px

@@ -830,6 +830,34 @@ const UI_CASES: readonly GalleryCase[] = [
     ),
   },
   {
+    name: "Dialog[header=sticky]",
+    component: "Dialog",
+    root: '[data-slot="dialog-content"]',
+    isIsolated: true,
+    render: () => (
+      <Dialog defaultOpen>
+        <DialogContent size="form">
+          <DialogHeader sticky>
+            <p className="text-xs text-muted-foreground">OQ-12 · release · payments</p>
+            <DialogTitle>Release the payments package</DialogTitle>
+            <DialogDescription>Waiting for the owner since the last merge.</DialogDescription>
+          </DialogHeader>
+          {["Steps", "Origin", "What yes means", "What no means", "What later means", "History"].map((heading) => (
+            <section key={heading} className="flex flex-col gap-1">
+              <h3 className="text-sm font-medium">{heading}</h3>
+              <p className="text-sm text-muted-foreground">
+                The package is merged on the main branch and its checks are green; the release waits for the owner's word.
+              </p>
+            </section>
+          ))}
+          <DialogFooter sticky showCloseButton closeLabel="Later">
+            <Button>Release</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    ),
+  },
+  {
     name: "DialogClose",
     component: "DialogClose",
     root: '[data-slot="dialog-close"]',
