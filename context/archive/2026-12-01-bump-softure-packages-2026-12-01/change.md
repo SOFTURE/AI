@@ -1,12 +1,13 @@
 ---
 change_id: bump-softure-packages-2026-12-01
 title: "Bump @softure-ai/skills to 0.42.1"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-55pmu1
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -22,3 +23,9 @@ dependency of the root manifest; the other `@softure-ai/*` packages are workspac
 
 ## Notes
 - frame skipped: no product question; the routine names the exact outcome.
+
+## Done
+- `@softure-ai/skills` ^0.41.2 to ^0.42.1 (manifest and lock); the installer refreshed the managed block of
+  `AGENTS.md`.
+- `npx softure-skills state` regenerated `context/state.json`; `owner_queue` did not change (empty). The doctor
+  exits 0 and `doctor --audit` finds no high or critical advisory.
