@@ -22,4 +22,4 @@
 - Released as a minor: a new optional prop and a new exported type.
 
 ## Progress
-- [ ] Phase 1: the prop (TDD)
+- [x] Phase 1: the prop (TDD) (b3685a7; red first: `npx vitest run themes/theme-notion/tests/notion/TabBar.test.tsx` 1 failed, no tab rendered through the link component; after: `npx vitest run themes/theme-notion` 77 files, 1559 tests passed, the exact-markup test for the default `a` unchanged; `npm run typecheck`, `npx eslint themes/theme-notion`, `npm run lint:language` and `npm run build` pass)
