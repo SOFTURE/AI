@@ -8,7 +8,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 - `PullToRefresh`: the pull down to refresh of an installed app on `@softure-ai/pwa` (its `usePullToRefresh`), where
   the browser has none of its own. A round chip slides down from the top edge, inside the safe-area inset, with the
-  finger, its arrow turns up once a release would refresh, and it spins while the page refreshes; the phase's copy is
+  finger, its refresh icon turns with the pull and takes the primary
+  colour once a release would refresh, and it spins while the page refreshes; the phase's copy is
   a polite status. Migration: none; an app mounts `<PullToRefresh {...usePullToRefresh()} {...messages.pullToRefresh} />`
   once near the root.
 

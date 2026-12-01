@@ -1,7 +1,7 @@
 ---
 change_id: pwa-pull-to-refresh
 title: "pwa + theme-notion: pull down to refresh in the installed app"
-status: plan_reviewed
+status: implementing
 roadmap_item: null
 issue: null
 branch: claude/pwa-pull-to-refresh
@@ -27,7 +27,8 @@ or the theme reacts to a pull at the top of the page.
   cap; a release past the threshold refreshes (`location.reload()` by default, or the app's `onRefresh`). On by
   default only in the installed app. English copy in `pwaMessages.en.pullToRefresh`.
 - theme-notion: `PullToRefresh`, the indicator at the top edge inside the safe-area inset: a round chip that slides
-  down with the finger, an arrow that turns when a release would refresh, a spinner while refreshing, a polite status
+  down with the finger, a refresh icon that turns with the pull and takes the primary colour when a release would
+  refresh, spinning while refreshing, a polite status
   for screen readers.
 - Tests, README, CHANGELOG `Unreleased` of both packages, gallery cases.
 - Out of scope: a pull inside an inner scroll container (a list in a panel); the browser's own pull in a tab.

@@ -57,16 +57,19 @@ describe("PullToRefresh", () => {
     expect(readChip(container).style.opacity).toBe("1");
   });
 
-  it("turns the arrow up once a release would refresh, and spins while refreshing", () => {
+  it("turns the icon with the pull, colours it once a release would refresh, and spins it while refreshing", () => {
     const { container, rerender } = renderPull();
     const icon = () => container.querySelector("svg");
 
-    expect(icon()?.getAttribute("class")).not.toContain("rotate-180");
+    expect(icon()?.style.transform).toBe("rotate(135deg)");
+    expect(icon()?.getAttribute("class")).not.toContain("text-primary");
     expect(icon()?.getAttribute("class")).not.toContain("animate-spin");
-    rerender(<PullToRefresh phase="ready" distance={80} thresholdPx={72} {...COPY} />);
-    expect(icon()?.getAttribute("class")).toContain("rotate-180");
+    rerender(<PullToRefresh phase="ready" distance={100} thresholdPx={72} {...COPY} />);
+    expect(icon()?.style.transform).toBe("rotate(270deg)");
+    expect(icon()?.getAttribute("class")).toContain("text-primary");
     rerender(<PullToRefresh phase="refreshing" distance={72} thresholdPx={72} {...COPY} />);
     expect(icon()?.getAttribute("class")).toContain("animate-spin");
+    expect(icon()?.style.transform).toBe("");
   });
 
   it("sits at the top inside the safe-area inset, out of the pointer's way, and takes the app's classes", () => {

@@ -946,8 +946,8 @@ const { offer, install, close } = useInstallOffer({ app: "fire" }); // @softure-
 
 **`PullToRefresh`.** The pull down to refresh of an installed app on `@softure-ai/pwa`, where the browser has none of
 its own: a round `bg-popover` chip (`size-10`, `shadow-menu`) that starts just above the top edge, inside the
-safe-area inset, and slides down by `distance` with the finger, fading in until `thresholdPx`; an arrow that turns up
-once a release would refresh (`phase="ready"`) and a spinner while `refreshing`. Fixed and `pointer-events-none`, so it
+safe-area inset, and slides down by `distance` with the finger, fading in until `thresholdPx`; its refresh icon turns
+with the pull, takes the primary colour once a release would refresh (`phase="ready"`) and spins while `refreshing`. Fixed and `pointer-events-none`, so it
 never takes a tap. The phase's copy is a polite `status` (screen readers only); it draws nothing while `idle`. The
 copy is props, keyed like `pwaMessages.en.pullToRefresh`; `data-slot="pull-to-refresh"` and `data-phase` mark the root.
 

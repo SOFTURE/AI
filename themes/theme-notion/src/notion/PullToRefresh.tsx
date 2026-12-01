@@ -1,4 +1,4 @@
-import { ArrowDown, Loader2 } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
 import { cn } from "../lib/utils.js";
 
@@ -26,15 +26,18 @@ export interface PullToRefreshProps {
 // The chip's own height, which it starts above the top edge by, so a pull of `distance` shows exactly that much of it.
 const CHIP_CLASS = "-mt-10 size-10";
 
+// The quarter turns the refresh icon makes on its way to the threshold, as the browsers' own gesture draws it.
+const TURN_DEGREES = 270;
+
 // The pull to refresh of an installed app, where the browser has none: a round chip that slides down from the top
-// edge (inside the safe-area inset, below a notch) with the finger and fades in until the threshold, an arrow that
-// turns up once a release would refresh, and a spinner while the page refreshes. Never in the way of a pointer. The
+// edge (inside the safe-area inset, below a notch) with the finger and fades in until the threshold, its refresh icon
+// turning with the pull and taking the primary colour once a release would refresh, spinning while the page refreshes. Never in the way of a pointer. The
 // phase's copy is a polite status for screen readers (`pwaMessages.en.pullToRefresh` in `@softure-ai/pwa` has the
 // English text, keyed like these props).
 export function PullToRefresh({ phase, distance, thresholdPx, pull, release, refreshing, className }: PullToRefreshProps) {
   if (phase === "idle") return null;
   const label = phase === "refreshing" ? refreshing : phase === "ready" ? release : pull;
-  const opacity = thresholdPx > 0 ? Math.min(distance / thresholdPx, 1) : 1;
+  const progress = thresholdPx > 0 ? Math.min(distance / thresholdPx, 1) : 1;
   return (
     <div
       data-slot="pull-to-refresh"
@@ -44,12 +47,17 @@ export function PullToRefresh({ phase, distance, thresholdPx, pull, release, ref
       <div
         data-slot="pull-to-refresh-chip"
         className={cn(CHIP_CLASS, "flex items-center justify-center rounded-full border border-border bg-popover text-foreground shadow-menu")}
-        style={{ transform: `translateY(${distance}px)`, opacity }}
+        style={{ transform: `translateY(${distance}px)`, opacity: progress }}
       >
         {phase === "refreshing" ? (
-          <Loader2 aria-hidden="true" className="size-5 animate-spin" strokeWidth={ICON_STROKE_WIDTH} />
+          <RefreshCw aria-hidden="true" className="size-5 animate-spin text-primary" strokeWidth={ICON_STROKE_WIDTH} />
         ) : (
-          <ArrowDown aria-hidden="true" className={cn("size-5 transition-transform", phase === "ready" && "rotate-180")} strokeWidth={ICON_STROKE_WIDTH} />
+          <RefreshCw
+            aria-hidden="true"
+            className={cn("size-5", phase === "ready" && "text-primary")}
+            style={{ transform: `rotate(${progress * TURN_DEGREES}deg)` }}
+            strokeWidth={ICON_STROKE_WIDTH}
+          />
         )}
       </div>
       <span role="status" aria-live="polite" className="sr-only">

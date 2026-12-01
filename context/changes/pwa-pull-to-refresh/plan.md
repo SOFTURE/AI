@@ -10,7 +10,8 @@
 - `pwaMessages.en.pullToRefresh`: `pull`, `release`, `refreshing`.
 - `themes/theme-notion/src/notion/PullToRefresh.tsx`: draws nothing while idle; otherwise a fixed, pointer-less root
   at the top inside `safe-area-inset-top`, a round `bg-popover` chip moved by `distance` (inline transform, the one
-  dynamic value), an `ArrowDown` that turns 180° in `ready`, the theme's `Spinner` in `refreshing`, a polite `status`
+  dynamic value), a `RefreshCw` turned by the pull (up to 270°) and `text-primary` in `ready`, spinning in
+  `refreshing`, a polite `status`
   whose text is the copy of the phase.
 
 ## Phases
@@ -24,8 +25,8 @@
 - Done when: `npx vitest run modules/pwa` passes with 100 % branches on the new files; typecheck and lint pass.
 
 ### Phase 2: the indicator in theme-notion (TDD)
-- Tests first: `tests/notion/PullToRefresh.test.tsx` (nothing while idle, phase copy and `data-phase`, the arrow's
-  turn, the spinner, the transform, safe-area padding, className merge, decorative icons); gallery cases
+- Tests first: `tests/notion/PullToRefresh.test.tsx` (nothing while idle, phase copy and `data-phase`, the icon's
+  turn and colour, the spin, the transform, safe-area padding, className merge, decorative icons); gallery cases
   `PullToRefresh[pulling|ready|refreshing]`; export, README, CHANGELOG.
 - Evidence: the gallery cases rendered in Chromium at 390 px, light and dark.
 - Done when: `npx vitest run themes/theme-notion` passes, typecheck, lint and build pass.
@@ -35,8 +36,16 @@
 - Default refresh is a full `location.reload()`: the same as the browser's gesture, and it also picks up a new build.
 - On by default only in the installed app: in a browser tab the browser's own gesture stays in charge.
 - No Design System artifact update in this change (the adopting owner's rule: no artifacts without an explicit ask).
+- The icon is a refresh icon turned by the pull, as the browsers draw their own gesture; a first try with an arrow
+  turning 180° caught mid-transition in the e2e screenshots read as a diagonal arrow.
 - Release: minor for both packages (new exports, nothing changes for existing callers).
 
 ## Progress
-- [ ] Phase 1: the gesture in pwa (TDD)
-- [ ] Phase 2: the indicator in theme-notion (TDD)
+- [x] Phase 1: the gesture in pwa (TDD) (6c5e756; `npx vitest run modules/pwa` 359 passed, 31 new, 100 % statements,
+  branches, functions and lines on `pull-to-refresh.ts` and `use-pull-to-refresh.ts`; typecheck, lint, language gate
+  passed; driven in Chromium with real touch events (DevTools `Input.dispatchTouchEvent`) by an adopting app's e2e at
+  820 and 390 px: chip shown, ready past the threshold, the release reloads the page, a short pull does not, a browser
+  tab gets nothing)
+- [x] Phase 2: the indicator in theme-notion (TDD) (`npx vitest run themes/theme-notion` 1582 passed, parity fixture
+  regenerated; the three gallery baselines are taken from this pull request's CI run, because Playwright's Chromium
+  1255 cannot be downloaded in the authoring session)
