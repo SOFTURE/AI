@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.9
 
 - **One place for an app's alert rules.** The rules file is `ops/grafana/rules.json` and its folder UID is the app's
   kebab-case name (`package.json` name without its scope); the README states both. `grafana apply` reads that file
