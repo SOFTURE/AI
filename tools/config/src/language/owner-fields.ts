@@ -11,7 +11,7 @@
 const OWNER_SECTIONS = new Set(["owner decisions and checks", "before the next release", "roadmap handoff"]);
 const OWNER_FIELD_KEYS = ["title", "kind", "why", "what", "steps", "done", "yes", "no", "later", "refs", "origin"];
 
-const HEADING = /^#{1,6}\s+(?<title>.*?)\s*#*\s*$/;
+const HEADING = /^#{1,6}\s(?<title>.*)$/;
 const ITEM_HEAD = /^\s*-\s+(?:\[[ xX]\]\s|\*\*Owner (?:step|check):\*\*)/;
 const OWNER_FIELD = new RegExp(`^(?<indent>\\s+)[-*+]\\s+(?:${OWNER_FIELD_KEYS.join("|")}):`, "i");
 
@@ -26,6 +26,13 @@ function getIndentWidth(line: string): number {
   return width;
 }
 
+/** A heading's text without its closing `#`s, trimmed and lower-cased; a plain loop, so it is linear in the line. */
+function readHeadingTitle(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && /\s|#/.test(raw.charAt(end - 1))) end -= 1;
+  return raw.slice(0, end).trim().toLowerCase();
+}
+
 interface OwnerItemState {
   isInSection: boolean;
   isInItem: boolean;
@@ -38,7 +45,7 @@ function readOwnerFieldLine(line: string, state: OwnerItemState): boolean {
   const heading = HEADING.exec(line);
   if (heading) {
     const isSectionHeading = line.startsWith("## ") || line.startsWith("# ");
-    if (isSectionHeading) state.isInSection = OWNER_SECTIONS.has((heading.groups?.title ?? "").toLowerCase());
+    if (isSectionHeading) state.isInSection = OWNER_SECTIONS.has(readHeadingTitle(heading.groups?.title ?? ""));
     state.isInItem = false;
     state.fieldIndent = null;
     return false;
