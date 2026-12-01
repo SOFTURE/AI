@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.44.0
 
 - `DialogHeader sticky` (#1576), the mirror of `DialogFooter sticky`: a long details dialog keeps its header (title,
   description, a line of facts above the title) at the top edge with a bottom border while the body scrolls, and the
