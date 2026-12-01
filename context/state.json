@@ -1,9 +1,10 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "project": "SOFTURE AI",
   "mode": "autonomous",
   "main_branch": "master",
-  "updated_at": "2026-12-01T02:08:50Z",
+  "chat_language": "pl",
+  "updated_at": "2026-12-01T14:25:13Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
