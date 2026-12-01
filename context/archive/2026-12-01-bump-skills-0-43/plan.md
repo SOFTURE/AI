@@ -14,4 +14,5 @@ owner entries the sweep lists, run the doctor and the gates.
   `doctor --sweep --json` lists nothing under `incomplete`; typecheck, lint and tests pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (0f0582a): skills 0.43.0 installed; managed block refreshed; state.json schema 3; sweep: 0 incomplete;
+  cross-spawn 7.1.2; doctor exit 0; doctor --audit clean; typecheck, lint, build pass.

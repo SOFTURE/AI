@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-43
 title: "Bump @softure-ai/skills to 0.43.0"
-status: open
+status: archived
 roadmap_item: null
 issue: 1580
 branch: claude/project-thread-xilq0d
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -27,3 +28,16 @@ manifest resolved from npm; the other `@softure-ai/*` packages are workspaces of
   adopting project takes: regenerate `context/state.json` (schema version 3) and complete the owner entries the
   sweep lists under `incomplete`.
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Decisions (auto)
+- `doctor --audit` reported a critical advisory in the transitive `cross-spawn` 7.0.6 (via `eslint`,
+  GHSA-ghv9-86vm-4v8m); the routine bumps such a package in the same pull request, so `npm update cross-spawn`
+  moved it to 7.1.2 within the declared range.
+
+## Done
+- `@softure-ai/skills` ^0.42.1 to ^0.43.0 (manifest and lock; installed, lockfile and npm latest agree); the
+  installer refreshed the managed block of `AGENTS.md`.
+- `npx softure-skills state` regenerated `context/state.json` to schema version 3 (`chat_language: "pl"`);
+  `owner_queue` is empty, so `doctor --sweep --json` lists nothing under `incomplete`.
+- `cross-spawn` 7.0.6 to 7.1.2 (lockfile only); `doctor --audit` finds no high or critical advisory.
+- The doctor exits 0; typecheck, lint (with the language gate) and build pass.
