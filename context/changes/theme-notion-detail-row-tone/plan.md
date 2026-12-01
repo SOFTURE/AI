@@ -29,4 +29,4 @@
 
 ## Progress
 - [x] Phase 1: the prop (TDD) (2abb665; red first: `npx vitest run themes/theme-notion/tests/notion/DetailTable.test.tsx` 2 failed, no `data-tone` on the cell; after: `npx vitest run themes/theme-notion` 77 files, 1568 tests passed, the existing exact-markup tests unchanged; `npm run typecheck`, `npx eslint` on the touched files, `npm run lint:language` and `npm run build` pass)
-- [ ] Phase 2: the Design System artifact
+- [x] Phase 2: the Design System artifact (outside the repository: the `DetailTable` cell in `bundle.js` patched for `tone`, `[&_a]:text-inherit` appended to `bundle.css`, `tone` in `index.d.ts` for `DetailTable` and `FoldRow` details, a toned example on the DetailTable card; checked in headless Chromium: no page error, toned cells carry `data-tone` and the tone colour (danger rgb(200, 65, 61), a link inside it the same), untoned cells the text colour; the publish runs from the session, not from this branch)
