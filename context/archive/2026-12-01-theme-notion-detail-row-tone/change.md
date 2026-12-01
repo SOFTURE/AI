@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-detail-row-tone
 title: "theme-notion: DetailRow tone (issue #1577)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1577
 branch: claude/project-thread-b7jxqj
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -33,3 +34,9 @@ theme-notion 0.44.0: `DetailRow { key, label, value }` has no tone; an adopting 
 - research skipped: the issue names the type, the prop, the class table and the attribute, and `Stats` is the
   existing pattern for `data-tone`.
 - frame skipped: the problem is a named gap with a named fix.
+- Archived 2026-12-01: `DetailRow tone` ships in theme-notion 0.44.0 with tests, README and CHANGELOG.
+
+## Done
+`DetailRow` takes `tone` (a `Tone`): `DetailTable`, and so a `FoldRow`'s opened table, draws a toned value in
+`TONE_TEXT[tone]` with `data-tone` on its cell, links inside it in the same colour; a row without a tone renders
+unchanged. Tests, README, CHANGELOG under `0.44.0`. Released in theme-notion 0.44.0.
