@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.50.0
+
+- **A keyword at the side** (README, "A keyword at the side, captions that give way"): `position: "side"` on a
+  `keyword` places it in a column of 45 % of the safe width on its side, at the middle row of the room above the
+  captions, wrapped to two lines and shrunk down to 0.75 of the `s` size before it is refused. `align: "center"` is
+  refused with it. New exports: `SIDE_COLUMN_SHARE`, `MAX_SIDE_KEYWORD_LINES`, `SIDE_KEYWORD_MIN_SCALE`.
+- **Captions that give way:** `captions_yield: true` on an overlay (not a `punch_in`) places it without the caption
+  band and hides the captions while it shows: the render fades the caption layer out and back (0.15 s), the draft
+  cuts the caption events out of its window. New exports: `getCaptionYieldWindows`, `getCaptionYieldTweens`,
+  `withholdCaptionEvents`, `CAPTION_YIELD_FADE_SECONDS`.
+- An EDL without them renders and drafts exactly as before.
+
 ## 0.49.0
 
 - **More overlay animations** (README, "More overlay animations"): a `checklist` list layout whose boxes fill and tick

@@ -8,7 +8,7 @@ import type { BrandFont } from "../config/config.js";
 import { err, ok } from "./failure.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionHighlight, type CaptionHighlightLook } from "./caption-highlight.js";
-import { getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, getFootageCaptionLayout, isSameCaptionPlace, toCaptionDisplayText, type CaptionWordsFilm } from "./captions.js";
+import { getCaptionChunkLayouts, withholdCaptionEvents, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, getFootageCaptionLayout, isSameCaptionPlace, toCaptionDisplayText, type CaptionWordsFilm } from "./captions.js";
 import { getCameraMoveFrames, getCameraOrigin, getCameraScaleExpression, type CameraAnchor, type EdlCamera } from "./camera.js";
 import { getSegmentFadeFrames, getSegmentScales, getSegmentZoomEases } from "./compose.js";
 import { buildDrawnTransitionFilters, DRAWN_TRANSITION_FRAMES, FRAME_TIMING, getDrawnTransitionStyle, isDrawnTransition, STUTTER_FRAMES, type DrawnTransition, type DrawnTransitionStyle } from "./drawn-transitions.js";
@@ -21,7 +21,7 @@ import { CAPTION_LETTER_SPACING_EM, CAPTION_PILL_PADDING, CAPTION_RIBBON_LETTER_
 import { estimateTextWidth, isHandFontNeeded } from "./overlays.js";
 import { HAND_FONT } from "./hand-font.js";
 import type { OverlayColors } from "./overlay-html.js";
-import { resolveEdlOverlays, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
+import { getCaptionYieldWindows, resolveEdlOverlays, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
 import { chooseFootageDraftFont } from "./draft-font.js";
 import { getEdlDuration, getSegmentStarts, remapWords, type Edl } from "./edl.js";
 import { declickSpeech, describeDeclick, type DeclickReport } from "./declick.js";
@@ -561,7 +561,8 @@ export function buildFootageDraftCaptions(input: FootageDraftCaptionsInput): str
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ...events,
+    // The captions give way to an overlay that asks for it (`captions_yield`): cut out while it shows, as the render fades them.
+    ...withholdCaptionEvents(events, getCaptionYieldWindows(overlays)),
     ...buildDraftOverlayEvents(overlays, input.overlayColors ?? FOOTAGE_DRAFT_OVERLAY_COLORS, input.frame, {
       ...(fonts === undefined ? (input.overlayFonts === undefined ? {} : { fonts: input.overlayFonts }) : { fonts: getOverlayFamilies(fonts), drawnFonts: fonts }),
       ...(input.locale === undefined ? {} : { locale: input.locale }),

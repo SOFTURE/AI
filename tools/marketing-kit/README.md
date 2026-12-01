@@ -1046,6 +1046,22 @@ never calls it itself, so the app decides when a paid sound is made.
 The draft draws each in the same place at the same time (frame-by-frame comparisons in
 `tests/new-overlays-match-render.test.ts` and `tests/tilted-punch-in.test.ts`). An EDL without them renders as before.
 
+**A keyword at the side, captions that give way (0.50.0).** Two ways for a card to find room when a face sits high
+and the captions low:
+
+- `position: "side"` on a `keyword` (only a keyword takes it): a column of `SIDE_COLUMN_SHARE` (0.45) of the safe
+  width on `style.side` (or `align` left or right; `align: "center"` is refused), at the middle row of the room above
+  the captions, so it sits beside a face in the top of the frame. The text wraps to at most two lines
+  (`MAX_SIDE_KEYWORD_LINES`) and shrinks step by step down to `SIDE_KEYWORD_MIN_SCALE` (0.75) of the `s` size; a
+  keyword that still does not fit is refused with a sentence naming the column's width.
+- `captions_yield: true` on any overlay but a `punch_in`: the overlay is placed without the caption band (it may sit
+  on the caption rows) and the captions hide while it shows. The render fades the `.caption` layer out and back in
+  over `CAPTION_YIELD_FADE_SECONDS` (0.15 s, `getCaptionYieldTweens`); the draft cuts every caption event out of the
+  overlay's window (`withholdCaptionEvents`). `getCaptionYieldWindows(overlays)` lists the windows of a resolved
+  cut; a resolved overlay carries `captionsYield: true`.
+
+An EDL without either renders and drafts exactly as before.
+
 `cutFootage` (sync) builds and writes the EDL as it is; `cutFootageFilm` (async, what `renderFootageFilm` and the CLI
 run) does the same and resolves `transitions.jump: "auto"` from the frames, answering `{ edl, cuts }` where `cuts`
 lists each measured cut (`{ segment, difference, transition }`, `describeCutMeasures` for log lines). The measuring

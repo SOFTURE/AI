@@ -53,8 +53,11 @@ export const OVERLAY_SIDES = ["left", "right"] as const;
 
 export type OverlaySide = (typeof OVERLAY_SIDES)[number];
 
-/** The band of the text region an overlay sits in (`OVERLAY_POSITIONS_BY_KIND` says which a kind takes). */
-export const OVERLAY_POSITIONS = ["top", "middle", "bottom"] as const;
+/**
+ * The band of the text region an overlay sits in (`OVERLAY_POSITIONS_BY_KIND` says which a kind takes); `side` (a
+ * keyword only): a narrow column on its side at the region's middle row, beside a face high in the frame.
+ */
+export const OVERLAY_POSITIONS = ["top", "middle", "bottom", "side"] as const;
 
 export type OverlayPosition = (typeof OVERLAY_POSITIONS)[number];
 
@@ -292,6 +295,11 @@ export interface EdlOverlay {
    * overlay silent (a note's tick too); absent: the film's defaults.
    */
   sfx?: EdlSfx;
+  /**
+   * The captions give way while it shows: it is placed without the caption band, and the captions are hidden from its
+   * start to its end (every kind but a `punch_in`).
+   */
+  captions_yield?: boolean;
 }
 
 type FieldRule = "required" | "optional" | "none";
@@ -347,7 +355,7 @@ export const OVERLAY_SIDED_KINDS: readonly OverlayKind[] = ["keyword", "lower_th
 
 /** The positions a kind may take (none: its place is fixed). */
 export const OVERLAY_POSITIONS_BY_KIND: Partial<Record<OverlayKind, readonly OverlayPosition[]>> = {
-  keyword: ["top", "middle", "bottom"],
+  keyword: ["top", "middle", "bottom", "side"],
   lower_third: ["top", "bottom"],
   list: ["top", "middle"],
   search_bar: ["top", "middle", "bottom"],
@@ -474,6 +482,7 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
     } else if (!OVERLAY_ALIGNED_KINDS.includes(kind)) issue(["style", "align"], "only a hook_title, a place_card or a keyword takes align; leave it out");
     else if (!(OVERLAY_ALIGNS as readonly string[]).includes(style.align)) issue(["style", "align"], `${article(kind)} aligns its lines ${OVERLAY_ALIGNS.join(" or ")}`);
   }
+  if (style.position === "side" && style.align === "center") issue(["style", "align"], "a keyword at the side sits on its side (left or right); leave align center out");
   if (style.subtitle_size !== undefined && kind !== "place_card") issue(["style", "subtitle_size"], "only a place_card has a subtitle; leave subtitle_size out");
   if (style.subtitle_delay !== undefined && kind !== "place_card") issue(["style", "subtitle_delay"], "only a place_card has a subtitle; leave subtitle_delay out");
   if (style.pin !== undefined && kind !== "place_card") issue(["style", "pin"], "only a place_card draws a pin; leave pin out");
@@ -590,7 +599,9 @@ export const overlaySchema = z
         position: z
           .enum(OVERLAY_POSITIONS)
           .optional()
-          .describe("top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle)."),
+          .describe(
+            "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle); side (a keyword only): a narrow column on its side at the middle row, beside a face high in the frame, its text wrapped to two lines and shrunk a little when needed.",
+          ),
         entrance: z
           .enum(OVERLAY_ENTRANCES)
           .optional()
@@ -658,9 +669,14 @@ export const overlaySchema = z
       .optional()
       .describe("The overlay's look: size, side, position, entrance, typing speed and colours; fonts are the brand's."),
     sfx: sfxSchema.optional(),
+    captions_yield: z
+      .boolean()
+      .optional()
+      .describe("true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in."),
   })
   .superRefine((overlay, context) => {
     const issue = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });
+    if (overlay.captions_yield !== undefined && overlay.kind === "punch_in") issue(["captions_yield"], "a punch_in draws nothing on the captions; leave captions_yield out");
     checkOverlayFields(overlay, issue);
     checkOverlayStyle(overlay, issue);
   });
