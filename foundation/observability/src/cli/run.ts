@@ -4,6 +4,7 @@ import type { Environment } from "../node/config.js";
 import { applyGrafanaResources } from "../node/grafana/apply.js";
 import type { GrafanaDashboard, ParseResult } from "../node/grafana/rules-file.js";
 import { parseGrafanaDashboard, parseGrafanaRulesFile } from "../node/grafana/rules-file.js";
+import { GRAFANA_RULES_PATH, toGrafanaFolderUid } from "../node/grafana/rules-location.js";
 import type { ProbeOptions, ProbeResult } from "../node/probe.js";
 import { probeObservability } from "../node/probe.js";
 
@@ -24,21 +25,28 @@ export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 2;
 
 export const OBSERVABILITY_USAGE = `Usage: softure-observability ping [--service-name <name>]
-       softure-observability grafana apply --rules <file> [--dashboard <file>] [--commit] [--paused]
+       softure-observability grafana apply [--rules <file>] [--dashboard <file>] [--commit] [--paused]
+       softure-observability grafana check [--rules <file>] [--app <name>]
 
   ping            Sends one probe span and one probe log record (softure.probe=true) to the OTLP endpoint from the
                   OTEL_* variables and exits non-zero when either export is refused or no endpoint is set.
   grafana apply   Applies a rules file (and a dashboard) to the Grafana at GRAFANA_URL with GRAFANA_TOKEN. Without
                   --commit it only reads Grafana and prints what would change. --commit creates the folder when
                   missing, replaces the rule group and upserts the dashboard; it refuses when the contact point does
-                  not exist. --paused applies every rule paused.`;
+                  not exist. --paused applies every rule paused.
+  grafana check   Checks the rules file without Grafana: it exists, is valid, and its folder UID is the app's
+                  kebab-case name (--app, else the name in package.json). For an app's CI.
+
+  --rules defaults to ${GRAFANA_RULES_PATH}, the one place an app keeps its alert rules.`;
 
 type GrafanaApplyArgs = { rulesPath: string; dashboardPath?: string; isCommit: boolean; isPaused: boolean };
+type GrafanaCheckArgs = { rulesPath: string; appName?: string };
 
 type ParsedArgs =
   | { kind: "help" }
   | { kind: "ping"; options: ProbeOptions }
   | { kind: "grafana-apply"; args: GrafanaApplyArgs }
+  | { kind: "grafana-check"; args: GrafanaCheckArgs }
   | { kind: "usage"; problem: string };
 
 /** `softure-observability`: the command behind the bin, with its environment and output passed in. */
@@ -56,6 +64,9 @@ export async function runObservabilityCli(options: RunObservabilityCliOptions): 
   }
   if (parsed.kind === "grafana-apply") {
     return runGrafanaApply(parsed.args, options);
+  }
+  if (parsed.kind === "grafana-check") {
+    return runGrafanaCheck(parsed.args, options);
   }
 
   let result: ProbeResult;
@@ -130,7 +141,7 @@ async function runGrafanaApply(args: GrafanaApplyArgs, options: RunObservability
     return EXIT_FAILED;
   }
 
-  const readTextFile = options.readTextFile ?? ((path: string) => readFile(path, "utf8"));
+  const readTextFile = getReadTextFile(options);
   const rules = await readJsonFile(args.rulesPath, parseGrafanaRulesFile, readTextFile, output);
   if (rules === undefined) {
     return EXIT_FAILED;
@@ -199,43 +210,119 @@ async function readJsonFile<T>(
 
 function parseGrafanaArgs(argv: readonly string[]): ParsedArgs {
   const [subcommand, ...rest] = argv;
-  if (subcommand !== "apply") {
+  if (subcommand !== "apply" && subcommand !== "check") {
     return { kind: "usage", problem: subcommand === undefined ? "grafana needs a subcommand" : `unknown grafana subcommand "${subcommand}"` };
   }
-  let rulesPath: string | undefined;
-  let dashboardPath: string | undefined;
-  let isCommit = false;
-  let isPaused = false;
+  const flags = subcommand === "apply" ? ["--commit", "--paused"] : [];
+  const valueOptions = subcommand === "apply" ? ["--rules", "--dashboard"] : ["--rules", "--app"];
+  const values = new Map<string, string>();
+  const setFlags = new Set<string>();
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index] ?? "";
-    if (arg === "--commit") {
-      isCommit = true;
-    } else if (arg === "--paused") {
-      isPaused = true;
-    } else if (arg === "--rules" || arg === "--dashboard") {
-      const value = rest[index + 1];
-      if (value === undefined || value.startsWith("--")) {
-        return { kind: "usage", problem: `${arg} needs a value` };
+    const [name = "", inlineValue] = arg.startsWith("--") && arg.includes("=") ? splitOnce(arg, "=") : [arg, undefined];
+    if (flags.includes(arg)) {
+      setFlags.add(arg);
+    } else if (valueOptions.includes(name)) {
+      const value = inlineValue ?? rest[index + 1];
+      if (value === undefined || value === "" || (inlineValue === undefined && value.startsWith("--"))) {
+        return { kind: "usage", problem: `${name} needs a value` };
       }
-      if (arg === "--rules") {
-        rulesPath = value;
-      } else {
-        dashboardPath = value;
+      values.set(name, value);
+      if (inlineValue === undefined) {
+        index += 1;
       }
-      index += 1;
-    } else if (arg.startsWith("--rules=")) {
-      rulesPath = arg.slice("--rules=".length);
-    } else if (arg.startsWith("--dashboard=")) {
-      dashboardPath = arg.slice("--dashboard=".length);
     } else {
       return { kind: "usage", problem: `unknown option "${arg}"` };
     }
   }
-  if (rulesPath === undefined || rulesPath === "") {
-    return { kind: "usage", problem: "grafana apply needs --rules <file>" };
+  const rulesPath = values.get("--rules") ?? GRAFANA_RULES_PATH;
+  if (subcommand === "check") {
+    const appName = values.get("--app");
+    return { kind: "grafana-check", args: { rulesPath, ...(appName === undefined ? {} : { appName }) } };
   }
+  const dashboardPath = values.get("--dashboard");
   return {
     kind: "grafana-apply",
-    args: { rulesPath, isCommit, isPaused, ...(dashboardPath === undefined ? {} : { dashboardPath }) },
+    args: {
+      rulesPath,
+      isCommit: setFlags.has("--commit"),
+      isPaused: setFlags.has("--paused"),
+      ...(dashboardPath === undefined ? {} : { dashboardPath }),
+    },
   };
+}
+
+function splitOnce(text: string, separator: string): [string, string] {
+  const index = text.indexOf(separator);
+  return [text.slice(0, index), text.slice(index + separator.length)];
+}
+
+function getReadTextFile(options: RunObservabilityCliOptions): (path: string) => Promise<string> {
+  return options.readTextFile ?? ((path: string) => readFile(path, "utf8"));
+}
+
+async function runGrafanaCheck(args: GrafanaCheckArgs, options: RunObservabilityCliOptions): Promise<number> {
+  const { output } = options;
+  const readTextFile = getReadTextFile(options);
+  const appName = args.appName ?? (await readPackageName(readTextFile));
+  if (appName === undefined || toGrafanaFolderUid(appName) === "") {
+    output.error("softure-observability: no app name: pass --app <name> or run in the app's folder (package.json name)");
+    return EXIT_FAILED;
+  }
+
+  if (args.rulesPath === GRAFANA_RULES_PATH && !(await isReadable(args.rulesPath, readTextFile))) {
+    output.error(
+      `softure-observability: no rules file at ${GRAFANA_RULES_PATH}: an app keeps its Grafana alert rules there ` +
+        "(or names another file with --rules)",
+    );
+    return EXIT_FAILED;
+  }
+  const rules = await readJsonFile(args.rulesPath, parseGrafanaRulesFile, readTextFile, output);
+  if (rules === undefined) {
+    return EXIT_FAILED;
+  }
+
+  const expectedUid = toGrafanaFolderUid(appName);
+  if (rules.folder.uid !== expectedUid) {
+    output.error(
+      `softure-observability: ${args.rulesPath}: folder UID "${rules.folder.uid}" is not "${expectedUid}", ` +
+        `the kebab-case name of app "${appName}" (set the folder UID, or pass --app <name>)`,
+    );
+    return EXIT_FAILED;
+  }
+  const count = rules.rules.length;
+  output.log(
+    `${args.rulesPath}: folder "${rules.folder.uid}" (app "${appName}"), group "${rules.group}", ` +
+      `${String(count)} ${count === 1 ? "rule" : "rules"}`,
+  );
+  return EXIT_OK;
+}
+
+async function isReadable(path: string, readTextFile: (path: string) => Promise<string>): Promise<boolean> {
+  try {
+    await readTextFile(path);
+    return true;
+  } catch {
+    // Any read failure means the file is not at the path; the caller names the expected place.
+    return false;
+  }
+}
+
+async function readPackageName(readTextFile: (path: string) => Promise<string>): Promise<string | undefined> {
+  let text: string;
+  try {
+    text = await readTextFile("package.json");
+  } catch {
+    // No package.json: the caller asks for --app.
+    return undefined;
+  }
+  try {
+    const json: unknown = JSON.parse(text);
+    if (typeof json === "object" && json !== null && "name" in json && typeof json.name === "string") {
+      return json.name;
+    }
+  } catch {
+    // An unparsable package.json gives no name either; the caller asks for --app.
+  }
+  return undefined;
 }

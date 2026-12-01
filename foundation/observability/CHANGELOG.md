@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **One place for an app's alert rules.** The rules file is `ops/grafana/rules.json` and its folder UID is the app's
+  kebab-case name (`package.json` name without its scope); the README states both. `grafana apply` reads that file
+  when `--rules` is not given. New `grafana check [--rules <file>] [--app <name>]` checks the file without Grafana:
+  it exists, is valid, and its folder UID is the app's name; exit `1` otherwise, for an app's CI. `/node` exports
+  `GRAFANA_RULES_PATH` and `toGrafanaFolderUid`.
+  - Migrate: move the rules file to `ops/grafana/rules.json` (JSON; a YAML file or rules kept only in Grafana move
+    into it) and add `npx softure-observability grafana check` to CI. `--rules` keeps working.
+
 ## 0.8.8
 
 - **Host metrics** (`instrumentations.host`, on by default): the machine's memory (`system.memory.*` from

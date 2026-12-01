@@ -11,7 +11,8 @@ Logs, traces and metrics for Node.js processes and Next.js apps, shipped to any 
 - an `onRequestError` for Next.js that logs every failed request with its route ([Next.js](#nextjs));
 - a probe that proves the backend accepts a span and a log record, as a function and as the
   `softure-observability ping` command ([Verifying the export](#verifying-the-export));
-- Grafana alert rules and a dashboard kept as code in the app, applied by `softure-observability grafana apply`, with
+- Grafana alert rules and a dashboard kept as code in the app (`ops/grafana/rules.json`, in a Grafana folder named
+  after the app), applied by `softure-observability grafana apply` and checked in CI by `grafana check`, with
   builders for the common rules ([Grafana alert rules and dashboards](#grafana-alert-rules-and-dashboards)).
 
 The package carries no project, service or vendor names: the app passes them. With no endpoint configured nothing is
@@ -345,12 +346,12 @@ with the package, instead of an apply script of its own:
 
 ```bash
 # GRAFANA_URL and GRAFANA_TOKEN (a service account token) from the environment.
-npx softure-observability grafana apply --rules ops/grafana/rules.json --dashboard ops/grafana/dashboard.json
-npx softure-observability grafana apply --rules ops/grafana/rules.json --dashboard ops/grafana/dashboard.json --commit
+npx softure-observability grafana apply --dashboard ops/grafana/dashboard.json
+npx softure-observability grafana apply --dashboard ops/grafana/dashboard.json --commit
 ```
 
 ```text
-folder "Shop alerts" (shop-alerts): will be created
+folder "Shop alerts" (shop): will be created
 rule group "shop": will be replaced (add silent-1f0c…; update logs-9a2e…; remove made-in-ui), 3 rules active, notifying "owner-mail"
 dashboard "Shop overview" (shop-overview): will be updated
 dry run: nothing was changed; pass --commit to apply
@@ -368,11 +369,36 @@ dry run: nothing was changed; pass --commit to apply
 - Exit code `0` when applied or planned; `1` when refused, when Grafana answers with an error (the call and its HTTP
   status are printed, the token never), when a variable is missing or a file is invalid; `2` on a usage error.
 
-The rules file:
+### Where the rules live
+
+Two conventions let a reader (a dashboard of every app's health, a teammate) find any app's rules without asking:
+
+- **The file is `ops/grafana/rules.json`** in the app's root, JSON in the shape below. `grafana apply` and
+  `grafana check` read it when `--rules` is not given. Not `grafana/alert-rules.json`, not YAML, not only in Grafana.
+- **The folder UID is the app's kebab-case name**: the `name` in the app's `package.json` without its npm scope,
+  lowercase, other characters than `a-z0-9` as `-` (`@acme/Shop App` is `shop-app`). In Grafana, an app's rules are
+  in the folder with that UID, so a reader without the repository finds them there.
+
+`grafana check` holds an app to both, without Grafana or any variable, so it fits the app's CI:
+
+```bash
+npx softure-observability grafana check              # app name from package.json
+npx softure-observability grafana check --app shop   # an app whose package name is not its name (a monorepo's "web")
+```
+
+```text
+ops/grafana/rules.json: folder "shop" (app "@acme/shop"), group "shop", 3 rules
+```
+
+It exits `1` when the file is not at `ops/grafana/rules.json` (or at `--rules`), when it is invalid, or when its
+folder UID is not the app's kebab-case name; `2` on a usage error. From code, `/node` exports `GRAFANA_RULES_PATH`
+and `toGrafanaFolderUid(appName)`.
+
+### The rules file
 
 ```json
 {
-  "folder": { "uid": "shop-alerts", "title": "Shop alerts" },
+  "folder": { "uid": "shop", "title": "Shop alerts" },
   "receiver": "owner-mail",
   "group": "shop",
   "intervalSeconds": 60,
