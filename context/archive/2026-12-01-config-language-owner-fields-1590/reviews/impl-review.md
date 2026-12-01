@@ -16,5 +16,7 @@ Reviewed the branch against plan.md (master 195eb03).
   spaces; replaced by a plain loop.
 - Gates: `vitest tools/config/tests` 148 passed; eslint and tsc clean; `npm run build -w @softure-ai/config` ok;
   `npm run lint:language` clean on the repository.
+- Finding (CodeQL on the PR), fixed in c1c15561: the JSON string-literal regex rescanned from every quote, polynomial on
+  a line of escaped quotes; replaced by a one-pass scanner with a timing test.
 
 Verdict: approved.
