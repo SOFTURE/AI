@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.51.1
+
+- **A shrink late in a long draft drafts in flat memory.** The draft's window stream now starts at the film's first
+  frame with transparent frames, so ffmpeg no longer holds every frame before the window (about 0.78 MB each at
+  540x960; a shrink at 136.7 s ran a 1.5 GiB worker out of memory). The picture is unchanged.
+
 ## 0.51.0
 
 - **A shrink aside** (README, "A shrink aside"): `kind: "shrink"` drops the picture and its captions into a centred

@@ -969,13 +969,25 @@ export function buildShrinkFilters(input: ShrinkFiltersInput): string[] {
       backdrop,
       `[${id}w]${shape.join(",")}[${id}p]`,
       `[${id}c][${id}p]overlay=x=${String(middle.x)}-w/2:y=${String(middle.y)}-h/2:format=yuv444[${id}k]`,
-      `[${id}k]${getShrinkZoom({ shrink, first, win, draft, grow }).join(",")},format=yuv420p,setpts=PTS-STARTPTS+${String(first)}/${String(FOOTAGE_FPS)}/TB[${id}l]`,
+      // The window's frames start with clear frames up to its first one, so the overlay below takes the stream's frames
+      // as they come: a window whose frames began only at its first frame made the overlay hold every earlier frame of
+      // the stream in memory until it arrived (a window late in a long reel ran the worker out of memory).
+      `[${id}k]${getShrinkZoom({ shrink, first, win, draft, grow }).join(",")},${getShrinkLead(first)}[${id}l]`,
       `[${id}m][${id}l]overlay=eof_action=pass:repeatlast=0[${id}o]`,
     );
     current = `${id}o`;
   });
   parts.push(`[${current}]null[${input.to}]`);
   return parts;
+}
+
+/**
+ * The window's stream from the film's first frame: `first` fully transparent frames lead the window's own (`tpad`
+ * draws them without waiting for its input), so each frame of the stream it is laid over meets its pair at once.
+ */
+function getShrinkLead(first: number): string {
+  const lead = first === 0 ? [] : [`tpad=start=${String(first)}:color=black@0`];
+  return ["format=yuva420p", "setpts=PTS-STARTPTS", ...lead].join(",");
 }
 
 /** The canvas brought to the draft's size: a hard cut holds the window; a `pop` zooms the canvas with its eased factor. */
