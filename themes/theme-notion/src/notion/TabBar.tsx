@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ElementType, type ReactNode, type RefObject } from "react";
 
 import { cn } from "../lib/utils.js";
 
@@ -15,6 +15,16 @@ export interface TabBarItem<Key extends string> {
   readonly count?: number;
 }
 
+// The element for every tab (a router's link, e.g. `next/link`): it renders an `a` and passes these props through.
+export type TabBarLinkComponent = ElementType<{
+  href: string;
+  className?: string;
+  children?: ReactNode;
+  "data-tab"?: string;
+  "data-size"?: string;
+  "aria-current"?: "page";
+}>;
+
 export interface TabBarProps<Key extends string> {
   // The nav's accessible name.
   readonly label: string;
@@ -25,6 +35,8 @@ export interface TabBarProps<Key extends string> {
   // Added to every tab's link after the size, so one breakpoint class brings the pointer size back on a desktop
   // (`size="touch" tabClassName="md:h-control-height md:min-w-0"`).
   readonly tabClassName?: string;
+  // The element for every tab, so a tab click is a client navigation in a router app; a plain `a` by default.
+  readonly linkComponent?: TabBarLinkComponent;
 }
 
 const TAB_CLASS =
@@ -81,7 +93,14 @@ function useStripScroll(strip: RefObject<HTMLElement | null>, current: string) {
 }
 
 // A screen's tabs as line tabs where each tab is a link, so the shown tab lives in the address and survives a reload.
-export function TabBar<Key extends string>({ label, tabs, current, size = "default", tabClassName }: TabBarProps<Key>) {
+export function TabBar<Key extends string>({
+  label,
+  tabs,
+  current,
+  size = "default",
+  tabClassName,
+  linkComponent: Link = "a",
+}: TabBarProps<Key>) {
   const linkClass = cn(TAB_CLASS, size === "touch" && TOUCH_TAB_CLASS, tabClassName);
   const stripRef = useRef<HTMLElement | null>(null);
   useStripScroll(stripRef, current);
@@ -90,7 +109,7 @@ export function TabBar<Key extends string>({ label, tabs, current, size = "defau
       <ul className="flex gap-1 pb-1">
         {tabs.map((tab) => (
           <li key={tab.key}>
-            <a
+            <Link
               href={tab.href}
               className={linkClass}
               data-tab={tab.key}
@@ -104,7 +123,7 @@ export function TabBar<Key extends string>({ label, tabs, current, size = "defau
                   {tab.count}
                 </span>
               )}
-            </a>
+            </Link>
           </li>
         ))}
       </ul>

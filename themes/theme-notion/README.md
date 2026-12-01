@@ -186,7 +186,7 @@ and zoom; one row per document with its type, size and an "available offline" ma
 (`SelectItem size="touch"`; an item's own `size` wins over its list's). The same rule holds for the dropdown menu
 (`DropdownMenuContent size="touch"`, or `size="touch"` on a `DropdownMenuItem`, `DropdownMenuCheckboxItem`,
 `DropdownMenuRadioItem` or `DropdownMenuSubTrigger`) and the tabs (`TabsList size="touch"` grows to its triggers,
-each at least 44 × 44, or `TabsTrigger size="touch"`). `TabBar size="touch"` draws every tab link at least 44 × 44 (`data-size="touch"`), and its
+each at least 44 × 44, or `TabsTrigger size="touch"`). `TabBar size="touch"` draws every tab link at least 44 × 44 (`data-size="touch"`); its `linkComponent` (a router's link such as `next/link`, which takes `href`, `className`, `children`, `data-tab`, `data-size` and `aria-current`) draws every tab, so a tab click is a client navigation instead of a full document load; and its
 `tabClassName` goes on every link after the size (`tabClassName="md:h-control-height md:min-w-0"` on a desktop). When its tabs overflow the strip (a phone), `TabBar` scrolls the strip itself, never the page, so the current tab is
 whole on load and whenever `current` changes, and fades each edge that hides tabs (`data-overflow-start`,
 `data-overflow-end` on the nav, a static 32 px mask, so nothing moves under reduced motion). `Switch size="touch"` is a 44 × 44 square that draws the same 26 × 16 track
