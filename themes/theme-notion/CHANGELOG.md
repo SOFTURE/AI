@@ -4,14 +4,12 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.44.0
 
 - `DetailRow` takes `tone` (#1577), a `Tone`: `DetailTable` (and so a `FoldRow`'s opened table) draws a toned value in
   `TONE_TEXT[tone]` with `data-tone` on its cell, and links inside it take the same colour, so the table reads at a
   glance like the row's result badges. A row without a tone renders unchanged. Migration: an app that wraps each value
   in `<span className={TONE_TEXT[tone]}>` passes `tone` on the row instead.
-
-## 0.44.0
 
 - `DialogHeader sticky` (#1576), the mirror of `DialogFooter sticky`: a long details dialog keeps its header (title,
   description, a line of facts above the title) at the top edge with a bottom border while the body scrolls, and the

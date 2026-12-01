@@ -22,7 +22,7 @@ theme-notion 0.44.0: `DetailRow { key, label, value }` has no tone; an adopting 
 ## Scope
 - `DetailRow.tone?: Tone`; `DetailTable` gives a toned value cell `TONE_TEXT[tone]` and `data-tone`, and links inside
   it take the cell's colour. A row without a tone renders unchanged.
-- Unit tests, README (DetailTable section shows a toned row), CHANGELOG `Unreleased`, the gallery case if one exists.
+- Unit tests, README (DetailTable section shows a toned row), CHANGELOG under `## 0.44.0`.
 - The "NOTION · Design System" artifact gets the same behaviour (standing consent).
 - Out of scope: tone on the label cell, `FoldRow` props (it passes `details` through unchanged).
 
