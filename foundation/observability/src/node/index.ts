@@ -31,6 +31,7 @@ export type {
   RuleNotificationSettings,
 } from "./grafana/rules-file.js";
 export { buildLogProblemsRule, buildServiceSilentRule } from "./grafana/rule-builders.js";
+export { GRAFANA_RULES_PATH, toGrafanaFolderUid } from "./grafana/rules-location.js";
 export type { LogProblemsRuleOptions, ObservedService, ServiceSilentRuleOptions } from "./grafana/rule-builders.js";
 export { MEMORY_METRIC_NAMES } from "./memory-metrics.js";
 export { FILESYSTEM_MOUNTPOINT_ATTRIBUTE, HOST_METRIC_NAMES } from "./host-metrics.js";

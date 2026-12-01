@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EXIT_FAILED, EXIT_OK, EXIT_USAGE, runObservabilityCli } from "../src/cli/run.js";
 import { buildServiceSilentRule } from "../src/node/grafana/rule-builders.js";
+import { GRAFANA_RULES_PATH, toGrafanaFolderUid } from "../src/node/grafana/rules-location.js";
 import { createFakeGrafana, type FakeGrafana } from "./fake-grafana.js";
 
 const ENV = { GRAFANA_URL: "https://grafana.test", GRAFANA_TOKEN: "glsa_secret-token" };
@@ -24,7 +25,11 @@ const FILES: Record<string, string> = {
   "invalid.json": JSON.stringify({ folder: { uid: "x", title: "X" }, group: "g", rules: [] }),
 };
 
-async function run(argv: string[], options: { env?: Record<string, string>; grafana?: FakeGrafana } = {}) {
+async function run(
+  argv: string[],
+  options: { env?: Record<string, string>; grafana?: FakeGrafana; files?: Record<string, string> } = {},
+) {
+  const files = options.files ?? FILES;
   const lines: string[] = [];
   const grafana = options.grafana ?? createFakeGrafana({ contactPoints: ["owner-mail"] });
   const code = await runObservabilityCli({
@@ -32,7 +37,7 @@ async function run(argv: string[], options: { env?: Record<string, string>; graf
     env: options.env ?? ENV,
     output: { log: (line) => lines.push(line), error: (line) => lines.push(line) },
     readTextFile: (path) => {
-      const text = FILES[path];
+      const text = files[path];
       return text === undefined ? Promise.reject(new Error(`ENOENT: no such file, open '${path}'`)) : Promise.resolve(text);
     },
     fetch: grafana.fetch,
@@ -108,7 +113,8 @@ describe("softure-observability grafana apply", () => {
   it.each([
     [["grafana"], "softure-observability: grafana needs a subcommand"],
     [["grafana", "push"], 'softure-observability: unknown grafana subcommand "push"'],
-    [["grafana", "apply"], "softure-observability: grafana apply needs --rules <file>"],
+    [["grafana", "check", "--app"], "softure-observability: --app needs a value"],
+    [["grafana", "check", "--commit"], 'softure-observability: unknown option "--commit"'],
     [["grafana", "apply", "--rules"], "softure-observability: --rules needs a value"],
     [["grafana", "apply", "--rules", "rules.json", "--force"], 'softure-observability: unknown option "--force"'],
   ])("exits 2 on %j", async (argv, firstLine) => {
@@ -116,5 +122,86 @@ describe("softure-observability grafana apply", () => {
 
     expect(code).toBe(EXIT_USAGE);
     expect(text.split("\n")[0]).toBe(firstLine);
+  });
+});
+
+const APP_RULES_FILE = JSON.stringify({ ...JSON.parse(RULES_FILE), folder: { uid: "shop", title: "Shop alerts" } });
+
+describe("softure-observability grafana apply without --rules", () => {
+  it("reads the rules from ops/grafana/rules.json", async () => {
+    const { code, text } = await run(["grafana", "apply"], { files: { [GRAFANA_RULES_PATH]: APP_RULES_FILE } });
+
+    expect(code).toBe(EXIT_OK);
+    expect(text.split("\n")[0]).toBe('folder "Shop alerts" (shop): will be created');
+  });
+});
+
+describe("softure-observability grafana check", () => {
+  const appFiles = { [GRAFANA_RULES_PATH]: APP_RULES_FILE, "package.json": JSON.stringify({ name: "@acme/shop" }) };
+
+  it("passes when the rules file is at ops/grafana/rules.json in the app's folder, without Grafana", async () => {
+    const { code, text, grafana } = await run(["grafana", "check"], { env: {}, files: appFiles });
+
+    expect(code).toBe(EXIT_OK);
+    expect(text).toBe('ops/grafana/rules.json: folder "shop" (app "@acme/shop"), group "shop", 1 rule');
+    expect(grafana.calls).toEqual([]);
+  });
+
+  it("fails when the app has no rules file at the documented path", async () => {
+    const { code, text } = await run(["grafana", "check"], { files: { "package.json": JSON.stringify({ name: "shop" }) } });
+
+    expect(code).toBe(EXIT_FAILED);
+    expect(text).toBe(
+      "softure-observability: no rules file at ops/grafana/rules.json: an app keeps its Grafana alert rules there " +
+        "(or names another file with --rules)",
+    );
+  });
+
+  it("fails when the folder UID is not the app's kebab-case name", async () => {
+    const { code, text } = await run(["grafana", "check", "--rules", "rules.json"], {
+      files: { ...FILES, "package.json": JSON.stringify({ name: "@acme/shop" }) },
+    });
+
+    expect(code).toBe(EXIT_FAILED);
+    expect(text).toBe(
+      'softure-observability: rules.json: folder UID "shop-alerts" is not "shop", the kebab-case name of app ' +
+        '"@acme/shop" (set the folder UID, or pass --app <name>)',
+    );
+  });
+
+  it("takes the app name from --app over package.json", async () => {
+    const { code, text } = await run(["grafana", "check", "--app", "Shop"], {
+      files: { [GRAFANA_RULES_PATH]: APP_RULES_FILE, "package.json": JSON.stringify({ name: "web" }) },
+    });
+
+    expect(code).toBe(EXIT_OK);
+    expect(text).toBe('ops/grafana/rules.json: folder "shop" (app "Shop"), group "shop", 1 rule');
+  });
+
+  it("fails when no app name is known", async () => {
+    const { code, text } = await run(["grafana", "check"], { files: { [GRAFANA_RULES_PATH]: APP_RULES_FILE } });
+
+    expect(code).toBe(EXIT_FAILED);
+    expect(text).toBe("softure-observability: no app name: pass --app <name> or run in the app's folder (package.json name)");
+  });
+
+  it("names an invalid rules file", async () => {
+    const { code, text } = await run(["grafana", "check", "--rules", "invalid.json", "--app", "x"]);
+
+    expect(code).toBe(EXIT_FAILED);
+    expect(text.split("\n")[0]).toBe("softure-observability: invalid.json is not valid:");
+  });
+});
+
+describe("toGrafanaFolderUid", () => {
+  it.each([
+    ["shop", "shop"],
+    ["@acme/shop", "shop"],
+    ["@acme/Shop App", "shop-app"],
+    ["My_Shop.web", "my-shop-web"],
+    ["--Shop--", "shop"],
+    ["", ""],
+  ])("turns %j into %j", (name, uid) => {
+    expect(toGrafanaFolderUid(name)).toBe(uid);
   });
 });
