@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.8
 
 - The language gate skips owner fields (#1590): the sub-items of an owner entry (`- why:`, `- steps:`, `- done:` /
   `- yes:`, `- no:`, `- later:`, `- refs:`, `- title:`, `- what:`, `- origin:`, `- kind:`) under
