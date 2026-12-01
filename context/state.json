@@ -1,12 +1,21 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "project": "SOFTURE AI",
   "mode": "autonomous",
   "main_branch": "master",
-  "updated_at": "2026-12-01T02:08:50Z",
+  "chat_language": "pl",
+  "updated_at": "2026-12-01T14:14:17Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
+    {
+      "change_id": "bump-skills-0-43",
+      "title": "Bump @softure-ai/skills to 0.43.0",
+      "status": "open",
+      "roadmap_item": null,
+      "updated": "2026-12-01",
+      "stage": null
+    },
     {
       "change_id": "marketing-kit-keyword-side-and-caption-yield",
       "title": "marketing-kit: a keyword at the side and captions that give way to an overlay",
