@@ -1,11 +1,19 @@
 import type { ReactNode } from "react";
 
+import { cn } from "../lib/utils.js";
+import { TONE_TEXT, type Tone } from "./tones.js";
+
 export interface DetailRow {
   /** Unique within the table; kept on the row as `data-detail`. */
   readonly key: string;
   readonly label: string;
   /** `null`, `undefined` or "": nothing to show, the row is left out. */
   readonly value: ReactNode;
+  /**
+   * The value's state colour (done, failed, waiting, unknown), drawn in `TONE_TEXT[tone]` with `data-tone` on its cell;
+   * links inside it take the same colour. Leave it out for a fact that is not a state (a count, a time).
+   */
+  readonly tone?: Tone;
 }
 
 export interface DetailTableProps {
@@ -31,6 +39,16 @@ function hasValue(row: DetailRow): boolean {
   return row.value !== null && row.value !== undefined && row.value !== "";
 }
 
+// A toned value reads in its state colour, a link inside it included; an untoned one keeps the default text colour.
+function DetailValue({ row }: { readonly row: DetailRow }) {
+  if (row.tone === undefined) return <td>{row.value}</td>;
+  return (
+    <td data-tone={row.tone} className={cn(TONE_TEXT[row.tone], "[&_a]:text-inherit")}>
+      {row.value}
+    </td>
+  );
+}
+
 // An item's details as a label and value table in the Notion table style; nothing renders when no row has a value.
 export function DetailTable({ label, rows }: DetailTableProps) {
   const shown = rows.filter(hasValue);
@@ -42,7 +60,7 @@ export function DetailTable({ label, rows }: DetailTableProps) {
           {shown.map((row) => (
             <tr key={row.key} data-detail={row.key}>
               <th scope="row">{row.label}</th>
-              <td>{row.value}</td>
+              <DetailValue row={row} />
             </tr>
           ))}
         </tbody>
