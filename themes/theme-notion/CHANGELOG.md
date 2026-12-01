@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.45.0
 
 - `PullToRefresh`: the pull down to refresh of an installed app on `@softure-ai/pwa` (its `usePullToRefresh`), where
   the browser has none of its own. A round chip slides down from the top edge, inside the safe-area inset, with the
