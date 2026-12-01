@@ -164,7 +164,9 @@ describe("the draft's shrink filters", () => {
       "[sk0b]scale=752:1336,drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill[sk0c]",
       "[sk0w]format=yuva444p[sk0p]",
       "[sk0c][sk0p]overlay=x=375.773-w/2:y=701.443-h/2:format=yuv444[sk0k]",
-      "[sk0k]scale=540:960,format=yuva420p,setpts=PTS-STARTPTS,tpad=start=90:color=black@0[sk0l]",
+      "[sk0k]scale=540:960,format=yuva420p,setsar=1,setpts=PTS-STARTPTS[sk0w2]",
+      "color=c=black@0:s=540x960:r=30,format=yuva420p,setsar=1,trim=end_frame=90[sk0z]",
+      "[sk0z][sk0w2]concat=n=2:v=1:a=0[sk0l]",
       "[sk0m][sk0l]overlay=eof_action=pass:repeatlast=0[sk0o]",
       "[sk0o]null[draft]",
     ]);
@@ -216,19 +218,21 @@ describe("the draft's shrink filters", () => {
 
   it("starts a window at the film's first frame with no clear lead", () => {
     const graph = buildShrinkFilters({ from: "burned", to: "draft", shrinks: [shrinkOf({ ...SHRINK, at: 0 })], frame: FRAME, draft: DRAFT, background: "#000000" }).join(";");
-    expect(graph).toContain("[sk0k]scale=540:960,format=yuva420p,setpts=PTS-STARTPTS[sk0l]");
-    expect(graph).not.toContain("tpad");
+    expect(graph).toContain("[sk0k]scale=540:960,format=yuva420p,setsar=1,setpts=PTS-STARTPTS[sk0l]");
+    expect(graph).not.toContain("concat");
   });
 
-  it.runIf(["zoompan", "gblur", "tpad"].every((filter) => filters.has(filter)))("keeps ffmpeg's memory flat for a window late in a long draft instead of holding every frame before it", () => {
+  it.runIf(["zoompan", "gblur", "concat", "color"].every((filter) => filters.has(filter)))("keeps ffmpeg's memory flat for a window late in a long draft instead of holding every frame before it", () => {
     // Distinct frames (testsrc2) are what the overlay held: 1800 frames of 540x960 before a window at 60 s took about
-    // 1.6 GB. With the window led by clear frames the overlay holds none; the bound leaves room for ffmpeg itself.
+    // 1.6 GB. With the window led by clear frames of a source of its own the overlay holds none (a `tpad` lead held
+    // them all under ffmpeg 7, whose lead waited for the window's first frame); the bound leaves room for ffmpeg.
+    // CI runs it under ffmpeg 6 and in the footage worker image under ffmpeg 7.
     // Resolved inside the fixture's 20 s cut, then moved to 60 s: the filters read only its seconds and window.
     const shrink = { ...shrinkOf({ kind: "shrink", at: 3, duration: 2, style: { fill: "blur", entrance: "pop" } }), start: 60, end: 62 };
     const graph = ["[0:v]null[burned]", ...buildShrinkFilters({ from: "burned", to: "draft", shrinks: [shrink], frame: FRAME, draft: DRAFT, background: "#000000" })].join(";");
     const run = spawnSync("ffmpeg", ["-v", "info", "-nostats", "-benchmark", "-f", "lavfi", "-i", "testsrc2=s=540x960:r=30:d=63", "-filter_complex", graph, "-map", "[draft]", "-f", "null", "-"], { encoding: "utf8" });
     expect(run.status, run.stderr).toBe(0);
-    const maxRss = Number(/maxrss=(\d+)kB/.exec(run.stderr)?.[1] ?? Number.NaN);
+    const maxRss = Number(/maxrss=(\d+)(?:kB|KiB)/.exec(run.stderr)?.[1] ?? Number.NaN);
     expect(maxRss).toBeGreaterThan(0);
     expect(maxRss).toBeLessThan(400 * 1024);
     expect(/frame=\s*1890\b/.test(run.stderr)).toBe(true);

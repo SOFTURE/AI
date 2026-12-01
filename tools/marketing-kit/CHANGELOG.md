@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.51.2
+
+- **A shrink late in a long draft drafts in flat memory under ffmpeg 7 too.** The window's transparent lead now comes
+  from a source of its own: under ffmpeg 7.1 the `tpad` lead of 0.51.1 waited for the window's first frame, and a
+  shrink at 135.8 s still ran a 1.5 GiB worker out of memory. The picture is unchanged.
+
 ## 0.51.1
 
 - **A shrink late in a long draft drafts in flat memory.** The draft's window stream now starts at the film's first

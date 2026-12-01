@@ -972,7 +972,7 @@ export function buildShrinkFilters(input: ShrinkFiltersInput): string[] {
       // The window's frames start with clear frames up to its first one, so the overlay below takes the stream's frames
       // as they come: a window whose frames began only at its first frame made the overlay hold every earlier frame of
       // the stream in memory until it arrived (a window late in a long reel ran the worker out of memory).
-      `[${id}k]${getShrinkZoom({ shrink, first, win, draft, grow }).join(",")},${getShrinkLead(first)}[${id}l]`,
+      ...getShrinkLead({ id, first, draft, zoom: getShrinkZoom({ shrink, first, win, draft, grow }) }),
       `[${id}m][${id}l]overlay=eof_action=pass:repeatlast=0[${id}o]`,
     );
     current = `${id}o`;
@@ -982,12 +982,22 @@ export function buildShrinkFilters(input: ShrinkFiltersInput): string[] {
 }
 
 /**
- * The window's stream from the film's first frame: `first` fully transparent frames lead the window's own (`tpad`
- * draws them without waiting for its input), so each frame of the stream it is laid over meets its pair at once.
+ * The window's stream from the film's first frame (`[<id>l]`): `first` fully transparent frames of a `color` source,
+ * then the window's own (`concat`). The lead comes from a source of its own, so it is drawn while the window's branch
+ * still drops the frames before it: `tpad` drew its lead only once the window's first frame had arrived under
+ * ffmpeg 7, and the overlay held every frame before the window until then.
  */
-function getShrinkLead(first: number): string {
-  const lead = first === 0 ? [] : [`tpad=start=${String(first)}:color=black@0`];
-  return ["format=yuva420p", "setpts=PTS-STARTPTS", ...lead].join(",");
+function getShrinkLead(input: { id: string; first: number; draft: Frame; zoom: string[] }): string[] {
+  const { id, first, draft } = input;
+  const own = ["format=yuva420p", "setsar=1", "setpts=PTS-STARTPTS"];
+  if (first === 0) {
+    return [`[${id}k]${[...input.zoom, ...own].join(",")}[${id}l]`];
+  }
+  return [
+    `[${id}k]${[...input.zoom, ...own].join(",")}[${id}w2]`,
+    `color=c=black@0:s=${String(draft.width)}x${String(draft.height)}:r=${String(FOOTAGE_FPS)},format=yuva420p,setsar=1,trim=end_frame=${String(first)}[${id}z]`,
+    `[${id}z][${id}w2]concat=n=2:v=1:a=0[${id}l]`,
+  ];
 }
 
 /** The canvas brought to the draft's size: a hard cut holds the window; a `pop` zooms the canvas with its eased factor. */
