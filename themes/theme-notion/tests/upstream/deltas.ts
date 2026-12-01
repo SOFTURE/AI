@@ -426,6 +426,16 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "      data-slot=\"dialog-footer\"\n      className={cn(\n        \"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end\",\n",
       ours: "      data-slot=\"dialog-footer\"\n      data-sticky={sticky ? \"true\" : undefined}\n      className={cn(\n        \"flex flex-col-reverse gap-2 sm:flex-row sm:justify-end\",\n        sticky &&\n          \"sticky -bottom-6 -mx-6 -mb-6 border-t border-border bg-popover px-6 py-4\",\n",
     },
+    {
+      reason: "dialog: the sticky header that stays at the top of a scrolling dialog, the close button kept above it (#1576)",
+      upstream: "                \"top-0.5 right-0.5 inline-flex size-touch-target items-center justify-center rounded-md\"\n            )}",
+      ours: "                \"top-0.5 right-0.5 inline-flex size-touch-target items-center justify-center rounded-md\",\n              // Above a sticky header: sticky in the header's grid cell, or first in the `lg` column with its gap cancelled.\n              \"peer-data-[sticky=true]/dialog-header:sticky peer-data-[sticky=true]/dialog-header:z-20 peer-data-[sticky=true]/dialog-header:col-start-1 peer-data-[sticky=true]/dialog-header:row-start-1 peer-data-[sticky=true]/dialog-header:order-first peer-data-[sticky=true]/dialog-header:self-start peer-data-[sticky=true]/dialog-header:ml-auto peer-data-[sticky=true]/dialog-header:right-auto\",\n              closeButtonSize === \"touch\"\n                ? \"peer-data-[sticky=true]/dialog-header:-top-[1.375rem] peer-data-[sticky=true]/dialog-header:-mt-[1.375rem] peer-data-[sticky=true]/dialog-header:-mr-[1.375rem] peer-data-[sticky=true]/dialog-header:-mb-[2.375rem]\"\n                : \"peer-data-[sticky=true]/dialog-header:-top-2 peer-data-[sticky=true]/dialog-header:-mt-2 peer-data-[sticky=true]/dialog-header:-mr-2 peer-data-[sticky=true]/dialog-header:-mb-6 peer-data-[sticky=true]/dialog-header:h-4\"\n            )}",
+    },
+    {
+      reason: "dialog: the sticky header that stays at the top of a scrolling dialog, the close button kept above it (#1576)",
+      upstream: "function DialogHeader({ className, ...props }: React.ComponentProps<\"div\">) {\n  return (\n    <div\n      data-slot=\"dialog-header\"\n      className={cn(\"flex flex-col gap-2 text-center sm:text-left\", className)}\n      {...props}\n    />\n  )\n}",
+      ours: "function DialogHeader({\n  className,\n  sticky = false,\n  ...props\n}: React.ComponentProps<\"div\"> & {\n  // Keeps the header at the top edge of a scrolling dialog, over the content's `p-6`, the close button above it.\n  sticky?: boolean\n}) {\n  return (\n    <div\n      data-slot=\"dialog-header\"\n      data-sticky={sticky ? \"true\" : undefined}\n      className={cn(\n        \"flex flex-col gap-2 text-center sm:text-left\",\n        sticky &&\n          \"peer/dialog-header sticky -top-6 z-10 col-start-1 row-start-1 -mx-6 -mt-6 border-b border-border bg-popover px-6 py-4 pr-12\",\n        className\n      )}\n      {...props}\n    />\n  )\n}",
+    },
   ],
   "dropdown-menu": [
     {

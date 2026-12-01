@@ -1189,6 +1189,25 @@ Deltas from stock shadcn:
   </DialogContent>
   ```
 
+  `DialogHeader sticky` is its mirror for a long details dialog: the header (title, description) stays at the top
+  edge with a bottom border while the body scrolls (`sticky -top-6 -mx-6 -mt-6 z-10`, `data-sticky="true"`, `pr-12`
+  so the title clears the close button). The content's close button stays above it at the same corner, in every size
+  (the `lg` column included) and both `closeButtonSize`s; it follows the header as a later sibling (Tailwind
+  `peer/dialog-header`), so the sticky header must be a direct child of `DialogContent`. A details header puts a line
+  of facts (an ID, a tag, the owning record) above the title:
+
+  ```tsx
+  <DialogContent size="form">
+    <DialogHeader sticky>
+      <p className="text-xs text-muted-foreground">OQ-12 · release · payments</p>
+      <DialogTitle>Release the payments package</DialogTitle>
+      <DialogDescription>Waiting for the owner since the last merge.</DialogDescription>
+    </DialogHeader>
+    …
+    <DialogFooter sticky>…</DialogFooter>
+  </DialogContent>
+  ```
+
   `DialogFooter showCloseButton` puts its close button
   before `children`, so a form dialog's footer reads cancel then confirm (confirm on top on a phone); the button is
   `type="button"`, so inside a `<form>` it closes the dialog without submitting. `card`: `shadow-card` instead of a
