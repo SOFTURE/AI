@@ -235,6 +235,12 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo -e MARKETING_KIT_RENDER=1 footage-worker \
             npx vitest run tools/marketing-kit/tests/render.test.ts -t "the fixture footage film" --reporter=verbose
+      # The draft's memory bounds under the image's ffmpeg 7.1, whose filter scheduling differs from the static
+      # ffmpeg 6 the other jobs use (a shrink's lead that stayed flat under ffmpeg 6 held every frame under 7).
+      - name: Check the draft's memory under the image's ffmpeg
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
+            npx vitest run tools/marketing-kit/src/footage/overlay-shrink.test.ts -t "memory flat" --reporter=verbose
 
   workflows:
     name: actionlint
