@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **`init`'s `deploy.yml` writes the deploy's report into the release** (#1569). The generated caller (VPS host) ends
+  with the `report` job of `examples/deploy.yml`: it calls `deploy-report.yml` at `--workflows-ref`, after the deploy
+  whatever its result, so every release gets its `## Deployments` table. Before, only the Cloudflare caller and the
+  example had it. `init` warns when it keeps a `.github/workflows/deploy.yml` that calls no `deploy-report.yml`.
+  - Migrate: an app set up with `init` adds the `report` job of `examples/deploy.yml` to its `deploy.yml` (pinned
+    like its other `uses:` lines), or regenerates the file with `init --force`.
+
 ## 0.7.10
 
 - **`deploy-tested-tree.yml` also reads the tag's own commit and older pull requests.** It answers `tested: "true"`
