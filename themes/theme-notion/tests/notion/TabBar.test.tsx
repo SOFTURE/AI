@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import * as theme from "../../src/index.js";
-import { TabBar } from "../../src/notion/TabBar.js";
+import { TabBar, type TabBarLinkComponent } from "../../src/notion/TabBar.js";
 
 const LINK_CLASS =
   "relative inline-flex h-control-height items-center gap-1.5 rounded-md px-2 text-ui-medium whitespace-nowrap text-muted-foreground transition-colors duration-120 after:absolute after:inset-x-0 after:-bottom-1 after:h-0.5 after:bg-foreground after:opacity-0 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:text-foreground aria-[current=page]:after:opacity-100 [&amp;_svg]:size-4 [&amp;_svg]:shrink-0";
@@ -76,6 +76,19 @@ describe("TabBar", () => {
     expect(html).not.toContain("data-size");
     expect(html).toContain("h-control-height");
     expect(html).toContain("font-semibold");
+  });
+
+  it("renders every tab through the link component with the tab's attributes", () => {
+    const RouterLink: TabBarLinkComponent = ({ children, ...props }) => (
+      <a data-router="" {...props}>
+        {children}
+      </a>
+    );
+    const html = renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current="empty" size="touch" linkComponent={RouterLink} />);
+
+    expect(html.match(/<a data-router=""/g)).toHaveLength(3);
+    expect(html).toMatch(/<a data-router="" href="\?tab=empty" class="[^"]*h-touch-target[^"]*" data-tab="empty" data-size="touch" aria-current="page">Empty/);
+    expect(html).toMatch(/<a data-router="" href="\?tab=all" class="[^"]*" data-tab="all" data-size="touch">All<\/a>/);
   });
 
   it("is exported from the package root", () => {

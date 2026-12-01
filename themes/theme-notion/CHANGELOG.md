@@ -11,6 +11,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   content's close button stays above it at the same corner, in every size (`lg` included) and at both close button
   sizes. Migration: an app with `sticky -top-6 -mx-6 -mt-6 border-b bg-popover px-6 …` on `DialogHeader` replaces
   them with `sticky`.
+- `TabBar` takes `linkComponent` (#1575), exported type `TabBarLinkComponent`: every tab renders through it (a
+  router's link such as `next/link`) with `href`, `className`, `data-tab`, `data-size` and `aria-current`, so a tab
+  click in a Next.js App Router app is a client navigation instead of a full document load. Without it the tabs stay
+  plain `a` links, unchanged.
 
 ## 0.43.0
 
