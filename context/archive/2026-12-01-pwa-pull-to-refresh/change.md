@@ -1,12 +1,13 @@
 ---
 change_id: pwa-pull-to-refresh
 title: "pwa + theme-notion: pull down to refresh in the installed app"
-status: implementing
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/pwa-pull-to-refresh
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -38,3 +39,10 @@ or the theme reacts to a pull at the top of the page.
 
 ## Notes
 - frame skipped: the gap is plain (standalone mode drops the browser's gesture) and the ask names the fix.
+- Archived 2026-12-01: the gesture ships in pwa and the indicator in theme-notion, with tests, gallery and baselines.
+
+## Done
+`usePullToRefresh` / `watchPullToRefresh` in `@softure-ai/pwa/react`: in the installed app a one-finger pull down
+from the top of the page shows the theme's `PullToRefresh` chip and, released past 72 px, reloads the page (or calls
+the app's `onRefresh`); dialogs, scroll-locked pages, scrolled containers and parts marked off are left alone, a
+browser tab keeps the browser's gesture. Rides the next pwa and theme-notion releases (minor).
