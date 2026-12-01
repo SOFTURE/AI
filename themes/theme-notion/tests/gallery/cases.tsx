@@ -2585,7 +2585,8 @@ const NOTION_CASES: readonly GalleryCase[] = [
   {
     name: "PullToRefresh",
     component: "PullToRefresh",
-    root: '[data-slot="pull-to-refresh"]',
+    // The root is a zero-height strip along the top edge; the chip inside it is what shows.
+    root: '[data-slot="pull-to-refresh-chip"]',
     // Fixed to the top of the screen, so it is drawn on a page of its own.
     isIsolated: true,
     render: () => <PullToRefresh phase="pulling" distance={48} thresholdPx={72} {...PULL_COPY} />,
@@ -2593,14 +2594,14 @@ const NOTION_CASES: readonly GalleryCase[] = [
   {
     name: "PullToRefresh[ready]",
     component: "PullToRefresh",
-    root: '[data-slot="pull-to-refresh"]',
+    root: '[data-slot="pull-to-refresh-chip"]',
     isIsolated: true,
     render: () => <PullToRefresh phase="ready" distance={96} thresholdPx={72} {...PULL_COPY} />,
   },
   {
     name: "PullToRefresh[refreshing]",
     component: "PullToRefresh",
-    root: '[data-slot="pull-to-refresh"]',
+    root: '[data-slot="pull-to-refresh-chip"]',
     isIsolated: true,
     render: () => <PullToRefresh phase="refreshing" distance={72} thresholdPx={72} {...PULL_COPY} />,
   },
