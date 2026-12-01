@@ -39,6 +39,6 @@ Files: `tools/config/src/language/owner-fields.ts` (new), `tools/config/src/lang
 
 ## Progress
 
-- [ ] Phase 1: skip owner fields
-- [ ] Phase 2: README and CHANGELOG
-- [ ] Implementation review
+- [x] Phase 1: skip owner fields, de6b8b8
+- [x] Phase 2: README and CHANGELOG, 695057c
+- [x] Implementation review: approved (f3257e6)
