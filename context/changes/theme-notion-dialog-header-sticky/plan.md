@@ -45,4 +45,11 @@ In `src/ui/dialog.tsx`:
   of the close button; clicking the close button at scroll end closes the dialog at both widths. A first try with
   `h-0` on the default close button left it unclickable (zero box), so it is `h-4` with `-mb-6`; typecheck, lint, the
   language gate and `npm run build` passed)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (version 117-118: `DialogHeader` (`T0`) gains `sticky` with `data-sticky` and the
+  sticky classes, the `DialogContent` close button the `peer-data-[sticky=true]/dialog-header:` classes, in the minified
+  `bundle.js` (checked with `vm.Script`); 20 rules (`-top-6`, `-mt-6`, `col-start-1` and the 17 peer rules) appended to
+  `bundle.css` as a trailing `@layer utilities{}`, diffed with postcss against the gallery's compiled css;
+  `DialogHeaderProps` in `index.d.ts`; a paragraph on the Dialog card and a new DialogDetails card; rendered in
+  Chromium (headless shell 1243) at 1280 x 420 light and 390 x 420 dark: header `position: sticky` at the dialog's top
+  and the touch close button 2 px from the top and right edges at scroll top and end, footer at the bottom, no page
+  error)
