@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Pull down to refresh for the installed app, where the browser has none of its own: `usePullToRefresh(options)` in
+  `@softure-ai/pwa/react` → `{ phase, distance, thresholdPx }` for the theme's indicator (`PullToRefresh` in
+  `@softure-ai/theme-notion`), on top of the framework-free `watchPullToRefresh(options)`. A one-finger pull down from
+  the top of the page starts it, never inside a scrolled container, a dialog, a scroll-locked page or a part marked
+  `data-pull-to-refresh="off"` (`isPullBlocked`); a move up or sideways leaves the gesture to the page; the indicator
+  follows half the finger's move up to 120 px, and a release past 72 px refreshes: `location.reload()` by default, or
+  the app's `onRefresh` (a promise keeps the spinner until it settles; a failure goes to `onError`, `console.error` by
+  default). On by default only in the installed app (`isInstalledApp()`); `isEnabled` overrides it. English copy in
+  `pwaMessages.en.pullToRefresh` (`pull`, `release`, `refreshing`).
+  - Migrate: nothing.
+
 ## 0.4.0
 
 - `maxPages: 0` keeps no page: a navigation goes to the network first and, when there is none (or it stays silent past

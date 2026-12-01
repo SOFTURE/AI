@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `PullToRefresh`: the pull down to refresh of an installed app on `@softure-ai/pwa` (its `usePullToRefresh`), where
+  the browser has none of its own. A round chip slides down from the top edge, inside the safe-area inset, with the
+  finger, its arrow turns up once a release would refresh, and it spins while the page refreshes; the phase's copy is
+  a polite status. Migration: none; an app mounts `<PullToRefresh {...usePullToRefresh()} {...messages.pullToRefresh} />`
+  once near the root.
+
 ## 0.44.0
 
 - `DetailRow` takes `tone` (#1577), a `Tone`: `DetailTable` (and so a `FoldRow`'s opened table) draws a toned value in
