@@ -2953,7 +2953,8 @@
                 "end_word",
                 "sticker",
                 "progress",
-                "object_box"
+                "object_box",
+                "shrink"
               ]
             },
             "additionalProperties": {

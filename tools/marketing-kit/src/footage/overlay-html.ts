@@ -71,6 +71,8 @@ import {
   isHandFontNeeded,
   type OverlayBox,
   type ResolvedOverlay,
+  isPictureOverlay,
+  type DrawnOverlay,
 } from "./overlays.js";
 
 /**
@@ -107,7 +109,7 @@ export type OverlayColors = Pick<BrandColors, "background" | "foreground" | "acc
 
 /** An overlay's colours: its own where it sets them, else the brand's. */
 export function getOverlayColors(overlay: ResolvedOverlay, brand: OverlayColors): OverlayColors {
-  const own = overlay.kind === "punch_in" ? {} : overlay.colors;
+  const own = isPictureOverlay(overlay) ? {} : overlay.colors;
   return { background: own.card ?? brand.background, foreground: own.text ?? brand.foreground, accent: own.accent ?? brand.accent };
 }
 
@@ -288,7 +290,7 @@ function toTypedHtml(text: string): string {
 
 /** The inline colours of a card that has its own. */
 function getCardStyle(overlay: ResolvedOverlay, colors: OverlayColors, scale = 1): string {
-  if (overlay.kind === "punch_in" || overlay.kind === "sticker" || overlay.kind === "object_box") return "";
+  if (isPictureOverlay(overlay) || overlay.kind === "sticker" || overlay.kind === "object_box") return "";
   const own = overlay.colors;
   const isMarked = (overlay.kind === "hook_title" || overlay.kind === "keyword") && overlay.backdrop === "highlight";
   const parts = [own.card === undefined || isMarked ? "" : `background:${colors.background}`, own.text === undefined ? "" : `color:${colors.foreground}`];
@@ -343,12 +345,12 @@ function getEntranceTweens(target: string, entrance: OverlayEntrance, start: num
 /** The seconds an overlay's entrance takes, so what comes after it (an underline) starts once it is in. */
 function getEntranceSeconds(entrance: OverlayEntrance | null, overlay: ResolvedOverlay, frame: { width: number; height: number }): number {
   if (entrance === null) return 0.45;
-  const motion = getEntranceMotion(entrance, overlay.kind === "punch_in" ? "smooth" : (overlay.easing ?? "smooth"), frame);
+  const motion = getEntranceMotion(entrance, isPictureOverlay(overlay) ? "smooth" : (overlay.easing ?? "smooth"), frame);
   return motion.kind === "none" ? 0 : motion.seconds;
 }
 
 /** The exit tweens of an overlay's `target`, ending with its clip: its own (`own`, the kind's), tweened, wiped off, or none. */
-function getExitTweens(target: string, overlay: Exclude<ResolvedOverlay, { kind: "punch_in" }>, frame: { width: number; height: number }, own: string): string[] {
+function getExitTweens(target: string, overlay: DrawnOverlay, frame: { width: number; height: number }, own: string): string[] {
   const motion = getExitMotion({ exit: overlay.exit ?? "auto", entrance: overlay.entrance, easing: overlay.easing ?? "smooth", frame });
   if (motion.kind === "none") return [];
   if (motion.kind === "own") return [own];
@@ -838,7 +840,7 @@ function addMark(overlay: Extract<ResolvedOverlay, { kind: "arrow" | "highlight"
 }
 
 /**
- * The drawn overlays' markup, CSS and tweens (a `punch_in` draws nothing: `composeFootage` zooms the picture). Each
+ * The drawn overlays' markup, CSS and tweens (a `punch_in` and a `shrink` draw nothing: `composeFootage` moves the picture). Each
  * overlay is a clip shown for its own span, entering at its start and leaving over its last 0.3 s. Titles, numbers and
  * keywords are drawn in `headingFont`, labels, lists, the search query and the stamp in `interfaceFont` (the body font
  * without one); a counter's number is grouped as `locale` writes numbers.
@@ -847,7 +849,7 @@ export function getOverlayMarkup(
   overlays: readonly ResolvedOverlay[],
   input: { colors: OverlayColors; headingFont: string; interfaceFont?: string; locale?: string; frame: { width: number; height: number }; style?: BrandStyle; handFontSrc?: string },
 ): OverlayMarkup {
-  const drawn = overlays.filter((overlay): overlay is Exclude<ResolvedOverlay, { kind: "punch_in" }> => overlay.kind !== "punch_in");
+  const drawn = overlays.filter((overlay): overlay is DrawnOverlay => !isPictureOverlay(overlay));
   if (drawn.length === 0) return { html: [], css: [], tweens: [] };
   const context: MarkupContext = { colors: input.colors, scale: input.frame.width / 1080, locale: input.locale ?? "en-US", frame: input.frame };
   const css = [...getHandFontCss(drawn, input.handFontSrc ?? HAND_FONT.asset), ...getOverlayCss(input.colors, { heading: input.headingFont, interface: input.interfaceFont ?? "inherit" }, input.style, context.scale)];

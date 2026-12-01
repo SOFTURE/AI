@@ -160,7 +160,7 @@ export const edlSchema = z
       .max(40)
       .optional()
       .describe(
-        "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp, sticker, object_box; a progress mark beside them in a corner; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
+        "Small graphics and emphasis zooms placed on a word of the transcript (at_word) or a film second (at), one at a time, each inside one shot (one segment, or segments of one clip joined by plain cuts, with no Ken Burns zoom and the same caption box; a punch_in or a shrink inside one segment): punch_in, keyword, lower_third, list, arrow, highlight, search_bar, place_card, counter, date_stamp, sticker, object_box, shrink (shown alone, with no title or progress mark on screen); a progress mark beside them in a corner; and a hook_title at the top, which may stay across cuts beside the others. Without it, none.",
       ),
     captionRanges: z
       .array(

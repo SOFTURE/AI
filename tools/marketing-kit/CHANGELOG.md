@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.51.0
+
+- **A shrink aside** (README, "A shrink aside"): `kind: "shrink"` drops the picture and its captions into a centred
+  window (72, 79 or 86 % of the frame by `style.size`, at the bottom or in the middle) on a `black`, `blur` or `brand`
+  backdrop (`style.fill`), with optional rounded corners and tilt, cut in hard or with a `pop` (8 frames, eased in
+  and out). It stays in one segment and shows alone. The draft draws it on the same rectangle as the render. New
+  exports: `getShrinkRect`, `getShrinkStageVars`, `buildShrinkFilters`, `isPictureOverlay`, `OVERLAY_SHRINK_FILLS`,
+  `SHRINK_SCALES`, `SHRINK_BOTTOM_SHARE`, `SHRINK_POP_FRAMES`, `SHRINK_BLUR`.
+- Sound moment `shrink`. `overlayColors` on the draft's input (the `brand` fill's default).
+- An EDL without a shrink renders and drafts exactly as before.
+
 ## 0.50.0
 
 - **A keyword at the side** (README, "A keyword at the side, captions that give way"): `position: "side"` on a

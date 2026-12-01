@@ -20,7 +20,8 @@ import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
  * card whose words appear as they are said, or a torn strip that grows in and types its text). `end_word`: one big
  * handwritten word at the top over the film's last moment. `sticker`: a drawn icon on a round badge beside an object,
  * centred on `anchor`. `progress`: a small `value/total` mark with a bar that fills to it, in a corner of the frame.
- * `object_box`: corner brackets round a held object, moving from `anchor` to `anchor_to` over its stay.
+ * `object_box`: corner brackets round a held object, moving from `anchor` to `anchor_to` over its stay. `shrink`: the
+ * picture and its captions drop into a smaller window on a backdrop for a quick aside, then come back.
  */
 export const OVERLAY_KINDS = [
   "punch_in",
@@ -39,6 +40,7 @@ export const OVERLAY_KINDS = [
   "sticker",
   "progress",
   "object_box",
+  "shrink",
 ] as const;
 
 export type OverlayKind = (typeof OVERLAY_KINDS)[number];
@@ -139,6 +141,14 @@ export type OverlayNoteStyle = (typeof OVERLAY_NOTE_STYLES)[number];
 export const OVERLAY_STICKER_ICONS = ["star", "heart", "check", "sparkle", "bolt", "exclamation"] as const;
 
 export type OverlayStickerIcon = (typeof OVERLAY_STICKER_ICONS)[number];
+
+/**
+ * What shows round a shrink's window: `black` (the default), `blur` (the same frames blurred and darkened, filling the
+ * frame) or `brand` (the overlay's card colour, else the brand's background).
+ */
+export const OVERLAY_SHRINK_FILLS = ["black", "blur", "brand"] as const;
+
+export type OverlayShrinkFill = (typeof OVERLAY_SHRINK_FILLS)[number];
 
 /** The most a punch-in's picture is turned at its peak, in degrees either way (`style.tilt`). */
 export const MAX_PUNCH_IN_TILT = 4;
@@ -248,8 +258,13 @@ export interface EdlOverlayStyle {
   note_style?: OverlayNoteStyle;
   /** A note's hand-drawn tick after its last word. */
   tick?: boolean;
-  /** A punch-in's turn of the picture at its peak, in degrees (positive: clockwise), lowered to what its zoom covers. */
+  /**
+   * A punch-in's turn of the picture at its peak, in degrees (positive: clockwise), lowered to what its zoom covers; a
+   * shrink's window's turn.
+   */
   tilt?: number;
+  /** What shows round a shrink's window (`black` without it). */
+  fill?: OverlayShrinkFill;
 }
 
 export interface EdlOverlay {
@@ -337,6 +352,7 @@ const KIND_FIELDS: Record<OverlayKind, KindFields> = {
   sticker: { ...NO_FIELDS, anchor: "point" },
   progress: NO_FIELDS,
   object_box: { ...NO_FIELDS, anchor: "rect" },
+  shrink: NO_FIELDS,
 };
 
 const TEXT_LIMITS: Partial<Record<OverlayKind, number>> = {
@@ -363,6 +379,7 @@ export const OVERLAY_POSITIONS_BY_KIND: Partial<Record<OverlayKind, readonly Ove
   counter: ["top", "middle", "bottom"],
   note: ["top", "middle"],
   progress: ["top", "bottom"],
+  shrink: ["bottom", "middle"],
 };
 
 const TEXT_ENTRANCES: readonly OverlayEntrance[] = ["fade", "slide", "type", "none", "pop", "rise", "blur", "wipe"];
@@ -386,6 +403,7 @@ export const OVERLAY_ENTRANCES_BY_KIND: Record<OverlayKind, readonly OverlayEntr
   sticker: ["pop", "fade", "none"],
   progress: ["fade", "slide", "pop", "none"],
   object_box: ["fade", "none"],
+  shrink: ["none", "pop"],
 };
 
 /** Whether an overlay types its text in: the `type` entrance, a search bar without another entrance, or a note strip. */
@@ -493,14 +511,18 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
   if (style.backdrop === "highlight" && style.underline === true) issue(["style", "backdrop"], "a highlighted keyword draws no underline; give backdrop highlight or underline, not both");
   if (style.note_style !== undefined && kind !== "note") issue(["style", "note_style"], "only a note has a note_style; leave it out");
   if (style.tick !== undefined && kind !== "note") issue(["style", "tick"], "only a note draws a tick; leave it out");
-  if ((style.exit !== undefined || style.easing !== undefined) && kind === "punch_in") issue(["style", style.exit === undefined ? "easing" : "exit"], "a punch_in eases the picture itself; leave exit and easing out");
-  if (style.tilt !== undefined && kind !== "punch_in") issue(["style", "tilt"], "only a punch_in turns the picture; leave tilt out");
+  if ((style.exit !== undefined || style.easing !== undefined) && (kind === "punch_in" || kind === "shrink")) issue(["style", style.exit === undefined ? "easing" : "exit"], `${article(kind)} eases the picture itself; leave exit and easing out`);
+  if (style.tilt !== undefined && kind !== "punch_in" && kind !== "shrink") issue(["style", "tilt"], "only a punch_in or a shrink turns the picture; leave tilt out");
+  if (style.fill !== undefined && kind !== "shrink") issue(["style", "fill"], "only a shrink has a backdrop round its window; leave fill out");
+  if (kind === "shrink" && style.corner_radius === "pill") issue(["style", "corner_radius"], "a shrink's window takes none, s, m or l; leave pill out");
   if (style.list_layout === "checklist" && style.stagger !== undefined) issue(["style", "stagger"], "a checklist shows every point from its start and ticks each in turn; leave stagger out");
   if (style.colors === undefined) return;
   if (kind === "punch_in") issue(["style", "colors"], "a punch_in draws nothing to colour; leave colors out");
   if ((kind === "arrow" || kind === "highlight" || kind === "object_box") && (style.colors.card !== undefined || style.colors.text !== undefined)) {
     issue(["style", "colors"], `${article(kind)} draws in its accent only; leave card and text out`);
   }
+  if (kind === "shrink" && (style.colors.text !== undefined || style.colors.accent !== undefined)) issue(["style", "colors"], "a shrink paints only its brand backdrop, in card; leave text and accent out");
+  if (kind === "shrink" && style.colors.card !== undefined && style.fill !== "brand") issue(["style", "colors"], "a shrink's card colour paints its brand fill; give fill brand or leave colors out");
   if (kind === "sticker" && style.colors.text !== undefined) issue(["style", "colors"], "a sticker draws its badge in the accent and its icon in the card colour; leave text out");
 }
 
@@ -509,7 +531,7 @@ export const overlaySchema = z
     kind: z
       .enum(OVERLAY_KINDS)
       .describe(
-        "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner) or object_box (corner brackets round an object, moving from anchor to anchor_to).",
+        "punch_in (an emphasis zoom on a word), keyword, lower_third, list, arrow, highlight, hook_title, search_bar, place_card, counter, date_stamp, note, end_word, sticker (a drawn icon on a badge at anchor), progress (value/total with a filling bar, in a corner), object_box (corner brackets round an object, moving from anchor to anchor_to) or shrink (the picture and its captions drop into a smaller window on a backdrop for a quick aside; alone on screen, inside one segment).",
       ),
     at_word: z
       .strictObject({
@@ -594,7 +616,7 @@ export const overlaySchema = z
       .describe(`A counter's unit after the number, e.g. km (up to ${MAX_OVERLAY_UNIT_LENGTH} characters).`),
     style: z
       .strictObject({
-        size: z.enum(OVERLAY_SIZES).optional().describe("s, m (the default) or l: the punch-in's zoom (108, 112, 115 %) or the type size."),
+        size: z.enum(OVERLAY_SIZES).optional().describe("s, m (the default) or l: the punch-in's zoom (108, 112, 115 %), the shrink's window (86, 79, 72 % of the frame) or the type size."),
         side: z.enum(OVERLAY_SIDES).optional().describe("The side a keyword, lower third, list, date stamp, note or progress mark sits on; a note without a side sits on the frame's axis."),
         position: z
           .enum(OVERLAY_POSITIONS)
@@ -659,12 +681,16 @@ export const overlaySchema = z
           .optional()
           .describe("A note only: card (the default: a tilted paper card, handwritten words appearing as they are said) or strip (a torn paper strip that grows in, then types its text in capitals)."),
         tick: z.boolean().optional().describe("A note only: a hand-drawn tick after its last word."),
+        fill: z
+          .enum(OVERLAY_SHRINK_FILLS)
+          .optional()
+          .describe("A shrink only: what shows round its window: black (the default), blur (the same frames blurred and darkened) or brand (colors.card, else the brand's background)."),
         tilt: z
           .number()
           .min(-MAX_PUNCH_IN_TILT)
           .max(MAX_PUNCH_IN_TILT)
           .optional()
-          .describe(`A punch_in only: the picture's turn at the zoom's peak in degrees (-${MAX_PUNCH_IN_TILT} to ${MAX_PUNCH_IN_TILT}, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows.`),
+          .describe(`A punch_in: the picture's turn at the zoom's peak in degrees (-${MAX_PUNCH_IN_TILT} to ${MAX_PUNCH_IN_TILT}, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows. A shrink: its window's turn about its middle.`),
       })
       .optional()
       .describe("The overlay's look: size, side, position, entrance, typing speed and colours; fonts are the brand's."),
@@ -672,11 +698,12 @@ export const overlaySchema = z
     captions_yield: z
       .boolean()
       .optional()
-      .describe("true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in."),
+      .describe("true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in or a shrink."),
   })
   .superRefine((overlay, context) => {
     const issue = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });
     if (overlay.captions_yield !== undefined && overlay.kind === "punch_in") issue(["captions_yield"], "a punch_in draws nothing on the captions; leave captions_yield out");
+    if (overlay.captions_yield !== undefined && overlay.kind === "shrink") issue(["captions_yield"], "a shrink takes its captions into its window; leave captions_yield out");
     checkOverlayFields(overlay, issue);
     checkOverlayStyle(overlay, issue);
   });

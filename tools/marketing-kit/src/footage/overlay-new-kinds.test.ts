@@ -130,7 +130,7 @@ describe("the new kinds' schema", () => {
   });
 
   it("keeps the style knobs to the kinds that draw them", () => {
-    expect(error({ kind: "keyword", at: 1, duration: 1, text: "Go", style: { tilt: 2 } })).toContain("only a punch_in turns the picture; leave tilt out");
+    expect(error({ kind: "keyword", at: 1, duration: 1, text: "Go", style: { tilt: 2 } })).toContain("only a punch_in or a shrink turns the picture; leave tilt out");
     expect(error({ kind: "punch_in", at: 1, duration: 1, style: { tilt: 5 } })).toContain("tilt");
     expect(error({ ...CHECKLIST, style: { list_layout: "checklist", stagger: true } })).toContain("a checklist shows every point from its start and ticks each in turn; leave stagger out");
     expect(error({ ...BOX, style: { colors: { card: "#ffffff" } } })).toContain("colors");
