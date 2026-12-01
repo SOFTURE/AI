@@ -694,6 +694,7 @@ describe("the generated caller workflow (issue #486)", () => {
   interface Job {
     uses?: string;
     needs?: unknown;
+    if?: string;
     environment?: string;
     permissions?: unknown;
     with?: Record<string, unknown>;
@@ -718,7 +719,7 @@ describe("the generated caller workflow (issue #486)", () => {
   }
 
   it("builds through deploy-app.yml and deploys from a job in the production environment", () => {
-    expect(Object.keys(caller.jobs)).toEqual(["build", "deploy"]);
+    expect(Object.keys(caller.jobs)).toEqual(["build", "deploy", "report"]);
     expect(build.uses).toBe("SOFTURE/AI/.github/workflows/deploy-app.yml@master");
     expect(build.with?.deploy).toBe(false);
     expect(build.secrets).toBeUndefined();
@@ -733,6 +734,31 @@ describe("the generated caller workflow (issue #486)", () => {
     const pinned = readCaller({ workflowsRef: sha });
     expect(pinned.build?.uses).toBe(`SOFTURE/AI/.github/workflows/deploy-app.yml@${sha}`);
     expect(pinned.deploy?.steps?.[0]?.uses).toBe(`SOFTURE/AI/.github/actions/deploy@${sha}`);
+  });
+
+  it("writes the deploy's report into the release with the example's report job (issue #1569)", () => {
+    const example = parse(readFileSync(join(REPO_ROOT, "tools/deploy/examples/deploy.yml"), "utf8")) as { jobs: Record<string, Job> };
+    expect(caller.jobs.report).toEqual(example.jobs.report);
+    expect(caller.jobs.report).toMatchObject({
+      needs: ["build", "deploy"],
+      if: "${{ always() && needs.build.result == 'success' }}",
+      permissions: { contents: "write" },
+      uses: "SOFTURE/AI/.github/workflows/deploy-report.yml@master",
+    });
+  });
+
+  it("pins the report workflow to the given commit too (issue #1569)", () => {
+    const sha = "8d8b8e5a7c246b9afe4e92dc055105f042af37ab";
+    expect(readCaller({ workflowsRef: sha }).report?.uses).toBe(`SOFTURE/AI/.github/workflows/deploy-report.yml@${sha}`);
+  });
+
+  it("passes the report only inputs deploy-report.yml declares, the tag among them (issue #1569)", () => {
+    const report = parse(readFileSync(join(REPO_ROOT, ".github/workflows/deploy-report.yml"), "utf8")) as {
+      on: { workflow_call: { inputs: Record<string, Input> } };
+    };
+    const declared = Object.keys(report.on.workflow_call.inputs);
+    for (const key of Object.keys(caller.jobs.report?.with ?? {})) expect(declared).toContain(key);
+    expect(caller.jobs.report?.with).toEqual({ tag: "${{ github.event.release.tag_name || inputs.tag }}" });
   });
 
   it("grants packages: write to the build only, read to the deploy job", () => {

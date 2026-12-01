@@ -1008,7 +1008,7 @@ softure-deploy init --domain=example.com --image=ghcr.io/acme/app [--dir=.] [--n
 | `docker/server/cloudflare-only.sh`, `.service`, `.path`, `docker/prod/hooks/cloudflare-ranges.sh` | with `--cdn=cloudflare`: the origin firewall and its range refresh (below) |
 | `scripts/migrate.ts` | with a database: the migrate step the `Dockerfile` bundles |
 | `scripts/worker.ts` | with a database and `@softure-ai/jobs`: the job worker the `Dockerfile` bundles into `worker.mjs` and the compose file's `worker` service runs (below) |
-| `.github/workflows/deploy.yml` | the caller: `deploy-app.yml` (`deploy: false`) with the domain, the image and the health path, then the deploy action in a `production` job with each secret the compose file requires by name, as [`examples/deploy.yml`](examples/deploy.yml) |
+| `.github/workflows/deploy.yml` | the caller: `deploy-app.yml` (`deploy: false`) with the domain, the image and the health path, then the deploy action in a `production` job with each secret the compose file requires by name, then the `report` job that calls `deploy-report.yml` ([Release report](#release-report)), as [`examples/deploy.yml`](examples/deploy.yml); a kept caller without that job gets a warning |
 | `.github/workflows/release.yml` | the caller of `deploy-cut-release.yml` (below): *Run workflow* cuts the next date tag in `UTC` and starts `deploy.yml` on it |
 | `.github/workflows/release-notes.yml` | the caller of `deploy-release-notes.yml` (below): *Run workflow* with `tag` and `body` replaces that release's body above its softure-deploy sections (`keep-report`) |
 | `.github/workflows/checks.yml` | the caller of `deploy-release-checks.yml` (below): `static` on every pull request, the unit tests on demand or with the `run-tests` label |

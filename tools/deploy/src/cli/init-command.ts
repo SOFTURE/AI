@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { getHost, parseInitAnswers, toAppName, type InitAnswers } from "../init/answers.js";
 import { COMPOSE_FILE, readAppFacts, type AppFacts } from "../init/app-facts.js";
 import {
@@ -109,6 +109,29 @@ function listWorkflowsRefWarnings(options: { written: string[]; workflowsRef: st
   const tag = `deploy@${options.cliVersion}`;
   return [
     `.github/workflows call SOFTURE/AI's workflows at master; pin the commit of the ${tag} release instead (git ls-remote https://github.com/SOFTURE/AI 'refs/tags/${tag}^{}' prints it) with --workflows-ref=<sha>, or edit their uses: lines`,
+  ];
+}
+
+/** The caller workflow whose last job writes the deploy's report into the release (issue #1569). */
+const DEPLOY_CALLER = ".github/workflows/deploy.yml";
+
+/** The text of a file init kept, or undefined when it cannot be read as one. */
+function readKeptFile(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** A kept deploy caller without the job that calls deploy-report.yml: its releases never get the Deployments table. */
+function listReportJobWarnings(options: { dir: string; skipped: string[] }): string[] {
+  if (!options.skipped.includes(DEPLOY_CALLER)) return [];
+  const text = readKeptFile(join(options.dir, DEPLOY_CALLER));
+  // A kept path init cannot read (a dangling link, a folder) is the app's to fix; nothing can be said about its jobs.
+  if (text === undefined || text.includes("deploy-report.yml")) return [];
+  return [
+    `${DEPLOY_CALLER} (kept) has no job that calls deploy-report.yml, so releases get no Deployments table; add the report job of examples/deploy.yml, or regenerate the file with --force`,
   ];
 }
 
@@ -284,6 +307,7 @@ export function runInit(args: string[], io: CliIo): void {
     ...listComposeWarnings(facts, answersResult.answers, replacesCompose),
     ...listEdgeWarnings(facts, answersResult.answers),
     ...listWorkflowsRefWarnings({ written: result.written, workflowsRef: answersResult.answers.workflowsRef, cliVersion }),
+    ...listReportJobWarnings({ dir, skipped: result.skipped }),
   ];
   const lines = [
     ...result.written.map((path) => `wrote   ${path}`),

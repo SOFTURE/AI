@@ -10,6 +10,10 @@ const REQUIRED = ["--domain=example.com", "--image=ghcr.io/acme/app"];
 const WORKFLOWS_SHA = "8d8b8e5a7c246b9afe4e92dc055105f042af37ab";
 const MASTER_REF_WARNING = `warning .github/workflows call SOFTURE/AI's workflows at master; pin the commit of the deploy@${PACKAGE_VERSION} release instead (git ls-remote https://github.com/SOFTURE/AI 'refs/tags/deploy@${PACKAGE_VERSION}^{}' prints it) with --workflows-ref=<sha>, or edit their uses: lines`;
 
+const REPORT_JOB = "jobs:\n  report:\n    uses: SOFTURE/AI/.github/workflows/deploy-report.yml@master\n";
+const MISSING_REPORT_WARNING =
+  "warning .github/workflows/deploy.yml (kept) has no job that calls deploy-report.yml, so releases get no Deployments table; add the report job of examples/deploy.yml, or regenerate the file with --force";
+
 let dir: string;
 let out: string[];
 let err: string[];
@@ -437,7 +441,7 @@ describe("softure-deploy init", () => {
       writeApp({ name: "shop" });
       mkdirSync(join(dir, ".github/workflows"), { recursive: true });
       for (const name of ["deploy", "release", "release-notes", "checks"]) {
-        writeFileSync(join(dir, `.github/workflows/${name}.yml`), `name: own-${name}\n`);
+        writeFileSync(join(dir, `.github/workflows/${name}.yml`), `name: own-${name}\n${name === "deploy" ? REPORT_JOB : ""}`);
       }
       expect(await runCli(["init", ...REQUIRED], makeIo())).toBe(0);
       expect(out.join("")).not.toContain("warning ");
@@ -448,6 +452,45 @@ describe("softure-deploy init", () => {
       expect(await runCli(["init", ...REQUIRED, "--workflows-ref=deploy-workflows-v1"], makeIo())).toBe(1);
       expect(err.join("")).toBe("init: nothing written; workflowsRef: a full commit SHA of SOFTURE/AI (40 hex characters).\n");
       expect(existsSync(join(dir, "Dockerfile"))).toBe(false);
+    });
+  });
+
+  describe("the report job of a kept deploy caller (issue #1569)", () => {
+    function keepDeployCaller(text: string): void {
+      mkdirSync(join(dir, ".github/workflows"), { recursive: true });
+      writeFileSync(join(dir, ".github/workflows/deploy.yml"), text);
+    }
+
+    it("writes a caller whose last job calls deploy-report.yml at --workflows-ref, without a warning", async () => {
+      writeApp({ name: "shop" });
+      expect(await runCli(["init", ...REQUIRED, `--workflows-ref=${WORKFLOWS_SHA}`], makeIo())).toBe(0);
+      expect(readFileSync(join(dir, ".github/workflows/deploy.yml"), "utf8")).toContain(
+        `uses: SOFTURE/AI/.github/workflows/deploy-report.yml@${WORKFLOWS_SHA}\n`,
+      );
+      expect(out.join("")).not.toContain("warning ");
+    });
+
+    it("warns when the kept caller calls no deploy-report.yml", async () => {
+      writeApp({ name: "shop" });
+      keepDeployCaller("name: deploy\njobs:\n  build:\n    uses: SOFTURE/AI/.github/workflows/deploy-app.yml@master\n");
+      expect(await runCli(["init", ...REQUIRED, `--workflows-ref=${WORKFLOWS_SHA}`], makeIo())).toBe(0);
+      expect(out.join("")).toContain("kept    .github/workflows/deploy.yml (exists; --force overwrites it)\n");
+      expect(out.join("")).toContain(`${MISSING_REPORT_WARNING}\n`);
+    });
+
+    it("does not warn when the kept caller calls deploy-report.yml", async () => {
+      writeApp({ name: "shop" });
+      keepDeployCaller(`name: deploy\n${REPORT_JOB}`);
+      expect(await runCli(["init", ...REQUIRED, `--workflows-ref=${WORKFLOWS_SHA}`], makeIo())).toBe(0);
+      expect(out.join("")).not.toContain("warning ");
+    });
+
+    it("does not warn when --force replaces the caller", async () => {
+      writeApp({ name: "shop" });
+      keepDeployCaller("name: deploy\n");
+      expect(await runCli(["init", ...REQUIRED, `--workflows-ref=${WORKFLOWS_SHA}`, "--force"], makeIo())).toBe(0);
+      expect(out.join("")).toContain("wrote   .github/workflows/deploy.yml\n");
+      expect(out.join("")).not.toContain("warning ");
     });
   });
 
