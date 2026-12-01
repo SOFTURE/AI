@@ -16,4 +16,9 @@ and the new dependency audit.
   or critical advisory, and typecheck, lint and the repository tests pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (d93ee0e): skills 0.42.1 installed (manifest, lock, installed and newest on npm agree); the installer
+  rewrote the managed block of `AGENTS.md` (issue filing through `gh api`, cockpit word for owner-reserved actions,
+  COCKPIT author check); `npx softure-skills state` regenerated `context/state.json` (`owner_queue` empty before and
+  after; `open_changes` now lists the open changes in `context/changes/`); doctor exit 0; `doctor --audit` no high or
+  critical advisory (`npm audit`: 0 vulnerabilities). Gates: typecheck OK, lint OK (ESLint and the language gate),
+  `vitest run tests/repo` 35 files, 1366 tests (1285 passed, 81 skipped).
