@@ -1,12 +1,13 @@
 ---
 change_id: deploy-init-report-job
 title: "deploy: init's deploy.yml carries the report job, and init says when a kept caller lacks it (issue #1569)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1569
 branch: claude/project-thread-ucudn1
 created: 2026-12-01
 updated: 2026-12-01
+archived_at: 2026-12-01
 ---
 
 ## Intent
@@ -31,3 +32,9 @@ set up with `init` showed "version in production unknown" for every release cut 
 
 ## Notes
 - frame skipped: the issue names the missing job, the file and the expected shape.
+- Archived 2026-12-01: the VPS `deploy.yml` template carries the `report` job; `init` warns on a kept caller without it.
+
+## Done
+`softure-deploy init` writes a `deploy.yml` whose last job calls `deploy-report.yml` at `--workflows-ref` (the
+example's `report` job), so releases get the `## Deployments` table; a kept caller without it gets a warning. Tests,
+README, CHANGELOG `Unreleased`; ships in the next deploy patch release.

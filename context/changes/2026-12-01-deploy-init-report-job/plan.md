@@ -23,4 +23,4 @@
 - Patch release: a template fix and a new warning, no API change.
 
 ## Progress
-- [ ] Phase 1: the report job and the warning (TDD)
+- [x] Phase 1: the report job and the warning (TDD) (7173d88; red first: `npx vitest run tools/deploy/src/init/generate.test.ts tools/deploy/tests/init-cli.test.ts` 6 failed on the missing `report` job and warning; after: `npx vitest run tools/deploy tests/repo` 88 files, 1960 passed, 99 skipped (`deploy-workflows.test.ts` after `apt-get install openssh-client`, 319 passed); `npm run typecheck`, ESLint on the touched files, `npm run lint:language` and `npm run build` pass)
