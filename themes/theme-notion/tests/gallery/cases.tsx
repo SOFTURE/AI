@@ -2230,11 +2230,36 @@ const NOTION_CASES: readonly GalleryCase[] = [
         icon={<FileText />}
         description="What ships this quarter."
         actions={<Button size="sm">Share</Button>}
+        status="Read 14:02"
       >
         <Status color="green" icon={CircleCheck}>
           On track
         </Status>
       </PageHeader>
+    ),
+  },
+  {
+    name: "PageHeader[status]",
+    component: "PageHeader",
+    root: "[data-gallery-page-header-status]",
+    render: () => (
+      <div data-gallery-page-header-status="" className="grid gap-6">
+        <PageHeader
+          title="Repository"
+          actions={
+            <>
+              <Button size="sm" variant="outline">
+                History
+              </Button>
+              <Button size="sm" variant="outline">
+                Open the repository
+              </Button>
+            </>
+          }
+          status="Read 2 Dec, 14:02"
+        />
+        <PageHeader title="Reports" status="Updated 2 Dec" />
+      </div>
     ),
   },
   {

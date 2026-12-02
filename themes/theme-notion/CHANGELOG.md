@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `PageHeader` `status` (#1625): how fresh the page's data is ("Read 14:02", "Updated 2 Dec") sits on the actions row,
+  after the actions, in small muted text, pushed to the end with `ms-auto`, so it stays on the right when it wraps under
+  the actions on a phone; with no actions it is alone on that row, on the right. `data-slot="page-header-status"` marks
+  it. `PageLayout`'s `header` takes it too. Without `status` the markup is unchanged. An app drops its own flex wrapper
+  around the actions.
+
 ## 0.47.0
 
 - `RowActionsMenu` and `SortableHandle` (#1620): below `md` the menu button and the drag handle are the 44 × 44 touch

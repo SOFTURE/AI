@@ -146,7 +146,7 @@ All 37 shadcn/ui components of the design system, exported from the package root
 avatar, badge, breadcrumb, button, button-group, card, checkbox, collapsible, command, dialog, dropdown-menu, empty,
 field, input, input-group, item, kbd, label, popover, progress, radio-group, scroll-area, select, separator, sheet,
 sidebar, skeleton, sonner (`Toaster`), spinner, switch, table, tabs, textarea, tooltip. Compositions: `Status` (badge, icon,
-word), `ResultBadge` (a result as a filled tag in its tone's colour, with an icon and a word, below), `PageHeader` (breadcrumb, icon box, title, description, actions), `PageLayout` (a screen in the app shell: its
+word), `ResultBadge` (a result as a filled tag in its tone's colour, with an icon and a word, below), `PageHeader` (breadcrumb, icon box, title, description, actions, and the page's `status` on the actions row), `PageLayout` (a screen in the app shell: its
 `PageHeader`, then its sections, at one width and spacing, below), `PropertyList` (fields of one record),
 `DetailTable` (an item's details as a label and value table, laid out fixed at its container's width, each label
 above its value where the table is narrower than 28rem), `FoldRow` (a list row folding open to a `DetailTable`
@@ -229,6 +229,15 @@ the same width and the same gap under the header, so an app needs no wrapper of 
 takes the content area's width; `width="content"` caps a reading page at 48 rem (`max-w-3xl`) and centres it. The grid
 is `min-w-0`, so a wide table scrolls inside its card instead of widening the page. `data-slot="page-layout"` and
 `data-width` mark the root.
+
+**`PageHeader` `status`.** How fresh the page's data is ("Read 14:02", "Updated 2 Dec"), on the actions row: after the
+actions, in small muted text, pushed to the end with `ms-auto`, so it stays on the right of whatever line it wraps to on
+a phone. With no actions it is alone on that row, on the right. `data-slot="page-header-status"` marks it; without
+`status` the header renders as before.
+
+```tsx
+<PageHeader title={project.name} actions={<Button size="sm" variant="outline">History</Button>} status={`Read ${readAt}`} />
+```
 
 ```tsx
 <PageLayout header={{ title: "Projects", crumbs: [{ label: "Workspace", href: "/" }, { label: "Projects" }] }}>
