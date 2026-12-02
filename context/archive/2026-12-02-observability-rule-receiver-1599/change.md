@@ -1,7 +1,8 @@
 ---
 change_id: observability-rule-receiver-1599
 title: "observability: a rule in the rules file may name its own contact point (issue #1599)"
-status: in_progress
+status: archived
+archived_at: 2026-12-02
 roadmap_item: null
 issue: 1599
 branch: claude/project-thread-42tsh8
@@ -37,3 +38,10 @@ Labels: `enhancement`, `observability`. Package: `foundation/observability` 0.8.
 ## Notes
 
 - Framing: skipped. The issue names the gap, the code path and two fixes; nothing about the problem is in doubt.
+- Delivered by ea3b32b (schema, apply, tests) and 7b2e599 (docs); merged through the pull request that closes #1599.
+
+## Done
+
+- `@softure-ai/observability`: a rule's `notification_settings.receiver` names its own contact point (the file's
+  `receiver` is the default); `grafana apply` checks every named contact point before writing, keeps each rule's
+  receiver and prints a step for it; README and CHANGELOG `## Unreleased`. Released as a patch (0.8.10).

@@ -1,6 +1,6 @@
 ---
 change_id: observability-rule-receiver-1599
-status: in_progress
+status: archived
 ---
 
 # Plan: a rule may name its own contact point (issue #1599)
@@ -33,11 +33,10 @@ observability README (apply bullets, rules file section) and `CHANGELOG.md` `## 
 
 - Option 1 of the research: per-rule receiver, file receiver as the default; no severity map.
 - A rule that names the file's own receiver is accepted (redundant, harmless) and gets no extra step.
-- Release: minor bump is not possible without breaking `^0.8.x` ranges of dependent packages; the coordinator rule
-  applies (patch when a dependent pins `^0.8`), decided at release time.
+- Release: patch (0.8.10), because `@softure-ai/backup` depends on `^0.8.2` and a minor would leave its range.
 
 ## Progress
 
-- [ ] Phase 1: schema, contact point check, body and steps
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: schema, contact point check, body and steps (ea3b32b)
+- [x] Phase 2: docs (7b2e599)
+- [x] Implementation review
