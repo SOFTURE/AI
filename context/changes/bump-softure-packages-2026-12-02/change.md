@@ -1,12 +1,13 @@
 ---
 change_id: bump-softure-packages-2026-12-02
 title: "Bump minimatch and ws past their high advisories"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-e6zspd
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -24,3 +25,7 @@ already installed; the audit (step 3) finds two high advisories in transitive de
 
 ## Notes
 - frame skipped: no product question; the routine names the exact outcome.
+
+## Done
+- `minimatch` 11.0.4 to 11.0.10 (override floor `^11.0.8`) and `ws` 8.22.0 to 8.23.1 in the lockfile; `npm audit`
+  finds no vulnerability and `npx softure-skills doctor --audit` exits 0.

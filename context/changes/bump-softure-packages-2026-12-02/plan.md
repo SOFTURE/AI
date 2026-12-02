@@ -18,4 +18,7 @@ verify with the doctor's audit and the gates.
   typecheck, lint and the tests pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (a486579): `minimatch` override `^11.0.4` to `^11.0.8`, `npm audit fix`: minimatch 11.0.4 to 11.0.10
+  (`@isaacs/nonrecursive-glob-match` 1.0.3 to 1.1.0), ws 8.22.0 to 8.23.1. `npm audit`: 0 vulnerabilities;
+  `doctor --audit` exit 0; doctor exit 0. Gates: typecheck OK, lint OK (ESLint and the language gate); tests in the
+  pre-push hook.
