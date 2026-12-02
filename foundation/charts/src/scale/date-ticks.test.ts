@@ -76,6 +76,77 @@ describe("dateTicks: days", () => {
   });
 });
 
+describe("dateTicks: hours", () => {
+  it("labels 24 hours with whole local hours aligned to the day", () => {
+    // Warsaw is +01:00 in December: 2 December 00:00 local is 1 December 23:00Z.
+    expect(isoTicks("2026-12-01T23:00:00Z", "2026-12-02T22:00:00Z", 4, WARSAW)).toEqual({
+      unit: "hour",
+      step: 6,
+      ticks: ["2026-12-01T23:00:00.000Z", "2026-12-02T05:00:00.000Z", "2026-12-02T11:00:00.000Z", "2026-12-02T17:00:00.000Z"],
+    });
+  });
+
+  it("skips the hour that does not exist in the March DST change", () => {
+    // Warsaw springs from 02:00 (+01:00) to 03:00 (+02:00) at 01:00Z on 2026-03-29: local 00, 01, 03, 04, 05, 06, 07.
+    expect(isoTicks("2026-03-28T23:00:00Z", "2026-03-29T05:00:00Z", 7, WARSAW)).toEqual({
+      unit: "hour",
+      step: 1,
+      ticks: [
+        "2026-03-28T23:00:00.000Z",
+        "2026-03-29T00:00:00.000Z",
+        "2026-03-29T01:00:00.000Z",
+        "2026-03-29T02:00:00.000Z",
+        "2026-03-29T03:00:00.000Z",
+        "2026-03-29T04:00:00.000Z",
+        "2026-03-29T05:00:00.000Z",
+      ],
+    });
+  });
+
+  it("ticks the repeated hour twice in the October DST change", () => {
+    // Warsaw falls back from 03:00 (+02:00) to 02:00 (+01:00) at 01:00Z on 2026-10-25: local 00, 01, 02, 02, 03, 04, 05.
+    expect(isoTicks("2026-10-24T22:00:00Z", "2026-10-25T04:00:00Z", 7, WARSAW)?.ticks).toEqual([
+      "2026-10-24T22:00:00.000Z",
+      "2026-10-24T23:00:00.000Z",
+      "2026-10-25T00:00:00.000Z",
+      "2026-10-25T01:00:00.000Z",
+      "2026-10-25T02:00:00.000Z",
+      "2026-10-25T03:00:00.000Z",
+      "2026-10-25T04:00:00.000Z",
+    ]);
+  });
+
+  it("keeps two-hour ticks on even local hours across the March DST change", () => {
+    // Local 00, (02 does not exist), 04, 06, 08 from 2026-03-28T23:00Z to 2026-03-29T06:00Z.
+    expect(isoTicks("2026-03-28T23:00:00Z", "2026-03-29T06:00:00Z", 4, WARSAW)).toEqual({
+      unit: "hour",
+      step: 2,
+      ticks: ["2026-03-28T23:00:00.000Z", "2026-03-29T02:00:00.000Z", "2026-03-29T04:00:00.000Z", "2026-03-29T06:00:00.000Z"],
+    });
+  });
+
+  it("ticks the whole hours of a half-hour zone", () => {
+    // Kolkata is +05:30: 06:00 and 12:00 local are 00:30Z and 06:30Z.
+    expect(isoTicks("2026-12-02T00:00:00Z", "2026-12-02T12:00:00Z", 2, "Asia/Kolkata")).toEqual({
+      unit: "hour",
+      step: 6,
+      ticks: ["2026-12-02T00:30:00.000Z", "2026-12-02T06:30:00.000Z"],
+    });
+  });
+
+  it("starts at the first whole hour after a start between hours", () => {
+    expect(isoTicks("2026-12-02T08:20:00Z", "2026-12-02T11:45:00Z", 3, WARSAW)).toEqual({
+      unit: "hour",
+      step: 1,
+      ticks: ["2026-12-02T09:00:00.000Z", "2026-12-02T10:00:00.000Z", "2026-12-02T11:00:00.000Z"],
+    });
+  });
+
+  it("stays on days for a week", () => {
+    expect(isoTicks("2026-11-29T23:00:00Z", "2026-12-06T23:00:00Z", 5, WARSAW)?.unit).toBe("day");
+  });
+});
+
 describe("dateTicks: months", () => {
   it("aligns quarters to January and prefers the larger step on a tie", () => {
     // Every 2 months: Mar, May, Jul, Sep, Nov (5); every 3: Apr, Jul, Oct (3). Both are 1 from 4.
@@ -130,8 +201,8 @@ describe("dateTicks: nothing to show", () => {
     expect(dateTicks({ start: new Date(start), end: new Date(end), target, timeZone: WARSAW })).toBeNull();
   });
 
-  it("returns null when no boundary falls inside a short span", () => {
-    expect(dateTicks({ start: new Date("2026-01-01T09:00:00Z"), end: new Date("2026-01-01T15:00:00Z"), target: 4, timeZone: WARSAW })).toBeNull();
+  it("returns null when no whole hour falls inside a short span", () => {
+    expect(dateTicks({ start: new Date("2026-01-01T09:10:00Z"), end: new Date("2026-01-01T09:50:00Z"), target: 4, timeZone: WARSAW })).toBeNull();
   });
 });
 
@@ -145,6 +216,8 @@ describe("formatDateTick", () => {
     ["day", "en-GB", WARSAW, "1 Apr"],
     ["month", "en-US", NEW_YORK, "Mar 2026"],
     ["day", "en-US", NEW_YORK, "Mar 31"],
+    ["hour", "pl-PL", WARSAW, "00:00"],
+    ["hour", "en-US", NEW_YORK, "6:00 PM"],
   ] as const)("labels a %s tick in %s, %s as %s", (unit, locale, timeZone, expected) => {
     expect(formatDateTick(april, unit, { locale, timeZone })).toBe(expected);
   });
