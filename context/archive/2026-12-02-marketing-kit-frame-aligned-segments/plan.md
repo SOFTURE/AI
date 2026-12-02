@@ -33,3 +33,4 @@ The picture, the composition (with a picture) and the draft all read it.
 
 ## Progress
 - [x] Phase 1: frame-aligned segments everywhere (`npx vitest run tools/marketing-kit/src/footage/segment-frames.test.ts`: 20 passed; on the master sources 17 of them fail; marketing-kit suite 2877 passed; typecheck and ESLint clean; local ffmpeg 6.1.1 repro: single and pieces drafts 182 of 182 frames, segments on frames 0/30/61/91/121/152; ffmpeg 7.1.5 on the app's worker image: single draft 182 frames, same colours frame for frame)
+- [x] Fix from CI (ffmpeg 7.1 image): a `pieces` draft drew 178 of 182 frames. Bisected on the app's worker (ffmpeg 7.1.5): the piece graph yields 31 frames but the encode keeps 30 and the stream's length is a frame short, so the join overlaps; `-r 30` on the piece's output keeps every frame (pieces 30/31/30/30/31/30, join 182). Draft piece args state `-r 30`.

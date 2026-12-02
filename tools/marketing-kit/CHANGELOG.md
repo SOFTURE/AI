@@ -11,7 +11,7 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   segment, not at the exact second: the first frame of a segment no longer shows the last segment's zoom, and a
   `card`, `slide` or `push` no longer jumps on its first frame (its outgoing tail was zoomed twice). The draft cuts
   every segment to its film frames, so a long cut no longer drifts from the render by a frame per transition and a
-  `pieces` draft no longer loses frames. New exports: `getSegmentFrames`, `getFrameTime`; `DraftSegmentPlan` gains
+  `pieces` draft no longer loses frames (each piece now states its frame rate at the output: under ffmpeg 7.1 a piece lost its last frame and the join overlapped the next one). New exports: `getSegmentFrames`, `getFrameTime`; `DraftSegmentPlan` gains
   `frame`, `frames` and `streamFrames`. A cut whose segments all start on whole frames renders as before.
 
 ## 0.51.2

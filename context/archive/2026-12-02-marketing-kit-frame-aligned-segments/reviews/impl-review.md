@@ -9,4 +9,6 @@ Verdict: approved (auto).
 | 3 | Stutter and composed-set times moved from 2.167 / 8.167 to 2.166 / 8.166: the old times fell after their frame and showed a frame late. | Warning (bug fixed) | Tests updated with the reason. |
 | 4 | `tests/repo/deploy-workflows.test.ts` fails in this sandbox on master too (no `ssh-keygen`); unrelated. | Suggestion | No change; CI runs it with its tools. |
 
-Plan drift: none. Progress is honest: every criterion has its command and result.
+| 5 | CI's ffmpeg 7.1 job caught a second cause: pieces encoded without an output rate lost their last frame. Fixed with `-r 30` on each piece, measured on the app's worker image. | Critical | Fixed in this change. |
+
+Plan drift: one fix added from CI, recorded in Progress. Progress is honest: every criterion has its command and result.

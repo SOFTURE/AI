@@ -151,7 +151,7 @@ describe("buildFootageDraftPieceArgs", () => {
     const piece = pieces[1] as (typeof pieces)[number];
     const args = pieceArgs(1);
     expect(getGraph(args).at(-1)).toBe(`[j3]trim=start_frame=${String(piece.skipFrames)}:end_frame=${String(piece.skipFrames + piece.frames)},setpts=PTS-STARTPTS[picture]`);
-    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "pieces/p1.mp4"]);
+    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-r", "30", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "pieces/p1.mp4"]);
   });
 
   it("caps every decoder, the graph and the encoder at the given threads", () => {

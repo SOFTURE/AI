@@ -1156,6 +1156,10 @@ export function buildFootageDraftPieceArgs(input: FootageDraftPieceArgsInput): s
     "-map",
     "[picture]",
     "-an",
+    // The piece's frame rate stated at the output: without it, ffmpeg 7.1 encodes a piece whose last frame carries no
+    // duration one frame short and gives it a stream length a frame short, which the join then overlaps.
+    "-r",
+    String(FOOTAGE_FPS),
     "-frames:v",
     String(piece.frames),
     "-c:v",
