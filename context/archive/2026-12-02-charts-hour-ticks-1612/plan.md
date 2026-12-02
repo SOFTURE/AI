@@ -1,6 +1,6 @@
 ---
 change_id: charts-hour-ticks-1612
-status: open
+status: archived
 ---
 
 # Plan: hour ticks for short time spans (issue #1612)
@@ -45,7 +45,7 @@ charts README (Date ticks, LineChart, Limitations) and `CHANGELOG.md` `## Unrele
 
 ## Progress
 
-- [ ] Phase 1: hour ticks and labels
-- [ ] Phase 2: LineChart
-- [ ] Phase 3: docs
-- [ ] Implementation review
+- [x] Phase 1: hour ticks and labels (cb61aed)
+- [x] Phase 2: LineChart (9b34d4f)
+- [x] Phase 3: docs (89e544e)
+- [x] Implementation review

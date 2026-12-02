@@ -1,7 +1,8 @@
 ---
 change_id: charts-hour-ticks-1612
 title: "charts: hour ticks for short time spans in dateTicks and LineChart (issue #1612)"
-status: open
+status: archived
+archived_at: 2026-12-02
 roadmap_item: null
 issue: 1612
 branch: claude/project-thread-rmccdv
@@ -39,3 +40,12 @@ it with a version range (only the example app, through `file:`).
 ## Notes
 
 - Framing: skipped. The issue names the gap, the code path, the proposal and the acceptance.
+- Delivered by cb61aed (hour ticks), 9b34d4f (LineChart) and 89e544e (docs); merged through the pull request that
+  closes #1612.
+
+## Done
+
+- `@softure-ai/charts`: `dateTicks` has hour ticks (1, 2, 3, 6, 12 hours on whole local hours, DST-safe),
+  `formatDateTick` labels them as the locale's short time, `LineChart` labels short spans in hours with dated edges
+  and midnights and shows the time in its default readout, and `LineChartSeries.tone` colours a series by meaning.
+  README and CHANGELOG `## Unreleased`. Released as a minor (0.6.0).
