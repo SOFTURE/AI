@@ -182,6 +182,64 @@ describe("findPolishText on owner fields in JSON", () => {
   });
 });
 
+describe("findPolishText on the alert texts of ops/grafana/rules.json", () => {
+  // Alert mails carry the rule title and annotations; an owner reads them in their own language (issue #1595).
+  const RULES = {
+    folder: { uid: "shop", title: "Alerty sklepu" },
+    receiver: "owner-mail",
+    group: "shop",
+    intervalSeconds: 60,
+    rules: [
+      {
+        uid: "shop-errors",
+        title: "Błędy w sklepie",
+        condition: "C",
+        data: [],
+        for: "0s",
+        annotations: {
+          summary: "Sklep zgłasza błędy przez ostatnie 5 minut",
+          description: "Sprawdź logi, bo klienci nie mogą zapłacić.",
+        },
+        labels: { team: "płatności" },
+      },
+    ],
+  };
+  const TEXT = JSON.stringify(RULES, null, 2);
+  const LINES = TEXT.split("\n");
+  const lineOf = (needle: string): number => LINES.findIndex((line) => line.includes(needle)) + 1;
+
+  it("skips the folder title, rule titles and annotations at the documented path", () => {
+    const withoutLabels = JSON.stringify({ ...RULES, rules: [{ ...RULES.rules[0], labels: {} }] }, null, 2);
+    expect(findPolishText("ops/grafana/rules.json", withoutLabels)).toEqual([]);
+  });
+
+  it("skips them in an app inside a monorepo", () => {
+    const hits = findPolishText("apps/web/ops/grafana/rules.json", TEXT).map((hit) => hit.line);
+    expect(hits).toEqual([lineOf('"team"')]);
+  });
+
+  it("keeps checking labels, the receiver and every other value", () => {
+    const rules = { ...RULES, receiver: "mail właściciela", group: "zgłoszenia" };
+    const text = JSON.stringify(rules, null, 2);
+    const lines = text.split("\n");
+    const lineIn = (needle: string): number => lines.findIndex((line) => line.includes(needle)) + 1;
+    expect(findPolishText("ops/grafana/rules.json", text).map((hit) => hit.line)).toEqual([
+      lineIn('"receiver"'),
+      lineIn('"group"'),
+      lineIn('"team"'),
+    ]);
+  });
+
+  it("checks the same texts in any other JSON file", () => {
+    expect(findPolishText("ops/grafana/dashboard.json", TEXT).length).toBeGreaterThan(1);
+    expect(findPolishText("grafana/rules.json", TEXT).length).toBeGreaterThan(1);
+  });
+
+  it("checks a rules file that does not parse in full", () => {
+    expect(findPolishText("ops/grafana/rules.json", `${TEXT},`).length).toBeGreaterThan(1);
+  });
+});
+
 describe("blankOwnerFieldValues", () => {
   it("empties only the literals whose value is an owner field", () => {
     expect(blankOwnerFieldValues('  "why": "Bez planu nic.", "x": "Bez"', new Set(["Bez planu nic."]))).toBe(

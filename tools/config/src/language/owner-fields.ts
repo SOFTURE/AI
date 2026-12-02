@@ -7,6 +7,8 @@
 // (`list_blocks`), which reads the same entries into `context/state.json`.
 // JSON: the copies of those fields in `context/state.json` (`owner_queue[]`) and the package-update entries of
 // `context/workflow.json` (`routines.packageUpdates.hold[]`, `ownerSteps[]`).
+// Alert texts: `ops/grafana/rules.json`, the one place `@softure-ai/observability` reads an app's alert rules from, holds
+// the folder title, rule titles and annotations Grafana puts into the alert mail the owner reads (issue #1595).
 
 const OWNER_SECTIONS = new Set(["owner decisions and checks", "before the next release", "roadmap handoff"]);
 const OWNER_FIELD_KEYS = ["title", "kind", "why", "what", "steps", "done", "yes", "no", "later", "refs", "origin"];
@@ -92,6 +94,9 @@ function collectStrings(value: unknown, into: Set<string>): void {
   else if (isRecord(value)) for (const item of Object.values(value)) collectStrings(item, into);
 }
 
+// The rules file of `@softure-ai/observability` (`GRAFANA_RULES_PATH` there); config does not depend on it.
+const GRAFANA_RULES_PATH = "ops/grafana/rules.json";
+
 const JSON_OWNER_FIELDS = ["title", "why", "what", "steps", "answers", "refs", "origin"];
 
 function collectOwnerFields(entries: unknown, into: Set<string>): void {
@@ -119,18 +124,37 @@ function parseJson(text: string): unknown {
   }
 }
 
+/** The alert texts of a Grafana rules file: `folder.title`, every rule's `title` and the values of its `annotations`. */
+function collectAlertTexts(data: Record<string, unknown>, into: Set<string>): void {
+  if (isRecord(data.folder) && typeof data.folder.title === "string") into.add(data.folder.title);
+  if (!Array.isArray(data.rules)) return;
+  for (const rule of data.rules) {
+    if (!isRecord(rule)) continue;
+    if (typeof rule.title === "string") into.add(rule.title);
+    collectStrings(rule.annotations, into);
+  }
+}
+
+/** Whether a normalized repo-relative path is `<file>` at the root or inside any folder. */
+function isAtPath(normalized: string, file: string): boolean {
+  return normalized === file || normalized.endsWith(`/${file}`);
+}
+
 /**
- * The owner-field values of `context/state.json` or `context/workflow.json`; `null` for any other file and for a file
- * that does not parse, which is then checked in full.
+ * The owner-field values of `context/state.json` or `context/workflow.json`, and the alert texts of
+ * `ops/grafana/rules.json`; `null` for any other file and for a file that does not parse, which is then checked in
+ * full.
  */
 export function readOwnerFieldValues(path: string, text: string): ReadonlySet<string> | null {
   const normalized = path.replaceAll("\\", "/");
-  const isState = normalized === "context/state.json" || normalized.endsWith("/context/state.json");
-  const isWorkflow = normalized === "context/workflow.json" || normalized.endsWith("/context/workflow.json");
-  if (!isState && !isWorkflow) return null;
+  const isState = isAtPath(normalized, "context/state.json");
+  const isWorkflow = isAtPath(normalized, "context/workflow.json");
+  const isAlertRules = isAtPath(normalized, GRAFANA_RULES_PATH);
+  if (!isState && !isWorkflow && !isAlertRules) return null;
   const data = parseJson(text);
   if (!isRecord(data)) return null;
   const values = new Set<string>();
+  if (isAlertRules) collectAlertTexts(data, values);
   if (isState) collectOwnerFields(data.owner_queue, values);
   const routines = isWorkflow && isRecord(data.routines) ? data.routines.packageUpdates : undefined;
   if (isRecord(routines)) {
