@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.12
 
 - **`integration run` waits for the app's pre-push hook** (#1604). The push of `integration/<name>` (and
   `integration record`'s push of the notes) gets 60 minutes instead of 2: the push runs the app's `pre-push` hook,
