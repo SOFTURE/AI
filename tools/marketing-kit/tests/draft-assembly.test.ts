@@ -131,7 +131,9 @@ describe("buildFootageDraftPieceArgs", () => {
     expect(graph[1]).toBe((single[3] as string).replace("[3:v]", "[1:v]"));
     const a4 = PLANS[3] as DraftSegmentPlan;
     const a3 = PLANS[2] as DraftSegmentPlan;
-    expect(graph[2]).toBe(`[v2][v3]xfade=transition=fade:duration=${String(a4.fade)}:offset=${String(Math.round((a4.start - a3.start) * 1000) / 1000)}[j3]`);
+    // The fade and its offset in whole frames, counted from the piece's first frame.
+    const toSeconds = (frames: number): string => String(Math.round((frames * 1_000_000) / 30) / 1_000_000);
+    expect(graph[2]).toBe(`[v2][v3]xfade=transition=fade:duration=${toSeconds(Math.round(a4.fade * 30))}:offset=${toSeconds(a4.frame - a3.frame)}[j3]`);
     expect(graph.some((part) => part.includes("ass="))).toBe(false);
   });
 
@@ -149,7 +151,7 @@ describe("buildFootageDraftPieceArgs", () => {
     const piece = pieces[1] as (typeof pieces)[number];
     const args = pieceArgs(1);
     expect(getGraph(args).at(-1)).toBe(`[j3]trim=start_frame=${String(piece.skipFrames)}:end_frame=${String(piece.skipFrames + piece.frames)},setpts=PTS-STARTPTS[picture]`);
-    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "pieces/p1.mp4"]);
+    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-r", "30", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "pieces/p1.mp4"]);
   });
 
   it("caps every decoder, the graph and the encoder at the given threads", () => {

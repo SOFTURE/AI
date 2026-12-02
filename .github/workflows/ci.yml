@@ -241,6 +241,12 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
             npx vitest run tools/marketing-kit/src/footage/overlay-shrink.test.ts -t "memory flat" --reporter=verbose
+      # A cut between two frames: the draft (in one run and in pieces) and the picture land every segment on the same
+      # frames under the image's ffmpeg 7.1 too.
+      - name: Check the draft's segment frames under the image's ffmpeg
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
+            npx vitest run tools/marketing-kit/src/footage/segment-frames.test.ts --reporter=verbose
 
   workflows:
     name: actionlint

@@ -224,7 +224,7 @@ describe("the draft with a camera", () => {
     expect(graph[2]).toContain("[2:v]setpts=PTS-STARTPTS,zoompan=z='1.2+(-0.2)*(1-pow(1-min(on/30,1),2))':x='(iw-iw/zoom)*0.5':y='(ih-ih/zoom)*0.3'");
     expect(graph[3]).toContain("[3:v]setpts=PTS-STARTPTS,scale=540:960,setsar=1");
     expect(graph).toContain("[j1][v2]xfade=transition=fade:duration=0.1:offset=5[j2]");
-    expect(graph).toContain("[j2][v3]xfade=transition=fade:duration=0.333:offset=7[j3]");
+    expect(graph).toContain("[j2][v3]xfade=transition=fade:duration=0.333333:offset=7[j3]");
   });
 });
 
@@ -386,7 +386,7 @@ describe("a punch-in over the segment's own zoom", () => {
     // One set per frame of the push-in (frames 0 to 89), none at the framing's start (3 s).
     const sets = [...html.matchAll(/tl\.set\("#picture", \{ scale: [\d.]+ \}, ([\d.]+)\);/g)].map((match) => Number(match[1]));
     expect(sets.filter((t) => t < 3)).toHaveLength(90);
-    expect(sets.filter((t) => t >= 3)).toEqual([8.167]);
+    expect(sets.filter((t) => t >= 3)).toEqual([8.166]);
     // The framing and the stutter keep the punch-in's two tweens from their own scale.
     expect(html).toContain('tl.fromTo("#picture", { scale: 1.45 }, { scale: 1.566, duration: 0.35, ease: "sine.inOut", immediateRender: false }, 3.5);');
     expect(html).toContain('tl.fromTo("#picture", { scale: 1.3 }, { scale: 1.456, duration: 0.35, ease: "sine.inOut", immediateRender: false }, 8.5);');
