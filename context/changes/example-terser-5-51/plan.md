@@ -17,4 +17,7 @@ regenerate the lockfile with `npm install --package-lock-only`, then verify and 
   typecheck and lint pass; CI's example-app job is green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (60032be): scoped override `@node-minify/terser` -> `terser` `^5.51.3` in
+  `examples/next-app/package.json`; `npm install --package-lock-only` moves terser 5.46.0 to 5.51.4, lockfile diff
+  limited to that entry; `npm ci --dry-run` resolves; `npm audit --package-lock-only` no longer lists `terser`;
+  pre-commit typecheck and language gate green.

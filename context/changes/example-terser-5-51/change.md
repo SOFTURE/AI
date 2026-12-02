@@ -1,12 +1,13 @@
 ---
 change_id: example-terser-5-51
 title: "Move the example app's terser to 5.51.4 (issue #1613)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1613
 branch: claude/project-thread-wzpqjr
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -25,3 +26,10 @@ its own; `terser` 5.46.0 is a dev-only dependency reached through `@opennextjs/c
 
 ## Notes
 - frame skipped: no product question; the advisory names the outcome.
+
+## Done
+- `examples/next-app/package.json`: scoped override `"@node-minify/terser": { "terser": "^5.51.3" }`;
+  `examples/next-app/package-lock.json`: `terser` 5.46.0 to 5.51.4, outside GHSA-6jpm-p5cq-9q44.
+- Follow-up: drop the override once an `@node-minify/terser` release inside `@opennextjs/aws`'s range pins a fixed
+  `terser`.
+- No release: the example app is not published.
