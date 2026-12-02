@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-badge-wrap-1609
 title: "theme-notion: a Badge that wraps its text in a narrow container (issue #1609)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1609
 branch: claude/project-thread-6g3yt4
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -30,3 +31,11 @@ break-words` through `className` on each chip as a workaround.
 
 ## Notes
 - frame skipped: the issue names the gap and the prop it wants.
+- Archived 2026-12-02: `Badge` takes `wrap` and ships with tests, a gallery case, README, CHANGELOG and the Design
+  System artifact (v125-126).
+
+## Done
+`Badge` `wrap`: the badge grows in height and wraps its words instead of clipping them on one line (a long word breaks
+inside it), keeping its colours and padding; one line keeps the tag's 20 px; the element carries `data-wrap="true"`.
+Tests, gallery case, fixture, visual baselines, README, CHANGELOG `Unreleased`, the Design System artifact (v125-126).
+An app drops its `h-auto min-h-5 whitespace-normal break-words` workaround for `wrap`.

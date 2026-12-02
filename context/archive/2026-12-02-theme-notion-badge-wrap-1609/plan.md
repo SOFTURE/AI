@@ -29,5 +29,15 @@
 - Released with #1607 and #1610 as theme-notion 0.46.0 (minor: a new prop, nothing breaks).
 
 ## Progress
-- [ ] Phase 1: wrap prop (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: wrap prop (TDD) (01c1795; red first: `npx vitest run themes/theme-notion/tests/ui/badge.test.tsx` 8 of 58
+  failed with no `wrap`; then the upstream guard failed until the badge deltas named the new const, signature,
+  `data-wrap` and class merge; after: `npx vitest run themes/theme-notion tests/repo` 114 files, 2592 passed, 81 skipped
+  (the deploy-workflows suite needed `openssh-client` in the container); `notion-slots.json` by `UPDATE_FIXTURES=1`;
+  the four `gallery.png` baselines regenerated in Chromium 1243; Chromium check of the `Badge[wrap]` case at 120 px,
+  light and dark: the tag grows to 62 px on three lines and the secondary badge to 54 px, `scrollWidth` equals
+  `clientWidth` (nothing clipped), no console error; `npm run typecheck`, ESLint, the language gate and `npm run build`
+  pass)
+- [x] Phase 2: Design System artifact (version 125-126: `Badge` in `bundle.js` patched to take `wrap` (classes and
+  `data-wrap`), `min-h-5` and `wrap-anywhere` appended to `bundle.css` as a trailing `@layer utilities{}`, `wrap` in
+  `index.d.ts`, a wrapping example and a note on the Badge card, `lastChange` in the index; checked in Chromium: the
+  card's wrapped tag is 62 px high with nothing clipped, a plain tag stays 20 px, no console error)
