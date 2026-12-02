@@ -1,12 +1,13 @@
 ---
 change_id: config-language-grafana-rules-1595
 title: "config: the language gate skips the owner-facing alert texts of ops/grafana/rules.json (issue #1595)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1595
 branch: claude/project-thread-n5d4gq
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -35,3 +36,11 @@ The gate lives in `tools/config/src/language/`; #1590 added the same kind of str
 
 - Framing: skipped. The issue names the conflict, the evidence and three proposals; option 2 (the gate) is the one
   that keeps the single path #1589 set out.
+- Archived 2026-12-02: the gate skips the alert texts of the rules file, with tests, README and CHANGELOG under
+  Unreleased.
+
+## Done
+`softure-check-language` skips the alert texts of `ops/grafana/rules.json` (folder `title`, rule `title`,
+`annotations`), so an owner-language rules file stays at the path `@softure-ai/observability` documents. Every
+other value stays checked. Tests, README, CHANGELOG under `## Unreleased`; ships in the next `@softure-ai/config`
+release.

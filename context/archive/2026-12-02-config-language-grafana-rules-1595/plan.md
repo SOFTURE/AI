@@ -1,6 +1,6 @@
 ---
 change_id: config-language-grafana-rules-1595
-status: planned
+status: archived
 ---
 
 # Plan: owner-language alert texts in ops/grafana/rules.json pass the language gate (issue #1595)
@@ -31,5 +31,6 @@ Files: `tools/config/src/language/owner-fields.ts`, `tools/config/tests/pl/owner
 
 ## Progress
 
-- [ ] Phase 1: skip the alert texts
-- [ ] Phase 2: README and CHANGELOG
+- [x] Phase 1: skip the alert texts, b4f0a40
+- [x] Phase 2: README and CHANGELOG, 63d5803
+- [x] Implementation review: approved
