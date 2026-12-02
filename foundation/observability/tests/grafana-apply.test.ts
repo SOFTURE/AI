@@ -122,6 +122,60 @@ describe("applyGrafanaResources", () => {
     ]);
   });
 
+  it("keeps a rule's own contact point, checks every contact point and names the rule in the steps", async () => {
+    const noResolved = { ...WORKER, notification_settings: { receiver: "owner-mail-no-resolved", repeat_interval: "4h" } };
+    const quiet = { ...WEB, uid: "web-warn", title: "Web warnings", notification_settings: { receiver: "grafana-only" } };
+    const same = { ...WEB, notification_settings: { receiver: "owner-mail" } };
+    const rules: GrafanaRulesFile = { ...RULES, rules: [same, noResolved, quiet] };
+    const grafana = createFakeGrafana({ contactPoints: ["owner-mail", "owner-mail-no-resolved", "grafana-only"] });
+
+    const result = await applyGrafanaResources({ url: URL_BASE, token: TOKEN, rules, commit: true, fetch: grafana.fetch });
+
+    expect(result).toEqual({
+      kind: "applied",
+      steps: [
+        'folder "Shop alerts" (shop-alerts): created',
+        'rule group "shop": replaced (add web-silent, worker-silent, web-warn), 3 rules active, notifying "owner-mail"',
+        `rule "${WORKER.title}" (worker-silent): notifications to "owner-mail-no-resolved"; repeat every 4h`,
+        'rule "Web warnings" (web-warn): notifications to "grafana-only"',
+      ],
+    });
+    expect(grafana.calls.filter((call) => call.path.startsWith("/api/v1/provisioning/contact-points")).map((call) => call.path)).toEqual([
+      "/api/v1/provisioning/contact-points?name=owner-mail",
+      "/api/v1/provisioning/contact-points?name=owner-mail-no-resolved",
+      "/api/v1/provisioning/contact-points?name=grafana-only",
+    ]);
+    const put = grafana.calls.find((call) => call.method === "PUT");
+    const sentRules = (put?.body as { rules: { uid: string; notification_settings: unknown }[] }).rules;
+    expect(sentRules.map((rule) => [rule.uid, rule.notification_settings])).toEqual([
+      ["web-silent", { receiver: "owner-mail" }],
+      ["worker-silent", { receiver: "owner-mail-no-resolved", repeat_interval: "4h" }],
+      ["web-warn", { receiver: "grafana-only" }],
+    ]);
+  });
+
+  it("refuses without writing and names every missing contact point a rule names", async () => {
+    const noResolved = { ...WORKER, notification_settings: { receiver: "owner-mail-no-resolved" } };
+    const quiet = { ...WEB, notification_settings: { receiver: "grafana-only" } };
+    const grafana = createFakeGrafana({ contactPoints: ["owner-mail"] });
+
+    const result = await applyGrafanaResources({
+      url: URL_BASE,
+      token: TOKEN,
+      rules: { ...RULES, rules: [quiet, noResolved] },
+      commit: true,
+      fetch: grafana.fetch,
+    });
+
+    expect(result).toEqual({
+      kind: "refused",
+      steps: [],
+      problem:
+        'contact points "grafana-only", "owner-mail-no-resolved" do not exist in Grafana; create them there first (they are never created here)',
+    });
+    expect(grafana.calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
   it("names every timing a rule overrides", async () => {
     const tuned = { ...WEB, notification_settings: { group_wait: "10s", group_interval: "1m", repeat_interval: "12h" } };
     const grafana = createFakeGrafana({ contactPoints: ["owner-mail"] });

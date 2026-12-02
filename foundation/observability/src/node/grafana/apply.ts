@@ -41,8 +41,8 @@ export const DASHBOARD_MESSAGE = "Applied by softure-observability";
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 /**
- * Applies a rules file (and a dashboard) to Grafana: creates the folder when it is missing, refuses when the
- * contact point does not exist, replaces the rule group in one `PUT` and upserts the dashboard. Without `commit`
+ * Applies a rules file (and a dashboard) to Grafana: creates the folder when it is missing, refuses when a
+ * contact point the file names does not exist, replaces the rule group in one `PUT` and upserts the dashboard. Without `commit`
  * it only reads.
  */
 export async function applyGrafanaResources(options: ApplyGrafanaOptions): Promise<GrafanaApplyResult> {
@@ -59,17 +59,18 @@ export async function applyGrafanaResources(options: ApplyGrafanaOptions): Promi
       return failed(steps, describeFailure("GET", folderPath, folder));
     }
 
-    const contactPath = `/api/v1/provisioning/contact-points?name=${encodeURIComponent(rules.receiver)}`;
-    const contacts = await client.request("GET", contactPath);
-    if (contacts.status !== 200) {
-      return failed(steps, describeFailure("GET", "/api/v1/provisioning/contact-points", contacts));
+    const missingContactPoints: string[] = [];
+    for (const name of listContactPoints(rules)) {
+      const contacts = await client.request("GET", `/api/v1/provisioning/contact-points?name=${encodeURIComponent(name)}`);
+      if (contacts.status !== 200) {
+        return failed(steps, describeFailure("GET", "/api/v1/provisioning/contact-points", contacts));
+      }
+      if (!hasContactPoint(contacts.body, name)) {
+        missingContactPoints.push(name);
+      }
     }
-    if (!hasContactPoint(contacts.body, rules.receiver)) {
-      return {
-        kind: "refused",
-        steps,
-        problem: `contact point "${rules.receiver}" does not exist in Grafana; create it there first (it is never created here)`,
-      };
+    if (missingContactPoints.length > 0) {
+      return { kind: "refused", steps, problem: describeMissingContactPoints(missingContactPoints) };
     }
 
     const groupPath = `/api/v1/provisioning/folder/${encodeURIComponent(rules.folder.uid)}/rule-groups/${encodeURIComponent(rules.group)}`;
@@ -129,8 +130,8 @@ export async function applyGrafanaResources(options: ApplyGrafanaOptions): Promi
 }
 
 /**
- * The body of the rule group `PUT`: every rule notifies the file's receiver (with its own grouping and timings, when it
- * sets them) and sits in its folder and group.
+ * The body of the rule group `PUT`: every rule notifies its own receiver or the file's (with its own grouping and
+ * timings, when it sets them) and sits in its folder and group.
  */
 export function buildRuleGroupBody(rules: GrafanaRulesFile, paused: boolean): Record<string, unknown> {
   return {
@@ -142,19 +143,21 @@ export function buildRuleGroupBody(rules: GrafanaRulesFile, paused: boolean): Re
       folderUID: rules.folder.uid,
       ruleGroup: rules.group,
       isPaused: paused || rule["isPaused"] === true,
-      notification_settings: { ...rule.notification_settings, receiver: rules.receiver },
+      notification_settings: { ...rule.notification_settings, receiver: rule.notification_settings?.receiver ?? rules.receiver },
     })),
   };
 }
 
-/** One step per rule whose notifications differ from Grafana's default grouping and timings. */
+/** One step per rule whose notifications differ from the file's receiver and Grafana's default grouping and timings. */
 function describeNotificationOverrides(rules: GrafanaRulesFile): string[] {
   return rules.rules.flatMap((rule) => {
     const settings = rule.notification_settings;
     if (settings === undefined) {
       return [];
     }
+    const hasOwnReceiver = settings.receiver !== undefined && settings.receiver !== rules.receiver;
     const parts = [
+      hasOwnReceiver ? `to "${settings.receiver ?? ""}"` : undefined,
       settings.group_by === undefined ? undefined : `grouped by ${settings.group_by.join(", ")}`,
       settings.group_wait === undefined ? undefined : `first after ${settings.group_wait}`,
       settings.group_interval === undefined ? undefined : `new alerts every ${settings.group_interval}`,
@@ -232,6 +235,20 @@ function describeGroupChange(rules: GrafanaRulesFile, existingUids: readonly str
   const state = paused ? "paused" : "active";
   const verb = isCommit ? "replaced" : "will be replaced";
   return `rule group "${rules.group}": ${verb} (${parts.join("; ")}), ${String(wanted.length)} ${wanted.length === 1 ? "rule" : "rules"} ${state}, notifying "${rules.receiver}"`;
+}
+
+/** Every contact point the file names, the file's own first, each once. */
+function listContactPoints(rules: GrafanaRulesFile): string[] {
+  const names = [rules.receiver, ...rules.rules.flatMap((rule) => rule.notification_settings?.receiver ?? [])];
+  return [...new Set(names)];
+}
+
+function describeMissingContactPoints(names: readonly string[]): string {
+  if (names.length === 1) {
+    return `contact point "${names[0] ?? ""}" does not exist in Grafana; create it there first (it is never created here)`;
+  }
+  const quoted = names.map((name) => `"${name}"`).join(", ");
+  return `contact points ${quoted} do not exist in Grafana; create them there first (they are never created here)`;
 }
 
 function hasContactPoint(body: unknown, name: string): boolean {

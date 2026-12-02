@@ -63,7 +63,21 @@ describe("parseGrafanaRulesFile", () => {
     expect(parsed.isValid && parsed.value.rules[0]?.notification_settings).toEqual(settings);
   });
 
-  it("refuses a receiver, an unknown key, an empty or repeated group_by and a bad duration in a rule's settings", () => {
+  it("keeps a rule's own receiver", () => {
+    const rule = {
+      ...buildServiceSilentRule({ service: SERVICE, datasourceUid: "prom" }),
+      notification_settings: { receiver: "owner-mail-no-resolved", repeat_interval: "4h" },
+    };
+
+    const parsed = parseGrafanaRulesFile(validFile({ rules: [rule] }));
+
+    expect(parsed.isValid && parsed.value.rules[0]?.notification_settings).toEqual({
+      receiver: "owner-mail-no-resolved",
+      repeat_interval: "4h",
+    });
+  });
+
+  it("refuses an empty receiver, an unknown key, an empty or repeated group_by and a bad duration in a rule's settings", () => {
     const rule = buildServiceSilentRule({ service: SERVICE, datasourceUid: "prom" });
     const withSettings = (uid: string, notification_settings: Record<string, unknown>): Record<string, unknown> => ({
       ...rule,
@@ -74,7 +88,7 @@ describe("parseGrafanaRulesFile", () => {
     const parsed = parseGrafanaRulesFile(
       validFile({
         rules: [
-          withSettings("a", { receiver: "someone-else", group_by: ["service_name"] }),
+          withSettings("a", { receiver: "", group_by: ["service_name"] }),
           withSettings("b", { groupBy: ["service_name"] }),
           withSettings("c", { group_by: [] }),
           withSettings("d", { group_by: ["service_name", "service_name"] }),
@@ -86,8 +100,8 @@ describe("parseGrafanaRulesFile", () => {
     expect(parsed).toEqual({
       isValid: false,
       problems: [
-        "rules.0.notification_settings: the file's receiver notifies every rule; a rule cannot name its own receiver",
-        'rules.1.notification_settings: unknown key "groupBy"; a rule takes group_by, group_wait, group_interval and repeat_interval',
+        "rules.0.notification_settings.receiver: a rule's receiver names a contact point",
+        'rules.1.notification_settings: unknown key "groupBy"; a rule takes receiver, group_by, group_wait, group_interval and repeat_interval',
         "rules.2.notification_settings.group_by: group_by names at least one label",
         'rules.3.notification_settings.group_by: label "service_name" is listed twice',
         'rules.4.notification_settings.repeat_interval: "4 hours" is not a duration like 30s, 5m or 4h',
