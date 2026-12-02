@@ -19,7 +19,7 @@ Files: `foundation/charts/src/scale/date-ticks.ts`, `src/scale/time-zone.ts`, `s
   `getZonedHour(instant, timeZone)` (the wall clock's hour and whether it is a whole hour). Hour ticks: from the
   start rounded down to the whole minute, walk real hours from the first whole local hour; re-snap to the whole
   local hour when an offset change is not a whole hour; keep `hour % step === 0`.
-- Label: `{ hour: "2-digit", minute: "2-digit" }` (the locale's hour cycle).
+- Label: `{ timeStyle: "short" }` (the locale's own hour cycle: `06:00` in `pl-PL`, `6:00 AM` in `en-US`).
 
 ## Phase 2: LineChart
 

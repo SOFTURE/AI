@@ -3,6 +3,7 @@
 // propagates.
 
 const MS_PER_DAY = 86_400_000;
+const MS_PER_HOUR = 3_600_000;
 
 /** A calendar date: month 1-12, day 1-31. */
 export interface CalendarDate {
@@ -44,6 +45,23 @@ function getWallClock(instant: number, timeZone: string): number {
 /** The zone's offset from UTC at an instant, in milliseconds (positive east of Greenwich). */
 function getOffset(instant: number, timeZone: string): number {
   return getWallClock(Math.floor(instant / 1000) * 1000, timeZone) - Math.floor(instant / 1000) * 1000;
+}
+
+/** The hour of an instant on a zone's wall clock. */
+export interface ZonedHour {
+  /** 0-23. */
+  readonly hour: number;
+  /** Milliseconds since the whole local hour: 0 on the hour. */
+  readonly sinceHourMs: number;
+}
+
+/** The local hour of an instant in a zone, and how far past the whole hour it is. */
+export function getZonedHour(instant: Date, timeZone: string): ZonedHour {
+  const time = instant.getTime();
+  // The wall clock has whole seconds; the instant's milliseconds are added back.
+  const wall = getWallClock(time, timeZone) + (((time % 1000) + 1000) % 1000);
+  const sinceDayMs = ((wall % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY;
+  return { hour: Math.floor(sinceDayMs / MS_PER_HOUR), sinceHourMs: sinceDayMs % MS_PER_HOUR };
 }
 
 /** The calendar date of an instant in a zone. */
