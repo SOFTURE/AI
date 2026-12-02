@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.6.0
 
 - A soft pull to refresh: `useTransitionRefresh(refresh)` in `@softure-ai/pwa/react` runs a refresh that updates React
   state (a Next.js app's `router.refresh`) in a transition and returns a stable `() => Promise<void>` that settles once
