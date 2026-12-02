@@ -25,8 +25,13 @@ function assertSafe(kind: "ref" | "remote", value: string): void {
   if (!isSafe) throw new Error(`git: refusing the ${kind} ${JSON.stringify(value)}.`);
 }
 
-/** One network command (fetch, push, ls-remote): git itself has no connect or transfer limit. */
+/** One network read (fetch, ls-remote): git itself has no connect or transfer limit. */
 const NETWORK_TIMEOUT_MS = 2 * 60_000;
+/**
+ * One push. A push runs the app's own `pre-push` hook first, which may run its whole unit suite (about 20 minutes in a
+ * cloud container), so it gets far longer than a read; the limit only ends a push that hangs.
+ */
+const PUSH_TIMEOUT_MS = 60 * 60_000;
 const MAX_REASON_LENGTH = 200;
 
 function runGit(cwd: string, args: string[], input?: string, timeoutMs?: number): string {
@@ -60,8 +65,8 @@ interface GitFailure {
  * `fatal:` line, else the last line that is not a hint, with any `//user:secret@` of a remote URL masked; a lost race is a non-fast-forward
  * refusal, so a fresh fetch and another push can succeed.
  */
-function readFailure(error: { signal: string | null; stderr?: unknown }): GitFailure {
-  if (typeof error.signal === "string") return { reason: `git gave no answer within ${String(NETWORK_TIMEOUT_MS / 1000)} s`, isRace: false };
+function readFailure(error: { signal: string | null; stderr?: unknown }, timeoutMs: number): GitFailure {
+  if (typeof error.signal === "string") return { reason: describeTimeout(timeoutMs), isRace: false };
   const stderr = typeof error.stderr === "string" ? error.stderr : Buffer.isBuffer(error.stderr) ? error.stderr.toString("utf8") : "";
   const lines = stderr.split("\n").map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("hint:"));
   const line =
@@ -75,16 +80,24 @@ function readFailure(error: { signal: string | null; stderr?: unknown }): GitFai
   };
 }
 
+/** Why a git killed at its time limit failed; a push names the app's pre-push hook, which is what usually took so long. */
+function describeTimeout(timeoutMs: number): string {
+  if (timeoutMs === PUSH_TIMEOUT_MS) {
+    return `git push gave no answer within ${String(PUSH_TIMEOUT_MS / 60_000)} min (the app's pre-push hook runs first)`;
+  }
+  return `git gave no answer within ${String(timeoutMs / 1000)} s`;
+}
+
 /** What a fetch or push to the remote did: done, or refused with git's reason. */
 export type GitRemoteResult = { readonly ok: true } | ({ readonly ok: false } & GitFailure);
 
 /** Runs a network git command and reports its failure as a value, for steps whose failure the caller handles. */
-function tryRemoteGit(cwd: string, args: string[]): GitRemoteResult {
+function tryRemoteGit(cwd: string, args: string[], timeoutMs: number): GitRemoteResult {
   try {
-    runGit(cwd, args, undefined, NETWORK_TIMEOUT_MS);
+    runGit(cwd, args, undefined, timeoutMs);
     return { ok: true };
   } catch (error) {
-    if (isGitFailure(error)) return { ok: false, ...readFailure(error) };
+    if (isGitFailure(error)) return { ok: false, ...readFailure(error, timeoutMs) };
     throw error;
   }
 }
@@ -104,7 +117,7 @@ function tryGit(cwd: string, args: string[]): boolean {
 export function fetchIntegrationNotes(cwd: string, remote: string, notesRef: string): GitRemoteResult {
   assertSafe("remote", remote);
   assertSafe("ref", notesRef);
-  const fetched = tryRemoteGit(cwd, ["fetch", "--quiet", "--no-tags", "--", remote, `+${notesRef}:${notesRef}`]);
+  const fetched = tryRemoteGit(cwd, ["fetch", "--quiet", "--no-tags", "--", remote, `+${notesRef}:${notesRef}`], NETWORK_TIMEOUT_MS);
   // A remote with no notes yet answered: there is nothing to fetch, which is not a failure to reach it.
   if (!fetched.ok && /couldn't find remote ref/i.test(fetched.reason)) return { ok: true };
   return fetched;
@@ -138,7 +151,7 @@ export function writeNoteText(cwd: string, notesRef: string, sha: string, text: 
 export function pushIntegrationNotes(cwd: string, remote: string, notesRef: string): GitRemoteResult {
   assertSafe("remote", remote);
   assertSafe("ref", notesRef);
-  return tryRemoteGit(cwd, ["push", "--quiet", "--", remote, `${notesRef}:${notesRef}`]);
+  return tryRemoteGit(cwd, ["push", "--quiet", "--", remote, `${notesRef}:${notesRef}`], PUSH_TIMEOUT_MS);
 }
 
 export type RemoteRef = { kind: "absent" } | { kind: "at"; sha: string } | { kind: "unreachable"; reason: string };
@@ -151,7 +164,7 @@ export function readRemoteRef(cwd: string, remote: string, ref: string): RemoteR
   try {
     listed = runGit(cwd, ["ls-remote", "--refs", "--", remote, ref], undefined, NETWORK_TIMEOUT_MS);
   } catch (error) {
-    if (isGitFailure(error)) return { kind: "unreachable", reason: readFailure(error).reason };
+    if (isGitFailure(error)) return { kind: "unreachable", reason: readFailure(error, NETWORK_TIMEOUT_MS).reason };
     throw error;
   }
   const sha = listed.split("\n").find((entry) => entry.endsWith(`\t${ref}`))?.split("\t")[0];
@@ -163,7 +176,7 @@ export function pushCommitToRef(cwd: string, remote: string, sha: string, ref: s
   assertSafe("remote", remote);
   assertSafe("ref", sha);
   assertSafe("ref", ref);
-  return tryRemoteGit(cwd, ["push", "--quiet", "--", remote, `${sha}:${ref}`]);
+  return tryRemoteGit(cwd, ["push", "--quiet", "--", remote, `${sha}:${ref}`], PUSH_TIMEOUT_MS);
 }
 
 /** The full SHA of the commit `ref` names, or null. */
@@ -181,7 +194,7 @@ export function resolveSha(cwd: string, ref: string): string | null {
 export function fetchMainBranch(cwd: string, remote: string, main: string): GitRemoteResult {
   assertSafe("remote", remote);
   assertSafe("ref", main);
-  return tryRemoteGit(cwd, ["fetch", "--quiet", "--no-tags", "--", remote, `+refs/heads/${main}:${toTrackingRef(remote, main)}`]);
+  return tryRemoteGit(cwd, ["fetch", "--quiet", "--no-tags", "--", remote, `+refs/heads/${main}:${toTrackingRef(remote, main)}`], NETWORK_TIMEOUT_MS);
 }
 
 /**

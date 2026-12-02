@@ -160,6 +160,8 @@ export async function runIntegration(options: RunOptions): Promise<RunResult> {
   if (current.kind === "at") {
     options.log(`${ref} already points at ${options.sha.slice(0, 8)}: waiting for that run`);
   } else {
+    // The push runs the app's pre-push hook first, which can take many minutes with nothing else printed.
+    options.log(`pushing ${options.sha.slice(0, 8)} to ${ref} (the app's pre-push hook runs first)`);
     const pushed = pushCommitToRef(options.cwd, options.remote, options.sha, ref);
     if (!pushed.ok) return { kind: "push-failed", ref, reason: pushed.reason };
     options.log(`pushed ${options.sha.slice(0, 8)} to ${ref}: waiting for the result note`);
