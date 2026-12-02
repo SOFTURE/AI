@@ -61,7 +61,8 @@ mark.
   the app's `handle` answer where to go; a signed-out user goes to sign-in and comes back with the link and text (§4,
   "Share target").
 - **Pull down to refresh** in the installed app, where the browser has none (`usePullToRefresh`, §4, "Pull to
-  refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`).
+  refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`). In a Next.js app it
+  refreshes in place (`useTransitionRefresh(() => router.refresh())`) instead of reloading the page.
 - **`useIsOnline()`** over `navigator.onLine` (the server render counts as online).
 - **Clearing the device on sign-out**: a registry of what the device keeps for the signed-in user
   (`registerDeviceData`, for the app and its modules) and `clearDeviceData()`, which clears every part and the pages
@@ -324,6 +325,27 @@ own overscroll and moves the indicator by half the finger's move, up to `maxPx` 
 until a returned promise settles; a failure goes to `onError` (`console.error` by default) and the indicator goes back
 to idle. Without React, `watchPullToRefresh({ onChange, onRefresh, … })` is the same gesture and returns `stop()`.
 
+A reload shows the whole page again behind the app's launch screen. A Next.js app refreshes in place instead: the
+server components of the route are read again while the page stays on screen, and the chip spins until the new data
+has committed. `useTransitionRefresh(refresh)` runs `refresh` in a React transition and returns a stable
+`() => Promise<void>` that settles when the transition has committed (a throw rejects, an unmount resolves):
+
+```tsx
+"use client";
+import { usePullToRefresh, useTransitionRefresh } from "@softure-ai/pwa/react";
+import { PullToRefresh } from "@softure-ai/theme-notion";
+import { useRouter } from "next/navigation";
+export function AppPullToRefresh({ messages }: { messages: PwaMessages }) {
+  const router = useRouter();
+  const onRefresh = useTransitionRefresh(() => {
+    router.refresh();
+  });
+  return <PullToRefresh {...usePullToRefresh({ onRefresh })} {...messages.pullToRefresh} />;
+}
+```
+
+A soft refresh does not take a new build that waits: the update prompt (`useServiceWorkerUpdate`) does.
+
 ### Share target
 
 An installed app on Android appears in the system share sheet. One options object goes to both the manifest and the
@@ -435,6 +457,8 @@ refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch sc
 - `usePullToRefresh({ isEnabled, onRefresh, onError, thresholdPx, maxPx, resistance })` and
   `watchPullToRefresh({ onChange, onRefresh, onError, thresholdPx, maxPx, resistance, target, getScrollTop, isBlocked })`:
   the event target, the page's scroll and the blocked check are injectable for tests.
+- `useTransitionRefresh(refresh)`: a stable `() => Promise<void>` for `onRefresh` that runs `refresh` in a transition and
+  settles once it has committed.
 - `extraOrigins`: the worker's extension point for another origin with its own cache.
 - `@softure-ai/pwa/testing`: `FakeWorkerScope` (caches in memory, a network the test answers per URL with `route`,
   `dispatchLifecycle`, `dispatchFetch`, `dispatchMessage`), `answer` (a response with the browser's `type` and
