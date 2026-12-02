@@ -31,6 +31,7 @@ import {
   AvatarGroupCount,
   AvatarImage,
   Badge,
+  Board,
   Breadcrumb,
   BreadcrumbEllipsis,
   BreadcrumbItem,
@@ -2004,6 +2005,27 @@ const NOTION_CASES: readonly GalleryCase[] = [
             </SortableItem>
           ))}
         </SortableList>
+      ),
+    }),
+  ),
+  ...(["scroll", "stack"] as const).map(
+    (layout): GalleryCase => ({
+      name: `Board[layout=${layout}]`,
+      component: "Board",
+      root: '[data-slot="board"]',
+      render: () => (
+        <Board
+          label="Plan"
+          layout={layout}
+          columns={[
+            { id: "backlog", label: "Backlog", items: ["copy", "pricing"] },
+            { id: "next", label: "Next", items: ["launch"] },
+            { id: "ordered", label: "Ordered", items: [], accepts: () => false },
+          ]}
+          onMove={() => undefined}
+          renderCard={(id) => <span className="font-medium">{id}</span>}
+          className="w-[42rem]"
+        />
       ),
     }),
   ),

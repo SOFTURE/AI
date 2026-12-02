@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Board` (#1607): a Kanban board whose cards move inside a column and between columns, by a long press on a touch
+  screen, a mouse or the keyboard (up and down inside the column, left and right to the next column that takes the
+  card), with the card shown in its target column during the drag. `onMove({ id, fromColumn, toColumn, fromIndex,
+  toIndex })` on a drop and `applyBoardMove` for the new order; a column refuses cards with `accepts(id, fromColumn)`
+  or is read-only with `disabled`; screen-reader announcements name the target column (`messages.board`);
+  `SortableHandle` and `SortableActivator` work inside a card; `layout="stack"` stacks the columns below `md`, and the
+  default row scrolls inside the board, never the page. Migration: none; an app that moves cards with its own dnd-kit
+  wiring or a "Move to…" menu can use `Board`.
+
 ## 0.45.0
 
 - `PullToRefresh`: the pull down to refresh of an installed app on `@softure-ai/pwa` (its `usePullToRefresh`), where

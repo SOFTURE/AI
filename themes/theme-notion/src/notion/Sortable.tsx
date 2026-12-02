@@ -24,12 +24,14 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
 import { Slot } from "radix-ui";
-import { createContext, useContext, useId, useCallback, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { useContext, useId, useCallback, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 
 import { en as messages } from "../messages/en.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
+import { SortableItemContext, SortableListContext, type SortableItemBinding } from "../lib/sortable-context.js";
+import { assignRef, fillAnnouncement, getRowBinding, splitListeners } from "../lib/sortable-helpers.js";
 
 // What a screen reader hears while a row moves. `{item}` is the row's label, `{position}` and `{total}` its place.
 export interface SortableAnnouncements {
@@ -87,45 +89,11 @@ const HANDLE_MOUSE_DISTANCE = 4;
 // The row follows the pointer up and down only.
 const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
-function fillAnnouncement(template: string, values: Readonly<Record<string, string | number>>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
-}
-
-function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
-  if (typeof ref === "function") ref(node);
-  else if (ref) ref.current = node;
-}
-
 // A row's group travels in the drag data; dnd-kit types that data loosely, so it is read as unknown.
 function readGroup(data: unknown): string | undefined {
   if (typeof data !== "object" || data === null || !("group" in data)) return undefined;
   return typeof data.group === "string" ? data.group : undefined;
 }
-
-type SortableListeners = ReturnType<typeof useSortable>["listeners"];
-
-// The keyboard sensor binds `onKeyDown`; the pointer sensors bind the rest.
-function splitListeners(listeners: SortableListeners): { keyboard: SortableListeners; pointer: SortableListeners } {
-  const entries = Object.entries(listeners ?? {});
-  return {
-    keyboard: Object.fromEntries(entries.filter(([name]) => name === "onKeyDown")),
-    pointer: Object.fromEntries(entries.filter(([name]) => name !== "onKeyDown")),
-  };
-}
-
-interface SortableListContextValue {
-  readonly dragBy: SortableDragBy;
-  readonly isDisabled: boolean;
-}
-
-const SortableListContext = createContext<SortableListContextValue>({ dragBy: "row", isDisabled: false });
-
-interface SortableItemBinding extends Pick<ReturnType<typeof useSortable>, "attributes" | "listeners" | "setActivatorNodeRef"> {
-  readonly dragBy: SortableDragBy;
-  readonly isDisabled: boolean;
-}
-
-const SortableItemContext = createContext<SortableItemBinding | null>(null);
 
 // A list whose rows are reordered by dragging: a long press lifts a row on a touch screen (a swipe before the hold
 // still scrolls, a tap still activates the row), a mouse drags it, the keyboard picks it up with Space or Enter and
@@ -249,15 +217,8 @@ export interface SortableItemProps extends ComponentProps<"li"> {
 }
 
 // The lifted row floats on `accent-strong` with `shadow-menu`, above its siblings; `data-dragging` marks it.
-const SORTABLE_ITEM =
+const SORTABLE_ITEM_CLASSES =
   "group/sortable-item rounded-md bg-background outline-none touch-manipulation select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:bg-accent-strong data-[dragging]:shadow-menu";
-
-// The drag props the row element itself carries.
-function getRowBinding(binding: SortableItemBinding) {
-  if (binding.isDisabled || binding.dragBy === "handle") return {};
-  if (binding.dragBy === "activator") return { ...binding.attributes, ...splitListeners(binding.listeners).keyboard };
-  return { ...binding.attributes, ...binding.listeners };
-}
 
 // One row of a `SortableList`. In `row` mode the row itself is the drag target and is focusable; in `handle` mode a
 // `SortableHandle` inside it is; in `activator` mode a `SortableActivator` takes the press and the row the keyboard.
@@ -293,7 +254,7 @@ export function SortableItem({ id, group, disabled, className, style, children, 
         data-group={group}
         data-disabled={isDisabled ? "" : undefined}
         data-dragging={isDragging ? "" : undefined}
-        className={cn(SORTABLE_ITEM, className)}
+        className={cn(SORTABLE_ITEM_CLASSES, className)}
         style={{ ...style, transform: CSS.Translate.toString(transform), transition }}
         {...props}
         {...getRowBinding(binding)}
