@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **A rule may name its own contact point.** A rule's `notification_settings.receiver` in the rules file names the
+  contact point that rule notifies; the file's `receiver` stays required and notifies every rule that names none.
+  `grafana apply` checks that every contact point the file names exists and refuses, naming each missing one, before
+  it writes anything; it keeps each rule's receiver in the `PUT` and prints a step for a rule that notifies another
+  contact point than the file's. Notification policies stay untouched. A file whose rules name no receiver applies as
+  before.
+  - Migrate: nothing. An app that kept rule receivers beside the file (a `receivers.json` held by its tests) moves
+    each one into its rule's `notification_settings.receiver`.
+
 ## 0.8.9
 
 - **One place for an app's alert rules.** The rules file is `ops/grafana/rules.json` and its folder UID is the app's

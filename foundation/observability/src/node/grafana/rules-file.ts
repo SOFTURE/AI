@@ -10,8 +10,8 @@ const ruleQuerySchema = z.looseObject({
 /** A Prometheus duration as Grafana parses it: `30s`, `5m`, `4h`, `1h30m`. */
 const DURATION_PATTERN = /^(\d+(ms|s|m|h|d|w|y))+$/;
 
-/** The keys a rule may set in its `notification_settings`; the receiver always comes from the file. */
-export const RULE_NOTIFICATION_KEYS = ["group_by", "group_wait", "group_interval", "repeat_interval"] as const;
+/** The keys a rule may set in its `notification_settings`; a rule without `receiver` notifies the file's. */
+export const RULE_NOTIFICATION_KEYS = ["receiver", "group_by", "group_wait", "group_interval", "repeat_interval"] as const;
 
 const durationSchema = z
   .string()
@@ -28,11 +28,12 @@ const groupBySchema = z
   });
 
 /**
- * A rule's own notification grouping and timings, merged under the file's receiver by the apply. Grafana keeps
- * `alertname` and `grafana_folder` in every grouping itself; `["..."]` groups by every label.
+ * A rule's own contact point, notification grouping and timings; the apply gives a rule without `receiver` the file's.
+ * Grafana keeps `alertname` and `grafana_folder` in every grouping itself; `["..."]` groups by every label.
  */
 const ruleNotificationSettingsSchema = z
   .looseObject({
+    receiver: z.string().min(1, "a rule's receiver names a contact point").optional(),
     group_by: groupBySchema.optional(),
     group_wait: durationSchema.optional(),
     group_interval: durationSchema.optional(),
@@ -41,18 +42,17 @@ const ruleNotificationSettingsSchema = z
   .superRefine((settings, context) => {
     const allowed: readonly string[] = RULE_NOTIFICATION_KEYS;
     for (const key of Object.keys(settings)) {
-      if (key === "receiver") {
-        context.addIssue({ code: "custom", message: "the file's receiver notifies every rule; a rule cannot name its own receiver" });
-      } else if (!allowed.includes(key)) {
+      if (!allowed.includes(key)) {
         context.addIssue({
           code: "custom",
-          message: `unknown key "${key}"; a rule takes group_by, group_wait, group_interval and repeat_interval`,
+          message: `unknown key "${key}"; a rule takes receiver, group_by, group_wait, group_interval and repeat_interval`,
         });
       }
     }
   })
   .transform((settings): RuleNotificationSettings => {
     const picked: RuleNotificationSettings = {};
+    if (settings.receiver !== undefined) picked.receiver = settings.receiver;
     if (settings.group_by !== undefined) picked.group_by = settings.group_by;
     if (settings.group_wait !== undefined) picked.group_wait = settings.group_wait;
     if (settings.group_interval !== undefined) picked.group_interval = settings.group_interval;
@@ -60,8 +60,9 @@ const ruleNotificationSettingsSchema = z
     return picked;
   });
 
-/** A rule's own notification grouping and timings (Prometheus durations); the receiver comes from the file. */
+/** A rule's own contact point, grouping and timings (Prometheus durations); without `receiver`, the file's. */
 export type RuleNotificationSettings = {
+  receiver?: string;
   group_by?: string[];
   group_wait?: string;
   group_interval?: string;
@@ -72,7 +73,7 @@ export type RuleNotificationSettings = {
  * One Grafana alert rule as the provisioning API takes it. The fields Grafana needs are checked; the rest (`for`,
  * `noDataState`, `execErrState`, `labels`, `annotations`, ...) is passed through. `folderUID`, `ruleGroup` and
  * `isPaused` are set by the apply from the file and its flags; `notification_settings` may carry the rule's own
- * grouping and timings, and the apply adds the file's receiver.
+ * contact point, grouping and timings, and the apply adds the file's receiver when the rule names none.
  */
 const grafanaRuleSchema = z.looseObject({
   uid: z
@@ -84,12 +85,12 @@ const grafanaRuleSchema = z.looseObject({
   notification_settings: ruleNotificationSettingsSchema.optional(),
 });
 
-/** The rules file an app keeps in its repository: one folder, one contact point, one rule group. */
+/** The rules file an app keeps in its repository: one folder, a default contact point, one rule group. */
 export const grafanaRulesFileSchema = z
   .object({
     /** The folder the rule group (and the dashboard) lives in; created when missing. */
     folder: z.object({ uid: z.string().min(1), title: z.string().min(1) }),
-    /** Name of an existing contact point every rule notifies; never created. */
+    /** Name of an existing contact point every rule without its own `receiver` notifies; never created. */
     receiver: z.string().min(1),
     /** Name of the rule group; the apply replaces the whole group. */
     group: z.string().min(1),
