@@ -291,7 +291,9 @@ result badges; a value without a tone (a count, a time) keeps the default text c
 `icon · Label: value ▾` that opens a menu of options in the design system's popover. While the default value is
 chosen the pill is muted; `isActive` (a non-default value) turns it into the blue tag and sets `data-active`. The
 children are `DropdownMenu` items, so the menu works from the keyboard. `FilterChipAdd` is the "+ Add filter" pill
-next to them (`label` replaces the built-in "Add filter"), opening a menu of the fields to filter by.
+next to them (`label` replaces the built-in "Add filter"), opening a menu of the fields to filter by. On a page that
+phones use, `size="touch"` on both pills makes them at least the touch target (44 px) high below `md` and keeps the
+24 px pill from `md` up (`data-size="touch"`).
 
 ```tsx
 <div className="flex flex-wrap gap-1">

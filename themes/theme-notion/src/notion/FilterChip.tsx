@@ -18,6 +18,8 @@ export interface FilterChipProps {
   readonly isActive?: boolean;
   /** The options, as `DropdownMenu` items (radio items for one choice). */
   readonly children: ReactNode;
+  /** `touch` makes the pill at least the touch target high (44 px) below `md`; from `md` up it stays 24 px. */
+  readonly size?: "default" | "touch";
   readonly className?: string;
 }
 
@@ -26,6 +28,8 @@ export interface FilterChipAddProps {
   readonly label?: string;
   /** The fields that can be filtered, as `DropdownMenu` items. */
   readonly children: ReactNode;
+  /** `touch` matches the chips' phone height: at least the touch target (44 px) below `md`, 24 px from `md` up. */
+  readonly size?: "default" | "touch";
   readonly className?: string;
 }
 
@@ -35,15 +39,27 @@ const PILL_CLASS =
 const ACTIVE_CLASS =
   "data-[active]:bg-blue-tag data-[active]:text-blue-tag-foreground data-[active]:hover:bg-blue-tag data-[active]:data-[state=open]:bg-blue-tag";
 
+// Below `md` the pill grows to the touch target and a wider padding; from `md` up `h-6` holds.
+const TOUCH_PILL_CLASS = "max-md:h-touch-target max-md:px-3";
+
 // A list filter drawn the way a Notion database view draws it: a small pill `icon · Label: value ▾` above a table
 // that opens a menu of options in the design system's popover.
-export function FilterChip({ label, value, icon, isActive = false, children, className }: FilterChipProps) {
+export function FilterChip({
+  label,
+  value,
+  icon,
+  isActive = false,
+  children,
+  size = "default",
+  className,
+}: FilterChipProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         data-slot="filter-chip"
         data-active={isActive ? "" : undefined}
-        className={cn(PILL_CLASS, ACTIVE_CLASS, className)}
+        data-size={size === "touch" ? "touch" : undefined}
+        className={cn(PILL_CLASS, ACTIVE_CLASS, size === "touch" && TOUCH_PILL_CLASS, className)}
       >
         {icon}
         <span>{label}</span>
@@ -58,10 +74,19 @@ export function FilterChip({ label, value, icon, isActive = false, children, cla
 }
 
 // The "+ Add filter" pill next to the filters: the same height, a ghost look, a menu of the fields to filter by.
-export function FilterChipAdd({ label = messages.filterChip.add, children, className }: FilterChipAddProps) {
+export function FilterChipAdd({
+  label = messages.filterChip.add,
+  children,
+  size = "default",
+  className,
+}: FilterChipAddProps) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger data-slot="filter-chip-add" className={cn(PILL_CLASS, className)}>
+      <DropdownMenuTrigger
+        data-slot="filter-chip-add"
+        data-size={size === "touch" ? "touch" : undefined}
+        className={cn(PILL_CLASS, size === "touch" && TOUCH_PILL_CLASS, className)}
+      >
         <Plus aria-hidden="true" strokeWidth={ICON_STROKE_WIDTH} />
         <span>{label}</span>
       </DropdownMenuTrigger>
