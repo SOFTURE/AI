@@ -85,7 +85,8 @@ wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHead
 `TableViewSettings label messages`, `DatePicker messages`, `DateTimePicker messages`,
 `Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarRail label`, `Spinner aria-label`,
 `CommandDialog title description` (`title` also names its search field), `Command label` (the search field's
-name outside a `CommandDialog`; without it the field has none), `SortableList instructions announcements`, `SortableHandle label`.
+name outside a `CommandDialog`; without it the field has none), `SortableList instructions announcements`, `SortableHandle label`,
+`Board instructions announcements emptyText`.
 
 ## Rules, in short
 
@@ -163,6 +164,7 @@ stages with a state, below), `Timeline` (dated entries on a vertical rail, below
 `DatePicker` and `DateTimePicker` (a day, or a local date and time, picked from the theme's calendar, below),
 `Prose` (the text styles of a long read the app does not draw itself, such as Markdown rendered to HTML, below),
 `SortableList`, `SortableItem`, `SortableHandle` and `SortableActivator` (rows reordered by dragging, below),
+`Board` (a Kanban board whose cards move inside a column and between columns, with `applyBoardMove`, below),
 `List`, `ListItem` and `ListRow` (a list of rows, compact or roomy by the page's density, below),
 `ListEntry` (a list row with an identity and a right column, its state over its controls, below),
 `RowActionsMenu` (a row's other actions behind a "More actions" button, the destructive one last and confirmed, below),
@@ -1168,6 +1170,44 @@ secondary content with `group` on the list). `as="ol"` renders a numbered list; 
   ))}
   {ids.length === 0 ? <li className="text-muted-foreground">Nothing planned</li> : null}
 </SortableList>
+```
+
+**`Board`.** A Kanban board: columns with a heading and a count, whose cards are dragged inside a column and from one
+column to another, on the same `@dnd-kit` base and with the same sensors as `SortableList` (a long press on a touch
+screen, `holdDelay` and `tolerance`; a mouse; the keyboard). `columns` are `{ id, label, items }` in order, the
+cards' ids in each; the order stays with the app, and a drop that moves a card calls `onMove({ id, fromColumn,
+toColumn, fromIndex, toIndex })`, where `toIndex` is the card's place in `toColumn` after the move;
+`applyBoardMove(order, move)` returns the new `{ [columnId]: ids }` without changing the input. `renderCard(id,
+columnId)` draws a card's content; the board wraps it in the card (`rounded-md border bg-card`, focusable in `row`
+mode) and renders it again for the copy that follows the pointer (`accent-strong` with `shadow-menu`), while a dashed
+slot of the card's size shows where it would land, already in the target column during the drag. From the keyboard
+Space or Enter picks the focused card up, the up and down arrows move it inside its column, the left and right arrows
+move it to the next column that takes it (at the same place, or the end of a shorter column), Space or Enter drops it
+and Escape puts it back. A screen reader hears the `instructions` on the card and the `announcements` while it moves:
+strings with `{item}`, `{column}` (the column's heading), `{position}` and `{total}`.
+
+`accepts(id, fromColumn)` on a column refuses cards from other columns (a derived column), and `disabled` on a column
+makes it read-only (its cards do not lift and nothing lands in it); while a card is lifted, a column that refuses it
+fades (`data-refusing`), takes no drop and the keyboard skips it. A card always goes back to its own column, and
+reordering inside a column is not asked of `accepts`. `disabled` on the board lifts no card. `dragBy` (`row`,
+`handle`, `activator`) works as in `SortableList`, with `SortableHandle` and `SortableActivator` inside `renderCard`.
+`layout="scroll"` (the default) keeps the columns (`w-72`) in a row inside the board's own horizontal scroller, so the
+page never scrolls sideways; `layout="stack"` stacks them full width below `md`. `renderColumnFooter(columnId)` adds
+content under a column's cards (an "Add a card" button), `emptyText` names an empty column, `columnClassName` and
+`cardClassName` style every column and card, and `onDragStart`, `onDragEnd(id, move | null)` and `onDragCancel`
+follow the drag; the board carries `data-sorting` while a card is lifted. `data-slot="board"`, `board-column` (with
+`data-column`), `board-column-header`, `board-column-count`, `board-column-list`, `board-column-empty`, `board-card`
+(with `data-id` and `data-column`) and `board-card-overlay` mark the parts.
+
+```tsx
+<Board label="Planning" columns={[
+    { id: "backlog", label: t("backlog"), items: order.backlog },
+    { id: "next", label: t("next"), items: order.next },
+    { id: "ordered", label: t("ordered"), items: order.ordered, accepts: () => false },
+  ]}
+  onMove={(move) => setOrder((current) => applyBoardMove(current, move))}
+  getItemLabel={(id) => byId[id].name} layout="stack"
+  renderCard={(id) => <Link href={`/items/${id}`}>{byId[id].name}</Link>} />
 ```
 
 Deltas from stock shadcn:

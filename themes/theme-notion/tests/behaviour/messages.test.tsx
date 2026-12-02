@@ -8,6 +8,7 @@ import {
   AsidePanelProvider,
   AsidePanelSidebarOpener,
   AsidePanelToggle,
+  Board,
   Breadcrumb,
   BreadcrumbEllipsis,
   CommandDialog,
@@ -254,6 +255,27 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       },
     ]),
   ),
+  "board.instructions": {
+    render: (text) => (
+      <Board
+        label="Board"
+        columns={[{ id: "todo", label: "To do", items: ["a"] }]}
+        onMove={() => undefined}
+        renderCard={(id) => id}
+        {...(text === undefined ? {} : { instructions: text })}
+      />
+    ),
+    read: () => {
+      const describedBy = document.querySelector('[data-slot="board-card"]')?.getAttribute("aria-describedby") ?? "";
+      return document.getElementById(describedBy)?.textContent;
+    },
+  },
+  "board.empty": {
+    render: (text) => (
+      <Board label="Board" columns={[{ id: "todo", label: "To do", items: [] }]} onMove={() => undefined} renderCard={(id) => id} emptyText={text} />
+    ),
+    read: textOf('[data-slot="board-column-empty"]'),
+  },
   "sortable.instructions": {
     render: (text) => (
       <SortableList label="List" items={["a"]} onReorder={() => undefined} {...(text === undefined ? {} : { instructions: text })}>
@@ -405,7 +427,7 @@ function readMessage(path: string): string {
 
 const MESSAGE_PATHS = Object.entries(notionMessages.en).flatMap(([group, texts]) => Object.keys(texts).map((key) => `${group}.${key}`));
 // Checked elsewhere: the phone sheet's copy where a phone is stubbed (tests/behaviour/sidebar.test.tsx), the drag
-// announcements during a keyboard drag (tests/notion/Sortable.test.tsx), the count of several picked files with the
+// announcements during a keyboard drag (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
 // number filled in (tests/notion/FileInput.test.tsx), the texts of a loaded or broken document
 // (tests/notion/Document.test.tsx), the word after a copy (tests/notion/CopyButton.test.tsx).
 const CHECKED_ELSEWHERE = new Set([
@@ -420,6 +442,10 @@ const CHECKED_ELSEWHERE = new Set([
   "fileInput.count",
   "sidebar.mobileTitle",
   "sidebar.mobileDescription",
+  "board.pickedUp",
+  "board.moved",
+  "board.dropped",
+  "board.cancelled",
   "sortable.pickedUp",
   "sortable.moved",
   "sortable.dropped",

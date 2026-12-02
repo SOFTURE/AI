@@ -50,6 +50,15 @@ export const en = {
     cancelled: "Cancelled. {item} is back in place.",
     handle: "Drag to reorder",
   },
+  board: {
+    instructions:
+      "To pick up a card, press Space or Enter. Use the up and down arrow keys to move it inside its column and the left and right arrow keys to move it to another column, then press Space or Enter to drop it, or Escape to cancel.",
+    pickedUp: "Picked up {item} in {column}, position {position} of {total}.",
+    moved: "{item} moved to {column}, position {position} of {total}.",
+    dropped: "Dropped {item} in {column} at position {position} of {total}.",
+    cancelled: "Cancelled. {item} is back in {column}.",
+    empty: "No cards",
+  },
   upload: {
     choose: "Choose files",
     chooseOne: "Choose a file",

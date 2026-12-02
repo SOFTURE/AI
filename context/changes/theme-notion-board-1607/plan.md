@@ -49,5 +49,5 @@
 - Released as a minor: new exports, `SortableList` unchanged.
 
 ## Progress
-- [ ] Phase 1: Board (TDD)
+- [x] Phase 1: Board (TDD) (red first: `npx vitest run themes/theme-notion/tests/notion/Board.test.tsx` failed with no `Board` export; then 3 of 20 failed until a keyboard drag started on the card itself instead of the overlay; after: `npx vitest run themes/theme-notion` 79 files, 1608 tests passed; the inventory test moved the shared row context and helpers to `src/lib/` (every value of `src/notion/*` is a package export) and the row classes stayed in `Sortable.tsx` (the theme css scans only `ui/` and `notion/`); `notion-slots.json` by `UPDATE_FIXTURES=1`; `gallery.png` baselines regenerated in Chromium 1243, 252 visual tests passed with axe clean; Chromium check of the gallery case: a mouse hold and drag from Backlog onto Next moves the card into Next during the drag with the overlay on `accent-strong` and Ordered fading as `data-refusing`, over Ordered no card lands, no console error, light and dark; keyboard Space, Down, Right, Right (skips the refusing Ordered), Down, Left, Space announces each column and position; `layout="stack"` at 390 px has no sideways page scroll; `npm run typecheck`, ESLint, the language gate and `npm run build` pass)
 - [ ] Phase 2: Design System artifact

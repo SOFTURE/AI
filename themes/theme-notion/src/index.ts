@@ -134,6 +134,14 @@ export {
   type SortableMove,
 } from "./notion/Sortable.js";
 export {
+  Board,
+  type BoardAnnouncements,
+  type BoardColumnData,
+  type BoardLayout,
+  type BoardProps,
+} from "./notion/Board.js";
+export { applyBoardMove, type BoardMove, type BoardOrder } from "./notion/board-move.js";
+export {
   StatCards,
   StatPills,
   StatsFold,
