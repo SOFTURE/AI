@@ -319,7 +319,7 @@ export function SortableHandle({
       size="icon-sm"
       data-slot="sortable-handle"
       data-reveal={reveal}
-      className={cn("cursor-grab touch-none text-muted-foreground active:cursor-grabbing", HANDLE_REVEAL[reveal], className)}
+      className={cn("cursor-grab touch-none text-muted-foreground active:cursor-grabbing max-md:size-touch-target", HANDLE_REVEAL[reveal], className)}
       disabled={isDisabled || disabled}
       {...props}
       {...dragProps}

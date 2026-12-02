@@ -54,6 +54,16 @@ describe("RowActionsMenu (#1486)", () => {
     expect(trigger.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("gives the trigger the touch size below md and the 28 px icon size from md (#1620)", () => {
+    renderMenu();
+    const trigger = screen.getByRole("button", { name: "More actions" });
+    const classes = trigger.className.split(/\s+/);
+
+    expect(trigger.dataset["size"]).toBe("icon-touch-compact");
+    expect(classes).toEqual(expect.arrayContaining(["size-touch-target", "md:size-7"]));
+    expect(classes).not.toContain("size-7");
+  });
+
   it("takes the app's own name for the button", () => {
     renderMenu({ label: "Row options" });
 

@@ -625,7 +625,7 @@ back to the menu button. A destructive `onSelect` that returns a promise (a serv
 both buttons disabled and `confirm.pendingLabel` ("Deleting…") on the confirm button until it settles: it closes on
 success and stays open on failure, where the app shows its own error. An action that opens the app's own dialog sets
 `opensDialog`, so the menu leaves focus to that dialog; pass `triggerRef` and return focus to the menu button from the
-dialog's `onCloseAutoFocus`. Below `md` every item, and the confirmation's Cancel and confirm buttons, are the 44 px touch target; an action's `id` renders as
+dialog's `onCloseAutoFocus`. Below `md` the menu button itself (44 × 44, 28 × 28 from `md`, the `icon-touch-compact` size, wherever the menu sits), every item, and the confirmation's Cancel and confirm buttons, are the 44 px touch target; an action's `id` renders as
 `data-row-action` for browser tests. The menu opens with Enter, Space or ArrowDown, and the arrow keys move between items. A row
 with a single action keeps it inline and has no menu. The inline control and the menu button never wrap apart, and on
 a phone each is at least the touch target (44 px): pass the switch `size="touch"` (with `className="md:m-0 md:h-4
@@ -1119,7 +1119,7 @@ moves up and down. The lifted row floats on `accent-strong` with `shadow-menu` a
 `data-dragging`; every row has `touch-manipulation select-none` and no long-press callout. The order stays with the
 app: `items` are the rows' ids in order, and `onReorder(next, { id, from, to })` gets the new order on a drop.
 `dragBy="handle"` leaves the row alone and drags only by a `SortableHandle` (a ghost grip button, for a desktop list;
-a mouse starts at once there). `reveal="hover"` on the handle shows the grip, as Notion does, only while its row is
+a mouse starts at once there; 24 × 24 from `md`, the 44 × 44 touch target below it). `reveal="hover"` on the handle shows the grip, as Notion does, only while its row is
 hovered, has focus within or is lifted, under a fine pointer; a touch screen, which has no hover, always shows it. The
 hidden grip keeps its place, its tab stop and its hit area (only its opacity changes), and every `SortableItem`
 carries `group/sortable-item` for it, so the app adds no class. A screen reader hears the `instructions` on the row (or handle) and the

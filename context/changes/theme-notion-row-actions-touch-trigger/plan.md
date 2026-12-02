@@ -22,9 +22,10 @@
   every app wants it; an app that wants another size still passes `className`.
 - The trigger uses the existing `icon-touch-compact` size; the handle a raw `max-md:` class because no compact size
   pairs 44 px with `icon-sm`, as `HelpTooltip` does.
-- Released as a minor: visible size change of existing components on phones, no API change; dependents' `^0.x`
-  ranges are unaffected by a minor of theme-notion only where they pin it, checked at release.
+- Released as a minor unless a dependent package's range on theme-notion would break; checked at release.
+- `TableViewSettings` rows draw the 44 px handle too, so their label moves 20 px right on a phone; accepted, the
+  handle is the row's drag target there and the issue asks for the touch size wherever the handle sits.
 
 ## Progress
-- [ ] Phase 1: touch sizes (TDD)
+- [x] Phase 1: touch sizes (TDD) (red first: `npx vitest run themes/theme-notion/tests/notion/{RowActionsMenu,Sortable}.test.tsx` 2 failed on the missing touch classes; after: `npx vitest run themes/theme-notion` 77 files, 1631 tests passed; slot fixture by `UPDATE_FIXTURES=1`; phone `gallery.png` and `TableViewSettingsOpen.png` baselines regenerated in Chromium 1243 (252 visual tests passed); Chromium check on the gallery: at 390 px trigger 44 x 44 and handle 44 x 44, at 1280 px trigger 28 x 28 and handle 24 x 24; typecheck, ESLint, language gate and `npm run build` pass)
 - [ ] Phase 2: Design System artifact
