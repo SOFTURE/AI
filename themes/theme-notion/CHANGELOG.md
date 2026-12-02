@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.47.0
 
 - `RowActionsMenu` and `SortableHandle` (#1620): below `md` the menu button and the drag handle are the 44 × 44 touch
   target wherever they sit, not only inside a `ListEntry`; from `md` up they keep 28 × 28 and 24 × 24. The trigger
