@@ -82,6 +82,14 @@ export const qualityOptionsSchema = z.strictObject({
    * `routes.index`, `terms` to `routes.glossary`). The resolved pair is `QualitySettings.paths`.
    */
   paths: z.strictObject({ articles: sitePath.optional(), terms: sitePath.optional() }).prefault({}),
+  /** `check --external`: hosts (with their subdomains) known to refuse automated clients; their 401, 403 or 429 is the warning `external-link-refused`. */
+  externalLinks: z
+    .strictObject({
+      refusingHosts: z
+        .array(z.string().trim().toLowerCase().regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, "must be a hostname, e.g. example.gov"))
+        .default([]),
+    })
+    .prefault({}),
   /** Absolute origins whose links count as internal, besides the config's `appOrigin` and the canonical site origin (`getSiteUrls`). */
   ownOrigins: z.array(z.url({ protocol: /^https?$/ })).default([]),
   /** The Next.js app folder `softure-blog check` reads routes from. Default: `src/app`, else `app`. */

@@ -143,6 +143,7 @@ blog({
     severity: { exclamation: "error", "lead-number": "off" }, // per rule: "error", "warning" or "off"
     paths: { terms: "/glossary" },  // only to override the routes: articles default to routes.index, terms to routes.glossary
     ownOrigins: ["https://www.example.com"], // absolute links that count as internal, besides appOrigin and seo's origin
+    externalLinks: { refusingHosts: ["example.gov"] }, // --external: their 401/403/429 is a warning, not a dead link
     appDir: "src/app",                     // routes for internal links; default src/app, else app
     privateRouteSegments: ["api", "(app)"], // route folders that are no link target; default ["api"]
     plugins: [factsPlugin],                // the app's own rules, see Hooks
@@ -159,7 +160,7 @@ severity; the writing skill is kept in step with it):
 | --- | --- |
 | file | **`file`**: the frontmatter parses and the slug equals the file name |
 | structure | `title-length`, `description-length`, **`as-of-future`**, `stale`, **`summary-missing`**, **`lead`** (a paragraph first), `lead-length`, **`lead-number`**, **`heading-h1`**, **`heading-order`**, **`sections`** (two `##`), **`section-question`**, **`section-answer`**, `section-answer-length`, **`length`** (a warning above the maximum), **`footnote-undefined`**, `footnote-unused` |
-| links | **`internal-links`** (a warning for a term), **`internal-link-target`** (`check` only), `external-link-https`, **`external-link-dead`** (`--external` only), **`term-form-conflict`** (`check` only: a checked published term shares a form with another published term; `publish` refuses it whatever its severity) |
+| links | **`internal-links`** (a warning for a term), **`internal-link-target`** (`check` only), `external-link-https`, **`external-link-dead`** (`--external` only), `external-link-refused` (`--external` only: a host in `externalLinks.refusingHosts` answered 401, 403 or 429), **`term-form-conflict`** (`check` only: a checked published term shares a form with another published term; `publish` refuses it whatever its severity) |
 | images | **`image-source`** (a site path or a host of `blog({ images })`; every image while the app has no policy), **`image-alt`**, **`image-dimensions`** (the policy's `dimensions` knows it) |
 | style (ruleset) | **`announcement`**, **`these-days`**, **`not-only-but-also`**, **`not-x-but-y`**, `not-x-but-y-bare` (`pl`; an error in copy), **`verdict-label`**, **`fragile-spot`**, **`meta-commentary`**, **`throat-clearing`**, **`empty-conclusion`**, **`crucial`**, **`plays-a-role`**, **`puffery`**, **`chatbot-phrases`**, **`emoji`**, `filler-words`, `exclamation`, `straight-quotes` (`pl`), `title-case-heading` (`pl`) |
 | style (rhythm) | **`dashes`**, `dashes-paragraph`, `bold-density`, `bold-labels`, `triads`, `long-sentences`, `monotone-rhythm`, `repeated-openings`, `stacked-asides` |
@@ -742,7 +743,11 @@ check: 2 file(s), 1 error(s), 0 warning(s): red, do not publish
 ```
 
 Exit codes: 0 green (warnings allowed), 1 an error, 2 usage error. `--external` also requests every
-external link (HEAD, then GET when a server refuses HEAD; 2xx after redirects). Run it weekly with the
+external link (HEAD, then GET when a server refuses HEAD; 2xx after redirects). A host that blocks automated clients
+(a WAF on the runner's network) answers 401, 403 or 429 to a live page: name it in
+`quality.externalLinks.refusingHosts` (a host covers its subdomains), and those answers become the warning
+`external-link-refused`; a 404, a 5xx or a network failure from it stays `external-link-dead`. External findings
+follow the `severity` overrides like every other rule. Run it weekly with the
 reusable workflow of this repository, `.github/workflows/blog-links.yml` (its header holds the
 snippet for the app). Its input `runs-on` picks the runner, as for the deploy workflows
 ([deploy README, "Runner"](../../tools/deploy/README.md#runner)).

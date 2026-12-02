@@ -4,7 +4,7 @@ export { checkArticle, checkArticleText, type CheckArticleInput, type CheckArtic
 export { checkCopyText, COPY_MODES, type CheckCopyTextOptions, type CopyCheckResult, type CopyMode } from "./check-copy.js";
 export { checkArticleFiles, type CheckArticleFilesOptions, type FileCheckResult } from "./check-files.js";
 export { getProseBlocks, splitArticleBody, splitBlocks, type Block, type BlockKind } from "./blocks.js";
-export { checkExternalLinks, checkExternalUrl, type FetchLike } from "./external-links.js";
+export { checkExternalLinks, checkExternalUrl, type ExternalLinkCheckOptions, type FetchLike } from "./external-links.js";
 export { formatFinding, hasQualityErrors, QUALITY_SEVERITIES, sortFindings, type QualityFinding, type QualitySeverity } from "./finding.js";
 export { createQualityGate } from "./gate.js";
 export { FACT_EXPIRIES, FACT_UNITS, FACT_UNKNOWN_YEARS, factRule, factRuleSchema, getFactChangeDay, type FactExpiry, type FactRule, type FactRuleInput, type FactUnit, type FactUnknownYear, type FactValues } from "./facts.js";

@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`blog@x.y.z`).
 
+## Unreleased
+
+- **Hosts that refuse automated link checks (#1600):** `quality.externalLinks.refusingHosts` names hosts (with their
+  subdomains) whose 401, 403 or 429 answer to `check --external` is the warning `external-link-refused` instead of the
+  error `external-link-dead`; every other status and network failure stays an error. External findings now follow the
+  `severity` overrides like every other rule. `checkExternalLinks` takes the hosts as an optional third argument.
+  - Migrate: nothing. An app whose weekly run is red on a live page that refuses the runner lists that host.
+
 ## 0.5.4
 
 - Runs on Cloudflare Workers (runtime-providers RP-4): the manifest lists `runtimes: ["node", "workers"]`, and
