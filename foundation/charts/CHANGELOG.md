@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`charts@x.y.z`).
 
+## Unreleased
+
+- `dateTicks` gains the unit `hour` (issue #1612): steps 1, 2, 3, 6 and 12 hours on whole local hours in the given
+  zone, on hours of the day that are multiples of the step, chosen by the same "closest to the target" rule. 24
+  hours with a target of 4 get `00:00, 06:00, 12:00, 18:00`; a week stays on days. Across DST an hour skipped in
+  spring has no tick and an hour repeated in autumn has two. `DateTickUnit` is now `"hour" | "day" | "month" |
+  "year"`: an app that switches over it needs a branch for `hour`. Spans of a few days whose day ticks were far from
+  the target can now get 12-hour ticks.
+- `formatDateTick(date, "hour", …)` is the locale's short time (`06:00` in `pl-PL`, `6:00 AM` in `en-US`).
+- `LineChart` labels short spans in hours by itself, with the date as a second row under the edge labels and local
+  midnights; its default readout and table date include the time on an hour axis. An app that composed an hourly
+  chart from `ChartPlot`, `ValueAxis`, `numberAxisTicks` and `SeriesLine` to label hours can go back to `LineChart`.
+- `LineChartSeries.tone` (a `ChartTone`): a series coloured by meaning (`danger` for errors, `warning` for
+  warnings) instead of its palette slot, on its line, legend swatch and cursor dot.
+
 ## 0.5.1
 
 - `ChartFlag` applies `style` on a free flag (no `xPercent`) of one row (issue #711). Before, the style was dropped
