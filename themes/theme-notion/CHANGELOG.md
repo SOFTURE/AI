@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.49.0
 
 - `AlertDialogBody` (#1628): a long confirmation scrolls inside the alert while its header and footer stay in view.
   With a body inside, `AlertDialogContent` is capped at the viewport's gutter (`max-h-[calc(100dvh-2rem)]`) and
