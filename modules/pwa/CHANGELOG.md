@@ -12,7 +12,7 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   read again and the chip spins until it lands, instead of `location.reload()` reloading the whole document behind the
   app's launch screen. A refresh that throws rejects (to `onError`); an unmount resolves what still waits.
   - Migrate: nothing; `usePullToRefresh()` without `onRefresh` still reloads the page. A Next.js app switches to the
-    soft refresh with `onRefresh: useTransitionRefresh(useRouter().refresh)`.
+    soft refresh with `onRefresh: useTransitionRefresh(() => router.refresh())` (`router` from `useRouter()`).
 
 ## 0.5.0
 

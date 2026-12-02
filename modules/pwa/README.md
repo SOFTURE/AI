@@ -62,7 +62,7 @@ mark.
   "Share target").
 - **Pull down to refresh** in the installed app, where the browser has none (`usePullToRefresh`, §4, "Pull to
   refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`). In a Next.js app it
-  refreshes in place (`useTransitionRefresh(router.refresh)`) instead of reloading the page.
+  refreshes in place (`useTransitionRefresh(() => router.refresh())`) instead of reloading the page.
 - **`useIsOnline()`** over `navigator.onLine` (the server render counts as online).
 - **Clearing the device on sign-out**: a registry of what the device keeps for the signed-in user
   (`registerDeviceData`, for the app and its modules) and `clearDeviceData()`, which clears every part and the pages
@@ -336,7 +336,10 @@ import { usePullToRefresh, useTransitionRefresh } from "@softure-ai/pwa/react";
 import { PullToRefresh } from "@softure-ai/theme-notion";
 import { useRouter } from "next/navigation";
 export function AppPullToRefresh({ messages }: { messages: PwaMessages }) {
-  const onRefresh = useTransitionRefresh(useRouter().refresh);
+  const router = useRouter();
+  const onRefresh = useTransitionRefresh(() => {
+    router.refresh();
+  });
   return <PullToRefresh {...usePullToRefresh({ onRefresh })} {...messages.pullToRefresh} />;
 }
 ```

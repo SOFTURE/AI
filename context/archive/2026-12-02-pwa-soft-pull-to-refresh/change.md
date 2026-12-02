@@ -39,4 +39,4 @@ nothing, so the indicator cannot tell when the new data has landed.
 ## Done
 `useTransitionRefresh(refresh)` in `@softure-ai/pwa/react`: a stable `() => Promise<void>` for
 `usePullToRefresh({ onRefresh })` that refreshes in a transition and settles when the new data has committed. Tests,
-README, CHANGELOG `Unreleased`. An adopting Next.js app passes `useTransitionRefresh(useRouter().refresh)`.
+README, CHANGELOG `Unreleased`. An adopting Next.js app passes `useTransitionRefresh(() => router.refresh())`.
