@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.48.0
 
 - `PageHeader` `status` (#1625): how fresh the page's data is ("Read 14:02", "Updated 2 Dec") sits on the actions row,
   after the actions, in small muted text, pushed to the end with `ms-auto`, so it stays on the right when it wraps under
