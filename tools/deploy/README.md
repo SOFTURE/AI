@@ -1522,7 +1522,9 @@ one `git push` already uses):
   `refs/notes/integration` until the commit carries a new note, and prints it. It never replaces a ref: when
   `integration/<name>` already points at another commit, that is someone else's run and it exits 1; when it points at
   the same commit, it waits for that run without pushing. A run whose workflow never started leaves its ref behind;
-  `git push origin --delete integration/<name>` clears it.
+  `git push origin --delete integration/<name>` clears it. The push goes through the app's own `pre-push` hook, which may run the
+  whole unit suite: a push gets 60 minutes before it is given up (`git push gave no answer within 60 min`), while the
+  reads of the remote (`ls-remote`, fetches) keep 2 minutes, so an unreachable remote still fails fast.
 - **`softure-deploy integration lookup [--sha=HEAD] [--remote=origin] [--main=<branch>]
   [--notes-ref=refs/notes/integration]`** prints the stored result of
   the commit (fetched first, the local notes when the remote cannot be reached), so `wt-integration.sh` reuses a green

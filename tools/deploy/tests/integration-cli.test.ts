@@ -316,6 +316,7 @@ describe("softure-deploy integration run", () => {
     prepareRemoteNote(note(sha, { run: "https://github.com/acme/app/actions/runs/2" }));
     expect(await cli(work, ["integration", "run", "--poll-seconds=1"], { INTEGRATION_NAME: "feature", INTEGRATION_WAIT_MINUTES: "1" })).toBe(0);
     expect(out.join("")).toBe("integration: green\ncounts: 3/3\nrun: https://github.com/acme/app/actions/runs/2\n");
+    expect(err.join("")).toContain(`pushing ${sha.slice(0, 8)} to refs/heads/integration/feature (the app's pre-push hook runs first)`);
     expect(err.join("")).toContain(`pushed ${sha.slice(0, 8)} to refs/heads/integration/feature`);
     expect(remoteRef("refs/heads/integration/feature")).toBe("");
   });

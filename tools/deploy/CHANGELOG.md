@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **`integration run` waits for the app's pre-push hook** (#1604). The push of `integration/<name>` (and
+  `integration record`'s push of the notes) gets 60 minutes instead of 2: the push runs the app's `pre-push` hook,
+  which in an adopting app runs the unit suite for about 20 minutes, and the 2-minute limit killed it before the run
+  could start (`git gave no answer within 120 s`). Reads of the remote keep 2 minutes. `integration run` logs
+  `pushing <sha> to <ref> (the app's pre-push hook runs first)` before the push.
+  - Migrate: nothing; drop a manual `workflow_dispatch` of the integration workflow that stood in for the run.
+
 ## 0.7.11
 
 - **`init`'s `deploy.yml` writes the deploy's report into the release** (#1569). The generated caller (VPS host) ends
