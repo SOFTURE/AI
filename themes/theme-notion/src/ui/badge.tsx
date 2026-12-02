@@ -19,6 +19,10 @@ const TAG_COLORS = {
 // Every variant a palette colour applies to: all but destructive.
 const COLORED_VARIANTS = ["default", "secondary", "outline", "ghost", "link", "tag"] as const
 
+// A badge that grows in height and wraps its words instead of clipping them: one line keeps the tag's 20 px, a long
+// word breaks inside the badge, and wrapped lines start at the left edge.
+const BADGE_WRAP_CLASSES = "h-auto min-h-5 whitespace-normal wrap-anywhere text-start"
+
 const badgeVariants = cva(
   "inline-flex w-fit max-w-full shrink-0 items-center justify-center-safe gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3",
   {
@@ -66,10 +70,15 @@ function Badge({
   className,
   variant = "default",
   color,
+  wrap = false,
   asChild = false,
   ...props
 }: Omit<React.ComponentProps<"span">, "color"> &
-  VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
+  VariantProps<typeof badgeVariants> & {
+    asChild?: boolean
+    /** Wrap the text on more lines in a narrow container instead of clipping it on one line. */
+    wrap?: boolean
+  }) {
   const Comp = asChild ? Slot.Root : "span"
 
   return (
@@ -77,7 +86,8 @@ function Badge({
       data-slot="badge"
       data-variant={variant}
       data-color={color === "none" ? undefined : (color ?? undefined)}
-      className={cn(badgeVariants({ variant, color }), className)}
+      data-wrap={wrap || undefined}
+      className={cn(badgeVariants({ variant, color }), wrap && BADGE_WRAP_CLASSES, className)}
       {...props}
     />
   )

@@ -114,4 +114,74 @@ describe("Badge", () => {
     expect(badge).toContain('data-color="red"');
     expect(status.match(/data-color="red"/g)).toHaveLength(1);
   });
+  describe("wrap", () => {
+    const WRAP_CLASSES = ["h-auto", "min-h-5", "whitespace-normal", "wrap-anywhere", "text-start"];
+
+    it("grows a tag in height and wraps its words, keeping its colour and padding", () => {
+      const html = renderToStaticMarkup(
+        <Badge variant="tag" color="orange" wrap>
+          Waits for deploy
+        </Badge>,
+      );
+
+      for (const name of WRAP_CLASSES) {
+        expect(html).toMatch(new RegExp(`class="[^"]*(?<![\\w:-])${name}(?![\\w-])`));
+      }
+      expect(html).not.toMatch(/class="[^"]*(?<![\w:-])h-5\b/);
+      expect(html).not.toMatch(/class="[^"]*\bwhitespace-nowrap\b/);
+      expect(html).toContain("bg-orange-tag text-orange-tag-foreground");
+      expect(html).toMatch(/class="[^"]*\bpx-1\.5\b/);
+      expect(html).toMatch(/class="[^"]*\bmax-w-full\b/);
+      expect(html).toContain('data-wrap="true"');
+    });
+
+    it.each(["default", "secondary", "destructive", "outline", "ghost", "link", "tag"] as const)(
+      "wraps the %s badge",
+      (variant) => {
+        const html = renderToStaticMarkup(
+          <Badge variant={variant} wrap>
+            implement 1/2
+          </Badge>,
+        );
+
+        expect(html).toMatch(/class="[^"]*\bwhitespace-normal\b/);
+        expect(html).toMatch(/class="[^"]*\bwrap-anywhere\b/);
+        expect(html).not.toMatch(/class="[^"]*\bwhitespace-nowrap\b/);
+      },
+    );
+
+    it.each([undefined, false] as const)("keeps one line with wrap %s", (wrap) => {
+      const html = renderToStaticMarkup(
+        <Badge variant="tag" wrap={wrap}>
+          Waits for deploy
+        </Badge>,
+      );
+
+      expect(html).toMatch(/class="[^"]*\bh-5\b/);
+      expect(html).toMatch(/class="[^"]*\bwhitespace-nowrap\b/);
+      expect(html).not.toContain("wrap-anywhere");
+      expect(html).not.toContain("data-wrap");
+    });
+
+    it("sets no wrap attribute on the element", () => {
+      const html = renderToStaticMarkup(
+        <Badge variant="tag" wrap>
+          Waits for deploy
+        </Badge>,
+      );
+
+      expect(html).not.toMatch(/\swrap=/);
+    });
+
+    it("lets a caller's className win over the wrap classes", () => {
+      const html = renderToStaticMarkup(
+        <Badge variant="tag" wrap className="text-center">
+          Waits for deploy
+        </Badge>,
+      );
+
+      expect(html).toMatch(/class="[^"]*\btext-center\b/);
+      expect(html).not.toContain("text-start");
+    });
+  });
 });

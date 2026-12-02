@@ -14,6 +14,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `SortableHandle` and `SortableActivator` work inside a card; `layout="stack"` stacks the columns below `md`, and the
   default row scrolls inside the board, never the page. Migration: none; an app that moves cards with its own dnd-kit
   wiring or a "Move to…" menu can use `Board`.
+- `Badge` `wrap` (#1609): the badge grows in height and wraps its words instead of clipping them on one line (a long
+  word breaks inside it), keeping its colours and padding, so a chip in a narrow column can be read whole; one line
+  keeps the tag's 20 px, and the element carries `data-wrap="true"`. Migration: none; an app that passes
+  `h-auto min-h-5 whitespace-normal break-words` through `className` can pass `wrap` instead.
 
 ## 0.45.0
 
