@@ -146,6 +146,10 @@ function toOrder(columns: readonly BoardColumnData[]): ColumnOrder {
   return Object.fromEntries(columns.map((column) => [column.id, column.items]));
 }
 
+function readItems(order: ColumnOrder, column: string): readonly string[] {
+  return order[column] ?? [];
+}
+
 function findColumn(order: ColumnOrder, id: string): string | undefined {
   return Object.keys(order).find((column) => order[column]?.includes(id));
 }
@@ -219,10 +223,9 @@ export function Board({
   // The keyboard moves over the board's own order, not the layout: up and down inside the column, left and right to
   // the next column that takes the card, at the same place or its end. The collision detection follows the target.
   const coordinateGetter: KeyboardCoordinateGetter = (event, { context, currentCoordinates }) => {
-    if (!ARROW_KEYS.includes(event.code)) return undefined;
-    event.preventDefault();
     const { active, over, droppableRects } = context;
-    if (!active) return undefined;
+    if (!active || !ARROW_KEYS.includes(event.code)) return undefined;
+    event.preventDefault();
     const target = findKeyboardTarget(event.code, String(active.id), over?.id);
     if (target === null) return undefined;
     keyboardTarget.current = target;
@@ -233,10 +236,9 @@ export function Board({
 
   function findKeyboardTarget(code: string, id: string, overId: UniqueIdentifier | undefined): UniqueIdentifier | null {
     const current = orderRef.current;
-    const column = findColumn(current, id);
-    if (column === undefined) return null;
-    const items = current[column] ?? [];
-    const overIndex = overId === undefined ? -1 : items.indexOf(String(overId));
+    const column = findColumn(current, id) ?? "";
+    const items = readItems(current, column);
+    const overIndex = items.indexOf(String(overId));
     const position = overIndex >= 0 ? overIndex : items.indexOf(id);
     if (code === KEY_DOWN || code === KEY_UP) {
       const next = items[position + (code === KEY_DOWN ? 1 : -1)];
@@ -247,7 +249,7 @@ export function Board({
     for (let index = ids.indexOf(column) + step; index >= 0 && index < ids.length; index += step) {
       const candidate = ids[index];
       if (candidate === undefined || !isAccepting(candidate, originRef.current)) continue;
-      const cards = current[candidate] ?? [];
+      const cards = readItems(current, candidate);
       return cards[Math.min(position, cards.length)] ?? `${columnPrefix}${candidate}`;
     }
     return null;
@@ -261,8 +263,7 @@ export function Board({
       let overId = getFirstCollision(hits, "id");
       if (overId !== null) {
         // Over a column with cards: the closest of its cards is the target, so the drop index follows the pointer.
-        const column = readColumnOfDroppable(overId, columnPrefix);
-        const cards = column === undefined ? [] : (orderRef.current[column] ?? []);
+        const cards = readItems(orderRef.current, readColumnOfDroppable(overId, columnPrefix) ?? "");
         if (cards.length > 0) {
           const closest = closestCenter({
             ...args,
@@ -295,9 +296,12 @@ export function Board({
     useSensor(KeyboardSensor, { coordinateGetter }),
   );
 
+  function readColumnLabel(column: string): string {
+    return columnsById.get(column)?.label ?? column;
+  }
+
   function formatLanding(template: string, id: string, place: Landing): string {
-    const column = columnsById.get(place.column)?.label ?? place.column;
-    return fillAnnouncement(template, { item: getItemLabel(id), column, position: place.index + 1, total: place.total });
+    return fillAnnouncement(template, { item: getItemLabel(id), column: readColumnLabel(place.column), position: place.index + 1, total: place.total });
   }
 
   function announceOnce(text: string): string | undefined {
@@ -306,18 +310,20 @@ export function Board({
     return text;
   }
 
+  // Where the lifted card started, in the board's order before the drag.
+  function readOriginPlace(): Landing {
+    const drag = originRef.current;
+    const column = drag?.fromColumn ?? "";
+    return { column, index: drag?.fromIndex ?? 0, total: readItems(toOrder(columns), column).length };
+  }
+
   const liveAnnouncements: Announcements = {
     onDragStart: ({ active }) => {
-      const drag = originRef.current;
-      const items = drag ? (orderRef.current[drag.fromColumn] ?? []) : [];
-      const place = { column: drag?.fromColumn ?? "", index: drag?.fromIndex ?? 0, total: items.length };
+      const place = readOriginPlace();
       lastAnnouncement.current = formatLanding(copy.moved, String(active.id), place);
       return formatLanding(copy.pickedUp, String(active.id), place);
     },
-    onDragOver: ({ active }) => {
-      const place = landing.current;
-      return place ? announceOnce(formatLanding(copy.moved, String(active.id), place)) : undefined;
-    },
+    onDragOver: ({ active }) => announceOnce(formatLanding(copy.moved, String(active.id), landing.current ?? readOriginPlace())),
     onDragEnd: () => dropAnnouncement.current,
     onDragCancel: () => dropAnnouncement.current,
   };
@@ -328,7 +334,7 @@ export function Board({
     const drag: DragOrigin = {
       id,
       fromColumn,
-      fromIndex: orderRef.current[fromColumn]?.indexOf(id) ?? -1,
+      fromIndex: readItems(orderRef.current, fromColumn).indexOf(id),
       isKeyboard: activatorEvent instanceof KeyboardEvent,
     };
     originRef.current = drag;
@@ -349,7 +355,7 @@ export function Board({
     const fromColumn = findColumn(current, id);
     const toColumn = readColumnOf(over.id);
     if (fromColumn === undefined || toColumn === undefined) return;
-    const target = current[toColumn] ?? [];
+    const target = readItems(current, toColumn);
     const isColumn = readColumnOfDroppable(over.id, columnPrefix) !== undefined;
     if (fromColumn === toColumn) {
       const index = isColumn ? target.indexOf(id) : target.indexOf(String(over.id));
@@ -362,7 +368,7 @@ export function Board({
     const index = isColumn ? target.length : target.indexOf(String(over.id)) + (isBelow ? 1 : 0);
     const next: ColumnOrder = {
       ...current,
-      [fromColumn]: (current[fromColumn] ?? []).filter((card) => card !== id),
+      [fromColumn]: readItems(current, fromColumn).filter((card) => card !== id),
       [toColumn]: [...target.slice(0, index), id, ...target.slice(index)],
     };
     orderRef.current = next;
@@ -388,39 +394,32 @@ export function Board({
     const id = String(active.id);
     const current = orderRef.current;
     const column = findColumn(current, id) ?? drag.fromColumn;
-    const items = current[column] ?? [];
-    const overIndex = over ? items.indexOf(String(over.id)) : -1;
+    const items = readItems(current, column);
+    const overIndex = items.indexOf(String(over?.id));
     const index = overIndex >= 0 ? overIndex : items.indexOf(id);
     const place = { column, index, total: items.length };
-    if (!over || !isAccepting(column, drag)) {
-      return { move: null, place: { column: drag.fromColumn, index: drag.fromIndex, total: toOrder(columns)[drag.fromColumn]?.length ?? 0 } };
-    }
+    if (!over || drag.fromIndex < 0 || !isAccepting(column, drag)) return { move: null, place: readOriginPlace() };
     if (column === drag.fromColumn && index === drag.fromIndex) return { move: null, place };
     return { move: { id, fromColumn: drag.fromColumn, toColumn: column, fromIndex: drag.fromIndex, toIndex: index }, place };
   }
 
+  function announceCancel(id: string): string {
+    return fillAnnouncement(copy.cancelled, { item: getItemLabel(id), column: readColumnLabel(readOriginPlace().column) });
+  }
+
   function handleDragEnd(event: DragEndEvent) {
-    const drag = originRef.current;
     const id = String(event.active.id);
-    if (!drag) {
-      resetDrag();
-      onDragEnd?.(id, null);
-      return;
-    }
+    const drag = originRef.current ?? { id, fromColumn: "", fromIndex: -1, isKeyboard: false };
     const { move, place } = getMove(event, drag);
-    dropAnnouncement.current = event.over
-      ? formatLanding(copy.dropped, id, place)
-      : fillAnnouncement(copy.cancelled, { item: getItemLabel(id), column: columnsById.get(drag.fromColumn)?.label ?? drag.fromColumn });
+    dropAnnouncement.current = event.over ? formatLanding(copy.dropped, id, place) : announceCancel(id);
     resetDrag();
     if (move) onMove(move);
     onDragEnd?.(id, move);
   }
 
   function handleDragCancel({ active }: { active: { id: UniqueIdentifier } }) {
-    const drag = originRef.current;
     const id = String(active.id);
-    const column = drag?.fromColumn ?? "";
-    dropAnnouncement.current = fillAnnouncement(copy.cancelled, { item: getItemLabel(id), column: columnsById.get(column)?.label ?? column });
+    dropAnnouncement.current = announceCancel(id);
     resetDrag();
     onDragCancel?.(id);
   }
@@ -454,7 +453,7 @@ export function Board({
           <BoardColumnView
             key={column.id}
             column={column}
-            items={order[column.id] ?? []}
+            items={readItems(order, column.id)}
             droppableId={`${columnPrefix}${column.id}`}
             isAccepting={isAccepting(column.id, origin)}
             isDragging={origin !== null}

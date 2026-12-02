@@ -106,6 +106,28 @@ async function pressKeys(target: () => HTMLElement, codes: readonly string[]) {
   for (const code of codes) await pressKey(target(), code);
 }
 
+// A mouse press held past the board's `holdDelay` (10 ms in these tests), so the card lifts.
+async function holdMouse(target: HTMLElement, x: number, y: number) {
+  await act(async () => {
+    fireEvent.mouseDown(target, { button: 0, clientX: x, clientY: y });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+}
+
+async function moveMouse(x: number, y: number) {
+  await act(async () => {
+    fireEvent.mouseMove(document, { clientX: x, clientY: y });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+async function releaseMouse(x: number, y: number) {
+  await act(async () => {
+    fireEvent.mouseUp(document, { button: 0, clientX: x, clientY: y });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 function getLiveRegionText(): string {
   return [...document.querySelectorAll('[role="status"]')].map((node) => node.textContent).join(" ");
 }
@@ -167,6 +189,49 @@ describe("Board", () => {
     await pressKeys(() => getCard("b"), ["Space", "ArrowRight", "ArrowRight", "Space"]);
     expect(onMove.mock.calls[1]).toEqual([{ id: "b", fromColumn: "backlog", toColumn: "done", fromIndex: 0, toIndex: 0 }]);
     expect(readColumns()).toEqual({ backlog: ["c"], next: ["d", "a"], done: ["b"] });
+  });
+
+  it("moves a card up and back to the left column from the keyboard, and ignores other keys and the edges", async () => {
+    const { onMove } = renderBoard();
+    await pressKeys(() => getCard("c"), ["Space", "KeyA", "ArrowUp", "ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowUp", "ArrowUp", "ArrowUp", "Space"]);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "c", fromColumn: "backlog", toColumn: "backlog", fromIndex: 2, toIndex: 0 }]]);
+  });
+
+  it("moves a card to another column by mouse, showing it there during the drag", async () => {
+    const onDragEnd = vi.fn();
+    const { onMove } = renderBoard({ onDragEnd });
+    await holdMouse(getCard("b"), 10, HEADER_HEIGHT + CARD_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 10, HEADER_HEIGHT + 30);
+    await moveMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 32);
+
+    expect(readColumns()["next"]).toContain("b");
+    expect(document.querySelector('[data-slot="board-card-overlay"]')?.textContent).toBe("b");
+    expect(screen.getByRole("group", { name: "Plan" }).hasAttribute("data-sorting")).toBe(true);
+    await releaseMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 32);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove.mock.calls[0]?.[0]).toMatchObject({ id: "b", fromColumn: "backlog", toColumn: "next", fromIndex: 1 });
+  });
+
+  it("drops a card into an empty column by mouse", async () => {
+    const { onMove } = renderBoard();
+    await holdMouse(getCard("a"), 10, HEADER_HEIGHT + 10);
+    await moveMouse(2 * COLUMN_WIDTH + 10, HEADER_HEIGHT + 10);
+    await moveMouse(2 * COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+    await releaseMouse(2 * COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "a", fromColumn: "backlog", toColumn: "done", fromIndex: 0, toIndex: 0 }]]);
+  });
+
+  it("puts a card back when the mouse lets go over nothing", async () => {
+    const onDragEnd = vi.fn();
+    const { onMove } = renderBoard({ onDragEnd });
+    await holdMouse(getCard("a"), 10, HEADER_HEIGHT + 10);
+    await moveMouse(10 * COLUMN_WIDTH, 2000);
+    await releaseMouse(10 * COLUMN_WIDTH, 2000);
+
+    expect(onMove).not.toHaveBeenCalled();
+    expect(readColumns()).toEqual({ backlog: ["a", "b", "c"], next: ["d"], done: [] });
   });
 
   it("skips a column whose accepts refuses the card and never moves a card into it", async () => {
