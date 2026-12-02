@@ -1,12 +1,13 @@
 ---
 change_id: pwa-soft-pull-to-refresh
 title: "pwa: a soft pull to refresh that re-reads the page's data in place (useTransitionRefresh)"
-status: implemented
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/pwa-soft-pull-to-refresh
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -34,3 +35,8 @@ nothing, so the indicator cannot tell when the new data has landed.
 ## Notes
 
 - Requested by an adopting app (pull to refresh reloads the whole page with a full-screen loader).
+
+## Done
+`useTransitionRefresh(refresh)` in `@softure-ai/pwa/react`: a stable `() => Promise<void>` for
+`usePullToRefresh({ onRefresh })` that refreshes in a transition and settles when the new data has committed. Tests,
+README, CHANGELOG `Unreleased`. An adopting Next.js app passes `useTransitionRefresh(useRouter().refresh)`.
