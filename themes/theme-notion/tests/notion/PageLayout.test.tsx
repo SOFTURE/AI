@@ -49,4 +49,10 @@ describe("PageLayout", () => {
 
     expect(html).toMatch(/^<div data-slot="page-layout"[^>]*><header [^>]*><h1 [^>]*>Empty<\/h1><\/header><\/div>$/);
   });
+
+  it("passes the header's status to the actions row", () => {
+    const html = renderToStaticMarkup(<PageLayout header={{ title: "Projects", status: "Synced 09:15" }} />);
+
+    expect(html).toContain('<div data-slot="page-header-status" class="ms-auto text-sm text-muted-foreground">Synced 09:15</div>');
+  });
 });

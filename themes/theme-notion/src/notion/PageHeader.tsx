@@ -25,13 +25,18 @@ export interface PageHeaderProps {
   icon?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  // How fresh the page's data is ("Read 14:02", "Updated 2 Dec"): on the actions row, after the actions, pushed to the
+  // end of the row, and still at the end when it wraps under the actions on a phone. Alone on that row without actions.
+  status?: ReactNode;
   // Content right under the title, before the description (a status line, a picker).
   children?: ReactNode;
   className?: string;
 }
 
-// The page's header, once per screen: breadcrumb, page icon, the 40 px title, what follows it, a description and actions.
-export function PageHeader({ title, crumbs, crumbsLabel, icon, description, actions, children, className }: PageHeaderProps) {
+// The page's header, once per screen: breadcrumb, page icon, the 40 px title, what follows it, a description, and the
+// actions with the page's status.
+export function PageHeader({ title, crumbs, crumbsLabel, icon, description, actions, status, children, className }: PageHeaderProps) {
+  const hasStatus = Boolean(status);
   return (
     <header data-slot="page-header" className={cn("flex flex-col", className)}>
       {crumbs && crumbs.length > 0 ? (
@@ -58,7 +63,16 @@ export function PageHeader({ title, crumbs, crumbsLabel, icon, description, acti
       <h1 className="text-page-title text-balance">{title}</h1>
       {children}
       {description ? <p className="mt-1 text-body text-muted-foreground">{description}</p> : null}
-      {actions ? <div className="mt-3 flex flex-wrap gap-1">{actions}</div> : null}
+      {actions || hasStatus ? (
+        <div className={hasStatus ? "mt-3 flex flex-wrap items-center gap-1" : "mt-3 flex flex-wrap gap-1"}>
+          {actions}
+          {hasStatus ? (
+            <div data-slot="page-header-status" className="ms-auto text-sm text-muted-foreground">
+              {status}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </header>
   );
 }

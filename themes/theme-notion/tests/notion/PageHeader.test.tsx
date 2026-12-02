@@ -42,6 +42,32 @@ describe("PageHeader", () => {
     );
   });
 
+  it("puts the status on the actions row, after the actions, pushed to the end", () => {
+    expect(
+      renderToStaticMarkup(<PageHeader title="Project" actions={<button type="button">History</button>} status="Read 14:02" />),
+    ).toBe(
+      '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
+        '<div class="mt-3 flex flex-wrap items-center gap-1"><button type="button">History</button>' +
+        '<div data-slot="page-header-status" class="ms-auto text-sm text-muted-foreground">Read 14:02</div></div></header>',
+    );
+  });
+
+  it("draws the actions row with only the status when there are no actions", () => {
+    expect(renderToStaticMarkup(<PageHeader title="Project" status={<time dateTime="2026-12-02">2 Dec</time>} />)).toBe(
+      '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
+        '<div class="mt-3 flex flex-wrap items-center gap-1">' +
+        '<div data-slot="page-header-status" class="ms-auto text-sm text-muted-foreground"><time dateTime="2026-12-02">2 Dec</time></div>' +
+        "</div></header>",
+    );
+  });
+
+  it("keeps the actions row as it was when there is no status", () => {
+    expect(renderToStaticMarkup(<PageHeader title="Project" actions={<button type="button">History</button>} />)).toBe(
+      '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
+        '<div class="mt-3 flex flex-wrap gap-1"><button type="button">History</button></div></header>',
+    );
+  });
+
   it("leaves out the breadcrumb, icon, description and actions it is not given", () => {
     expect(renderToStaticMarkup(<PageHeader title="Notes" />)).toBe(
       '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Notes</h1></header>',
