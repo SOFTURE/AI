@@ -1,7 +1,8 @@
 ---
 change_id: deploy-integration-push-timeout-1604
 title: "deploy: the integration run's push waits for the app's pre-push hook (issue #1604)"
-status: in_progress
+status: archived
+archived_at: 2026-12-02
 roadmap_item: null
 issue: 1604
 branch: claude/project-thread-djcvrx
@@ -35,3 +36,11 @@ Labels: `bug`, `deploy`. Package: `tools/deploy` (`@softure-ai/deploy` 0.7.11 on
 ## Notes
 
 - Framing: skipped. The issue names the cause (`NETWORK_TIMEOUT_MS` on the push) and the fix.
+- Delivered by af7ace0 (time limits, log line, tests) and 2b316d4 (docs); merged through the pull request that closes
+  #1604.
+
+## Done
+
+- `@softure-ai/deploy`: pushes of the integration run (the integration ref, the notes) get 60 minutes for the app's
+  pre-push hook, reads keep 2 minutes; a killed push names its limit and the hook; `integration run` logs the push
+  before it starts; README and CHANGELOG `## Unreleased`. Released as a patch (0.7.12).

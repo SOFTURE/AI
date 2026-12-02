@@ -1,6 +1,6 @@
 ---
 change_id: deploy-integration-push-timeout-1604
-status: in_progress
+status: archived
 ---
 
 # Plan: the integration run's push waits for the app's pre-push hook (issue #1604)
@@ -30,6 +30,6 @@ README (Integration run) and `tools/deploy/CHANGELOG.md` `## Unreleased`.
 
 ## Progress
 
-- [ ] Phase 1: push time limit
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: push time limit (af7ace0)
+- [x] Phase 2: docs (2b316d4)
+- [x] Implementation review
