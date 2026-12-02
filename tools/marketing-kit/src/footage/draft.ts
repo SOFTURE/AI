@@ -23,7 +23,7 @@ import { HAND_FONT } from "./hand-font.js";
 import type { OverlayColors } from "./overlay-html.js";
 import { getCaptionYieldWindows, resolveEdlOverlays, SHRINK_BLUR, type OverlayBox, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
 import { chooseFootageDraftFont } from "./draft-font.js";
-import { getEdlDuration, getSegmentStarts, remapWords, type Edl } from "./edl.js";
+import { getEdlDuration, getSegmentFrames, getSegmentStarts, remapWords, type Edl } from "./edl.js";
 import { declickSpeech, describeDeclick, type DeclickReport } from "./declick.js";
 import { CAPTION_MIN_FONT_SCALE, CAPTION_RIBBON, getDeclickLevel, getFootageEdit, type FootageFilm } from "./film.js";
 import { buildFilmMixArgs } from "./film-mix.js";
@@ -619,6 +619,11 @@ export interface DraftSegmentPlan {
   seconds: number;
   /** The film second the segment starts at. */
   start: number;
+  /** The film frame the segment starts on and the film frames it plays (`getSegmentFrames`), as the render's picture. */
+  frame: number;
+  frames: number;
+  /** The frames the segment's stream runs: its own `frames` plus the next segment's fade or drawn transition over its end. */
+  streamFrames: number;
   /** The cross-fade from the segment before, in seconds; 0 for a plain cut. */
   fade: number;
   /**
@@ -665,6 +670,7 @@ export function planFootageDraft(film: Pick<FootageFilm, "edit">, edl: Edl, over
   const scales = getSegmentScales(edl, edit.zoomPercent);
   const eases = getSegmentZoomEases(edl, edit);
   const starts = getSegmentStarts(edl);
+  const placed = getSegmentFrames(edl);
   const fades = edl.segments.map((segment, index) => r3(Math.min(getSegmentFadeFrames(edl, index, edit) / FOOTAGE_FPS, segment.end - segment.start)));
   // A drawn transition only on a segment longer than its frames (the EDL check refuses a shorter one).
   const drawn = edl.segments.map((segment, index) =>
@@ -678,10 +684,14 @@ export function planFootageDraft(film: Pick<FootageFilm, "edit">, edl: Edl, over
   });
   return edl.segments.map((segment, index) => {
     const scale = scales[index] as number;
+    const { frame, frames } = placed[index] as { frame: number; frames: number };
     return {
       length: r3(segment.end - segment.start),
       seconds: r3(segment.end - segment.start + (overlaps[index + 1] ?? 0)),
       start: starts[index] as number,
+      frame,
+      frames,
+      streamFrames: frames + Math.round((overlaps[index + 1] ?? 0) * FOOTAGE_FPS),
       fade: fades[index] as number,
       drawn: drawn[index] ?? null,
       isStutter: segment.transition === "stutter",
@@ -695,7 +705,7 @@ export function planFootageDraft(film: Pick<FootageFilm, "edit">, edl: Edl, over
         overlay.kind === "punch_in" && overlay.segment === index
           ? [
               {
-                from: Math.round((overlay.start - (starts[index] as number)) * FOOTAGE_FPS),
+                from: Math.round(overlay.start * FOOTAGE_FPS) - frame,
                 frames: Math.round((overlay.end - overlay.start) * FOOTAGE_FPS),
                 ease: Math.max(1, Math.round(overlay.ease * FOOTAGE_FPS)),
                 scale: overlay.scale,
@@ -717,8 +727,8 @@ function buildPictureFilters(plan: DraftSegmentPlan, draft: Frame): string[] {
   const { origin } = plan;
   const zoompan = (zoom: string): string =>
     `zoompan=z='${zoom}':x='(iw-iw/zoom)*${origin.x}':y='(ih-ih/zoom)*${origin.y}':d=1:s=${draft.width}x${draft.height}:fps=${FOOTAGE_FPS}`;
-  // The zoom runs over the segment's own length, as the render's tween does, and holds through a fade's tail.
-  const frames = Math.max(1, Math.round(plan.length * FOOTAGE_FPS));
+  // The zoom runs over the segment's own frames, as the render's tween does, and holds through a fade's tail.
+  const { frames } = plan;
   // A stutter: the full frame for its first frames, then its tight framing (it has no move; a punch-in multiplies it).
   const own =
     plan.isStutter
@@ -818,7 +828,7 @@ function buildDraftPictureGraph({ input, plans, draft, threads, first, last }: D
     if (clip === undefined) throw new Error(`No file for clip "${id}" of the EDL.`);
     return clip;
   };
-  const base = (plans[first] as DraftSegmentPlan).start;
+  const baseFrame = (plans[first] as DraftSegmentPlan).frame;
   for (let index = first; index <= last; index += 1) {
     const segment = edl.segments[index] as Edl["segments"][number];
     const plan = plans[index] as DraftSegmentPlan;
@@ -828,7 +838,8 @@ function buildDraftPictureGraph({ input, plans, draft, threads, first, last }: D
       "format=yuv420p",
       // A clip that ends before the segment's end (and its fade's tail) holds its last frame, so every stream runs its full length.
       `tpad=stop_mode=clone:stop_duration=${plan.seconds}`,
-      `trim=duration=${plan.seconds}`,
+      // Exactly the segment's film frames and its tail: the stream lands every later segment on the render's frame.
+      `trim=end_frame=${String(plan.streamFrames)}`,
       "setpts=PTS-STARTPTS",
       `settb=1/${FOOTAGE_FPS}`,
       // ffmpeg 7.1's setpts leaves the frame rate unknown (1/0), which xfade refuses (#1057); fps states it again.
@@ -856,17 +867,16 @@ function buildDraftPictureGraph({ input, plans, draft, threads, first, last }: D
   for (let index = first + 1; index <= last; index += 1) {
     const plan = plans[index] as DraftSegmentPlan;
     const label = `j${index}`;
-    // The joined stream starts at segment `first`: offsets are counted from there (from 0 for the whole cut).
-    const start = base === 0 ? plan.start : r3(plan.start - base);
+    // The joined stream starts at segment `first`: offsets are counted in frames from there (from 0 for the whole cut).
+    const at = plan.frame - baseFrame;
     if (plan.drawn !== null) {
-      const at = base === 0 ? Math.round(plan.start * FOOTAGE_FPS) : Math.round(plan.start * FOOTAGE_FPS) - Math.round(base * FOOTAGE_FPS);
       parts.push(...buildDrawnJoin({ joined, incoming: `v${index}`, output: label, at, drawn: plan.drawn, frame: draft, index }));
       joined = label;
       continue;
     }
     parts.push(
       plan.fade > 0
-        ? `[${joined}][v${index}]xfade=transition=fade:duration=${plan.fade}:offset=${start}[${label}]`
+        ? `[${joined}][v${index}]xfade=transition=fade:duration=${toFrameSeconds(Math.round(plan.fade * FOOTAGE_FPS))}:offset=${toFrameSeconds(at)}[${label}]`
         : // concat changes the time base; xfade needs both of its inputs on the segments' own.
           `[${joined}][v${index}]concat=n=2:v=1:a=0,settb=1/${FOOTAGE_FPS},fps=${FOOTAGE_FPS}[${label}]`,
     );
@@ -1088,6 +1098,11 @@ export interface DraftPiece {
   frames: number;
 }
 
+/** A whole number of film frames in seconds, to the microsecond ffmpeg reads a duration in. */
+function toFrameSeconds(frames: number): string {
+  return String(Math.round((frames * 1_000_000) / FOOTAGE_FPS) / 1_000_000);
+}
+
 /** The film frame a film second falls on. */
 function toDraftFrame(seconds: number): number {
   return Math.round(seconds * FOOTAGE_FPS);
@@ -1105,10 +1120,10 @@ export function planFootageDraftPieces(plans: readonly DraftSegmentPlan[], secon
     const last = Math.min(plans.length, first + segmentsPerPiece) - 1;
     const plan = plans[first] as DraftSegmentPlan;
     const from = first > 0 && (plan.fade > 0 || plan.drawn !== null) ? first - 1 : first;
-    const frame = toDraftFrame(plan.start);
+    const { frame } = plan;
     const next = plans[last + 1];
-    const end = next === undefined ? toDraftFrame(seconds) : toDraftFrame(next.start);
-    pieces.push({ first, last, from, skipFrames: frame - toDraftFrame((plans[from] as DraftSegmentPlan).start), frame, frames: Math.max(1, end - frame) });
+    const end = next === undefined ? toDraftFrame(seconds) : next.frame;
+    pieces.push({ first, last, from, skipFrames: frame - (plans[from] as DraftSegmentPlan).frame, frame, frames: Math.max(1, end - frame) });
   }
   return pieces;
 }

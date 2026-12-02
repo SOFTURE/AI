@@ -1,7 +1,7 @@
 import { CAMERA_ORIGIN, getCameraOrigin, type CameraAnchor } from "./camera.js";
 import { getSegmentScales } from "./compose.js";
 import { buildDrawnTransitionFilters, FRAME_TIMING, getDrawnTransitionStyle, getTransitionOverlapFrames, isDrawnTransition, type DrawnTransition, type DrawnTransitionStyle } from "./drawn-transitions.js";
-import { getEdlDuration, getSegmentStarts, type Edl } from "./edl.js";
+import { getSegmentFrames, type Edl, type SegmentFrames } from "./edl.js";
 import { getFootageEdit, type FootageFilm } from "./film.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame, type NormalizeEncoder } from "./normalize.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, type EdlSplit } from "./split-screen.js";
@@ -55,23 +55,15 @@ export interface PicturePiece {
   split?: EdlSplit;
 }
 
-/** The film frame a film second falls on. */
-function toFrame(seconds: number): number {
-  return Math.round(seconds * FOOTAGE_FPS);
-}
-
 /** The picture's pieces, one per segment, covering the cut's frames without a gap. Throws on an EDL without segments. */
 export function planFootagePicture(film: Pick<FootageFilm, "edit">, edl: Edl): PicturePiece[] {
   if (edl.segments.length === 0) throw new Error("The EDL has no segments.");
   const edit = getFootageEdit(film);
   const kenBurnsScale = 1 + (edit.kenBurnsPercent > 0 ? edit.kenBurnsPercent : HAND_KEN_BURNS_PERCENT) / 100;
   const scales = getSegmentScales(edl, edit.zoomPercent);
-  const starts = getSegmentStarts(edl);
-  const lastFrame = toFrame(getEdlDuration(edl));
+  const placed = getSegmentFrames(edl);
   return edl.segments.map((segment, index) => {
-    const frame = toFrame(starts[index] as number);
-    const nextStart = starts[index + 1];
-    const frames = Math.max(1, (nextStart === undefined ? lastFrame : toFrame(nextStart)) - frame);
+    const { frame, frames } = placed[index] as SegmentFrames;
     const previous = edl.segments[index - 1];
     const overlap = index === 0 ? 0 : getTransitionOverlapFrames(segment, edit.fadeFrames);
     const kind = segment.transition === "fade" ? "fade" : isDrawnTransition(segment.transition) ? segment.transition : null;

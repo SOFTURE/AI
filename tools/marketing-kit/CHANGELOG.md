@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.51.3
+
+- **A cut between two film frames renders and drafts on the same frames.** The render's composition now changes the
+  picture's zoom (and starts its camera, eased-zoom, Ken Burns and stutter moves) on the frame the picture changes
+  segment, not at the exact second: the first frame of a segment no longer shows the last segment's zoom, and a
+  `card`, `slide` or `push` no longer jumps on its first frame (its outgoing tail was zoomed twice). The draft cuts
+  every segment to its film frames, so a long cut no longer drifts from the render by a frame per transition and a
+  `pieces` draft no longer loses frames. New exports: `getSegmentFrames`, `getFrameTime`; `DraftSegmentPlan` gains
+  `frame`, `frames` and `streamFrames`. A cut whose segments all start on whole frames renders as before.
+
 ## 0.51.2
 
 - **A shrink late in a long draft drafts in flat memory under ffmpeg 7 too.** The window's transparent lead now comes

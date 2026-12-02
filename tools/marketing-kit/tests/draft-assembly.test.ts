@@ -131,7 +131,9 @@ describe("buildFootageDraftPieceArgs", () => {
     expect(graph[1]).toBe((single[3] as string).replace("[3:v]", "[1:v]"));
     const a4 = PLANS[3] as DraftSegmentPlan;
     const a3 = PLANS[2] as DraftSegmentPlan;
-    expect(graph[2]).toBe(`[v2][v3]xfade=transition=fade:duration=${String(a4.fade)}:offset=${String(Math.round((a4.start - a3.start) * 1000) / 1000)}[j3]`);
+    // The fade and its offset in whole frames, counted from the piece's first frame.
+    const toSeconds = (frames: number): string => String(Math.round((frames * 1_000_000) / 30) / 1_000_000);
+    expect(graph[2]).toBe(`[v2][v3]xfade=transition=fade:duration=${toSeconds(Math.round(a4.fade * 30))}:offset=${toSeconds(a4.frame - a3.frame)}[j3]`);
     expect(graph.some((part) => part.includes("ass="))).toBe(false);
   });
 

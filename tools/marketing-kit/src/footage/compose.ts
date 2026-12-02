@@ -8,7 +8,7 @@ import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION
 import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
 import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
-import { getEdlDuration, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
+import { getEdlDuration, getFrameTime, getSegmentFrames, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
 import {
   CAPTION_MIN_FONT_SCALE,
   CAPTION_RIBBON,
@@ -294,9 +294,14 @@ export function composeFootage(input: FootageComposeInput): string {
         })
       : [`<video id="picture" class="clip shot" src="${escapeHtml(picture)}" data-start="0" data-media-start="0" data-duration="${cutEnd}" muted playsinline></video>`];
 
+  // The cut's picture changes segment on whole frames (`planFootagePicture`): its zoom changes on the same frame, so a
+  // cut between two frames never shows a segment's first frame at the last one's zoom (or a drawn transition's tail
+  // zoomed twice). Separate videos start at their own seconds.
+  const placed = getSegmentFrames(edl);
   const tweens: string[] = [];
   edl.segments.forEach((segment, index) => {
-    const start = starts[index] as number;
+    const frame = (placed[index] as { frame: number }).frame;
+    const start = picture === undefined ? (starts[index] as number) : getFrameTime(frame);
     const scale = scales[index] as number;
     const target = picture === undefined ? `#seg${index}` : "#picture";
     // One video carries every segment: each one sets the zoom it starts at (a fade is already in the picture).
@@ -306,7 +311,7 @@ export function composeFootage(input: FootageComposeInput): string {
     if (picture !== undefined) tweens.push(hasCamera ? `tl.set("#picture", { scale: ${opening}${upright}, transformOrigin: "${originOf(segment)}" }, ${start});` : `tl.set("#picture", { scale: ${opening}${upright} }, ${start});`);
     if (isStutter) {
       if (picture === undefined) tweens.push(`tl.set("${target}", { scale: 1 }, ${start});`);
-      tweens.push(`tl.set("${target}", { scale: ${scale} }, ${r3(start + STUTTER_FRAMES / FOOTAGE_FPS)});`);
+      tweens.push(`tl.set("${target}", { scale: ${scale} }, ${picture === undefined ? r3(start + STUTTER_FRAMES / FOOTAGE_FPS) : getFrameTime(frame + STUTTER_FRAMES)});`);
     }
     if (picture === undefined && segment.transition === "fade" && index > 0) {
       tweens.push(`tl.fromTo("${target}", { opacity: 0 }, { opacity: 1, duration: ${fadeSecondsAt(index)}, ease: "none", immediateRender: false }, ${start});`);

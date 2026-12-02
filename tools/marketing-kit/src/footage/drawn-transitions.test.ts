@@ -237,7 +237,8 @@ describe("drawing a drawn transition", () => {
     expect(args[args.indexOf("-filter_complex") + 1]).toContain(`zoompan=z='if(lt(on,${STUTTER_FRAMES}),1,1.5)'`);
     const html = composeStutter(edl, true);
     expect(html).toContain(`tl.set("#picture", { scale: 1 }, 2);`);
-    expect(html).toContain(`tl.set("#picture", { scale: 1.5 }, 2.167);`);
+    // Frame 65 (2.1667 s): the millisecond before it, so the set shows on that very frame.
+    expect(html).toContain(`tl.set("#picture", { scale: 1.5 }, 2.166);`);
     const perSegment = composeStutter(edl, false);
     expect(perSegment).toContain(`tl.set("#seg1", { scale: 1 }, 2);`);
     expect(perSegment).toContain(`tl.set("#seg1", { scale: 1.5 }, 2.167);`);

@@ -606,6 +606,34 @@ export function getSegmentStarts(edl: Edl): number[] {
   return starts;
 }
 
+/** Where a segment sits in the film's frames: its first frame and how many frames it plays. */
+export interface SegmentFrames {
+  frame: number;
+  frames: number;
+}
+
+/**
+ * Where each segment sits in the film's frames: it starts on the frame its start second rounds to and plays up to the
+ * next segment's first frame (the last one up to the cut's last frame), at least one frame. The picture, the
+ * composition's segment timeline and the draft all place a segment here, so a cut between two frames lands on the same
+ * frame in all three.
+ */
+export function getSegmentFrames(edl: Edl): SegmentFrames[] {
+  const starts = getSegmentStarts(edl);
+  const firstFrames = starts.map((start) => Math.round(start * FOOTAGE_FPS));
+  const lastFrame = Math.round(getEdlDuration(edl) * FOOTAGE_FPS);
+  return firstFrames.map((frame, index) => ({ frame, frames: Math.max(1, (firstFrames[index + 1] ?? lastFrame) - frame) }));
+}
+
+/**
+ * The timeline second of a film frame: the millisecond at or before `frame / 30`, as `getComposedScaleSets` places
+ * its sets. A set at this time first shows on that very frame (the frame before is 33 ms earlier), where `frame / 30`
+ * rounded to the millisecond could land after it and show a frame late.
+ */
+export function getFrameTime(frame: number): number {
+  return Math.floor((frame * 1000) / FOOTAGE_FPS) / 1000;
+}
+
 /**
  * The words the film says, in film time: the words of each segment's sound span (its own, or `audio`) that fall in it
  * (by their middle), shifted by where the segment lands; fillers left out. Every cut shifts every later word.
