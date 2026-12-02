@@ -1290,6 +1290,22 @@ Deltas from stock shadcn:
   </DialogContent>
   ```
 
+  `AlertDialogBody` holds a long confirmation (every item a bulk action sends, a result per item with a Retry): with
+  a body inside, `AlertDialogContent` caps its height at the viewport's gutter (`max-h-[calc(100dvh-2rem)]`) and
+  becomes a column where the header and the footer keep their height (`shrink-0`) and the body takes the rest and
+  scrolls (`min-h-0 flex-1 overflow-y-auto`, bleeding to the content's edges with `-mx-6 px-6`), so the title and the
+  buttons stay in view in both sizes. An alert without a body keeps its height by content.
+
+  ```tsx
+  <AlertDialogContent>
+    <AlertDialogHeader>…</AlertDialogHeader>
+    <AlertDialogBody>
+      <ul>…</ul>
+    </AlertDialogBody>
+    <AlertDialogFooter>…</AlertDialogFooter>
+  </AlertDialogContent>
+  ```
+
   `DialogFooter showCloseButton` puts its close button
   before `children`, so a form dialog's footer reads cancel then confirm (confirm on top on a phone); the button is
   `type="button"`, so inside a `<form>` it closes the dialog without submitting. `card`: `shadow-card` instead of a

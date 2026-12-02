@@ -10,6 +10,7 @@ import {
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -585,6 +586,42 @@ const UI_CASES: readonly GalleryCase[] = [
             <AlertDialogAction size="sm" variant="destructive">
               Leave
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    ),
+  },
+  {
+    name: "AlertDialog[body]",
+    component: "AlertDialog",
+    root: '[data-slot="alert-dialog-content"]',
+    isIsolated: true,
+    render: () => (
+      <AlertDialog defaultOpen>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Send 30 items to work?</AlertDialogTitle>
+            <AlertDialogDescription>Each item goes to its project's queue.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogBody>
+            <ul className="flex flex-col gap-2">
+              {Array.from({ length: 30 }, (_, index) => (
+                <li key={index} className="flex items-center justify-between gap-2 text-sm">
+                  <span>Item {index + 1} · Project {(index % 3) + 1}</span>
+                  {index % 5 === 4 ? (
+                    <Button variant="outline" size="sm">
+                      Retry item {index + 1}
+                    </Button>
+                  ) : (
+                    <span className="text-muted-foreground">Sent</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Close</AlertDialogCancel>
+            <AlertDialogAction>Send again</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

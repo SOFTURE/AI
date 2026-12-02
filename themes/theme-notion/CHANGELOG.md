@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `AlertDialogBody` (#1628): a long confirmation scrolls inside the alert while its header and footer stay in view.
+  With a body inside, `AlertDialogContent` is capped at the viewport's gutter (`max-h-[calc(100dvh-2rem)]`) and
+  becomes a column; `AlertDialogHeader` and `AlertDialogFooter` keep their height (`shrink-0`, no change in an alert
+  without a body). `data-slot="alert-dialog-body"` marks it. An app drops its own `max-h-80 overflow-y-auto` wrapper
+  around the list for `AlertDialogBody`.
+
 ## 0.48.0
 
 - `PageHeader` `status` (#1625): how fresh the page's data is ("Read 14:02", "Updated 2 Dec") sits on the actions row,
