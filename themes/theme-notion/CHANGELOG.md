@@ -14,6 +14,9 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `SortableHandle` and `SortableActivator` work inside a card; `layout="stack"` stacks the columns below `md`, and the
   default row scrolls inside the board, never the page. Migration: none; an app that moves cards with its own dnd-kit
   wiring or a "Move to…" menu can use `Board`.
+- `FilterChip` and `FilterChipAdd` `size="touch"` (#1610): below `md` the pill is at least the touch target (44 px)
+  high with a wider padding; from `md` up it stays 24 px. The default is unchanged. Migration: an app that passed
+  `max-md:h-touch-target max-md:px-3` through `className` passes `size="touch"` instead.
 
 ## 0.45.0
 
