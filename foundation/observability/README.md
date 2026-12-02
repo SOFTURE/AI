@@ -361,9 +361,10 @@ dry run: nothing was changed; pass --commit to apply
 - `--commit` creates the folder when it is missing, replaces the rule group in one `PUT` (with
   `X-Disable-Provenance`, so the rules stay editable in the UI), and upserts the dashboard into the same folder.
   **The group is replaced as a whole**: a rule added to it in the UI is removed; the dry run names it first.
-- The contact point named by `receiver` must exist: it holds a personal address, so the command never creates it and
-  refuses (exit `1`) when it is missing. Notification policies are not touched: every rule carries
-  `notification_settings: { receiver }`, plus the rule's own grouping and timings when it sets them (below).
+- Every contact point the file names (its `receiver` and a rule's own, below) must exist: it holds a personal
+  address, so the command never creates it and refuses (exit `1`, naming each missing one) before writing anything.
+  Notification policies are not touched: every rule carries `notification_settings: { receiver }` (its own, else the
+  file's), plus the rule's own grouping and timings when it sets them (below).
 - `--paused` applies every rule paused, e.g. before the first release that sends telemetry, so the silence rules do
   not mail at once. Applying again without it resumes them; a rule with `"isPaused": true` in the file stays paused.
 - Exit code `0` when applied or planned; `1` when refused, when Grafana answers with an error (the call and its HTTP
@@ -412,13 +413,13 @@ Each rule is a Grafana provisioning rule: `uid`, `title`, `condition` and `data`
 passed on as written. `intervalSeconds` defaults to 60 and is a multiple of 10. The dashboard file is a dashboard JSON
 model with a `uid` and a `title`.
 
-A rule that needs its own grouping or timings sets `notification_settings` without a receiver; the apply merges it
-under the file's `receiver` and prints a line for it (`rule "Error burst" (errors-burst): notifications grouped by
-alertname, service_name`). It takes `group_by` (label names; Grafana keeps `alertname` and `grafana_folder` in it
-itself, `["..."]` groups by every label), `group_wait`, `group_interval` and `repeat_interval` (durations such as
-`30s`, `5m`, `4h`). A `receiver` or any other key there makes the file invalid: one contact point notifies every
-rule. Without it a rule takes Grafana's default grouping (`alertname`, `grafana_folder`), so a per-service rule
-(`sum by (service_name) (...)`) firing for two services at once sends one mail:
+A rule that needs its own contact point, grouping or timings sets `notification_settings`; the apply adds the file's
+`receiver` when the rule names none and prints a line for the rule (`rule "Error burst" (errors-burst): notifications
+grouped by alertname, service_name`). It takes `receiver` (the name of an existing contact point), `group_by` (label
+names; Grafana keeps `alertname` and `grafana_folder` in it itself, `["..."]` groups by every label), `group_wait`,
+`group_interval` and `repeat_interval` (durations such as `30s`, `5m`, `4h`); any other key there makes the file
+invalid. Without `group_by` a rule takes Grafana's default grouping (`alertname`, `grafana_folder`), so a per-service
+rule (`sum by (service_name) (...)`) firing for two services at once sends one mail:
 
 ```json
 {
@@ -427,6 +428,23 @@ rule. Without it a rule takes Grafana's default grouping (`alertname`, `grafana_
   "condition": "C",
   "data": [],
   "notification_settings": { "group_by": ["alertname", "service_name"] }
+}
+```
+
+Rules that notify different people or in different ways name their contact points; the file's `receiver` is the
+default. For example, critical rules mail the owner (the file's `owner-mail`), a critical rule over a long window mails
+through a contact point with "Disable resolved message" on, and a warning goes to a contact point with no integrations,
+so it shows in Grafana and mails nobody. The apply prints `rule "Web warnings" (web-warn): notifications to
+"grafana-only"` for it:
+
+```json
+{
+  "uid": "web-warn",
+  "title": "Web warnings",
+  "condition": "C",
+  "data": [],
+  "labels": { "severity": "warning" },
+  "notification_settings": { "receiver": "grafana-only" }
 }
 ```
 
