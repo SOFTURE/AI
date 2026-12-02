@@ -195,6 +195,15 @@ describe("SortableList", () => {
     expect(row.contains(handle)).toBe(true);
   });
 
+  it("gives the handle the touch size below md and keeps the 24 px icon size from md (#1620)", () => {
+    renderList({ dragBy: "handle" });
+    const handle = screen.getAllByRole("button", { name: notionMessages.en.sortable.handle })[0];
+    if (!handle) throw new Error("no handle");
+    const classes = handle.className.split(/\s+/);
+
+    expect(classes).toEqual(expect.arrayContaining(["max-md:size-touch-target", "size-6"]));
+  });
+
   it("names the handle in the app's wording", () => {
     render(
       <SortableList label="List" items={["a"]} onReorder={vi.fn()} dragBy="handle">

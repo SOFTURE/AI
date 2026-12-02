@@ -167,7 +167,7 @@ export function RowActionsMenu({
             data-slot="row-actions-menu-trigger"
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-touch-compact"
             aria-label={label}
             className={cn("text-muted-foreground", className)}
           >
