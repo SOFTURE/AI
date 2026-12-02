@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.46.0
 
 - `Board` (#1607): a Kanban board whose cards move inside a column and between columns, by a long press on a touch
   screen, a mouse or the keyboard (up and down inside the column, left and right to the next column that takes the
