@@ -375,6 +375,8 @@ Two conventions let a reader (a dashboard of every app's health, a teammate) fin
 
 - **The file is `ops/grafana/rules.json`** in the app's root, JSON in the shape below. `grafana apply` and
   `grafana check` read it when `--rules` is not given. Not `grafana/alert-rules.json`, not YAML, not only in Grafana.
+  The folder title, rule titles and annotations may be in the language the owner reads the alert mails in:
+  `@softure-ai/config`'s language gate skips them in this file (0.1.9 and later).
 - **The folder UID is the app's kebab-case name**: the `name` in the app's `package.json` without its npm scope,
   lowercase, other characters than `a-z0-9` as `-` (`@acme/Shop App` is `shop-app`). In Grafana, an app's rules are
   in the folder with that UID, so a reader without the repository finds them there.

@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- The language gate skips the alert texts of `ops/grafana/rules.json` (#1595): the folder `title`, each rule's `title`
+  and the values of its `annotations`, which Grafana puts into the alert mail the owner reads. Every other value of
+  the file (uids, receiver, group, queries, labels) stays checked.
+- Migration for an app: an app that moved its rules to `ops/grafana/pl/rules.json` to pass the gate can move them back
+  to `ops/grafana/rules.json` and drop `--rules`.
+
 ## 0.1.8
 
 - The language gate skips owner fields (#1590): the sub-items of an owner entry (`- why:`, `- steps:`, `- done:` /
