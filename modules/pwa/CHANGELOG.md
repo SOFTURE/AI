@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- A soft pull to refresh: `useTransitionRefresh(refresh)` in `@softure-ai/pwa/react` runs a refresh that updates React
+  state (a Next.js app's `router.refresh`) in a transition and returns a stable `() => Promise<void>` that settles once
+  the new data has committed. Passed as `usePullToRefresh({ onRefresh })`, the page stays on screen while its data is
+  read again and the chip spins until it lands, instead of `location.reload()` reloading the whole document behind the
+  app's launch screen. A refresh that throws rejects (to `onError`); an unmount resolves what still waits.
+  - Migrate: nothing; `usePullToRefresh()` without `onRefresh` still reloads the page. A Next.js app switches to the
+    soft refresh with `onRefresh: useTransitionRefresh(useRouter().refresh)`.
+
 ## 0.5.0
 
 - Pull down to refresh for the installed app, where the browser has none of its own: `usePullToRefresh(options)` in
