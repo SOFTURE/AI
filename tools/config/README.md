@@ -287,6 +287,11 @@ In `context/state.json` the owner-field values of `owner_queue[]` are skipped (`
 `context/workflow.json` those of `routines.packageUpdates.hold[]` and `ownerSteps[]`; a file that does not parse is
 checked in full.
 
+Alert texts are skipped the same way: in `ops/grafana/rules.json` (at the root or inside an app's folder), the one place
+`@softure-ai/observability` reads an app's alert rules from, the folder `title`, each rule's `title` and every value
+under its `annotations` go into the alert mail the owner reads, so they may be in the owner's language. Uids, the
+receiver, the group, queries, labels and the same texts in any other file stay checked.
+
 ```markdown
 ## Owner decisions and checks
 
