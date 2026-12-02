@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`blog@x.y.z`).
 
-## Unreleased
+## 0.5.5
 
 - **Hosts that refuse automated link checks (#1600):** `quality.externalLinks.refusingHosts` names hosts (with their
   subdomains) whose 401, 403 or 429 answer to `check --external` is the warning `external-link-refused` instead of the
