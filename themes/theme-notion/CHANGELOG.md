@@ -18,6 +18,9 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   word breaks inside it), keeping its colours and padding, so a chip in a narrow column can be read whole; one line
   keeps the tag's 20 px, and the element carries `data-wrap="true"`. Migration: none; an app that passes
   `h-auto min-h-5 whitespace-normal break-words` through `className` can pass `wrap` instead.
+- `FilterChip` and `FilterChipAdd` `size="touch"` (#1610): below `md` the pill is at least the touch target (44 px)
+  high with a wider padding; from `md` up it stays 24 px. The default is unchanged. Migration: an app that passed
+  `max-md:h-touch-target max-md:px-3` through `className` passes `size="touch"` instead.
 
 ## 0.45.0
 

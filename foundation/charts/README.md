@@ -77,17 +77,22 @@ on its multiples down to `min`: `valueTicks(3_000, 4, { min: -1_000 })` is `[-10
 import { dateTicks, formatDateTick } from "@softure-ai/charts";
 
 const axis = dateTicks({ start, end, target: 5, timeZone: config.timezone });
-// { unit: "year", step: 10, ticks: [Date, …] } or null
+// { unit: "year", step: 10, ticks: [Date, …] } or null; 24 hours: { unit: "hour", step: 6, … }
 const labels = axis?.ticks.map((tick) => formatDateTick(tick, axis.unit, { locale, timeZone: config.timezone }));
 ```
 
-- A tick is local midnight on a calendar boundary in the given IANA zone (core's `config.timezone`), not
-  in the machine's zone: days (steps 1, 2, 7, 14; weeks start on Monday), months (1, 2, 3, 6, aligned to
-  January) and years (1, 2, 5, 10, 20, 25, 50, aligned to multiples). Across a DST change each tick stays
-  on midnight; a midnight that does not exist (a gap at 00:00) becomes the first instant after it.
-- Ticks lie in `[start, end]`; the step rule is the value ticks'. `null` means nothing to show: an empty
-  span, a target below one, or no boundary inside the span.
-- Labels come from `Intl.DateTimeFormat` in the app's locale: `2026`, `Apr 2026`, `Apr 1` (`en-US`).
+- A tick is a whole local hour or local midnight on a calendar boundary in the given IANA zone (core's
+  `config.timezone`), not in the machine's zone: hours (steps 1, 2, 3, 6, 12, on hours of the day that are
+  multiples of the step: `00:00, 06:00, 12:00, 18:00`), days (steps 1, 2, 7, 14; weeks start on Monday), months
+  (1, 2, 3, 6, aligned to January) and years (1, 2, 5, 10, 20, 25, 50, aligned to multiples). Across a DST change
+  each day tick stays on midnight; a midnight that does not exist (a gap at 00:00) becomes the first instant after
+  it. Hour ticks follow the local clock: an hour skipped in spring has no tick, an hour repeated in autumn has two
+  (with step 1), and a zone with a half-hour offset ticks on its own whole hours.
+- Ticks lie in `[start, end]`; the step rule is the value ticks', so 24 hours with a target of 4 or 5 get
+  6-hour ticks and a week stays on days. `null` means nothing to show: an empty span, a target below one, or no
+  whole hour inside the span.
+- Labels come from `Intl.DateTimeFormat` in the app's locale: `2026`, `Apr 2026`, `Apr 1`, `6:00 AM` (`en-US`);
+  an hour is the locale's short time (`06:00` in `pl-PL`).
   Core has no date formatter, so nothing else is needed.
 - Candidates with far more ticks than the target are skipped before they are built, so a century never
   builds day ticks.
@@ -133,11 +138,17 @@ import { LineChart } from "@softure-ai/charts";
 ```
 
 A server component. It draws a `<figure>`: the title as caption, value labels from zero (or from the lowest
-value when it is negative, with the baseline staying at zero) to the peak (`formatValue`), grid, one line per series, a dashed guide and a chip per flag, month or year labels in the
+value when it is negative, with the baseline staying at zero) to the peak (`formatValue`), grid, one line per series, a dashed guide and a chip per flag, hour, day, month or year labels in the
 app's time zone, a legend, the cursor and the data table. Series share their x values (one table row and one
 cursor stop per date; different dates throw a `TypeError`). `formatDate` changes the readout's and the
-table's dates (a medium date in `timeZone` by default); `valueTickTarget` and `dateTickTarget` the number of
-labels; `messages` the built-in copy.
+table's dates (a medium date in `timeZone` by default, with a short time when the axis shows hours);
+`valueTickTarget` and `dateTickTarget` the number of labels; `messages` the built-in copy. A series takes its
+palette slot by its index, or a `tone` (`ChartTone`) for a colour by meaning: `{ key: "errors", label, points,
+tone: "danger" }` colours its line, legend swatch and cursor dot.
+
+A short span labels itself in hours: 24 hourly points get `00:00`, `06:00`, `12:00`, `18:00` and the ends, with the
+date as a second row under the edge labels and under every local midnight, so an hour axis over two days keeps its
+days.
 
 ### Stacked flags
 
@@ -637,4 +648,4 @@ Two differences to carry over deliberately:
   to 110) is not supported yet.
 - `LineChart` takes dates on x; numeric x needs the primitives.
 - Weeks start on Monday (ISO 8601) whatever the locale.
-- Ticks below a day (hours, minutes) are not supported.
+- Ticks below an hour (minutes) are not supported.

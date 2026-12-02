@@ -153,3 +153,57 @@ describe("LineChart", () => {
     expect(renderChart()).toContain('<line class="sft-chart-baseline" x1="0" y1="400" x2="1000" y2="400"></line>');
   });
 });
+
+// Whole hours of 2 December 2026 in Europe/Warsaw (UTC+1): local 00:00 is 1 December 23:00Z.
+const HOURS = Array.from({ length: 24 }, (_, hour) => new Date(Date.UTC(2026, 11, 1, 23 + hour)));
+
+const LOGS: LineChartSeries[] = [
+  { key: "errors", label: "Errors", tone: "danger", points: HOURS.map((x, hour) => ({ x, y: hour % 3 })) },
+  { key: "warnings", label: "Warnings", tone: "warning", points: HOURS.map((x, hour) => ({ x, y: hour % 5 })) },
+];
+
+function renderHours(series: readonly LineChartSeries[] = LOGS, locale = "en-GB") {
+  return renderToStaticMarkup(
+    <LineChart title="Log records per hour" series={series} locale={locale} timeZone="Europe/Warsaw" formatValue={formatValue} dateTickTarget={4} />,
+  );
+}
+
+/** Each time-axis label with its second row, in order. */
+function readTimeLabels(html: string): [string, string][] {
+  return [...html.matchAll(/<span class="sft-chart-time-label[^"]*"[^>]*>([^<]*)<span class="sft-chart-time-sublabel">([^<]*)<\/span><\/span>/g)].map(
+    (match) => [match[1] ?? "", match[2] ?? ""],
+  );
+}
+
+describe("LineChart over hours", () => {
+  it("labels 24 hourly points with hours, the date under the edges", () => {
+    expect(readTimeLabels(renderHours())).toEqual([
+      ["00:00", "2 Dec"],
+      ["06:00", ""],
+      ["12:00", ""],
+      ["18:00", ""],
+      ["23:00", "2 Dec"],
+    ]);
+  });
+
+  it("puts the date under a midnight inside a span of two days", () => {
+    const twoDays = Array.from({ length: 37 }, (_, hour) => new Date(Date.UTC(2026, 11, 1, 11 + hour)));
+    const series: LineChartSeries[] = [{ key: "errors", label: "Errors", points: twoDays.map((x) => ({ x, y: 1 })) }];
+    const labels = readTimeLabels(renderHours(series));
+    expect(labels[0]).toEqual(["12:00", "1 Dec"]);
+    expect(labels).toContainEqual(["00:00", "2 Dec"]);
+    expect(labels.at(-1)).toEqual(["00:00", "3 Dec"]);
+  });
+
+  it("shows the time in the default readout and table dates", () => {
+    const html = renderHours();
+    expect(html).toContain('<tr><th scope="row">2 Dec 2026, 06:00</th><td>0</td><td>1</td></tr>');
+  });
+
+  it("colours a series with its tone instead of its slot", () => {
+    const html = renderHours();
+    expect(html).toMatch(/<path class="sft-chart-line sft-chart-tone-danger sft-chart-fill-tone" d="M0 /);
+    expect(html).toContain('<span aria-hidden="true" class="sft-chart-swatch sft-chart-swatch-line sft-chart-tone-warning sft-chart-fill-tone"></span><span>Warnings</span>');
+    expect(html).not.toContain("sft-chart-series-1");
+  });
+});

@@ -1,14 +1,14 @@
-// Calendar date ticks: local midnights on day, month or year boundaries in the app's time zone.
+// Date ticks in the app's time zone: whole local hours, or local midnights on day, month or year boundaries.
 // The step rule is the value ticks' (the count closest to the target, a tie to the larger step).
-import { fromDayNumber, getCalendarDate, getZonedMidnight, toDayNumber, type CalendarDate } from "./time-zone.js";
+import { fromDayNumber, getCalendarDate, getZonedHour, getZonedMidnight, toDayNumber, type CalendarDate } from "./time-zone.js";
 import { YEAR_STEPS } from "./value-ticks.js";
 
-export type DateTickUnit = "day" | "month" | "year";
+export type DateTickUnit = "hour" | "day" | "month" | "year";
 
 export interface DateTicks {
   readonly unit: DateTickUnit;
   readonly step: number;
-  /** Local midnights in `[start, end]`, ascending. */
+  /** Whole local hours (unit `hour`) or local midnights in `[start, end]`, ascending. */
   readonly ticks: readonly Date[];
 }
 
@@ -21,6 +21,7 @@ interface DateTickOptions {
   readonly timeZone: string;
 }
 
+const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 /** 1970-01-05, the first Monday of the civil day count: weeks start on Monday (ISO 8601). */
 const FIRST_MONDAY = 4;
@@ -33,6 +34,7 @@ interface Candidate {
 }
 
 const CANDIDATES: readonly Candidate[] = [
+  ...[1, 2, 3, 6, 12].map((step) => ({ unit: "hour" as const, step, spanMs: step * MS_PER_HOUR })),
   ...[1, 2, 7, 14].map((step) => ({ unit: "day" as const, step, spanMs: step * MS_PER_DAY })),
   ...[1, 2, 3, 6].map((step) => ({ unit: "month" as const, step, spanMs: step * 30.44 * MS_PER_DAY })),
   ...YEAR_STEPS.map((step) => ({ unit: "year" as const, step, spanMs: step * 365.25 * MS_PER_DAY })),
@@ -61,6 +63,7 @@ export function dateTicks({ start, end, target, timeZone }: DateTickOptions): Da
 }
 
 function buildTicks(candidate: Candidate, { start, end, timeZone }: Omit<DateTickOptions, "target">): Date[] {
+  if (candidate.unit === "hour") return buildHourTicks(candidate.step, { start, end, timeZone });
   const first = getCalendarDate(start, timeZone);
   const ticks: Date[] = [];
   for (let index = getAlignedIndex(candidate, first); ; index += candidate.step) {
@@ -68,6 +71,26 @@ function buildTicks(candidate: Candidate, { start, end, timeZone }: Omit<DateTic
     if (tick.getTime() > end.getTime()) return ticks;
     if (tick.getTime() >= start.getTime()) ticks.push(tick);
   }
+}
+
+/**
+ * Whole local hours whose hour of the day is a multiple of the step. Walks real hours, so across a DST change a
+ * skipped hour has no tick and a repeated one has two; an offset change that is not a whole hour is snapped forward
+ * to the next whole local hour.
+ */
+function buildHourTicks(step: number, { start, end, timeZone }: Omit<DateTickOptions, "target">): Date[] {
+  const ticks: Date[] = [];
+  let instant = start.getTime();
+  while (instant <= end.getTime()) {
+    const { hour, sinceHourMs } = getZonedHour(new Date(instant), timeZone);
+    if (sinceHourMs !== 0) {
+      instant += MS_PER_HOUR - sinceHourMs;
+      continue;
+    }
+    if (hour % step === 0) ticks.push(new Date(instant));
+    instant += MS_PER_HOUR;
+  }
+  return ticks;
 }
 
 /** The index (day number, month number or year) of the last aligned boundary on or before a date. */
@@ -89,6 +112,7 @@ function mod(value: number, divisor: number): number {
 }
 
 const LABEL_FORMATS: Record<DateTickUnit, Intl.DateTimeFormatOptions> = {
+  hour: { timeStyle: "short" },
   year: { year: "numeric" },
   month: { month: "short", year: "numeric" },
   day: { day: "numeric", month: "short" },
