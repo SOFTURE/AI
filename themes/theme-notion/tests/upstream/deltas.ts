@@ -49,6 +49,31 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "          \"group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[size=default]:sm:max-w-lg\",",
       ours: "          \"group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-popover p-6 text-popover-foreground shadow-dialog duration-200 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[size=default]:sm:max-w-lg\",",
     },
+    {
+      reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
+      upstream: "          \"group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-popover p-6 text-popover-foreground shadow-dialog duration-200 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[size=default]:sm:max-w-lg\",\n          className",
+      ours: "          \"group/alert-dialog-content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl bg-popover p-6 text-popover-foreground shadow-dialog duration-200 data-[size=sm]:max-w-xs data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[size=default]:sm:max-w-lg\",\n          // With an `AlertDialogBody`: capped at the viewport's gutter, a column whose body scrolls between the header and footer.\n          \"has-data-[slot=alert-dialog-body]:flex has-data-[slot=alert-dialog-body]:max-h-[calc(100dvh-2rem)] has-data-[slot=alert-dialog-body]:flex-col\",\n          className",
+    },
+    {
+      reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
+      upstream: "        \"grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]\",",
+      ours: "        \"grid shrink-0 grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-6 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr]\",",
+    },
+    {
+      reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
+      upstream: "function AlertDialogFooter(",
+      ours: "/** The alert's long content (a list of items, results per item): it scrolls while the header and the footer stay in view. */\nfunction AlertDialogBody({\n  className,\n  ...props\n}: React.ComponentProps<\"div\">) {\n  return (\n    <div\n      data-slot=\"alert-dialog-body\"\n      className={cn(\n        \"-mx-6 -my-1 min-h-0 flex-1 overflow-y-auto px-6 py-1\",\n        className\n      )}\n      {...props}\n    />\n  )\n}\n\nfunction AlertDialogFooter(",
+    },
+    {
+      reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
+      upstream: "        \"flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end\",",
+      ours: "        \"flex shrink-0 flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end\",",
+    },
+    {
+      reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
+      upstream: "  AlertDialogAction,\n  AlertDialogCancel,",
+      ours: "  AlertDialogAction,\n  AlertDialogBody,\n  AlertDialogCancel,",
+    },
   ],
   "alert": [
     {
