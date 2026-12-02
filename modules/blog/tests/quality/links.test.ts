@@ -103,4 +103,33 @@ describe("checkExternalLinks", () => {
     ]);
     expect(calls.filter((call) => call.includes("gone"))).toEqual(["HEAD https://gone.example/", "GET https://gone.example/"]);
   });
+
+  it("downgrades a refusal from a listed host and its subdomains to external-link-refused, and nothing else", async () => {
+    const answers: Record<string, number> = {
+      "https://bank.example/policy/": 403,
+      "https://www.bank.example/rates/": 429,
+      "https://bank.example/removed/": 404,
+      "https://notbank.example/page/": 403,
+      "https://other.example/page/": 403,
+    };
+    const fetchStatus: FetchLike = (url) => Promise.resolve({ status: answers[url] ?? 500 });
+    const findings = await checkExternalLinks(
+      Object.keys(answers).map((url, index) => ({ url, line: index + 1 })),
+      fetchStatus,
+      { refusingHosts: ["bank.example"] },
+    );
+    expect(findings).toEqual([
+      { rule: "external-link-refused", severity: "warning", message: "a host listed in quality.externalLinks.refusingHosts refuses the automated check (HTTP 403), check the link by hand: https://bank.example/policy/", line: 1 },
+      { rule: "external-link-refused", severity: "warning", message: "a host listed in quality.externalLinks.refusingHosts refuses the automated check (HTTP 429), check the link by hand: https://www.bank.example/rates/", line: 2 },
+      { rule: "external-link-dead", severity: "error", message: "an external link does not answer 2xx (HTTP 404): https://bank.example/removed/", line: 3 },
+      { rule: "external-link-dead", severity: "error", message: "an external link does not answer 2xx (HTTP 403): https://notbank.example/page/", line: 4 },
+      { rule: "external-link-dead", severity: "error", message: "an external link does not answer 2xx (HTTP 403): https://other.example/page/", line: 5 },
+    ]);
+  });
+
+  it("keeps a network failure from a listed host an error", async () => {
+    const failing: FetchLike = () => Promise.reject(new Error("fetch failed"));
+    const findings = await checkExternalLinks([{ url: "https://bank.example/", line: 7 }], failing, { refusingHosts: ["bank.example"] });
+    expect(findings).toEqual([{ rule: "external-link-dead", severity: "error", message: "an external link does not answer 2xx (fetch failed): https://bank.example/", line: 7 }]);
+  });
 });

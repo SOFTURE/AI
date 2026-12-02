@@ -8,7 +8,7 @@ import { checkArticleText } from "./check-article.js";
 import { checkExternalLinks, type FetchLike } from "./external-links.js";
 import { sortFindings, type QualityFinding } from "./finding.js";
 import type { InternalLinkResolver } from "./rules/links.js";
-import { getEffectiveSeverity, type QualitySettings } from "./settings.js";
+import { applySeverity, getEffectiveSeverity, type QualitySettings } from "./settings.js";
 
 export interface CheckArticleFilesOptions {
   readonly settings: QualitySettings;
@@ -38,7 +38,10 @@ export async function checkArticleFiles(files: readonly ArticleFile[], options: 
       resolveInternalLink: options.resolveInternalLink,
       ...(options.parse === undefined ? {} : { parse: options.parse }),
     });
-    const external = options.fetch === undefined ? [] : await checkExternalLinks(result.externalLinks, options.fetch);
+    const external =
+      options.fetch === undefined
+        ? []
+        : applySeverity(options.settings, await checkExternalLinks(result.externalLinks, options.fetch, { refusingHosts: options.settings.options.externalLinks.refusingHosts }));
     const forms = checkTermForms(file, conflicts, options);
     results.push({ file: file.name, findings: sortFindings([...result.findings, ...external, ...forms]) });
   }

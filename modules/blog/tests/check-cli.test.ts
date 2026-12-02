@@ -121,6 +121,16 @@ describe("softure-blog check", () => {
     expect(result.lines[0]).toBe("content/blog/index-funds.md:38: error [external-link-dead] an external link does not answer 2xx (HTTP 404): https://www.sec.gov/investor/alerts/ib_mutualfundfees.pdf");
   });
 
+  it("warns about a refusing host named in quality.externalLinks and applies severity overrides to external findings", async () => {
+    const refused: FetchLike = () => Promise.resolve({ status: 403 });
+    const listed = await check(["content/blog/index-funds.md", "--external", "--today", "2026-10-03"], { ...SHORT_TEXTS, externalLinks: { refusingHosts: ["sec.gov"] } }, refused);
+    expect(listed.code).toBe(0);
+    expect(listed.lines[0]).toBe("content/blog/index-funds.md:38: warning [external-link-refused] a host listed in quality.externalLinks.refusingHosts refuses the automated check (HTTP 403), check the link by hand: https://www.sec.gov/investor/alerts/ib_mutualfundfees.pdf");
+    const off = await check(["content/blog/index-funds.md", "--external", "--today", "2026-10-03"], { ...SHORT_TEXTS, severity: { "external-link-dead": "warning" } }, refused);
+    expect(off.code).toBe(0);
+    expect(off.lines[0]).toBe("content/blog/index-funds.md:38: warning [external-link-dead] an external link does not answer 2xx (HTTP 403): https://www.sec.gov/investor/alerts/ib_mutualfundfees.pdf");
+  });
+
   it("refuses to run with the gate off and names an unreadable path", async () => {
     expect(await check([], false)).toMatchObject({ code: 1, errors: ["softure-blog check: the quality gate is off (blog({ quality: false })); nothing to check"] });
     expect(await check(["missing"])).toMatchObject({ code: 1, errors: [`softure-blog check: cannot read ${join(app, "missing")}`] });
