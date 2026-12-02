@@ -78,7 +78,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "imports: relative paths with `.js`; the palette tag classes and the variants a colour applies to",
       upstream: "import { Slot } from \"radix-ui\"\n",
-      ours: "import { Slot } from \"radix-ui\"\n\nconst TAG_COLORS = {\n  default: \"bg-default-tag text-default-tag-foreground\",\n  gray: \"bg-gray-tag text-gray-tag-foreground\",\n  brown: \"bg-brown-tag text-brown-tag-foreground\",\n  orange: \"bg-orange-tag text-orange-tag-foreground\",\n  yellow: \"bg-yellow-tag text-yellow-tag-foreground\",\n  green: \"bg-green-tag text-green-tag-foreground\",\n  blue: \"bg-blue-tag text-blue-tag-foreground\",\n  purple: \"bg-purple-tag text-purple-tag-foreground\",\n  pink: \"bg-pink-tag text-pink-tag-foreground\",\n  red: \"bg-red-tag text-red-tag-foreground\",\n}\n\n// Every variant a palette colour applies to: all but destructive.\nconst COLORED_VARIANTS = [\"default\", \"secondary\", \"outline\", \"ghost\", \"link\", \"tag\"] as const\n",
+      ours: "import { Slot } from \"radix-ui\"\n\nconst TAG_COLORS = {\n  default: \"bg-default-tag text-default-tag-foreground\",\n  gray: \"bg-gray-tag text-gray-tag-foreground\",\n  brown: \"bg-brown-tag text-brown-tag-foreground\",\n  orange: \"bg-orange-tag text-orange-tag-foreground\",\n  yellow: \"bg-yellow-tag text-yellow-tag-foreground\",\n  green: \"bg-green-tag text-green-tag-foreground\",\n  blue: \"bg-blue-tag text-blue-tag-foreground\",\n  purple: \"bg-purple-tag text-purple-tag-foreground\",\n  pink: \"bg-pink-tag text-pink-tag-foreground\",\n  red: \"bg-red-tag text-red-tag-foreground\",\n}\n\n// Every variant a palette colour applies to: all but destructive.\nconst COLORED_VARIANTS = [\"default\", \"secondary\", \"outline\", \"ghost\", \"link\", \"tag\"] as const\n\n// A badge that grows in height and wraps its words instead of clipping them: one line keeps the tag's 20 px, a long\n// word breaks inside the badge, and wrapped lines start at the left edge.\nconst BADGE_WRAP_CLASSES = \"h-auto min-h-5 whitespace-normal wrap-anywhere text-start\"\n",
     },
     {
       reason: "focus: `ring-2 ring-ring` instead of `ring-[3px] ring-ring/50`; `max-w-full` and `justify-center-safe`, so a badge never leaves its container and a cut text keeps its start (#864)",
@@ -111,24 +111,24 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "      variant: \"default\",\n      color: \"none\",",
     },
     {
-      reason: "badge: the `color` prop",
+      reason: "badge: the `color` prop and the `wrap` prop (#1609)",
       upstream: "  variant = \"default\",",
-      ours: "  variant = \"default\",\n  color,",
+      ours: "  variant = \"default\",\n  color,\n  wrap = false,",
     },
     {
-      reason: "badge: `color` is the variant, not the HTML attribute",
-      upstream: "}: React.ComponentProps<\"span\"> &",
-      ours: "}: Omit<React.ComponentProps<\"span\">, \"color\"> &",
+      reason: "badge: `color` is the variant, not the HTML attribute; `wrap` wraps the text on more lines (#1609)",
+      upstream: "}: React.ComponentProps<\"span\"> &\n  VariantProps<typeof badgeVariants> & { asChild?: boolean }) {",
+      ours: "}: Omit<React.ComponentProps<\"span\">, \"color\"> &\n  VariantProps<typeof badgeVariants> & {\n    asChild?: boolean\n    /** Wrap the text on more lines in a narrow container instead of clipping it on one line. */\n    wrap?: boolean\n  }) {",
     },
     {
       reason: "badge: names its palette colour in `data-color`, as Status does (#1482)",
       upstream: "      data-variant={variant}\n",
-      ours: "      data-variant={variant}\n      data-color={color === \"none\" ? undefined : (color ?? undefined)}\n",
+      ours: "      data-variant={variant}\n      data-color={color === \"none\" ? undefined : (color ?? undefined)}\n      data-wrap={wrap || undefined}\n",
     },
     {
-      reason: "badge: the `color` prop reaches the variants",
+      reason: "badge: the `color` prop reaches the variants; `wrap` adds the wrapping classes before the caller's (#1609)",
       upstream: "      className={cn(badgeVariants({ variant }), className)}",
-      ours: "      className={cn(badgeVariants({ variant, color }), className)}",
+      ours: "      className={cn(badgeVariants({ variant, color }), wrap && BADGE_WRAP_CLASSES, className)}",
     },
   ],
   "breadcrumb": [

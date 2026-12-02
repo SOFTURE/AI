@@ -617,6 +617,22 @@ const UI_CASES: readonly GalleryCase[] = [
     </Badge>
   )),
   {
+    name: "Badge[wrap]",
+    component: "Badge",
+    root: "[data-gallery-badge-wrap]",
+    render: () => (
+      <div data-gallery-badge-wrap="" className="flex w-30 flex-col items-start gap-2">
+        <Badge variant="tag" color="orange" wrap>
+          Waits for deploy to production
+        </Badge>
+        <Badge variant="secondary" wrap>
+          <CircleCheck />
+          implement 1/2, impl-review next
+        </Badge>
+      </div>
+    ),
+  },
+  {
     name: "Breadcrumb",
     component: "Breadcrumb",
     root: '[data-slot="breadcrumb"]',

@@ -423,6 +423,10 @@
   "Badge[variant=tag,color=yellow]": [
     ["badge","inline-flex w-fit max-w-full shrink-0 items-center justify-center-safe gap-1 overflow-hidden border border-transparent whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3 h-5 rounded-xs px-1.5 py-0 text-sm font-normal bg-yellow-tag text-yellow-tag-foreground"]
   ],
+  "Badge[wrap]": [
+    ["badge","inline-flex w-fit max-w-full shrink-0 items-center justify-center-safe gap-1 overflow-hidden border border-transparent transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3 rounded-xs px-1.5 py-0 text-sm font-normal bg-orange-tag text-orange-tag-foreground h-auto min-h-5 whitespace-normal wrap-anywhere text-start"],
+    ["badge","inline-flex w-fit max-w-full shrink-0 items-center justify-center-safe gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3 bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90 h-auto min-h-5 whitespace-normal wrap-anywhere text-start"]
+  ],
   "Board[layout=scroll]": [
     ["board","flex min-w-0 max-w-full gap-3 overscroll-x-contain pb-1 flex-row items-start overflow-x-auto w-[42rem]"],
     ["board-column","flex min-w-0 flex-col gap-1 rounded-lg bg-muted p-1.5 transition-opacity data-[refusing]:opacity-50 motion-reduce:transition-none w-72 shrink-0"],
