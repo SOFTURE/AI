@@ -24,5 +24,5 @@
 - Released as a minor with the other entries under `Unreleased` (new prop, no breaking change).
 
 ## Progress
-- [ ] Phase 1: touch size (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: touch size (TDD) (90ccb0f; red first: `npx vitest run themes/theme-notion/tests/notion/FilterChip.test.tsx` 2 of 12 failed with no `size`; after: 12 passed; `npx vitest run themes/theme-notion tests/repo` 114 files, 2581 passed; Chromium on the compiled gallery css: the touch pill is 44 px high with 12 px padding at 390 px and 24 px with 8 px at 1024 px, the default pill 24 px at both; `npm run typecheck`, ESLint, `npm run lint:language` and `npm run build` pass)
+- [x] Phase 2: Design System artifact (version 123-124: `FilterChip` and `FilterChipAdd` in `bundle.js` take `size` and set `data-size` and the touch classes; `max-md:px-3` appended to `bundle.css` (`max-md:h-touch-target` was already there, after `h-6`); `size` in `index.d.ts`; a note on the FilterChip card; `lastChange` in the index; checked in Chromium from the published bundle: touch chips 44 px at 390 px, the default 24 px, no console error)

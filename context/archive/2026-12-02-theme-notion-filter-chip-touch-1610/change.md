@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-filter-chip-touch-1610
 title: "theme-notion: FilterChip reaches the touch target on a phone (issue #1610)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1610
 branch: claude/project-thread-hsg9z5
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -28,3 +29,5 @@ token.
 
 ## Notes
 - frame skipped: the issue names the gap and the fix it wants.
+- Archived 2026-12-02: `FilterChip` and `FilterChipAdd` `size="touch"` ship in theme-notion with tests, README,
+  CHANGELOG and the Design System artifact (v123-124).
