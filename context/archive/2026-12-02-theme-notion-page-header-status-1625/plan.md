@@ -29,5 +29,16 @@
 - Minor release of theme-notion (a new optional prop, nothing breaks).
 
 ## Progress
-- [ ] Phase 1: status slot (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: status slot (TDD) (e7c0b65; red first: `npx vitest run themes/theme-notion/tests/notion/PageHeader.test.tsx
+  themes/theme-notion/tests/notion/PageLayout.test.tsx` 3 of 12 failed with no `status`; after: `npx vitest run
+  themes/theme-notion tests/repo` 114 files, 2603 passed, 81 skipped (the deploy-workflows suite needed `openssh-client`
+  in the container); `notion-slots.json` by `UPDATE_FIXTURES=1`; the four `gallery.png` baselines regenerated in
+  Chromium 1243; Chromium check of the `PageHeader[status]` case at 1280, 360 and 300 px: the status's right edge equals
+  the header's right edge in every case, on the buttons' line at 1280 and 360 px and on its own line under them at
+  300 px, alone on the right with no actions, no console error; `npm run typecheck`, ESLint, the language gate and
+  `npm run build` pass)
+- [x] Phase 2: Design System artifact (version 130-131: `PageHeader` in `bundle.js` patched to take `status` (row
+  classes and the `page-header-status` div), `.ms-auto` appended to `bundle.css` as a trailing `@layer utilities{}`,
+  `status` in `index.d.ts`, the PageHeader card's preview and README, `lastChange` in the index; checked in Chromium:
+  the card's status sits at the header's right edge at 900 px and on its own line, right-aligned, at 320 px, 14 px muted
+  text, no console error)
