@@ -28,4 +28,4 @@
 
 ## Progress
 - [x] Phase 1: touch sizes (TDD) (red first: `npx vitest run themes/theme-notion/tests/notion/{RowActionsMenu,Sortable}.test.tsx` 2 failed on the missing touch classes; after: `npx vitest run themes/theme-notion` 77 files, 1631 tests passed; slot fixture by `UPDATE_FIXTURES=1`; phone `gallery.png` and `TableViewSettingsOpen.png` baselines regenerated in Chromium 1243 (252 visual tests passed); Chromium check on the gallery: at 390 px trigger 44 x 44 and handle 44 x 44, at 1280 px trigger 28 x 28 and handle 24 x 24; typecheck, ESLint, language gate and `npm run build` pass)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (version 127-128: trigger `size:"icon-touch-compact"` and the handle's `max-md:size-touch-target` patched into the minified `bundle.js` (both `SortableHandle` copies, main bundle and the Board module), notes on the List and SortableList cards, `lastChange` in the index; `bundle.css` already had both rules; checked with `node vm.Script` and in Chromium on the card previews: trigger 44 x 44 at 390 px and 28 x 28 at 1280 px, handle 44 x 44 and 24 x 24, no console error)

@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-row-actions-touch-trigger
 title: "theme-notion: RowActionsMenu's trigger and SortableHandle take the touch size below md (issue #1620)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1620
 branch: claude/project-thread-7hwa2v
 created: 2026-12-02
 updated: 2026-12-02
+archived_at: 2026-12-02
 ---
 
 ## Intent
@@ -33,3 +34,9 @@ width. `ListEntry` stretches the trigger to 44 px through its slot wrapper, but 
 
 ## Notes
 - frame skipped: the issue names the gap, the target size and the acceptance test.
+- Archived 2026-12-02: the trigger and the handle are touch-sized below `md` with tests, fixture, phone baselines, README, CHANGELOG and the Design System artifact (v127-128).
+
+## Done
+`RowActionsMenu`'s trigger (`size="icon-touch-compact"`) and `SortableHandle` (`max-md:size-touch-target`) are 44 x 44
+below `md` wherever they sit, 28 x 28 and 24 x 24 from `md`. Tests, slot fixture, phone visual baselines, README,
+CHANGELOG `Unreleased`, the Design System artifact (v127-128). An app drops its `max-md:size-touch-target` overrides.
