@@ -17,6 +17,9 @@ export interface ServerActionTracker {
   dispose(): void;
 }
 
+/** How long the round trip into the page may take before the navigation goes on without it. */
+const PAGE_ROUND_TRIP_LIMIT_MS = 1_000;
+
 const NAVIGATIONS = ["goto", "reload", "goBack", "goForward"] as const;
 type Navigation = (typeof NAVIGATIONS)[number];
 
@@ -132,10 +135,15 @@ function pageOf(request: Request): Page | null {
  * a task later) is issued first, and its request event, sent on the same connection, arrives before the answer.
  */
 async function letPageRunPendingTask(page: Page): Promise<void> {
-  if (page.isClosed()) return;
+  if (page.isClosed() || page.url() === "about:blank") return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Bounded: a page held by an open dialog answers no evaluate, and the navigation must still go on.
+  const bound = new Promise<void>((resolve) => (timer = setTimeout(resolve, PAGE_ROUND_TRIP_LIMIT_MS)));
   try {
-    await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    await Promise.race([page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 0))), bound]);
   } catch {
     // A page in the middle of a navigation has no context to evaluate in; nothing of the old document is left to wait for.
+  } finally {
+    clearTimeout(timer);
   }
 }

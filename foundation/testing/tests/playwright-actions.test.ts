@@ -118,3 +118,17 @@ describe.skipIf(!hasChromium)("trackServerActions", () => {
     expect(completed).toEqual([]);
   });
 });
+
+describe.skipIf(!hasChromium)("trackServerActions with a dialog open", () => {
+  it("still navigates when an alert keeps the page from answering", { timeout: 15_000 }, async () => {
+    const opened = await openContext();
+    trackServerActions(opened);
+    const page = await opened.newPage();
+    await page.goto("/");
+    const shown = new Promise<void>((resolve) => page.once("dialog", () => resolve()));
+    void page.evaluate(() => setTimeout(() => alert("Saved"), 0));
+    await shown;
+    await page.goto("/next");
+    await expect(page.locator("h1").textContent()).resolves.toBe("Next");
+  });
+});

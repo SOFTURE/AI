@@ -40,4 +40,4 @@
 
 ## Progress
 - [x] Phase 1: settled server actions (TDD) (d6ce384; red first: the click-then-goto and reload/goBack/goForward tests failed with no completed action and the timeout test resolved instead of failing; after: 5/5, three runs; without the page round trip the two click tests fail again, so it stays)
-- [x] Phase 2: worker-isolated server (PHASE2; `npx vitest run foundation/testing tests/repo` 50 files, 1240 tests (81 skipped) green after installing openssh-client for deploy-workflows; the three browser files 30/30 three runs in a row; the runner test runs `playwright test` with 2 workers and sees both ports; typecheck, ESLint, language gate and the testing build pass)
+- [x] Phase 2: worker-isolated server (e70b35f; `npx vitest run foundation/testing tests/repo` 50 files, 1240 tests (81 skipped) green after installing openssh-client for deploy-workflows; the three browser files 30/30 three runs in a row; the runner test runs `playwright test` with 2 workers and sees both ports; typecheck, ESLint, language gate and the testing build pass)
