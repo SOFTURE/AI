@@ -2315,6 +2315,30 @@
     ["tab-bar-count","rounded-xs bg-accent px-1 text-small text-muted-foreground tabular-nums"],
     ["tab-bar-count","rounded-xs bg-accent px-1 text-small text-muted-foreground tabular-nums"]
   ],
+  "TabBar[level=sub]": [
+    ["tab-bar","overflow-x-auto border-b border-border data-overflow-start:mask-l-from-[calc(100%---spacing(8))] data-overflow-end:mask-r-from-[calc(100%---spacing(8))]"],
+    ["tab-bar-status","inline-flex text-green"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar-status","inline-flex text-orange"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar","overflow-x-auto data-overflow-start:mask-l-from-[calc(100%---spacing(8))] data-overflow-end:mask-r-from-[calc(100%---spacing(8))]"],
+    ["tab-bar-status","inline-flex text-orange"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar-status","inline-flex text-green"],
+    ["tab-bar-status-label","sr-only"]
+  ],
+  "TabBar[status]": [
+    ["tab-bar","overflow-x-auto border-b border-border data-overflow-start:mask-l-from-[calc(100%---spacing(8))] data-overflow-end:mask-r-from-[calc(100%---spacing(8))]"],
+    ["tab-bar-status","inline-flex text-green"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar-count","rounded-xs bg-accent px-1 text-small text-muted-foreground tabular-nums"],
+    ["tab-bar-status","inline-flex text-orange"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar-status","inline-flex text-red"],
+    ["tab-bar-status-label","sr-only"],
+    ["tab-bar-status","inline-flex text-gray"],
+    ["tab-bar-status-label","sr-only"]
+  ],
   "Table": [
     ["table-container","relative w-full overflow-x-auto"],
     ["table","caption-bottom text-sm w-full max-w-[32rem]"],

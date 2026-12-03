@@ -55,7 +55,7 @@ function layOut(nav: HTMLElement, tabCount: number = KEYS.length) {
 }
 
 // Renders once to lay the strip out, then shows `current`, as a page that opens with `?tab=<current>` does.
-function renderTabBar(current: Key, tabs = TABS) {
+function renderTabBar(current: Key | null, tabs = TABS) {
   const view = render(<TabBar label="History" tabs={tabs} current={tabs[0]?.key ?? "ci"} size="touch" />);
   const nav = view.container.querySelector<HTMLElement>('[data-slot="tab-bar"]');
   if (nav === null) throw new Error("no tab bar rendered");
@@ -150,5 +150,23 @@ describe("TabBar overflow cue", () => {
     expect(nav.className.split(" ")).toEqual(
       expect.arrayContaining(["data-overflow-start:mask-l-from-[calc(100%---spacing(8))]", "data-overflow-end:mask-r-from-[calc(100%---spacing(8))]"]),
     );
+  });
+});
+
+describe("TabBar with no current tab", () => {
+  it("leaves the strip where it is and still marks the overflowing edge", () => {
+    const { nav } = renderTabBar(null);
+
+    expect(nav.scrollLeft).toBe(0);
+    expect(nav.hasAttribute("data-overflow-end")).toBe(true);
+    expect(nav.querySelector("[aria-current]")).toBeNull();
+  });
+
+  it("keeps the overflow marks in step on scroll", () => {
+    const { nav } = renderTabBar(null);
+
+    scrollTo(nav, 5 * TAB_WIDTH - STRIP_WIDTH);
+    expect(nav.hasAttribute("data-overflow-start")).toBe(true);
+    expect(nav.hasAttribute("data-overflow-end")).toBe(false);
   });
 });

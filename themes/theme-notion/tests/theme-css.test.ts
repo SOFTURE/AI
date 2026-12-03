@@ -95,6 +95,12 @@ describe("theme.css in an app's Tailwind", () => {
     expect(compiled).toMatch(/\.aria-\\\[current\\=page\\\]\\:after\\:opacity-100/);
   });
 
+  it("generates the TabBar's status mark and sub-level utilities", () => {
+    for (const utility of [".h-6", ".px-1\\.5", ".text-ui {", ".size-3\\.5\\!", ".sr-only", ".aria-\\[current\\=page\\]\\:bg-accent"]) {
+      expect([utility, compiled.includes(utility)]).toEqual([utility, true]);
+    }
+  });
+
   it("lets the line variant and the focus border override the selected tab's boundary", () => {
     const boundary = compiled.indexOf(".data-\\[state\\=active\\]\\:border-input[");
     // Tailwind 4.3.4 wraps a group variant's selector in `:is(...)`, so match the class name wherever it sits.

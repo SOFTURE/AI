@@ -13,6 +13,18 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   (`notionMessages.en.externalLink`, or `hint`). A row without `external` is unchanged. `GitHubIcon` draws the GitHub
   mark in `currentColor` at lucide's size; `ExternalTextLink` is the same look for a link inside text. An app drops
   its wrapper around `linkComponent` that only set `target` and `rel`, and its vendored GitHub SVG.
+- `TabBar` status marks, no current tab and nested strips (#1635): a tab's `status` (`{ tone: "success" | "warning" |
+  "danger" | "neutral", label }`) draws a 14 px mark after its label and count in the tone's colour (check, alert
+  triangle, x, hollow dot), hidden from assistive technology, with `label` as visually hidden text in the tab's name.
+  `current` takes `null`: no tab is marked current and nothing scrolls. `level="sub"` draws a strip nested under another
+  without its own border, with 24 px tabs and the current tab as a filled pill. Without the new props the markup is
+  unchanged. An app drops the coloured icons it put in `icon` to show a state.
+- `Board` cancels a drop released over a column that refuses the card (#1636): over a read-only column, or one whose
+  `accepts` says no, the board has no target, so the card goes back to where it started, `onMove` does not fire,
+  `onDragEnd` gets `null` and the `cancelled` announcement is read. Before, the drop landed at the last place the
+  pointer had passed in the card's own column. A drop in the gap between cards or columns still lands at the last
+  place shown. An app's e2e no longer has to steer around other cards to prove that a drop on a read-only column
+  changes nothing.
 
 ## 0.50.0
 

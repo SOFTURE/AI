@@ -153,8 +153,9 @@ above its value where the table is narrower than 28rem), `FoldRow` (a list row f
 and more, a native `<details>`), `PageFrame` (a page outside the app shell, such as a package's sign-in page),
 `SidePanel` (a non-modal panel at a side of a canvas, below), `ResizeHandle` (a drag handle that sets a column's width, below), `AsidePanelProvider`, `AsidePanelToggle`,
 `AsidePanel` and `AsidePanelSidebarOpener` (a panel slid in from the right of the app shell, beside the content, below), `SheetMenu`, `SheetMenuItem` and `SheetMenuButton`
-(navigation rows in a side `Sheet`, a phone's drawer, below), `TabBar` (a screen's tabs as links with an optional icon
-and count, the shown tab in the address; `Tabs` keeps it in client state), `MarkPopover` (a counted tag that opens a
+(navigation rows in a side `Sheet`, a phone's drawer, below), `TabBar` (a screen's tabs as links with an optional icon,
+count and status mark, the shown tab in the address, nested strips with `level="sub"`, below; `Tabs` keeps it in client
+state), `MarkPopover` (a counted tag that opens a
 list of what it counts, below), `FilterChip` and `FilterChipAdd` (a list's filter pills, below), `Steps` (numbered
 stages with a state, below), `Timeline` (dated entries on a vertical rail, below), `Code` (inline code) and `CodeBlock` (a mono block for logs and paths, below),
 `CopyButton` (one value to the clipboard, with a moment of "Copied", below),
@@ -223,6 +224,31 @@ For the common case, a touch target on a phone and the theme's 28 px control fro
 <TabsList size="touch">
   <TabsTrigger value="all" className="md:min-h-0 md:min-w-0">All</TabsTrigger>
 </TabsList>
+```
+
+**`TabBar` status, no current tab and nested strips.** A tab's `status` (`{ tone, label }`) draws a 14 px mark after
+its label and count in the tone's colour: `success` a check, `warning` an alert triangle, `danger` an x, `neutral` a
+hollow dot (the shapes of `ResultBadge`). The mark is hidden from assistive technology (`data-slot="tab-bar-status"`,
+`data-tone`); its `label` follows as visually hidden text (`data-slot="tab-bar-status-label"`), so a screen reader reads
+the tab as "Site, all current". `current={null}` shows a strip with no tab chosen yet: no tab carries `aria-current`,
+nothing scrolls, and the overflow fades still follow the strip. `level="sub"` draws a strip nested under another as
+subordinate (`data-level="sub"` on the nav): no full-width border of its own, 24 px tabs in regular 14 px text, and the
+current tab as a filled pill instead of a second underline; `size="touch"` still makes every tab 44 × 44.
+
+```tsx
+<TabBar
+  label="Groups"
+  current={group}
+  tabs={groups.map((g) => ({ key: g.id, label: g.name, href: `?group=${g.id}`, status: { tone: g.tone, label: g.state } }))}
+/>
+{group === null ? null : (
+  <TabBar
+    label={groupName}
+    level="sub"
+    current={project}
+    tabs={members.map((m) => ({ key: m.id, label: m.name, href: `?group=${group}&project=${m.id}`, status: { tone: m.tone, label: m.state } }))}
+  />
+)}
 ```
 
 **`PageLayout`.** A screen inside the app shell: its `PageHeader` (the `header` prop takes the same props), then its
