@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-external-link-1634
 title: "theme-notion: ListEntry external-link look, a GitHub mark and an external text link (issue #1634)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1634
 branch: claude/project-thread-612nvx
 created: 2026-12-03
 updated: 2026-12-03
+archived_at: 2026-12-03
 ---
 
 ## Intent
@@ -36,3 +37,13 @@ icons, so an app cannot draw the GitHub mark without vendoring an SVG; an app wr
 
 ## Notes
 - frame skipped: the issue names the gap and the API it wants.
+- Archived 2026-12-03: `ListEntry` `external`, `GitHubIcon` and `ExternalTextLink`, with tests, gallery case, README,
+  CHANGELOG and the Design System artifact (v139-140).
+
+## Done
+`ListEntry` `external` (`true` or `{ icon, label, hint }`): a row whose `href` leaves the app opens in a new tab with
+`rel="noreferrer"` (also through `linkComponent`), draws the external-link icon (or `icon`) in the chevron's place at
+`size-4` in the muted colour, and announces "(opens in <label>, new tab)" after the title
+(`notionMessages.en.externalLink`, or `hint`). `GitHubIcon` (the GitHub mark in `currentColor`), `ExternalTextLink`
+(the same look inside text), `describeExternalLink`, `drawExternalLinkIcon`, `EXTERNAL_LINK_REL`. Tests, gallery case,
+fixture, visual baselines, README, CHANGELOG `Unreleased`, the Design System artifact (v139-140).
