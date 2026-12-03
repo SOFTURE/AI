@@ -34,8 +34,13 @@
 - `everySeconds: null` rather than `0` or `Infinity`: "no period" without a number a dashboard could divide by.
 - The row of an on-demand schedule is created by `runScheduleNow`, in the transaction of the enqueue, with
   `last_slot_at` = the enqueue time; periodic schedules keep their rows as before.
+- `getScheduleSlot` keeps a `Date` overload for period and local-time schedules, so callers that pass one compile
+  unchanged; only a `JobScheduleOptions` argument gets `Date | null`.
 - Patch release (0.1.16): dependants pin `^0.1.x`, and nothing that worked before changes; `ScheduleState.everySeconds`
   and `getScheduleSlot` widen to `null` only for the new kind (no package in the repository reads them).
 
 ## Progress
-- [ ] Phase 1: on-demand schedules (TDD)
+- [x] Phase 1: on-demand schedules (TDD) (c60aef0; red first: `npx vitest run modules/jobs/tests/manual-schedules.test.ts`
+  17 of 17 failed with `manual` refused by the options; after: `npx vitest run modules/jobs tests/repo` 61 files, 1372
+  passed, 81 skipped (deploy-workflows needed `openssh-client` in the container; then 319 passed); `npm run
+  typecheck`, ESLint, `npm run lint:language` and `npm run build` pass)
