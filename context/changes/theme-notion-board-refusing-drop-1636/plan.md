@@ -23,5 +23,9 @@
 - Patch release: a bug fix, no API change.
 
 ## Progress
-- [ ] Phase 1: cancel a drop over a refusing column (TDD)
+- [x] Phase 1: cancel a drop over a refusing column (TDD) (fa3fe0a; red first: the two new drop tests failed with
+  `onMove` called once (`toIndex: 0`), the gap test passed before and after; after:
+  `npm run test:coverage -w @softure-ai/theme-notion` 79 files, 1664 passed, statements 96.48 %, branches 92 %;
+  `tests/repo` 966 passed (deploy-workflows excluded locally, run in CI); `npm run typecheck`, ESLint, the language
+  gate, `npm run build` and `npx softure-skills doctor` pass)
 - [ ] Phase 2: Design System artifact
