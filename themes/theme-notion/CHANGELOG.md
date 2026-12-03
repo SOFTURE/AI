@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.50.0
 
 - `Board` sections, a column header slot and the fill layout (#1631): a column takes `sections` (`{ id, label, header,
   items, isOpenInitially? }`) instead of `items`, each a fold with the app's header over its cards, folded by default;
