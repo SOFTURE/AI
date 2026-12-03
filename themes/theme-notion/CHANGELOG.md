@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Board` cancels a drop released over a column that refuses the card (#1636): over a read-only column, or one whose
+  `accepts` says no, the board has no target, so the card goes back to where it started, `onMove` does not fire,
+  `onDragEnd` gets `null` and the `cancelled` announcement is read. Before, the drop landed at the last place the
+  pointer had passed in the card's own column. A drop in the gap between cards or columns still lands at the last
+  place shown. An app's e2e no longer has to steer around other cards to prove that a drop on a read-only column
+  changes nothing.
+
 ## 0.50.0
 
 - `Board` sections, a column header slot and the fill layout (#1631): a column takes `sections` (`{ id, label, header,
