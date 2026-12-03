@@ -6,6 +6,13 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `ListEntry` `external`, `GitHubIcon` and `ExternalTextLink` (#1634): a row whose `href` leaves the app takes
+  `external` (`true`, or `{ icon, label, hint }`): the link opens in a new tab with `rel="noreferrer"` (also through
+  `linkComponent`), the theme's external-link icon (or `icon`, such as `<GitHubIcon />`) stands in the chevron's place
+  at `size-4` in the muted colour, and a visually hidden hint in brackets after the title says "opens in <label>, new tab"
+  (`notionMessages.en.externalLink`, or `hint`). A row without `external` is unchanged. `GitHubIcon` draws the GitHub
+  mark in `currentColor` at lucide's size; `ExternalTextLink` is the same look for a link inside text. An app drops
+  its wrapper around `linkComponent` that only set `target` and `rel`, and its vendored GitHub SVG.
 - `TabBar` status marks, no current tab and nested strips (#1635): a tab's `status` (`{ tone: "success" | "warning" |
   "danger" | "neutral", label }`) draws a 14 px mark after its label and count in the tone's colour (check, alert
   triangle, x, hollow dot), hidden from assistive technology, with `label` as visually hidden text in the tab's name.

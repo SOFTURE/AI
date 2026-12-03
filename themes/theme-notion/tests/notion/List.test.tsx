@@ -1,6 +1,10 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { GitHubIcon } from "../../src/notion/ExternalLink.js";
 
 import {
   LIST_CLASSES,
@@ -21,6 +25,11 @@ function readOpening(html: string, slot: string): string {
 
 function readClasses(opening: string): string[] {
   return (/class="([^"]*)"/.exec(opening)?.[1] ?? "").split(" ");
+}
+
+/** The accessible name with its spaces collapsed: the visually hidden hint is joined with a space. */
+function named(expected: string): (name: string) => boolean {
+  return (name) => name.replace(/\s+/g, " ") === expected;
 }
 
 describe("List (#1341)", () => {
@@ -406,5 +415,70 @@ describe("ListEntry sideLayout (#1508)", () => {
     expect(column).toEqual(
       expect.arrayContaining(["has-[[data-row-wide]]:flex-1", "has-[[data-row-wide]]:flex-col", "has-[[data-row-wide]]:items-stretch"]),
     );
+  });
+});
+
+describe("ListEntry external (#1634)", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("leaves the app: GitHub mark in the arrow's place, new tab, no referrer, destination in the link's name", () => {
+    render(
+      <ListEntry title="Pull request #42" href="https://github.com/acme/app/pull/42" external={{ icon: <GitHubIcon className="size-4" />, label: "GitHub" }} />,
+    );
+    const link = screen.getByRole("link", { name: named("Pull request #42 (opens in GitHub, new tab)") });
+
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noreferrer");
+    const arrow = document.querySelector('[data-slot="list-entry-arrow"]');
+    expect(arrow?.getAttribute("data-external")).toBe("");
+    expect(arrow?.querySelector('[data-slot="github-icon"]')).not.toBeNull();
+    expect(arrow?.querySelector(".lucide-chevron-right")).toBeNull();
+  });
+
+  it("with external={true}, draws the theme's external-link icon at the chevron's size and names a new tab", () => {
+    render(<ListEntry title="Workflow run" href="https://example.com/run/7" external />);
+    const link = screen.getByRole("link", { name: named("Workflow run (opens in a new tab)") });
+    const icon = document.querySelector('[data-slot="list-entry-arrow"] svg');
+
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(icon?.getAttribute("class")).toContain("lucide-external-link");
+    expect(icon?.getAttribute("class")).toContain("size-4");
+    expect(document.querySelector(".lucide-chevron-right")).toBeNull();
+  });
+
+  it("takes the app's own hint in place of the built-in copy", () => {
+    render(<ListEntry title="Release" href="https://example.com/r" external={{ label: "GitHub", hint: "on the forge, new window" }} />);
+
+    expect(screen.getByRole("link", { name: named("Release (on the forge, new window)") })).toBeTruthy();
+  });
+
+  it("without external, keeps the chevron, the same tab and the title alone as the name", () => {
+    render(<ListEntry title="Deploy 42" href="/deploys/42" />);
+    const link = screen.getByRole("link", { name: named("Deploy 42") });
+
+    expect(link.hasAttribute("target")).toBe(false);
+    expect(link.hasAttribute("rel")).toBe(false);
+    expect(document.querySelector('[data-slot="list-entry-arrow"] .lucide-chevron-right')).not.toBeNull();
+    expect(document.querySelector('[data-slot="list-entry-arrow"]')?.hasAttribute("data-external")).toBe(false);
+  });
+
+  it("passes target and rel to the app's own link component", () => {
+    function AppLink(props: { readonly href: string; readonly className?: string; readonly children?: ReactNode }) {
+      return <a data-app-link="" {...props} />;
+    }
+    render(<ListEntry title="Run" href="https://example.com/run" external linkComponent={AppLink} />);
+    const link = screen.getByRole("link", { name: named("Run (opens in a new tab)") });
+
+    expect(link.hasAttribute("data-app-link")).toBe(true);
+    expect(link.getAttribute("rel")).toBe("noreferrer");
+  });
+
+  it("ignores external on a row without href", () => {
+    const html = renderToStaticMarkup(<ListEntry title="Plain" external />);
+
+    expect(html).not.toContain("list-entry-arrow");
+    expect(html).not.toContain("sr-only");
   });
 });

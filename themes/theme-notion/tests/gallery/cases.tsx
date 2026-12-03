@@ -251,6 +251,8 @@ import {
   CopyButton,
   DatePicker,
   DateTimePicker,
+  ExternalTextLink,
+  GitHubIcon,
   HelpTooltip,
   Prose,
   TableSortHead,
@@ -1887,6 +1889,40 @@ const NOTION_CASES: readonly GalleryCase[] = [
             />
           </ListItem>
         </List>
+      </div>
+    ),
+  },
+  {
+    name: "ListEntry[external]",
+    component: "ListEntry",
+    root: '[data-gallery-list-entry-external]',
+    render: () => (
+      <div data-gallery-list-entry-external="" className="flex w-full max-w-lg flex-col gap-2">
+        <List aria-label="Pull requests">
+          <ListItem>
+            <ListEntry
+              href="#pull-42"
+              external={{ icon: <GitHubIcon />, label: "GitHub" }}
+              title="Fix the nightly deploy"
+              details={<span>#42 · opened 2 h ago</span>}
+              status={<ResultBadge tone="success">Merged</ResultBadge>}
+            />
+          </ListItem>
+          <ListItem>
+            <ListEntry href="#run-7" external title="Workflow run 7" details={<span>ci · 6 min</span>} />
+          </ListItem>
+          <ListItem>
+            <ListEntry href="#deploy-40" title="Deploy 40 (in the app)" details={<span>main · 1d2c3b4</span>} />
+          </ListItem>
+        </List>
+        <p className="px-2 text-ui text-muted-foreground">
+          Released in{" "}
+          <ExternalTextLink href="#release" icon={<GitHubIcon />} label="GitHub">
+            v0.51.0
+          </ExternalTextLink>
+          , docs on{" "}
+          <ExternalTextLink href="#docs">the website</ExternalTextLink>.
+        </p>
       </div>
     ),
   },
