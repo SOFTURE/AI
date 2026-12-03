@@ -166,7 +166,8 @@ stages with a state, below), `Timeline` (dated entries on a vertical rail, below
 `DatePicker` and `DateTimePicker` (a day, or a local date and time, picked from the theme's calendar, below),
 `Prose` (the text styles of a long read the app does not draw itself, such as Markdown rendered to HTML, below),
 `SortableList`, `SortableItem`, `SortableHandle` and `SortableActivator` (rows reordered by dragging, below),
-`Board` (a Kanban board whose cards move inside a column and between columns, with `applyBoardMove`, below),
+`Board` (a Kanban board whose cards move inside a column and between columns, in foldable sections too, with
+`applyBoardMove` and `applyBoardColumnsMove`, below),
 `List`, `ListItem` and `ListRow` (a list of rows, compact or roomy by the page's density, below),
 `ListEntry` (a list row with an identity and a right column, its state over its controls, below),
 `RowActionsMenu` (a row's other actions behind a "More actions" button, the destructive one last and confirmed, below),
@@ -1211,6 +1212,24 @@ content under a column's cards (an "Add a card" button), `emptyText` names an em
 follow the drag; the board carries `data-sorting` while a card is lifted. `data-slot="board"`, `board-column` (with
 `data-column`), `board-column-header`, `board-column-count`, `board-column-list`, `board-column-empty`, `board-card`
 (with `data-id` and `data-column`) and `board-card-overlay` mark the parts.
+
+**Sections, a header slot and the fill layout.** A column takes `sections` instead of `items`: `{ id, label, header,
+items, isOpenInitially? }`, each a fold whose header is a chevron button (`aria-expanded`, named by `label`) followed by
+the app's `header` node (a title, a chip, a `done/total` count, a link), with the section's cards under it. A section
+is folded unless `isOpenInitially` (read on its first render); the chevron, or a click on the header's free space,
+folds and opens it, while a control inside the header keeps its own click. A folded section renders no cards, so they
+take no drop and the keyboard skips them; a card dropped on a section's header (folded or open) lands at the section's
+end, and the header lights (`data-over`) while it is the target. The column count is the number of cards in all its
+sections. The keyboard's up and down arrows walk the column's open sections in order, and left and right count the
+card's place over a column's open cards. `onMove` then carries `fromSection` / `toSection` with the indexes inside the
+section, and `applyBoardColumnsMove(columns, move)` returns the columns after a move (sections included) without
+changing the input. A screen reader hears `pickedUpInSection`, `movedInSection` and `droppedInSection`, which add
+`{section}` (the section's `label`). `renderColumnHeader(columnId)` adds content at the top of a column, under its
+heading and count (a primary "Send these" button). `layout="fill"` shares the row equally between the columns from
+`xl`, with no scroller of its own, and stacks them below `xl`. `hidden` on a column leaves it out; the keyboard's left
+and right also skip a column the app hides with CSS (its own tabs on a phone). `data-slot="board-column-sections"`,
+`board-section` (with `data-section` and `data-open`), `board-section-header`, `board-section-toggle`,
+`board-section-title`, `board-section-list` and `board-column-header-slot` mark the parts.
 
 ```tsx
 <Board label="Planning" columns={[

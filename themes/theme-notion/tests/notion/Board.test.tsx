@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  applyBoardColumnsMove,
   applyBoardMove,
   Board,
   notionMessages,
@@ -17,12 +18,32 @@ const COLUMN_WIDTH = 300;
 const CARD_HEIGHT = 40;
 const HEADER_HEIGHT = 40;
 
+const SECTION_TOP = 1000;
+const SECTION_HEIGHT = 300;
+
+// The rect of a part inside a section: sections sit one under another, each a 30 px header over its list.
+function readSectionRect(element: Element, x: number): DOMRect | null {
+  const section = element.closest('[data-slot="board-section"]');
+  if (!section?.parentElement) return null;
+  const top = SECTION_TOP + [...section.parentElement.children].indexOf(section) * SECTION_HEIGHT;
+  const card = element.closest('[data-slot="board-card"]');
+  if (card?.parentElement) {
+    const index = [...card.parentElement.children].indexOf(card);
+    return DOMRect.fromRect({ x, y: top + HEADER_HEIGHT + index * CARD_HEIGHT, width: COLUMN_WIDTH - 20, height: CARD_HEIGHT });
+  }
+  if (element.closest('[data-slot="board-section-header"]')) return DOMRect.fromRect({ x, y: top, width: COLUMN_WIDTH - 20, height: 30 });
+  const rows = Math.max(section.querySelector('[data-slot="board-section-list"]')?.children.length ?? 1, 1);
+  return DOMRect.fromRect({ x, y: top + HEADER_HEIGHT, width: COLUMN_WIDTH - 20, height: rows * CARD_HEIGHT });
+}
+
 // happy-dom has no layout: a column's list and its cards get rects by their place on the board.
 beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const column = this.closest('[data-slot="board-column"]');
     const columnIndex = column?.parentElement ? [...column.parentElement.children].indexOf(column) : 0;
     const x = columnIndex * COLUMN_WIDTH;
+    const sectionRect = readSectionRect(this, x);
+    if (sectionRect) return sectionRect;
     const card = this.closest('[data-slot="board-card"]');
     if (card?.parentElement) {
       const index = [...card.parentElement.children].indexOf(card);
@@ -72,8 +93,7 @@ function StatefulBoard({ initial, onMove }: { initial: readonly BoardColumnData[
       renderCard={(id) => <span>{id}</span>}
       onMove={(move) => {
         onMove(move);
-        const next = applyBoardMove(Object.fromEntries(columns.map((column) => [column.id, column.items])), move);
-        setColumns(columns.map((column) => ({ ...column, items: next[column.id] ?? [] })));
+        setColumns(applyBoardColumnsMove(columns, move));
       }}
     />
   );
@@ -121,10 +141,11 @@ async function moveMouse(x: number, y: number) {
   });
 }
 
+// The mouse sensor swallows clicks for 50 ms after a release; waiting them out keeps the next test's clicks.
 async function releaseMouse(x: number, y: number) {
   await act(async () => {
     fireEvent.mouseUp(document, { button: 0, clientX: x, clientY: y });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 60));
   });
 }
 
@@ -343,6 +364,220 @@ describe("Board", () => {
   });
 });
 
+const SECTIONED: readonly BoardColumnData[] = [
+  { id: "backlog", label: "Backlog", items: ["a", "b"] },
+  {
+    id: "next",
+    label: "Next",
+    sections: [
+      { id: "p1", label: "Plan one", header: <span>Plan one 1/2</span>, items: ["d", "e"], isOpenInitially: true },
+      { id: "p2", label: "Plan two", header: <a href="/plans/2">Plan two</a>, items: ["f"] },
+      { id: "p3", label: "Plan three", header: <span>Plan three</span>, items: ["g"], isOpenInitially: true },
+    ],
+  },
+  { id: "done", label: "Done", items: [] },
+];
+
+function getSection(id: string): HTMLElement {
+  const section = document.querySelector<HTMLElement>(`[data-slot="board-section"][data-section="${id}"]`);
+  if (!section) throw new Error(`getSection failed: no section ${id}`);
+  return section;
+}
+
+function getToggle(id: string): HTMLElement {
+  const toggle = getSection(id).querySelector<HTMLElement>('[data-slot="board-section-toggle"]');
+  if (!toggle) throw new Error(`getToggle failed: no toggle in ${id}`);
+  return toggle;
+}
+
+describe("Board sections", () => {
+  it("renders sections folded by default with the app's header, and counts every card of the column", () => {
+    renderBoard({ columns: SECTIONED });
+
+    expect(getToggle("p1").getAttribute("aria-expanded")).toBe("true");
+    expect([getToggle("p2").getAttribute("aria-expanded"), getToggle("p2").getAttribute("aria-label")]).toEqual(["false", "Plan two"]);
+    expect(screen.getByRole("link", { name: "Plan two" }).closest('[data-slot="board-section-title"]')).not.toBeNull();
+    expect(screen.getByRole("list", { name: "Plan one" }).dataset["slot"]).toBe("board-section-list");
+    expect(getToggle("p1").getAttribute("aria-controls")).toBe(screen.getByRole("list", { name: "Plan one" }).id);
+    expect(readColumns()).toEqual({ backlog: ["a", "b"], next: ["d", "e", "g"], done: [] });
+    expect([...document.querySelectorAll('[data-slot="board-column-count"]')].map((node) => node.textContent)).toEqual(["2", "4", "0"]);
+    expect(screen.getByRole("group", { name: "Next" }).dataset["slot"]).toBe("board-column-sections");
+  });
+
+  it("folds and opens a section by its button and by its header's free space, never by a control inside it", () => {
+    renderBoard({ columns: SECTIONED });
+    fireEvent.click(getToggle("p2"));
+    expect([getSection("p2").hasAttribute("data-open"), readColumns()["next"]]).toEqual([true, ["d", "e", "f", "g"]]);
+
+    fireEvent.click(screen.getByRole("link", { name: "Plan two" }));
+    expect(getSection("p2").hasAttribute("data-open")).toBe(true);
+    const title = getSection("p1").querySelector<HTMLElement>('[data-slot="board-section-title"] span');
+    if (!title) throw new Error("no title");
+    fireEvent.click(title);
+    expect([getSection("p1").hasAttribute("data-open"), getToggle("p1").getAttribute("aria-controls")]).toEqual([false, null]);
+  });
+
+  it("shows the empty text in an open section without cards", () => {
+    const columns: BoardColumnData[] = [
+      { id: "next", label: "Next", sections: [{ id: "p1", label: "Plan one", header: "Plan one", items: [], isOpenInitially: true }] },
+    ];
+    renderBoard({ columns });
+    expect(getSection("p1").querySelector('[data-slot="board-column-empty"]')?.textContent).toBe(notionMessages.en.board.empty);
+  });
+
+  it("moves a card down across the column's open sections, skipping a folded one, and reports the sections", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    await pressKeys(() => getCard("e"), ["Space", "ArrowDown"]);
+
+    expect(readColumns()["next"]).toEqual(["d", "e", "g"]);
+    expect(getSection("p3").textContent).toContain("e");
+    expect(getLiveRegionText()).toContain("Card E moved to Plan three in Next, position 1 of 2.");
+    await pressKey(getCard("e"), "Space");
+    expect(onMove.mock.calls).toEqual([
+      [{ id: "e", fromColumn: "next", toColumn: "next", fromIndex: 1, toIndex: 0, fromSection: "p1", toSection: "p3" }],
+    ]);
+    expect(getLiveRegionText()).toContain("Dropped Card E in Plan three, Next, at position 1 of 2.");
+  });
+
+  it("moves a card up to the end of the previous open section and names the section on pick-up", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    await pressKey(getCard("g"), "Space");
+    expect(getLiveRegionText()).toContain("Picked up Card G in Plan three, Next, position 1 of 1.");
+
+    await pressKeys(() => getCard("g"), ["ArrowUp", "ArrowUp", "Space"]);
+    expect(onMove.mock.calls).toEqual([
+      [{ id: "g", fromColumn: "next", toColumn: "next", fromIndex: 0, toIndex: 1, fromSection: "p3", toSection: "p1" }],
+    ]);
+  });
+
+  it("moves a card into a sectioned column at the same place counted over its open cards", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    await pressKeys(() => getCard("b"), ["Space", "ArrowRight"]);
+
+    expect(readColumns()["next"]).toEqual(["d", "b", "e", "g"]);
+    await pressKey(getCard("b"), "Space");
+    expect(onMove.mock.calls).toEqual([[{ id: "b", fromColumn: "backlog", toColumn: "next", fromIndex: 1, toIndex: 1, toSection: "p1" }]]);
+  });
+
+  it("lands at the end of the last open section when the place is past the column's open cards", async () => {
+    const onMove = vi.fn<(move: BoardMove) => void>();
+    const columns: BoardColumnData[] = [
+      { id: "backlog", label: "Backlog", items: ["a", "b", "c"] },
+      { id: "next", label: "Next", sections: [{ id: "p1", label: "Plan one", header: "Plan one", items: ["d"], isOpenInitially: true }] },
+    ];
+    render(<StatefulBoard initial={columns} onMove={onMove} />);
+    await pressKeys(() => getCard("c"), ["Space", "ArrowRight", "Space"]);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "c", fromColumn: "backlog", toColumn: "next", fromIndex: 2, toIndex: 1, toSection: "p1" }]]);
+    expect(readColumns()).toEqual({ backlog: ["a", "b"], next: ["d", "c"] });
+  });
+
+  it("moves a card out of a section back to a column of cards", async () => {
+    const onMove = vi.fn<(move: BoardMove) => void>();
+    render(<StatefulBoard initial={SECTIONED} onMove={onMove} />);
+    await pressKeys(() => getCard("d"), ["Space", "ArrowLeft", "Space"]);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "d", fromColumn: "next", toColumn: "backlog", fromIndex: 0, toIndex: 0, fromSection: "p1" }]]);
+    expect(readColumns()).toEqual({ backlog: ["d", "a", "b"], next: ["e", "g"], done: [] });
+  });
+
+  it("skips a column whose sections are all folded, a hidden column and a column the page hides", async () => {
+    const folded: BoardColumnData[] = [
+      { id: "backlog", label: "Backlog", items: ["a"] },
+      { id: "next", label: "Next", sections: [{ id: "p1", label: "Plan one", header: "Plan one", items: ["d"] }] },
+      { id: "later", label: "Later", items: [], hidden: true },
+      { id: "styled", label: "Styled", items: [] },
+      { id: "done", label: "Done", items: [] },
+    ];
+    const { onMove } = renderBoard({ columns: folded, columnClassName: "board-test-column" });
+    const styled = document.querySelector<HTMLElement>('[data-column="styled"][data-slot="board-column"]');
+    if (!styled) throw new Error("no styled column");
+    styled.style.display = "none";
+
+    expect(document.querySelector('[data-column="later"]')).toBeNull();
+    await pressKeys(() => getCard("a"), ["Space", "ArrowRight", "Space"]);
+    expect(onMove.mock.calls).toEqual([[{ id: "a", fromColumn: "backlog", toColumn: "done", fromIndex: 0, toIndex: 0 }]]);
+  });
+
+  it("drops a card on a folded section's header at the section's end, lighting the header meanwhile", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    const headerY = SECTION_TOP + SECTION_HEIGHT + 10;
+    await holdMouse(getCard("a"), 10, HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 10, headerY);
+    await moveMouse(COLUMN_WIDTH + 12, headerY + 2);
+
+    const header = getSection("p2").querySelector('[data-slot="board-section-header"]');
+    expect([header?.hasAttribute("data-over"), readColumns()["backlog"]]).toEqual([true, ["a", "b"]]);
+    await releaseMouse(COLUMN_WIDTH + 12, headerY + 2);
+    expect(onMove.mock.calls).toEqual([[{ id: "a", fromColumn: "backlog", toColumn: "next", fromIndex: 0, toIndex: 1, toSection: "p2" }]]);
+    expect(header?.hasAttribute("data-over")).toBe(false);
+    expect(getLiveRegionText()).toContain("Dropped Card A in Plan two, Next, at position 2 of 2.");
+  });
+
+  it("drops a card on its own open section's header at the section's end", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    const headerY = SECTION_TOP + 10;
+    await holdMouse(getCard("d"), COLUMN_WIDTH + 10, SECTION_TOP + HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 10, headerY);
+    await moveMouse(COLUMN_WIDTH + 12, headerY + 2);
+    await releaseMouse(COLUMN_WIDTH + 12, headerY + 2);
+
+    expect(onMove.mock.calls).toEqual([
+      [{ id: "d", fromColumn: "next", toColumn: "next", fromIndex: 0, toIndex: 1, fromSection: "p1", toSection: "p1" }],
+    ]);
+  });
+
+  it("drops a card on another open section's header at that section's end", async () => {
+    const { onMove } = renderBoard({ columns: SECTIONED });
+    const headerY = SECTION_TOP + 2 * SECTION_HEIGHT + 10;
+    await holdMouse(getCard("a"), 10, HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 10, headerY);
+    await moveMouse(COLUMN_WIDTH + 12, headerY + 2);
+    await releaseMouse(COLUMN_WIDTH + 12, headerY + 2);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "a", fromColumn: "backlog", toColumn: "next", fromIndex: 0, toIndex: 1, toSection: "p3" }]]);
+  });
+
+  it("does not light a section header of a column that refuses the card", async () => {
+    const columns = SECTIONED.map((column) => (column.id === "next" ? { ...column, accepts: () => false } : column));
+    const { onMove } = renderBoard({ columns });
+    const headerY = SECTION_TOP + SECTION_HEIGHT + 10;
+    await holdMouse(getCard("a"), 10, HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 10, headerY);
+    await moveMouse(COLUMN_WIDTH + 12, headerY + 2);
+
+    expect(getSection("p2").querySelector('[data-slot="board-section-header"]')?.hasAttribute("data-over")).toBe(false);
+    await releaseMouse(COLUMN_WIDTH + 12, headerY + 2);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("takes the app's section announcements", async () => {
+    renderBoard({ columns: SECTIONED, announcements: { pickedUpInSection: "{item} up from {section} of {column}" } });
+    await pressKey(getCard("d"), "Space");
+    expect(getLiveRegionText()).toContain("Card D up from Plan one of Next");
+  });
+});
+
+describe("Board column header and fill layout", () => {
+  it("renders the column header slot under the heading, and none when it gives nothing", () => {
+    renderBoard({ renderColumnHeader: (columnId) => (columnId === "next" ? <button type="button">Send these</button> : null) });
+    const slot = screen.getByRole("button", { name: "Send these" }).closest('[data-slot="board-column-header-slot"]');
+
+    expect(slot?.closest('[data-slot="board-column"]')?.getAttribute("data-column")).toBe("next");
+    expect(document.querySelectorAll('[data-slot="board-column-header-slot"]')).toHaveLength(1);
+  });
+
+  it("shares the row equally from xl in fill layout, with no scroller", () => {
+    renderBoard({ layout: "fill" });
+    const board = screen.getByRole("group", { name: "Plan" });
+    const column = document.querySelector<HTMLElement>('[data-slot="board-column"]');
+
+    expect([board.dataset["layout"], board.className.includes("overflow-x-auto")]).toEqual(["fill", false]);
+    expect(board.className).toContain("xl:flex-row");
+    expect(column?.className).toContain("xl:flex-1 xl:basis-0");
+  });
+});
+
 describe("applyBoardMove", () => {
   const order = { backlog: ["a", "b", "c"], next: ["d"] };
 
@@ -368,5 +603,22 @@ describe("applyBoardMove", () => {
   it("returns the order unchanged for a card that is not where the move says or an unknown column", () => {
     expect(applyBoardMove(order, { id: "a", fromColumn: "backlog", toColumn: "next", fromIndex: 1, toIndex: 0 })).toEqual(order);
     expect(applyBoardMove(order, { id: "a", fromColumn: "backlog", toColumn: "gone", fromIndex: 0, toIndex: 0 })).toEqual(order);
+  });
+});
+
+describe("applyBoardColumnsMove", () => {
+  it("moves a card between sections and columns, leaving other columns as they were", () => {
+    const moved = applyBoardColumnsMove(SECTIONED, { id: "e", fromColumn: "next", toColumn: "next", fromIndex: 1, toIndex: 0, fromSection: "p1", toSection: "p2" });
+
+    expect(moved[1]?.sections?.map((section) => section.items)).toEqual([["d"], ["e", "f"], ["g"]]);
+    expect([moved[0], moved[2]]).toEqual([SECTIONED[0], SECTIONED[2]]);
+    expect(moved[0]).toBe(SECTIONED[0]);
+    const back = applyBoardColumnsMove(moved, { id: "e", fromColumn: "next", toColumn: "done", fromIndex: 0, toIndex: 0, fromSection: "p2" });
+    expect([back[1]?.sections?.[1]?.items, back[2]?.items]).toEqual([["f"], ["e"]]);
+  });
+
+  it("returns the columns unchanged for a card that is not where the move says or an unknown section", () => {
+    expect(applyBoardColumnsMove(SECTIONED, { id: "d", fromColumn: "next", toColumn: "next", fromIndex: 0, toIndex: 0, fromSection: "p2", toSection: "p1" })).toEqual(SECTIONED);
+    expect(applyBoardColumnsMove(SECTIONED, { id: "a", fromColumn: "backlog", toColumn: "next", fromIndex: 0, toIndex: 0, toSection: "gone" })).toEqual(SECTIONED);
   });
 });

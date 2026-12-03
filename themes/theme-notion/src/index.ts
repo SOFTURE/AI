@@ -139,8 +139,15 @@ export {
   type BoardColumnData,
   type BoardLayout,
   type BoardProps,
+  type BoardSectionData,
 } from "./notion/Board.js";
-export { applyBoardMove, type BoardMove, type BoardOrder } from "./notion/board-move.js";
+export {
+  applyBoardColumnsMove,
+  applyBoardMove,
+  type BoardMovableColumn,
+  type BoardMove,
+  type BoardOrder,
+} from "./notion/board-move.js";
 export {
   StatCards,
   StatPills,

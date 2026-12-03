@@ -57,6 +57,9 @@ export const en = {
     moved: "{item} moved to {column}, position {position} of {total}.",
     dropped: "Dropped {item} in {column} at position {position} of {total}.",
     cancelled: "Cancelled. {item} is back in {column}.",
+    pickedUpInSection: "Picked up {item} in {section}, {column}, position {position} of {total}.",
+    movedInSection: "{item} moved to {section} in {column}, position {position} of {total}.",
+    droppedInSection: "Dropped {item} in {section}, {column}, at position {position} of {total}.",
     empty: "No cards",
   },
   upload: {

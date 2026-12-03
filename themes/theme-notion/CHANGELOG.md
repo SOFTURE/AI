@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Board` sections, a column header slot and the fill layout (#1631): a column takes `sections` (`{ id, label, header,
+  items, isOpenInitially? }`) instead of `items`, each a fold with the app's header over its cards, folded by default;
+  a folded section's cards take no drop and the keyboard skips them, a drop on a section's header lands at its end,
+  the column count is its cards. `onMove` carries `fromSection` / `toSection`, `applyBoardColumnsMove(columns, move)`
+  applies a move to the columns, and the `...InSection` announcements name the section. `renderColumnHeader(columnId)`
+  puts a control at the top of a column; `layout="fill"` shares the row equally from `xl` with no scroller; `hidden`
+  on a column leaves it out, and the keyboard skips columns the app hides with CSS. `BoardColumnData` is now a union
+  (`items` or `sections`): an app that spreads a column and sets `items` types it as the flat variant. An app drops its
+  own column layout and "Move to..." menu for the board.
+
 ## 0.49.0
 
 - `AlertDialogBody` (#1628): a long confirmation scrolls inside the alert while its header and footer stay in view.
