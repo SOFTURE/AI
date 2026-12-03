@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-03T09:12:40Z",
+  "updated_at": "2026-12-03T09:22:18Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
@@ -22,14 +22,6 @@
       "status": "planned",
       "roadmap_item": null,
       "updated": "2026-11-30",
-      "stage": null
-    },
-    {
-      "change_id": "theme-notion-tab-bar-status-1635",
-      "title": "\"theme-notion: TabBar status marks, no current tab and a sub level (issue",
-      "status": "open",
-      "roadmap_item": null,
-      "updated": "2026-12-03",
       "stage": null
     }
   ],
