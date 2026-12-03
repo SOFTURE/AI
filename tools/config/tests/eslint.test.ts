@@ -22,6 +22,9 @@ const UNTYPED_PARSER: Linter.Parser = {
 };
 const OTHER_PARSER: Linter.Config = { files: ["**/*.{js,mjs,ts,tsx,mts,cts}"], languageOptions: { parser: UNTYPED_PARSER } };
 const PLAYWRIGHT_EXPECT = 'import { expect } from "@playwright/test";\nexport const value: unknown = expect;\n';
+const TESTING_IMPORT = 'import { test } from "@softure-ai/testing/playwright";\nexport const value: unknown = test;\n';
+const TESTING_EXPECT = 'import { expect } from "@softure-ai/testing/playwright";\nexport const value: unknown = expect;\n';
+const CONSOLE_CALL = "console.log(1);\nexport const value = 1;\n";
 
 describe("createSoftureEslintConfig", () => {
   let appDir = "";
@@ -124,6 +127,40 @@ describe("createSoftureEslintConfig", () => {
     it("lets the fixtures module itself extend Playwright's test", async () => {
       expect(await lint("e2e/fixtures.ts", PLAYWRIGHT_IMPORT, { fixtures })).not.toContain("no-restricted-imports");
     });
+
+    it("makes tests take test from the fixtures, not from @softure-ai/testing/playwright", async () => {
+      expect(await lint("e2e/home.test.ts", TESTING_IMPORT, { fixtures })).toContain("no-restricted-imports");
+      expect(await lint("integration/home.test.ts", TESTING_IMPORT, { fixtures })).toContain("no-restricted-imports");
+    });
+
+    it("still allows expect from @softure-ai/testing/playwright", async () => {
+      expect(await lint("e2e/home.test.ts", TESTING_EXPECT, { fixtures })).not.toContain("no-restricted-imports");
+    });
+
+    it("lets the fixtures module itself extend the test of @softure-ai/testing/playwright", async () => {
+      expect(await lint("e2e/fixtures.ts", TESTING_IMPORT, { fixtures })).not.toContain("no-restricted-imports");
+    });
+
+    it("applies the app's extra rules to the test files, next to the black box rule", async () => {
+      const withRules = { ...fixtures, rules: { "no-console": "error" as const } };
+      expect(await lint("e2e/log.test.ts", CONSOLE_CALL, { fixtures: withRules })).toContain("no-console");
+      expect(await lint("lib/log.ts", CONSOLE_CALL, { fixtures: withRules })).not.toContain("no-console");
+      expect(await lint("integration/log.test.ts", CONSOLE_CALL + APP_IMPORT.replace("value", "other"), { fixtures: withRules })).toEqual(
+        expect.arrayContaining(["no-console", "no-restricted-imports"]),
+      );
+    });
+
+    it("refuses no-restricted-imports among the extra rules, since the preset owns it", () => {
+      expect(() =>
+        createSoftureEslintConfig({ tsconfigRootDir: appDir, fixtures: { ...fixtures, rules: { "no-restricted-imports": "off" } } }),
+      ).toThrow(/fixtures\.rules.*no-restricted-imports/);
+    });
+  });
+
+  it("lets tests import test from @softure-ai/testing/playwright when it is the fixtures module", async () => {
+    const fixtures = { module: "@softure-ai/testing/playwright" };
+    expect(await lint("e2e/home.test.ts", TESTING_IMPORT, { fixtures })).not.toContain("no-restricted-imports");
+    expect(await lint("e2e/home.test.ts", PLAYWRIGHT_IMPORT, { fixtures })).toContain("no-restricted-imports");
   });
 
   it("ignores the build output and adds the app's own ignores", async () => {

@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- The ESLint fixtures rule also restricts `test` from `@softure-ai/testing/playwright` (#1639), the base the
+  recommended fixtures extend: a spec that took `test` from it bypassed the app's fixtures. `expect` stays allowed; an
+  app whose `fixtures.module` is `@softure-ai/testing/playwright` itself keeps importing `test` from it.
+- `fixtures.rules`: extra rules for the same test files (e.g. `no-restricted-syntax` guards), next to the preset's
+  `no-restricted-imports` entry, which it may not set.
+- Migration for an app: an app that wrote its own `no-restricted-imports` entry for both modules can drop it and move
+  its other test-file rules into `fixtures.rules`. A spec that imports `test` from `@softure-ai/testing/playwright`
+  now fails lint: import it from the app's fixtures.
+
 ## 0.1.9
 
 - The language gate skips the alert texts of `ops/grafana/rules.json` (#1595): the folder `title`, each rule's `title`

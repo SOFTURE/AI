@@ -16,12 +16,20 @@ export interface IntegrationBoundary {
 }
 
 export interface FixturesImport {
-  /** The module the tests take `test` from instead of `@playwright/test`, e.g. `./fixtures` or a package. */
+  /**
+   * The module the tests take `test` from instead of `@playwright/test` or `@softure-ai/testing/playwright`,
+   * e.g. `./fixtures` or a package.
+   */
   module: string;
   /** The test files the rule covers. Default: `e2e/**` and `integration/**`. */
   files?: string[];
-  /** Files that may import `test` from `@playwright/test`: the fixtures module itself. */
+  /** Files that may import `test` from either base module: the fixtures module itself. */
   exempt?: string[];
+  /**
+   * Extra rules for the same test files, e.g. `no-restricted-syntax` guards. `no-restricted-imports` stays the
+   * preset's own: naming it here throws.
+   */
+  rules?: Linter.RulesRecord;
 }
 
 export interface SoftureEslintOptions {
@@ -49,6 +57,8 @@ export const DEFAULT_INTEGRATION_FILES = ["integration/**"];
 export const DEFAULT_APP_SOURCE = ["@/*"];
 export const DEFAULT_FIXTURES_FILES = ["e2e/**", "integration/**"];
 export const TYPESCRIPT_FILES = ["**/*.{ts,tsx,mts,cts}"];
+/** The modules whose `test` the app's fixtures extend; tests import `test` from the fixtures instead. */
+export const FIXTURES_BASE_MODULES = ["@playwright/test", "@softure-ai/testing/playwright"];
 
 const TYPESCRIPT_PLUGIN = "@typescript-eslint";
 
@@ -59,14 +69,24 @@ interface RestrictedImports {
   patterns: { group: string[]; message: string }[];
 }
 
+/** `test` from each base module, except the one the app names as its fixtures module. */
 function getFixturesPaths(fixtures: FixturesImport): RestrictedImports["paths"] {
-  return [
-    {
-      name: "@playwright/test",
-      importNames: ["test"],
-      message: `Import test from ${fixtures.module}: the app's fixtures extend Playwright's test.`,
-    },
-  ];
+  return FIXTURES_BASE_MODULES.filter((name) => name !== fixtures.module).map((name) => ({
+    name,
+    importNames: ["test"],
+    message: `Import test from ${fixtures.module}: the app's fixtures extend the test of ${name}.`,
+  }));
+}
+
+/** The app's extra rules for the test files; `no-restricted-imports` would replace the preset's entry. */
+function getFixturesExtraRules(fixtures: FixturesImport): Linter.RulesRecord {
+  const rules = fixtures.rules ?? {};
+  if (RULE in rules) {
+    throw new TypeError(
+      `fixtures.rules must not set ${RULE}: the preset sets it for the test files; add other rules there instead.`,
+    );
+  }
+  return rules;
 }
 
 function getAppSourcePatterns(integration: IntegrationBoundary): RestrictedImports["patterns"] {
@@ -94,7 +114,7 @@ function getTestImportConfigs(options: SoftureEslintOptions): Linter.Config[] {
     configs.push({
       name: "softure/fixtures-import",
       files: fixtures.files ?? DEFAULT_FIXTURES_FILES,
-      rules: { [RULE]: toRule({ paths: getFixturesPaths(fixtures), patterns: [] }) },
+      rules: { ...getFixturesExtraRules(fixtures), [RULE]: toRule({ paths: getFixturesPaths(fixtures), patterns: [] }) },
     });
   }
   if (integration) {
