@@ -28,4 +28,7 @@
   `npm run test:coverage -w @softure-ai/theme-notion` 79 files, 1664 passed, statements 96.48 %, branches 92 %;
   `tests/repo` 966 passed (deploy-workflows excluded locally, run in CI); `npm run typecheck`, ESLint, the language
   gate, `npm run build` and `npx softure-skills doctor` pass)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (version 136: the Board module of the minified `bundle.js` patched with the same
+  collision check and the header reset, parsed with `vm.Script`; checked in Chromium on a page with the bundle: a card
+  lifted, passed over the first card and released over a read-only column gives no move and keeps the order, while
+  the unpatched bundle moved it (`toIndex: 2`); a drop on the first card still reorders; `lastChange` in the index)
