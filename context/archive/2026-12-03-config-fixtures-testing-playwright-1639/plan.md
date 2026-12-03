@@ -1,6 +1,6 @@
 ---
 change_id: config-fixtures-testing-playwright-1639
-status: open
+status: archived
 ---
 
 # Plan: the fixtures rule guards test from @softure-ai/testing/playwright (issue #1639)
@@ -32,6 +32,6 @@ Files: `tools/config/src/eslint/index.ts`, `tools/config/tests/eslint.test.ts`.
 
 ## Progress
 
-- [ ] Phase 1: restrict both modules, extra rules
-- [ ] Phase 2: README and CHANGELOG
-- [ ] Implementation review
+- [x] Phase 1: restrict both modules, extra rules, 4863ac6
+- [x] Phase 2: README and CHANGELOG, 4863ac6 (same commit)
+- [x] Implementation review: approved
