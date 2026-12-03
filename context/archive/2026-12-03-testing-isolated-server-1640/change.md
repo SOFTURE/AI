@@ -1,12 +1,13 @@
 ---
 change_id: testing-isolated-server-1640
 title: "testing: worker-isolated app server and settled server actions for Playwright (issue #1640)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1640
 branch: claude/project-thread-m1viv6
 created: 2026-12-03
 updated: 2026-12-03
+archived_at: 2026-12-03
 ---
 
 ## Intent
@@ -38,3 +39,11 @@ spec rewrote shared state and re-rendered pages under other specs; a click start
 ## Notes
 - frame skipped: the issue names the problem, the two fixes and the API shape; both were already proven in an
   adopting app.
+- Archived 2026-12-03: `@softure-ai/testing/playwright` gains the `isolatedServer` worker option (an app server per
+  worker, `baseURL` on it) and settles server actions before navigation by default, with browser and runner tests,
+  README and CHANGELOG.
+
+## Done
+An app tested with this package's `test` gets its own app server and database per Playwright worker through one
+config option, and a click that starts a server action followed by a navigation no longer cancels the action. The
+adopting app can drop its own worker-server and action-settle fixtures once it takes the release.
