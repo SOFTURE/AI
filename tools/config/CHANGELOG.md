@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.2.0
 
 - The ESLint fixtures rule also restricts `test` from `@softure-ai/testing/playwright` (#1639), the base the
   recommended fixtures extend: a spec that took `test` from it bypassed the app's fixtures. `expect` stays allowed; an
