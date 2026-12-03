@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-tab-bar-test-text-1650
 title: "theme-notion: TabBar test reads the accessible text from a DOM, not a tag-stripping regex (issue #1650)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1650
 branch: claude/project-thread-e5ysmw
 created: 2026-12-03
 updated: 2026-12-03
+archived_at: 2026-12-03
 ---
 
 ## Intent
@@ -27,3 +28,5 @@ The alert points at a test, not at shipped code: the package's `files` ship `dis
 
 ## Notes
 - frame skipped: the alert names the file, the line and the rule.
+- Archived 2026-12-03: the TabBar status test reads the accessible text from a happy-dom document instead of
+  stripping tags with regular expressions; test-only, no release.
