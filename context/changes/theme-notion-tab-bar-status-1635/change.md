@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-tab-bar-status-1635
 title: "theme-notion: TabBar status marks, no current tab and a sub level (issue #1635)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1635
 branch: claude/project-thread-kdhkdz
 created: 2026-12-03
 updated: 2026-12-03
+archived_at: 2026-12-03
 ---
 
 ## Intent
@@ -34,3 +35,13 @@ documented look.
 
 ## Notes
 - frame skipped: the issue names the gaps and the props it wants.
+- Archived 2026-12-03: `TabBar` takes `status`, `current={null}` and `level="sub"`, with tests, gallery cases, README,
+  CHANGELOG and the Design System artifact (v137-138).
+
+## Done
+`TabBar` status marks, no current tab and nested strips: a tab's `status` (`{ tone, label }`) draws a 14 px mark after
+its label and count in the tone's colour (check, alert triangle, x, hollow dot), hidden from assistive technology, with
+the label as visually hidden text in the tab's name; `current={null}` marks no tab and scrolls nothing; `level="sub"`
+draws a nested strip without its own border, with 24 px tabs and the current tab as a filled pill. Without the new props
+the markup is unchanged. Tests, gallery cases, fixture, baselines, README, CHANGELOG `Unreleased`, the Design System
+artifact (v137-138). An app drops its hand-coloured state icons.

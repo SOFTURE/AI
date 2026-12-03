@@ -40,5 +40,18 @@
 - Minor release of theme-notion (new optional props; `current` widened, nothing breaks).
 
 ## Progress
-- [ ] Phase 1: status, no current tab, sub level (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: status, no current tab, sub level (TDD) (c944b17; red first: `npx vitest run
+  themes/theme-notion/tests/notion/TabBar` 7 of 32 failed with no `status`, `level` or nullable `current`; after:
+  `npx vitest run tests/repo themes/theme-notion` 114 files, 2645 passed, 81 skipped (the deploy-workflows suite needed
+  `openssh-client` in the container); `notion-slots.json` by `UPDATE_FIXTURES=1`; the four `gallery.png` baselines
+  regenerated in Chromium 1243 (`test:visual gallery.spec.ts`, 180 passed, axe included); Chromium check of
+  `TabBar[status]` and `TabBar[level=sub]` at 390 px light and 1280 px dark: every mark 14 x 14 after the label and
+  count in its tone's colour, no tab current with `null`, the sub nav's bottom border 0 px and its current tab on
+  `bg-accent`, tabs 28 px (sub 24 px), no console error; `npm run typecheck`, ESLint, the language gate and
+  `npm run build -w @softure-ai/theme-notion` pass; PR #1638)
+- [x] Phase 2: Design System artifact (version 137-138: the `NotionDSTabBar1477` module in `bundle.js` takes `status`,
+  `current` `null`, `level="sub"` and `linkComponent`; `size-3.5!`, `[&_svg]:size-3.5` and
+  `aria-[current=page]:bg-accent` appended to `bundle.css` as a trailing `@layer utilities{}`; types in `index.d.ts`;
+  the TabBar card's README and preview (a strip with no tab chosen, groups and a sub strip); `lastChange` in the index;
+  checked in Chromium light and dark: four 14 px marks per strip, the label in each tab's text, the sub strip without a
+  border, no console error)
