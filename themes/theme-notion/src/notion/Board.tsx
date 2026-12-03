@@ -233,6 +233,14 @@ function readDroppable(id: UniqueIdentifier, prefixes: { readonly list: string; 
 }
 
 // A column the page does not show (the app hides it with CSS) takes no keyboard move.
+type Point = { readonly x: number; readonly y: number };
+
+// Whether a point lies in a box; a column that is not shown has an empty box and holds no point.
+function isInside(rect: DOMRect, point: Point): boolean {
+  if (rect.width === 0 || rect.height === 0) return false;
+  return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom;
+}
+
 function isShown(node: HTMLElement | undefined): boolean {
   return node !== undefined && getComputedStyle(node).display !== "none";
 }
@@ -369,11 +377,18 @@ export function Board({
     return null;
   }
 
+  // Whether the pointer is inside a shown column that refuses the lifted card; read by the stable collision detection.
+  const isOverRefusingColumn = useRef<(point: Point) => boolean>(() => false);
+  isOverRefusingColumn.current = (point) =>
+    [...columnNodes.current].some(([column, node]) => !isAccepting(column, originRef.current) && isInside(node.getBoundingClientRect(), point));
+
   const listPrefix = prefixes.list;
   const headerPrefix = prefixes.header;
   const collisionDetection: CollisionDetection = useCallback(
     (args) => {
       if (args.pointerCoordinates === null && keyboardTarget.current !== null) return [{ id: keyboardTarget.current }];
+      // A column that refuses the card is no target, and a drop over it is cancelled, whatever the pointer passed.
+      if (args.pointerCoordinates !== null && isOverRefusingColumn.current(args.pointerCoordinates)) return [];
       const pointerHits = pointerWithin(args);
       const hits = pointerHits.length > 0 ? pointerHits : rectIntersection(args);
       let overId = getFirstCollision(hits, "id");
@@ -480,6 +495,7 @@ export function Board({
 
   function handleDragOver({ active, over }: DragOverEvent) {
     const drag = originRef.current;
+    if (!over) lightHeader(null);
     if (!over || !drag) return;
     const id = String(active.id);
     const current = orderRef.current;

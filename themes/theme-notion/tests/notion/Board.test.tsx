@@ -255,6 +255,37 @@ describe("Board", () => {
     expect(readColumns()).toEqual({ backlog: ["a", "b", "c"], next: ["d"], done: [] });
   });
 
+  it.each([
+    ["a read-only column", { disabled: true }],
+    ["a column whose accepts refuses the card", { accepts: () => false }],
+  ])("cancels a drop released over %s after passing a card of the card's own column", async (_name, refusal) => {
+    const onDragEnd = vi.fn();
+    const columns = COLUMNS.map((column) => (column.id === "next" ? { ...column, ...refusal } : column));
+    const { onMove } = renderBoard({ columns, onDragEnd });
+    await holdMouse(getCard("b"), 10, HEADER_HEIGHT + CARD_HEIGHT + 10);
+    await moveMouse(10, HEADER_HEIGHT + 5);
+    await moveMouse(12, HEADER_HEIGHT + 7);
+    await moveMouse(COLUMN_WIDTH + 10, HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+    await releaseMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onDragEnd.mock.calls).toEqual([["b", null]]);
+    expect(readColumns()).toEqual({ backlog: ["a", "b", "c"], next: ["d"], done: [] });
+    expect(getLiveRegionText()).toContain("Cancelled. Card B is back in Backlog.");
+  });
+
+  it("keeps the last place shown for a drop released in the gap between columns", async () => {
+    const { onMove } = renderBoard({ columns: COLUMNS.map((column) => (column.id === "next" ? { ...column, disabled: true } : column)) });
+    await holdMouse(getCard("b"), 10, HEADER_HEIGHT + CARD_HEIGHT + 10);
+    await moveMouse(10, HEADER_HEIGHT + 5);
+    await moveMouse(12, HEADER_HEIGHT + 7);
+    await moveMouse(COLUMN_WIDTH - 10, HEADER_HEIGHT + 7);
+    await releaseMouse(COLUMN_WIDTH - 10, HEADER_HEIGHT + 7);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "b", fromColumn: "backlog", toColumn: "backlog", fromIndex: 1, toIndex: 0 }]]);
+  });
+
   it("skips a column whose accepts refuses the card and never moves a card into it", async () => {
     const accepts = vi.fn((id: string, fromColumn: string) => !(id === "a" && fromColumn === "backlog"));
     const columns = COLUMNS.map((column) => (column.id === "next" ? { ...column, accepts } : column));
