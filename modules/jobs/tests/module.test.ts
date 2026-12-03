@@ -122,8 +122,8 @@ describe("the jobs module", () => {
     [{ at: ["24:00"], timeZone: "UTC" }, "- options.schedules.app.tick.at.0: must be times of day as HH:MM"],
     [{ at: ["09:00", "09:00"], timeZone: "UTC" }, "- options.schedules.app.tick.at: must be times of day as HH:MM"],
     [{ at: [], timeZone: "UTC" }, "- options.schedules.app.tick.at: Too small"],
-    [{ every: "1h", at: ["09:00"], timeZone: "UTC" }, "- options.schedules.app.tick.every: set either every or at, not both"],
-    [{}, "- options.schedules.app.tick.every: set either every or at, not both"],
+    [{ every: "1h", at: ["09:00"], timeZone: "UTC" }, "- options.schedules.app.tick.every: set exactly one of every, at or manual"],
+    [{}, "- options.schedules.app.tick.every: set exactly one of every, at or manual"],
     [{ every: "1d", timeZone: "UTC" }, "- options.schedules.app.tick.timeZone: applies to at only; every runs in UTC"],
   ])("refuses the local-time schedule %j", (schedule, message) => {
     expect(() => jobs({ schedules: { "app.tick": schedule } })).toThrow(message);

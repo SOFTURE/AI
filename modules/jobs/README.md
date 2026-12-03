@@ -58,11 +58,12 @@ export default defineSoftureConfig({
 | `queues.<name>.concurrency` | `1` | jobs of the queue one worker process runs at once |
 | `queues.<name>.rateLimit` | none | pacing shared by every worker: `{ minGapMs, jitterMs? }` or `{ max, perSeconds }` (§3, "Pacing and the circuit breaker") |
 | `queues.<name>.breaker` | none | `{ failures, codes?, pauseSeconds, maxPauseSeconds? }`: pauses the queue after `failures` counted failures in a row (§3, "Pacing and the circuit breaker") |
-| `schedules.<queue>.every` | (one of `every`, `at`) | how often the schedule runs: `<n>m`, `<n>h` or `<n>d`, from `1m` to `7d`, aligned to UTC (§3, "Schedules") |
-| `schedules.<queue>.at` | (one of `every`, `at`) | local times of day the schedule runs at, `HH:MM` (`00:00` to `23:59`), each once, up to 48 |
+| `schedules.<queue>.every` | (one of `every`, `at`, `manual`) | how often the schedule runs: `<n>m`, `<n>h` or `<n>d`, from `1m` to `7d`, aligned to UTC (§3, "Schedules") |
+| `schedules.<queue>.at` | (one of `every`, `at`, `manual`) | local times of day the schedule runs at, `HH:MM` (`00:00` to `23:59`), each once, up to 48 |
 | `schedules.<queue>.timeZone` | (required with `at`) | the IANA time zone of `at`, such as `Europe/Warsaw` or `UTC` |
 | `schedules.<queue>.daysOfWeek` | every day | with `at`: the local days of the week it runs on, ISO `1` (Monday) to `7` (Sunday), each once |
 | `schedules.<queue>.daysOfMonth` | every day | with `at`: the local days of the month it runs on, `1` to `31` or `"last"`, each once |
+| `schedules.<queue>.manual` | (one of `every`, `at`, `manual`) | `true`: the schedule never runs on its own, only through `runScheduleNow` or the panel's **Run now** (§3, "Schedules") |
 | `schedules.<queue>.payload` | `{}` | the payload of every scheduled run |
 | `pollIntervalMs` | `1000` | how often an idle worker looks for due jobs |
 | `shutdownGraceMs` | `20000` | how long a stopping worker waits for running handlers before releasing their jobs |
@@ -280,6 +281,8 @@ jobs({
     },
     "app.monthly-nudge": { at: ["08:00"], timeZone: "Europe/Warsaw", daysOfMonth: [10] },
     "app.close-period": { at: ["23:00"], timeZone: "Europe/Warsaw", daysOfMonth: ["last"] },
+    // Only when someone presses Run now (runScheduleNow): e.g. an e2e server keeps its scan button without the scan.
+    "app.scan": process.env.E2E === "1" ? { manual: true } : { every: "30m" },
   },
 });
 ```
@@ -311,6 +314,9 @@ export const handlers: JobHandlers = { ...authJobHandlers, ...securityJobHandler
 - `runScheduleNow` joins a pending run, but while a run is running it queues one follow-up run behind it (dedup key
   `schedule.next`, the two keys alternate), so input added after the running run read its own is read right after
   it. A schedule has at most one running and one pending run; the next period joins either.
+- An on-demand schedule (`manual: true`) has no periods: no worker, tick or `runDueJobs` ever enqueues it, not even
+  at start. `runScheduleNow` runs it with its payload, by the same join and follow-up rules and dedup keys as any
+  schedule. `timeZone`, `daysOfWeek` and `daysOfMonth` are refused with it.
 - Scheduled runs are ordinary jobs: retries, `maxAttempts`, `getJob`, `retryJob` and pruning apply.
 - A package's prune handlers live in its `./jobs` entry (`@softure-ai/auth/jobs`, `@softure-ai/mcp-access/jobs`,
   `@softure-ai/waitlist/jobs`, `@softure-ai/security/jobs`, `@softure-ai/analytics/jobs`), with `@softure-ai/jobs` as an
@@ -318,7 +324,8 @@ export const handlers: JobHandlers = { ...authJobHandlers, ...securityJobHandler
 
 `getQueueStats` reports each scheduled queue's `schedule`: `everySeconds` (for an `at` schedule the gap from its
 current slot to the next: 60h on a Saturday for a weekday schedule whose last time is Friday 20:00 and first Monday
-08:00), `lastEnqueuedAt` (the start of the latest slot a run was enqueued for), `lastSucceededAt` (any succeeded job of the queue, a run enqueued by hand too),
+08:00; `null` for an on-demand schedule), `lastEnqueuedAt` (the start of the latest slot a run was enqueued for; for
+an on-demand schedule when `runScheduleNow` last enqueued a new run), `lastSucceededAt` (any succeeded job of the queue, a run enqueued by hand too),
 `lastFailedAt` and `lastFailureCode` (the latest job of the queue that ended `failed`, with its error code: the
 handler's code, `jobs.handler_threw`, `jobs.invalid_payload` or `jobs.lease_expired`, never an error's text; a retried
 attempt is not a failure until the attempts are used up), `isFailing` and `isLate`. A queue is failing when its latest
@@ -326,8 +333,9 @@ outcome is a failure: `isFailing` is `lastFailedAt !== null && (lastSucceededAt 
 lastSucceededAt)`. It is late when no run succeeded within two periods, counted from when a worker first saw the
 schedule, or no worker has seen it at all; for an `at` schedule two periods are its next two slots after that
 success, so the weekday schedule is not late over the weekend and is late after Monday 09:00 when the 08:00 run has
-not succeeded. Successes and failures are recorded once a worker has taken the schedule's
-first slot (its row in `jobs.schedules` exists), and they outlive the pruned jobs.
+not succeeded. An on-demand schedule is never late. Successes and failures are recorded once a worker has taken the schedule's
+first slot, or `runScheduleNow` enqueued an on-demand schedule's first run (its row in `jobs.schedules` exists), and
+they outlive the pruned jobs.
 
 An app that shows how fresh a synced source is needs nothing else:
 

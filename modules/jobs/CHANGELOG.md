@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **A schedule that runs only on demand:** `schedules.<queue>: { manual: true }` (with an optional `payload`) never
+  runs on its own, not even when a worker starts; `runScheduleNow` and the panel's **Run now** run it by the same join
+  and follow-up rules and dedup keys as any schedule. An app's e2e server keeps its "Scan now" button without a
+  scheduled scan writing rows in the middle of a test. `getQueueStats` reports it with `everySeconds: null`, never
+  late; its successes and failures are recorded (and reach `onScheduleStateChanged`) from its first run now on, and
+  `lastEnqueuedAt` is when the latest run now was enqueued. The panel says "Runs only on demand" (message
+  `queues.manual`). New type `ManualScheduleOptions`; `JobScheduleOptions` includes it.
+  - Migrate: nothing. Code that reads `ScheduleState.everySeconds`, or passes a `JobScheduleOptions` to
+    `getScheduleSlot` (now `Date | null` for it), handles `null` for an on-demand schedule. A schedule with neither
+    `every` nor `at` is now refused with "set exactly one of every, at or manual".
+
 ## 0.1.15
 
 - **Run now queues a follow-up run while a run is running:** `runScheduleNow` (and the panel's **Run now**) joined a

@@ -109,14 +109,20 @@ const backoffSchema = z
         .min(1)
         .refine(isUnique, { message: DAYS_OF_MONTH_HINT })
         .optional(),
+      /**
+       * Instead of `every` or `at`: the schedule never runs on its own, only when `runScheduleNow` (or the panel's
+       * **Run now**) asks for a run. E.g. an e2e server that keeps a scan button but must not scan in the middle of a test.
+       */
+      manual: z.literal(true).optional(),
       /** The IANA time zone of `at`, such as `Europe/Warsaw`; required with `at`. */
       timeZone: z.string().refine(isTimeZone, { message: "is not a time zone the runtime knows (an IANA name such as Europe/Warsaw)" }).optional(),
       /** The payload of every run; default `{}`. */
       payload: z.record(z.string(), z.unknown()).default({}),
     })
     .superRefine((schedule, context) => {
-      if ((schedule.every === undefined) === (schedule.at === undefined)) {
-        context.addIssue({ code: "custom", path: ["every"], message: "set either every or at, not both" });
+      const kinds = [schedule.every, schedule.at, schedule.manual].filter((kind) => kind !== undefined);
+      if (kinds.length !== 1) {
+        context.addIssue({ code: "custom", path: ["every"], message: "set exactly one of every, at or manual" });
       }
       if (schedule.at !== undefined && schedule.timeZone === undefined) {
         context.addIssue({ code: "custom", path: ["timeZone"], message: "is required with at" });
@@ -129,8 +135,14 @@ const backoffSchema = z
           context.addIssue({ code: "custom", path: [filter], message: "applies to at only; every has no local date" });
         }
       }
+      if (schedule.manual !== undefined && schedule.every === undefined && schedule.at === undefined) {
+        for (const field of ["timeZone", "daysOfWeek", "daysOfMonth"] as const) {
+          if (schedule[field] !== undefined) context.addIssue({ code: "custom", path: [field], message: "applies to at only; manual has no times" });
+        }
+      }
     })
-    .transform((schedule): PeriodScheduleOptions | LocalTimeScheduleOptions => {
+    .transform((schedule): PeriodScheduleOptions | LocalTimeScheduleOptions | ManualScheduleOptions => {
+      if (schedule.manual === true) return { manual: true, payload: schedule.payload };
       if (schedule.at !== undefined && schedule.timeZone !== undefined) {
         return {
           at: [...schedule.at].sort(),
@@ -147,6 +159,12 @@ const backoffSchema = z
 /** A schedule that runs once per period, aligned to UTC. */
 export interface PeriodScheduleOptions {
   readonly every: string;
+  readonly payload: Record<string, unknown>;
+}
+
+/** A schedule that runs only on demand (`runScheduleNow`), never on its own. */
+export interface ManualScheduleOptions {
+  readonly manual: true;
   readonly payload: Record<string, unknown>;
 }
 

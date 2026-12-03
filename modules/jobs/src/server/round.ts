@@ -29,6 +29,8 @@ export async function enqueueRoundSchedules(
   const jobsOptions = getJobsOptions(ctx.config);
   for (const name of names) {
     const slot = getScheduleSlot(getSchedule(jobsOptions, name), ctx.clock.now());
+    // An on-demand schedule has no slots: only runScheduleNow enqueues it.
+    if (slot === null) continue;
     if ((settledSlots.get(name) ?? Number.NEGATIVE_INFINITY) >= slot.getTime()) continue;
     try {
       const isEnqueued = await enqueueScheduledRun(ctx, name, slot);
