@@ -1,3 +1,4 @@
+import { Window } from "happy-dom";
 import { Inbox } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -103,6 +104,18 @@ const STATUS_MARKS = [
   { tone: "neutral", icon: "lucide-circle", color: "text-gray" },
 ] as const;
 
+/** The text a screen reader gets from the markup: every `aria-hidden` subtree removed, the rest as plain text. */
+async function getAccessibleText(html: string): Promise<string> {
+  const window = new Window();
+  try {
+    window.document.body.innerHTML = html;
+    for (const hidden of window.document.body.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return window.document.body.textContent;
+  } finally {
+    await window.happyDOM.close();
+  }
+}
+
 describe("TabBar status", () => {
   for (const { tone, icon, color } of STATUS_MARKS) {
     it(`draws the ${tone} mark after the label and the count, hidden, in the tone's colour`, () => {
@@ -117,13 +130,13 @@ describe("TabBar status", () => {
     });
   }
 
-  it("puts the status label into the tab's accessible text and hides only the mark", () => {
+  it("puts the status label into the tab's accessible text and hides only the mark", async () => {
     const html = renderToStaticMarkup(
       <TabBar label="Projects" tabs={[{ key: "a", label: "ASYSTENT", href: "?p=a", status: { tone: "success", label: "all current" } }]} current={null} />,
     );
-    const text = html.replace(/<span aria-hidden="true"[^>]*>.*?<\/span>(?=<span)/, "").replace(/<[^>]+>/g, "");
 
-    expect(text).toBe("ASYSTENT, all current");
+    expect(html).toContain('<span aria-hidden="true" data-slot="tab-bar-status"');
+    expect(await getAccessibleText(html)).toBe("ASYSTENT, all current");
   });
 
   it("draws no mark without a status", () => {
