@@ -1,11 +1,16 @@
+import { readBoardListItems, readBoardListKey } from "../lib/board-lists.js";
+
 // A card's move on a `Board`: from one column and place to another (or the same) column and place. `toIndex` is the
-// card's index in `toColumn` once it has moved.
+// card's index in `toColumn` once it has moved. In a column of sections, `fromSection` / `toSection` name the section
+// and the indexes count inside it.
 export interface BoardMove {
   readonly id: string;
   readonly fromColumn: string;
   readonly toColumn: string;
   readonly fromIndex: number;
   readonly toIndex: number;
+  readonly fromSection?: string;
+  readonly toSection?: string;
 }
 
 // The board's order: each column's id with its cards' ids in order.
@@ -21,4 +26,41 @@ export function applyBoardMove(order: BoardOrder, move: BoardMove): Record<strin
   from.splice(move.fromIndex, 1);
   to.splice(Math.min(Math.max(move.toIndex, 0), to.length), 0, move.id);
   return next;
+}
+
+// The shape `applyBoardColumnsMove` reads: a column with its cards, or with sections that hold them.
+export interface BoardMovableColumn {
+  readonly id: string;
+  readonly items?: readonly string[];
+  readonly sections?: readonly { readonly id: string; readonly items: readonly string[] }[];
+}
+
+function toListOrder(columns: readonly BoardMovableColumn[]): Record<string, string[]> {
+  const entries = columns.flatMap((column): [string, string[]][] =>
+    column.sections
+      ? column.sections.map((section) => [readBoardListKey(column.id, section.id), [...section.items]])
+      : [[readBoardListKey(column.id, undefined), [...(column.items ?? [])]]],
+  );
+  return Object.fromEntries(entries);
+}
+
+// The columns after a move, as new objects (sections included); the input is not changed. A move whose card is not
+// where it says, or whose target column or section is unknown, returns the columns unchanged.
+export function applyBoardColumnsMove<T extends BoardMovableColumn>(columns: readonly T[], move: BoardMove): T[] {
+  const lists = toListOrder(columns);
+  const fromKey = readBoardListKey(move.fromColumn, move.fromSection);
+  const toKey = readBoardListKey(move.toColumn, move.toSection);
+  const from = lists[fromKey];
+  if (!from || !lists[toKey] || from[move.fromIndex] !== move.id) return [...columns];
+  const next = applyBoardMove(lists, { ...move, fromColumn: fromKey, toColumn: toKey });
+  const touched = new Set([move.fromColumn, move.toColumn]);
+  return columns.map((column) => {
+    if (!touched.has(column.id)) return column;
+    if (!column.sections) return { ...column, items: readBoardListItems(next, readBoardListKey(column.id, undefined)) };
+    const sections = column.sections.map((section) => ({
+      ...section,
+      items: readBoardListItems(next, readBoardListKey(column.id, section.id)),
+    }));
+    return { ...column, sections };
+  });
 }

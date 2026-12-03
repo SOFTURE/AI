@@ -2083,6 +2083,49 @@ const NOTION_CASES: readonly GalleryCase[] = [
     }),
   ),
   {
+    name: "Board[layout=fill]",
+    component: "Board",
+    root: '[data-slot="board"]',
+    render: () => (
+      <Board
+        label="Plan"
+        layout="fill"
+        columns={[
+          { id: "backlog", label: "Backlog", items: ["copy"] },
+          {
+            id: "next",
+            label: "Next",
+            sections: [
+              {
+                id: "launch",
+                label: "Launch plan",
+                header: (
+                  <>
+                    <span className="font-medium">Launch plan</span>
+                    <span className="text-small text-muted-foreground tabular-nums">1/2</span>
+                  </>
+                ),
+                items: ["pricing", "launch"],
+                isOpenInitially: true,
+              },
+              { id: "hiring", label: "Hiring plan", header: <span className="font-medium">Hiring plan</span>, items: ["post"] },
+            ],
+          },
+        ]}
+        onMove={() => undefined}
+        renderCard={(id) => <span className="font-medium">{id}</span>}
+        renderColumnHeader={(columnId) =>
+          columnId === "next" ? (
+            <Button size="sm" className="w-full">
+              Send these
+            </Button>
+          ) : null
+        }
+        className="w-[42rem]"
+      />
+    ),
+  },
+  {
     name: "DetailTable",
     component: "DetailTable",
     root: '[data-slot="detail-table"]',
