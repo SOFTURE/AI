@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.51.0
 
 - `ListEntry` `external`, `GitHubIcon` and `ExternalTextLink` (#1634): a row whose `href` leaves the app takes
   `external` (`true`, or `{ icon, label, hint }`): the link opens in a new tab with `rel="noreferrer"` (also through
