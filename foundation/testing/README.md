@@ -297,6 +297,8 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 | Export | What it does |
 | --- | --- |
 | `test`, `expect` | Playwright's, with the `clientAddress` fixture sent by `page`, `context` and `request`. |
+| `test.use({ settleServerActions })`, `trackServerActions(context, { timeout? })`, `isServerActionRequest(request)` | Navigations wait for pending server actions (on by default, 30 s, `SERVER_ACTION_SETTLE_TIMEOUT_MS`); the tracker for a context of your own; the check for a `Next-Action` POST. |
+| `isolatedServer` (worker option), `appServer` (worker fixture), `startIsolatedServer(options, parallelIndex)` | An app server per worker on `portBase + parallelIndex`, with `prepare`'s environment, `baseURL` pointed at it and its process group stopped with the worker; start timeout 120 s by default (`ISOLATED_SERVER_START_TIMEOUT_MS`). |
 | `softurePlaywrightUse({ blockHosts?, chromiumPath? })`, `hostResolverRules(hosts)` | The `use.launchOptions` above, and the Chromium flag that blocks the hosts. |
 | `randomClientAddress()`, `clientAddressHeaders(address?)`, `CLIENT_ADDRESS_HEADER` | A random address in 198.18.0.0/15 (reserved for tests) in `cf-connecting-ip`, the header `@softure-ai/security` keys rate limits on, so every test gets its own buckets. |
 | `openPageAsNewClient(browser, options?)` | A page in a new context with its own address: a second visitor with no cookies. |
@@ -315,6 +317,55 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 | `readHref(link)` | The `href` of a link; fails naming the link when it has none. |
 | `expectPageStatus(page, path, status)` | Opens `path` and checks the document status (a closed page answers 404). |
 | `expectFieldPresent(page, name, because)`, `expectFieldAbsent(page, name, because)` | A form field present once, or absent from the DOM (not just hidden: a hidden field is still submitted). |
+
+**Server actions settle before navigation.** A click that starts a Next.js server action followed by `page.goto`
+cancels the action, and the test then checks a state the action never wrote. The package's `test` makes `goto`,
+`reload`, `goBack` and `goForward` of every page in the test's context wait until each pending server action (a POST
+with a `Next-Action` header) has finished or failed. A wait longer than 30 s fails the navigation naming the pending
+action instead of hanging. A test that cuts an action off on purpose turns it off, or sets its own bound:
+
+```ts
+test.use({ settleServerActions: false }); // or { timeout: 60_000 }
+```
+
+`trackServerActions(context, { timeout? })` does the same for a context an app opens itself and returns
+`{ pending(), settle(), dispose() }`.
+
+**An app server per worker.** A suite that runs `fullyParallel` against one `next start` on one database lets the
+background work one test starts (a scan, a mail job) change the pages and rows another test is checking. The worker
+option `isolatedServer` gives every Playwright worker its own server: the worker runs `prepare` (which builds its own
+database and returns the environment the server needs), starts the app on `portBase + parallelIndex`, waits for
+`healthPath` (any status below 500; redirects count) and points `baseURL` (so `page`, `context` and `request`) at it.
+The server's whole process group stops when the worker ends. The tests of one worker run one after another, so no
+other test races them.
+
+```ts
+// playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import type { IsolatedServerWorkerFixtures } from "@softure-ai/testing/playwright";
+import { prepareWorkerDatabase } from "./e2e/worker-database";
+
+export default defineConfig<object, IsolatedServerWorkerFixtures>({
+  fullyParallel: true,
+  workers: 4,
+  use: {
+    isolatedServer: {
+      portBase: 3200,
+      start: ["npx", "next", "start"],
+      // e.g. CREATE DATABASE app_e2e_<n> from a migrated template; returns { DATABASE_URL }
+      prepare: ({ parallelIndex }) => prepareWorkerDatabase(parallelIndex),
+      healthPath: "/login",
+    },
+  },
+});
+```
+
+The app is built once before the run (`next build`); drop the config's `webServer`. A test reads its worker's server
+through the `appServer` worker fixture (`{ baseURL, port, parallelIndex, env }`, `env` with what `prepare` returned),
+for example to open the worker's database: `createTestDatabaseClient(appServer.env.DATABASE_URL)`. A taken port fails
+the worker naming it (a server from an earlier run is not health-checked by mistake), and a server that exits while
+starting fails at once with the tail of its output. `startIsolatedServer(options, parallelIndex)` is the same start as
+a plain function, for an app with fixtures of its own; its result has `stop()`.
 
 **A database client and an account per file.** A test that checks what the app wrote opens a raw client next to
 the browser; a file whose tests need a signed-in user but are not about registration shares one account:
@@ -493,6 +544,7 @@ without types: a call through a variable or a helper in another file is not foll
   `dom` project to its own instead (`softureVitestConfig({ dom: true }).test.projects`).
 
 - Node only: the setup reads `process.env`.
+- `isolatedServer` stops the server's process group with a negative pid: POSIX only (Linux, macOS).
 - The zone is pinned when the setup runs. A module loaded earlier that cached a formatter or a computed
   date keeps what it computed in the earlier zone; `pinTestTimeZone()` in the config avoids that.
 - Code that captured `Date` before the setup ran (a module loaded earlier) keeps the real clock.
