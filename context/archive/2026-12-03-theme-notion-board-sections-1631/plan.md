@@ -36,5 +36,17 @@
 - Minor release of theme-notion: new optional props; `BoardColumnData` stays assignable from `{ id, label, items }`.
 
 ## Progress
-- [ ] Phase 1: sections, header slot, fill layout (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: sections, header slot, fill layout (TDD) (776a3c6; red first: the new section tests failed on the flat
+  `Board`; after: `npm run test:coverage -w @softure-ai/theme-notion` 79 files, 1661 passed, statements 96.45 %,
+  branches 91.68 %; `tests/repo` 1047 (319 deploy-workflows after installing `openssh-client`); `notion-slots.json` by
+  `UPDATE_FIXTURES=1` (only the new `Board[layout=fill]` case added); `npm run test:visual` 256 passed after the four
+  `gallery.png` baselines were regenerated in Chromium 1243; Chromium check of `Board[layout=fill]` at 1280 px: two
+  columns of 330 px side by side, no horizontal overflow, the folded section opens on a click of its title, light and
+  dark; at 390 px the columns stack; no console error; `npm run typecheck`, ESLint, the language gate and
+  `npm run build` pass)
+- [x] Phase 2: Design System artifact (version 134-135: the Board module of `bundle.js` rebuilt with esbuild from
+  `Board.tsx`, `board-move.ts` and `Sortable.tsx` (react from `window.React`), now also exporting
+  `applyBoardColumnsMove`; 8 rules appended to `bundle.css` (`px-0.5`, `data-[over]:bg-accent-strong`, six `xl:` rules);
+  types in `index.d.ts`; the Board card shows sections, a header button and `layout="fill"`; checked in Chromium at
+  1400 px (three equal 459 px columns, a keyboard move into the open section, a fold opened) and 390 px (stacked), light
+  and dark, no console error)

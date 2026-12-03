@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-board-sections-1631
 title: "theme-notion: Board columns with foldable sections, a header slot and an equal-width layout (issue #1631)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1631
 branch: claude/project-thread-pk1z16
 created: 2026-12-03
 updated: 2026-12-03
+archived_at: 2026-12-03
 ---
 
 ## Intent
@@ -37,3 +38,14 @@ layout and a "Move to..." menu until these exist.
 
 ## Notes
 - frame skipped: the issue names the gap and the API it wants.
+- Archived 2026-12-03: `Board` takes sections, a column header slot, the fill layout and hidden columns, with
+  `applyBoardColumnsMove`, tests, gallery case, README, CHANGELOG and the Design System artifact (v134-135).
+
+## Done
+`Board` sections: a column takes `sections` (`{ id, label, header, items, isOpenInitially? }`) instead of `items`,
+each a fold (chevron button with `aria-expanded`, then the app's header) over its cards, folded by default; a folded
+section's cards take no drop and the keyboard skips them; a drop on a section header lands at its end; the column
+count is its cards; `onMove` carries `fromSection` / `toSection`; `applyBoardColumnsMove` applies a move to the
+columns; the `...InSection` announcements name the section. `renderColumnHeader(columnId)`, `layout="fill"` (equal
+columns from `xl`, no scroller) and `hidden` columns (plus columns hidden by CSS) skipped by the keyboard. Tests,
+gallery case, fixture, visual baselines, README, CHANGELOG `Unreleased`, the Design System artifact (v134-135).
