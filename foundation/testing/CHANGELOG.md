@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- New worker option `isolatedServer` on `test` (and `startIsolatedServer`): every Playwright worker runs `prepare`
+  (its own database), starts its own app server on `portBase + parallelIndex`, waits for `healthPath`, points `baseURL`
+  at it and stops the server's process group when the worker ends. The worker fixture `appServer` exposes the server
+  and the environment `prepare` returned.
+- `test` now makes `page.goto`, `reload`, `goBack` and `goForward` wait for pending Next.js server actions (a POST with
+  a `Next-Action` header), so a navigation right after a click no longer cancels the action; a wait over 30 s fails
+  naming the action. `trackServerActions(context)` does the same for a context of your own.
+  - Migrate: nothing. A test that navigates away from an action on purpose sets `test.use({ settleServerActions:
+    false })`. An app with its own worker server or action-settle fixture can drop it for these.
+
 ## 0.6.2
 
 - `submitLogin` (and `logIn`, `signInPerFile` through it) no longer hangs when the page leaves for the landing page
