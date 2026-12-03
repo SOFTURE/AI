@@ -16,4 +16,7 @@ every `aria-hidden="true"` subtree and returns `textContent`; the status test us
 - No release and no Design System artifact change: nothing under `src/` changes and tests are not published.
 
 ## Progress
-- [ ] Phase 1: accessible text from a DOM
+- [x] Phase 1: accessible text from a DOM (1b9c449; `npx vitest run themes/theme-notion/tests/notion/TabBar.test.tsx`:
+  20 passed. Liveness: with the status label marked `aria-hidden` in `TabBar.tsx` (temporary, reverted) the test fails
+  with `Received: "ASYSTENT"`; the old regex version would have passed on that markup. `grep 'replace(/<'` on the file:
+  no hit. typecheck and ESLint on the file clean.)
