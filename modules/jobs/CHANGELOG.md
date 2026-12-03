@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.16
 
 - **A schedule that runs only on demand:** `schedules.<queue>: { manual: true }` (with an optional `payload`) never
   runs on its own, not even when a worker starts; `runScheduleNow` and the panel's **Run now** run it by the same join
