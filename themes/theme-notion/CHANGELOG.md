@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `ListEntry` `external`, `GitHubIcon` and `ExternalTextLink` (#1634): a row whose `href` leaves the app takes
+  `external` (`true`, or `{ icon, label, hint }`): the link opens in a new tab with `rel="noreferrer"` (also through
+  `linkComponent`), the theme's external-link icon (or `icon`, such as `<GitHubIcon />`) stands in the chevron's place
+  at `size-4` in the muted colour, and a visually hidden hint in brackets after the title says "opens in <label>, new tab"
+  (`notionMessages.en.externalLink`, or `hint`). A row without `external` is unchanged. `GitHubIcon` draws the GitHub
+  mark in `currentColor` at lucide's size; `ExternalTextLink` is the same look for a link inside text. An app drops
+  its wrapper around `linkComponent` that only set `target` and `rel`, and its vendored GitHub SVG.
+
 ## 0.50.0
 
 - `Board` sections, a column header slot and the fill layout (#1631): a column takes `sections` (`{ id, label, header,

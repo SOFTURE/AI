@@ -5,6 +5,7 @@ import type { ComponentProps, ElementType, ReactNode } from "react";
 
 import { cn } from "../lib/utils.js";
 
+import { EXTERNAL_LINK_REL, describeExternalLink, drawExternalLinkIcon, type ExternalLinkTarget } from "./ExternalLink.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
 
 /**
@@ -82,7 +83,13 @@ export function ListRow({ asChild = false, className, ...props }: ListRowProps) 
 }
 
 /** The link a `ListEntry` title renders: a plain `a`, or the app's router link taking the same props. */
-export type ListEntryLinkComponent = ElementType<{ href: string; className?: string; children?: ReactNode }>;
+export type ListEntryLinkComponent = ElementType<{
+  href: string;
+  className?: string;
+  children?: ReactNode;
+  target?: string;
+  rel?: string;
+}>;
 
 /** How a row's right column lays out its state and controls: stacked, or on one line with the state first. */
 export type SideLayout = "stack" | "inline";
@@ -122,6 +129,12 @@ export type ListEntryProps = Omit<ComponentProps<"div">, "title" | "children"> &
   readonly href?: string;
   /** The element for the link (a router's link component); a plain `a` by default. */
   readonly linkComponent?: ListEntryLinkComponent;
+  /**
+   * With `href`: the row leaves the app (a pull request, a run on the forge). The link opens in a new tab with
+   * `rel="noreferrer"`, the theme's external-link icon (or `icon`, such as a `GitHubIcon`) stands in the arrow's place,
+   * and assistive tech hears "opens in <label>, new tab" (or `hint`) after the title.
+   */
+  readonly external?: boolean | ExternalLinkTarget;
 };
 
 function isDrawn(node: ReactNode): boolean {
@@ -139,6 +152,8 @@ function isDrawn(node: ReactNode): boolean {
  *
  * Row controls: at most one control inline in `actions` (a switch, or the row's one primary action); every other
  * action goes into `menu`, the destructive one last. A row with a single action keeps it inline and has no menu.
+ * A row that leaves the app (`external`) opens in a new tab and draws the external-link icon (or the app's, such as
+ * the `GitHubIcon`) in the arrow's place, so it never reads as in-app navigation.
  * Row state: each fact once. A switch is its own on/off state (no badge or label repeating it); a `ResultBadge`
  * carries its own icon, so no separate state icon stands next to it.
  */
@@ -151,6 +166,7 @@ export function ListEntry({
   menu,
   href,
   linkComponent: Link = "a",
+  external = false,
   className,
   ...props
 }: ListEntryProps) {
@@ -160,6 +176,7 @@ export function ListEntry({
   const hasControls = hasActions || hasMenu;
   const hasColumn = hasStatus || hasControls;
   const hasLink = href !== undefined;
+  const externalTarget = hasLink && external !== false ? external : undefined;
   // A status stacked over controls keeps the arrow on the status's (the title's) line (#1497); a one-line column
   // shares its middle with the arrow, so a control taller than the arrow stands level with it (#1520).
   const isStackedColumn = sideLayout === "stack" && hasStatus && hasControls;
@@ -179,9 +196,12 @@ export function ListEntry({
           <Link
             data-slot="list-entry-title"
             href={href}
+            target={externalTarget === undefined ? undefined : "_blank"}
+            rel={externalTarget === undefined ? undefined : EXTERNAL_LINK_REL}
             className={cn(titleClasses, "outline-none after:absolute after:inset-0 after:rounded-md after:content-['']")}
           >
             {title}
+            {externalTarget === undefined ? null : <span className="sr-only"> ({describeExternalLink(externalTarget)})</span>}
           </Link>
         ) : (
           <span data-slot="list-entry-title" className={titleClasses}>
@@ -238,8 +258,17 @@ export function ListEntry({
             </div>
           ) : null}
           {hasLink ? (
-            <span data-slot="list-entry-arrow" aria-hidden="true" className="flex h-5 shrink-0 items-center text-muted-foreground">
-              <ChevronRight strokeWidth={ICON_STROKE_WIDTH} className="size-4" />
+            <span
+              data-slot="list-entry-arrow"
+              data-external={externalTarget === undefined ? undefined : ""}
+              aria-hidden="true"
+              className={cn("flex h-5 shrink-0 items-center text-muted-foreground", externalTarget !== undefined && "*:size-4")}
+            >
+              {externalTarget === undefined ? (
+                <ChevronRight strokeWidth={ICON_STROKE_WIDTH} className="size-4" />
+              ) : (
+                drawExternalLinkIcon(externalTarget, "size-4")
+              )}
             </span>
           ) : null}
         </div>

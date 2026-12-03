@@ -25,6 +25,7 @@ export const en = {
   },
   rowActions: { more: "More actions" },
   dialog: { close: "Close" },
+  externalLink: { newTab: "opens in a new tab", newTabAt: "opens in {destination}, new tab" },
   fileInput: { choose: "Choose a file", chooseMany: "Choose files", none: "No file chosen", count: "{count} files" },
   filterChip: { add: "Add filter" },
   helpTooltip: { label: "Help" },

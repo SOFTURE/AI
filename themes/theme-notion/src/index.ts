@@ -70,6 +70,16 @@ export {
   type DatePickerProps,
   type DateTimePickerProps,
 } from "./notion/DatePicker.js";
+export {
+  EXTERNAL_LINK_REL,
+  ExternalTextLink,
+  GitHubIcon,
+  describeExternalLink,
+  drawExternalLinkIcon,
+  type ExternalLinkTarget,
+  type ExternalTextLinkProps,
+  type GitHubIconProps,
+} from "./notion/ExternalLink.js";
 export { HelpTooltip, type HelpTooltipProps } from "./notion/HelpTooltip.js";
 export { applyColumnVisibility } from "./notion/apply-column-visibility.js";
 export {

@@ -170,6 +170,7 @@ stages with a state, below), `Timeline` (dated entries on a vertical rail, below
 `applyBoardMove` and `applyBoardColumnsMove`, below),
 `List`, `ListItem` and `ListRow` (a list of rows, compact or roomy by the page's density, below),
 `ListEntry` (a list row with an identity and a right column, its state over its controls, below),
+`ExternalTextLink` and `GitHubIcon` (a text link that leaves the app, and the GitHub mark for forge links, below),
 `RowActionsMenu` (a row's other actions behind a "More actions" button, the destructive one last and confirmed, below),
 `ListGroup` and `ListGroupHeading` (a run of rows under a heading that sticks at the top of its scroll, below),
 `MiniProgress` (a compact bar with its figure inside, for a table cell or a tile, below),
@@ -624,6 +625,35 @@ it follows the list's density.
   status={<ResultBadge tone="success">{t.repositories.readable}</ResultBadge>}
   actions={<Button variant="ghost" size="icon-sm" aria-label={t.repositories.stopWatching}><Trash2 /></Button>}
 />
+```
+
+**A row that leaves the app: `external`.** A row whose `href` opens a page outside the app (a pull request, a workflow
+run, a release on the forge) takes `external`, so it never reads as in-app navigation: the link opens in a new tab with
+`rel="noreferrer"` (passed to `linkComponent` too), the theme's external-link icon stands in the arrow's place at the
+same size and muted colour, and a visually hidden hint after the title tells a screen reader where it goes ("opens in
+a new tab", in brackets after the title). Pass `{ icon, label }` to draw the app's icon and name the destination ("opens in GitHub, new tab"), or
+`hint` for the app's own wording (the built-in copy is `notionMessages.en.externalLink`; `describeExternalLink(target)`
+returns the hint and `drawExternalLinkIcon(target, className)` the icon, for an app's own external control). `GitHubIcon` is the GitHub
+mark, monochrome in `currentColor` and sized like a lucide icon (24 px, size it with `className`), since lucide ships no
+brand icons. `ExternalTextLink` is the same for a link inside text: underlined, the icon after its words at 14 px in the
+muted colour, a new tab, no referrer, the same hint, so a text link and a row link to the forge look alike. A row with
+`href` and no `external` keeps the chevron.
+
+```tsx
+<ListEntry
+  href={pull.url}
+  external={{ icon: <GitHubIcon />, label: "GitHub" }}
+  title={pull.title}
+  details={<span>#{pull.number}</span>}
+  status={<ResultBadge tone="success">{t.pulls.merged}</ResultBadge>}
+/>
+
+<p>
+  {t.release.publishedIn}{" "}
+  <ExternalTextLink href={release.url} icon={<GitHubIcon />} label="GitHub">
+    {release.tag}
+  </ExternalTextLink>
+</p>
 ```
 
 **Row controls and row state.** A row shows at most one control inline in `actions`: a switch, or the row's one

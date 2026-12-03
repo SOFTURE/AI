@@ -17,6 +17,7 @@ import {
   DateTimePicker,
   DocumentRow,
   DocumentViewer,
+  ExternalTextLink,
   FileInput,
   FilterChipAdd,
   HelpTooltip,
@@ -414,6 +415,14 @@ const CASES: Readonly<Record<string, MessageCase>> = {
     render: (text) => <DocumentRow title="Ticket" contentType="application/pdf" size={1000} onOpen={() => undefined} messages={text === undefined ? undefined : { open: text }} />,
     read: () => document.querySelector('[data-slot="document-row-open"] .sr-only')?.textContent?.trim(),
   },
+  "externalLink.newTab": {
+    render: (text) => (
+      <ExternalTextLink href="https://example.com" {...(text === undefined ? {} : { hint: text })}>
+        Docs
+      </ExternalTextLink>
+    ),
+    read: () => document.querySelector('[data-slot="external-text-link"] .sr-only')?.textContent?.replace(/^ \(|\)$/g, ""),
+  },
   "spinner.label": { render: (text) => <Spinner {...labelled(text)} />, read: attributeOf('[role="status"]', "aria-label") },
   "command.title": { render: (text) => <CommandDialog open title={text} />, read: textOf('[data-slot="dialog-title"]') },
   "command.description": { render: (text) => <CommandDialog open description={text} />, read: textOf('[data-slot="dialog-description"]') },
@@ -429,9 +438,11 @@ const MESSAGE_PATHS = Object.entries(notionMessages.en).flatMap(([group, texts])
 // Checked elsewhere: the phone sheet's copy where a phone is stubbed (tests/behaviour/sidebar.test.tsx), the drag
 // announcements during a keyboard drag (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
 // number filled in (tests/notion/FileInput.test.tsx), the texts of a loaded or broken document
-// (tests/notion/Document.test.tsx), the word after a copy (tests/notion/CopyButton.test.tsx).
+// (tests/notion/Document.test.tsx), the word after a copy (tests/notion/CopyButton.test.tsx), an external link's hint
+// with its destination filled in (tests/notion/ExternalLink.test.tsx).
 const CHECKED_ELSEWHERE = new Set([
   "copy.copied",
+  "externalLink.newTabAt",
   "document.zoomIn",
   "document.zoomOut",
   "document.zoom",
