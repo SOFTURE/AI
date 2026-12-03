@@ -6,6 +6,7 @@ import { formatMessage, type SoftureConfig } from "@softure-ai/core";
 import { getScheduleHealth } from "../server/hooks.js";
 import type { Job, JobRun } from "../contract.js";
 import type { JobsMessages } from "../messages/index.js";
+import type { JobScheduleOptions } from "../options.js";
 import type { QueueStats } from "../server/maintenance.js";
 import { getJobsOptions } from "../server/options.js";
 import type { SyncItem } from "../sync.js";
@@ -57,12 +58,18 @@ function toQueue(stats: QueueStats, messages: JobsMessages, config: SoftureConfi
   const schedule = Object.hasOwn(getJobsOptions(config).schedules, stats.queue) ? getJobsOptions(config).schedules[stats.queue] : undefined;
   if (schedule === undefined || stats.schedule === null) return { queue: stats.queue, details, health: null, healthLabel: null, isScheduled: false, isPaused };
   const state = stats.schedule;
-  details.push("every" in schedule ? formatMessage(messages.queues.every, { every: schedule.every }) : formatMessage(messages.queues.at, { times: schedule.at.join(", "), timeZone: schedule.timeZone }));
-  if (state.lastEnqueuedAt === null) details.push(messages.queues.neverEnqueued);
+  details.push(describeSchedule(schedule, messages));
+  if (state.lastEnqueuedAt === null && !("manual" in schedule)) details.push(messages.queues.neverEnqueued);
   details.push(state.lastSucceededAt === null ? messages.queues.neverSucceeded : formatMessage(messages.queues.lastSucceeded, { date: date(state.lastSucceededAt) }));
   if (state.lastFailedAt !== null) details.push(formatMessage(messages.queues.lastFailed, { date: date(state.lastFailedAt), code: state.lastFailureCode ?? "" }));
   const health = getScheduleHealth(state);
   return { queue: stats.queue, details, health, healthLabel: messages.queues.health[health], isScheduled: true, isPaused };
+}
+
+function describeSchedule(schedule: JobScheduleOptions, messages: JobsMessages): string {
+  if ("manual" in schedule) return messages.queues.manual;
+  if ("every" in schedule) return formatMessage(messages.queues.every, { every: schedule.every });
+  return formatMessage(messages.queues.at, { times: schedule.at.join(", "), timeZone: schedule.timeZone });
 }
 
 function toJob(job: Job, messages: JobsMessages, date: (value: Date) => string): JobsPanelJob {

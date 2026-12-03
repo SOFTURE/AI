@@ -1,6 +1,7 @@
 // Recurring schedules: a period schedule's runs start on whole periods counted from the Unix epoch, a local-time
 // schedule's at its listed times of day in its time zone, so every worker computes the same slot. A worker takes a period with a conditional upsert of `jobs.schedules` and enqueues its run
-// in the same transaction, so each period is enqueued once however many workers race for it.
+// in the same transaction, so each period is enqueued once however many workers race for it. An on-demand schedule
+// (`manual`) has no slots: only `runScheduleNow` enqueues its runs.
 import { err, getWallClock, getZonedInstant, ok, type Err, type Ok } from "@softure-ai/core";
 import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import {
@@ -35,9 +36,12 @@ const MAX_RUN_NOW_ROUNDS = 3;
 
 /** A schedule's health as `getQueueStats` reports it. */
 export interface ScheduleState {
-  /** The period; for a local-time schedule the gap from its current slot to the next one. */
-  readonly everySeconds: number;
-  /** The start of the latest period a run was enqueued for; null before any worker saw the schedule. */
+  /** The period; for a local-time schedule the gap from its current slot to the next one; null for an on-demand one. */
+  readonly everySeconds: number | null;
+  /**
+   * The start of the latest period a run was enqueued for; null before any worker saw the schedule. For an on-demand
+   * schedule, when `runScheduleNow` last enqueued a run (not when it joined one); null before the first.
+   */
   readonly lastEnqueuedAt: Date | null;
   /** When a job of the schedule's queue last succeeded; null when none has yet. */
   readonly lastSucceededAt: Date | null;
@@ -48,7 +52,7 @@ export interface ScheduleState {
   /**
    * True when no run succeeded within two periods (counted from when a worker first saw the schedule), or no worker
    * has seen it at all: no worker runs its queue, or its runs keep failing. For a local-time schedule two periods are
-   * its next two slots, so a weekday schedule is not late over the weekend.
+   * its next two slots, so a weekday schedule is not late over the weekend. Never true for an on-demand schedule.
    */
   readonly isLate: boolean;
   /** True when the latest outcome is a failure: `lastFailedAt` is later than `lastSucceededAt`, or nothing succeeded. */
@@ -62,9 +66,13 @@ export interface EnqueueDueSchedulesInput {
 
 /**
  * The slot `now` falls in: the start of its period, or the latest of the schedule's local times at or before `now` on
- * a local date its filters let through. Slots only move forward as `now` does, across DST changes too.
+ * a local date its filters let through. Slots only move forward as `now` does, across DST changes too. Null for an
+ * on-demand schedule, which has no slots.
  */
-export function getScheduleSlot(schedule: JobScheduleOptions, now: Date): Date {
+export function getScheduleSlot(schedule: PeriodScheduleOptions | LocalTimeScheduleOptions, now: Date): Date;
+export function getScheduleSlot(schedule: JobScheduleOptions, now: Date): Date | null;
+export function getScheduleSlot(schedule: JobScheduleOptions, now: Date): Date | null {
+  if ("manual" in schedule) return null;
   if ("at" in schedule) return new Date(getLocalTimeSlot(schedule, now.getTime()));
   const periodMs = getEverySeconds(schedule) * 1000;
   return new Date(Math.floor(now.getTime() / periodMs) * periodMs);
@@ -72,7 +80,7 @@ export function getScheduleSlot(schedule: JobScheduleOptions, now: Date): Date {
 
 /**
  * Enqueues a run for every schedule whose current period has none yet, and returns their queue names. Missed periods
- * (no worker ran) collapse into one run for the current period. The worker calls it; an app that drains its queues
+ * (no worker ran) collapse into one run for the current period; an on-demand schedule is never enqueued. The worker calls it; an app that drains its queues
  * from a cron (`runDueJobs`) gets it from there. Database failures propagate.
  */
 export async function enqueueDueSchedules(ctx: JobsContext, input: EnqueueDueSchedulesInput = {}): Promise<string[]> {
@@ -80,17 +88,18 @@ export async function enqueueDueSchedules(ctx: JobsContext, input: EnqueueDueSch
   const enqueued: string[] = [];
   for (const name of getScheduleNames(options, input.queues)) {
     const slot = getScheduleSlot(getSchedule(options, name), ctx.clock.now());
-    if (await enqueueScheduledRun(ctx, name, slot)) enqueued.push(name);
+    if (slot !== null && (await enqueueScheduledRun(ctx, name, slot))) enqueued.push(name);
   }
   return enqueued;
 }
 
 /**
  * Takes `slot` for the schedule `name` and enqueues its run, in one transaction. False when the schedule already has
- * this period or a later one (another worker took it). Throws on a name that is not a schedule.
+ * this period or a later one (another worker took it). Throws on a name that is not a schedule or is an on-demand one.
  */
 export async function enqueueScheduledRun(ctx: JobsContext, name: string, slot: Date): Promise<boolean> {
   const schedule = getSchedule(getJobsOptions(ctx.config), name);
+  if ("manual" in schedule) throw new Error(`@softure-ai/jobs: "${name}" runs only on demand and has no slots`);
   const now = ctx.clock.now();
   return ctx.db.transaction(async (tx) => {
     const [taken] = await tx
@@ -122,7 +131,8 @@ export interface RunScheduleNowOptions {
  * (`isDuplicate: true`, and the waiting run keeps its own origin). While one is running, this queues one follow-up run
  * behind it, so input added after the running run read its own is read next; a later call joins that follow-up. Two
  * runs already running (two workers) are joined rather than a third added. The schedule's period is left alone, so
- * its regular run still comes. Refused with `jobs.not_a_schedule` for a queue `schedules` does not name.
+ * its regular run still comes. An on-demand schedule (`manual`) runs only this way; a new run notes its enqueue time as
+ * the schedule's `lastEnqueuedAt`. Refused with `jobs.not_a_schedule` for a queue `schedules` does not name.
  */
 export async function runScheduleNow(ctx: JobsContext, queue: string, options: RunScheduleNowOptions = {}): Promise<RunScheduleNowResult> {
   const jobsOptions = getJobsOptions(ctx.config);
@@ -136,13 +146,31 @@ export async function runScheduleNow(ctx: JobsContext, queue: string, options: R
     const dedupKey = SCHEDULE_DEDUP_KEYS.find((key) => !live.some((run) => run.dedupKey === key));
     const latest = live.at(-1);
     if (dedupKey === undefined && latest !== undefined) return ok({ id: latest.id, isDuplicate: true });
-    enqueued = await enqueueJob(ctx, { queue, payload: schedule.payload, dedupKey: dedupKey ?? SCHEDULE_DEDUP_KEY, origin: options.origin ?? "manual" });
+    const job = { queue, payload: schedule.payload, dedupKey: dedupKey ?? SCHEDULE_DEDUP_KEY, origin: options.origin ?? "manual" };
+    enqueued = "manual" in schedule ? await enqueueOnDemandRun(ctx, job) : await enqueueJob(ctx, job);
     // A duplicate here lost a race: another call queued the run (join it) or a worker just claimed it (read again).
     if (!enqueued.isDuplicate) return ok(enqueued);
   }
   // Unreachable in practice: the runs changed under every read. The last answer is a live run of the schedule.
   if (enqueued === undefined) throw new Error(`@softure-ai/jobs: runScheduleNow could not read the runs of "${queue}"`);
   return ok(enqueued);
+}
+
+/**
+ * Enqueues a run of an on-demand schedule and, when it is new, notes it in the schedule's row (created on the first
+ * run), in one transaction: the row is what records the schedule's successes and failures.
+ */
+async function enqueueOnDemandRun(ctx: JobsContext, job: Parameters<typeof enqueueJob>[1]): Promise<EnqueuedJob> {
+  return ctx.db.transaction(async (tx) => {
+    const enqueued = await enqueueJob({ ...ctx, db: tx }, job);
+    if (enqueued.isDuplicate) return enqueued;
+    const now = ctx.clock.now();
+    await tx
+      .insert(schedules)
+      .values({ name: job.queue, lastSlotAt: now, createdAt: now, updatedAt: now })
+      .onConflictDoUpdate({ target: schedules.name, set: { lastSlotAt: now, updatedAt: now } });
+    return enqueued;
+  });
 }
 
 interface LiveScheduleRun {
@@ -209,11 +237,13 @@ export function getSchedule(options: JobsOptions, name: string): JobScheduleOpti
 }
 
 /**
- * A schedule's period at `now` and whether it is late: no success (or first sighting, `since`) within two periods.
+ * A schedule's period at `now` and whether it is late: no success (or first sighting, `since`) within two periods; an
+ * on-demand schedule has no period and is never late.
  * A local-time schedule's period is the gap from its current slot to the next, and it is late once the second slot
  * after `since` has passed.
  */
-function getLateness(schedule: JobScheduleOptions, now: number, since: number | null): { everySeconds: number; isLate: boolean } {
+function getLateness(schedule: JobScheduleOptions, now: number, since: number | null): { everySeconds: number | null; isLate: boolean } {
+  if ("manual" in schedule) return { everySeconds: null, isLate: false };
   if ("at" in schedule) {
     const slot = getLocalTimeSlot(schedule, now);
     const everySeconds = (getNextLocalTimeSlot(schedule, slot) - slot) / 1000;

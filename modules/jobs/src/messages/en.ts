@@ -11,6 +11,7 @@ export const en = {
     noneDue: "Nothing due",
     every: "Runs every {every} (UTC periods)",
     at: "Runs at {times}, {timeZone}",
+    manual: "Runs only on demand",
     neverEnqueued: "No worker has run this schedule yet",
     lastSucceeded: "Last success on {date}",
     neverSucceeded: "No run has succeeded yet",
