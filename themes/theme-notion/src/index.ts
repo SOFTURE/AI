@@ -171,7 +171,14 @@ export {
 } from "./notion/RowActionsMenu.js";
 export { Status, type StatusProps } from "./notion/Status.js";
 export { Steps, type StepItem, type StepState, type StepsLayout, type StepsProps } from "./notion/Steps.js";
-export { TabBar, type TabBarItem, type TabBarLinkComponent, type TabBarProps } from "./notion/TabBar.js";
+export {
+  TabBar,
+  type TabBarItem,
+  type TabBarLinkComponent,
+  type TabBarProps,
+  type TabBarStatus,
+  type TabBarStatusTone,
+} from "./notion/TabBar.js";
 export { nextSortDirection, sortRows, type SortCycle, type SortDirection } from "./notion/sort-rows.js";
 export { TableSortHead, type TableSortHeadProps } from "./notion/TableSortHead.js";
 export { Timeline, type TimelineItem, type TimelineItemFold, type TimelineItemSize, type TimelineLine, type TimelineProps } from "./notion/Timeline.js";

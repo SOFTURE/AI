@@ -6,6 +6,12 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `TabBar` status marks, no current tab and nested strips (#1635): a tab's `status` (`{ tone: "success" | "warning" |
+  "danger" | "neutral", label }`) draws a 14 px mark after its label and count in the tone's colour (check, alert
+  triangle, x, hollow dot), hidden from assistive technology, with `label` as visually hidden text in the tab's name.
+  `current` takes `null`: no tab is marked current and nothing scrolls. `level="sub"` draws a strip nested under another
+  without its own border, with 24 px tabs and the current tab as a filled pill. Without the new props the markup is
+  unchanged. An app drops the coloured icons it put in `icon` to show a state.
 - `Board` cancels a drop released over a column that refuses the card (#1636): over a read-only column, or one whose
   `accepts` says no, the board has no target, so the card goes back to where it started, `onMove` does not fire,
   `onDragEnd` gets `null` and the `cancelled` announcement is read. Before, the drop landed at the last place the

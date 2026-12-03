@@ -95,3 +95,85 @@ describe("TabBar", () => {
     expect(theme.TabBar).toBe(TabBar);
   });
 });
+
+const STATUS_MARKS = [
+  { tone: "success", icon: "lucide-circle-check", color: "text-green" },
+  { tone: "warning", icon: "lucide-triangle-alert", color: "text-orange" },
+  { tone: "danger", icon: "lucide-circle-x", color: "text-red" },
+  { tone: "neutral", icon: "lucide-circle", color: "text-gray" },
+] as const;
+
+describe("TabBar status", () => {
+  for (const { tone, icon, color } of STATUS_MARKS) {
+    it(`draws the ${tone} mark after the label and the count, hidden, in the tone's colour`, () => {
+      const html = renderToStaticMarkup(
+        <TabBar label="Projects" tabs={[{ key: "a", label: "ASYSTENT", href: "?p=a", count: 2, status: { tone, label: "all current" } }]} current="a" />,
+      );
+
+      const mark = new RegExp(
+        `ASYSTENT<span data-slot="tab-bar-count"[^>]*>2</span><span aria-hidden="true" data-slot="tab-bar-status" data-tone="${tone}" class="inline-flex ${color}"><svg[^>]*class="lucide [^"]*\\b${icon}\\b[^"]* size-3\\.5!"[^>]*>.*</svg></span><span data-slot="tab-bar-status-label" class="sr-only">, all current</span></a>`,
+      );
+      expect(html).toMatch(mark);
+    });
+  }
+
+  it("puts the status label into the tab's accessible text and hides only the mark", () => {
+    const html = renderToStaticMarkup(
+      <TabBar label="Projects" tabs={[{ key: "a", label: "ASYSTENT", href: "?p=a", status: { tone: "success", label: "all current" } }]} current={null} />,
+    );
+    const text = html.replace(/<span aria-hidden="true"[^>]*>.*?<\/span>(?=<span)/, "").replace(/<[^>]+>/g, "");
+
+    expect(text).toBe("ASYSTENT, all current");
+  });
+
+  it("draws no mark without a status", () => {
+    expect(renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current="open" />)).not.toContain("tab-bar-status");
+  });
+});
+
+describe("TabBar with no current tab", () => {
+  it("marks no tab as current", () => {
+    const html = renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current={null} />);
+
+    expect(html).not.toContain("aria-current");
+    expect(html.match(/<a /g)).toHaveLength(3);
+  });
+});
+
+describe("TabBar sub level", () => {
+  const SUB_NAV_CLASS =
+    "overflow-x-auto data-overflow-start:mask-l-from-[calc(100%---spacing(8))] data-overflow-end:mask-r-from-[calc(100%---spacing(8))]";
+
+  it("draws a strip without its own border, marked as the sub level", () => {
+    const html = renderToStaticMarkup(<TabBar label="Members" tabs={TABS} current="open" level="sub" />);
+
+    expect(html).toContain(`<nav aria-label="Members" data-slot="tab-bar" data-level="sub" class="${SUB_NAV_CLASS}">`);
+    expect(html).not.toContain("border-b");
+  });
+
+  it("draws smaller tabs whose current one is a filled pill, never an underline", () => {
+    const html = renderToStaticMarkup(<TabBar label="Members" tabs={TABS} current="open" level="sub" />);
+
+    const classes = (/<a [^>]*class="([^"]*)"[^>]*data-tab="open"/.exec(html)?.[1] ?? "").split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["h-6", "px-1.5", "text-ui", "aria-[current=page]:bg-accent", "aria-[current=page]:text-foreground", "[&amp;_svg]:size-3.5"]));
+    expect(classes.some((name) => name.startsWith("after:"))).toBe(false);
+    expect(classes).not.toContain("h-control-height");
+    expect(classes).not.toContain("text-ui-medium");
+  });
+
+  it("keeps the touch size on the sub level", () => {
+    const html = renderToStaticMarkup(<TabBar label="Members" tabs={TABS} current="open" level="sub" size="touch" />);
+
+    const classes = (/<a [^>]*class="([^"]*)"[^>]*data-tab="open"/.exec(html)?.[1] ?? "").split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["h-touch-target", "min-w-touch-target", "px-3"]));
+    expect(classes).not.toContain("h-6");
+    expect(classes).not.toContain("px-1.5");
+  });
+
+  it("keeps the top level unmarked by default and with level top", () => {
+    const byDefault = renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current="open" />);
+
+    expect(renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current="open" level="top" />)).toBe(byDefault);
+    expect(byDefault).not.toContain("data-level");
+  });
+});

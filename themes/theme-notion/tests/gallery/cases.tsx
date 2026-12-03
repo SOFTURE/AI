@@ -2710,6 +2710,51 @@ const NOTION_CASES: readonly GalleryCase[] = [
     ),
   },
   {
+    name: "TabBar[status]",
+    component: "TabBar",
+    root: '[data-slot="tab-bar"]',
+    // No tab chosen yet: every tab says whether its project is fine or needs a look.
+    render: () => (
+      <TabBar
+        label="Projects"
+        current={null}
+        tabs={[
+          { key: "site", label: "Site", href: "#site", status: { tone: "success", label: "all current" } },
+          { key: "shop", label: "Shop", href: "#shop", count: 2, status: { tone: "warning", label: "2 updates waiting" } },
+          { key: "api", label: "API", href: "#api", status: { tone: "danger", label: "build failing" } },
+          { key: "docs", label: "Docs", href: "#docs", status: { tone: "neutral", label: "not checked yet" } },
+        ]}
+      />
+    ),
+  },
+  {
+    name: "TabBar[level=sub]",
+    component: "TabBar",
+    root: '[data-slot="tab-bar"][data-level="sub"]',
+    // A strip of groups, then the chosen group's members under it.
+    render: () => (
+      <div className="flex flex-col gap-1">
+        <TabBar
+          label="Groups"
+          current="clients"
+          tabs={[
+            { key: "own", label: "Own", href: "#own", status: { tone: "success", label: "all current" } },
+            { key: "clients", label: "Clients", href: "#clients", status: { tone: "warning", label: "needs a look" } },
+          ]}
+        />
+        <TabBar
+          label="Clients"
+          level="sub"
+          current="shop"
+          tabs={[
+            { key: "shop", label: "Shop", href: "#shop", status: { tone: "warning", label: "2 updates waiting" } },
+            { key: "blog", label: "Blog", href: "#blog", status: { tone: "success", label: "all current" } },
+          ]}
+        />
+      </div>
+    ),
+  },
+  {
     name: "UpdatePrompt",
     component: "UpdatePrompt",
     root: '[data-slot="update-prompt"]',
