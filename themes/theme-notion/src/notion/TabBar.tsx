@@ -28,6 +28,8 @@ export interface TabBarItem<Key extends string> {
   readonly count?: number;
   // A small mark after the label and the count in the tone's colour, its label in the tab's accessible name.
   readonly status?: TabBarStatus;
+  // The link's native tooltip (`title`), e.g. the full name behind a short label (`owner/APP` for `APP`).
+  readonly title?: string;
 }
 
 // The element for every tab (a router's link, e.g. `next/link`): it renders an `a` and passes these props through.
@@ -35,6 +37,7 @@ export type TabBarLinkComponent = ElementType<{
   href: string;
   className?: string;
   children?: ReactNode;
+  title?: string;
   "data-tab"?: string;
   "data-size"?: string;
   "aria-current"?: "page";
@@ -177,6 +180,7 @@ export function TabBar<Key extends string>({
             <Link
               href={tab.href}
               className={linkClass}
+              title={tab.title}
               data-tab={tab.key}
               data-size={size === "touch" ? "touch" : undefined}
               aria-current={tab.key === current ? "page" : undefined}
