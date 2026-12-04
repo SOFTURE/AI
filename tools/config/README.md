@@ -41,7 +41,8 @@ export default createSoftureEslintConfig({
 mode. In the fixtures' test files, a `locator` / `getByText` / `getByLabel` / `getByPlaceholder` / `getByTestId` /
 `getByAltText` / `getByTitle` call on a Playwright `Page` or `Frame` (or a `Page | Locator` scope) must be the direct
 argument of `shown(…)` from `@softure-ai/testing/playwright`. The receiver is known by its type, whatever it is called;
-`getByRole` (it skips hidden subtrees), locators chained from a locator and `has` / `hasNot` option values are exempt.
+`getByRole` (it skips hidden subtrees), locators chained from a locator, `has` / `hasNot` option values and `.and(…)`
+arguments (an app's own `shown`) are exempt.
 The rule needs type information, so it checks TypeScript files only. Another flat config can register the plugin
 itself: `plugins: { softure: softurePlugin }`, `rules: { "softure/shown-locators": "error" }`.
 

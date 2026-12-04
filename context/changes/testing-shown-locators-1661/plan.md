@@ -32,5 +32,5 @@
 - `getByRole` stays exempt and unwrapped in the helpers: Playwright's role engine already skips `hidden` subtrees.
 
 ## Progress
-- [ ] Phase 1: `shown` and the package's helpers (TDD)
-- [ ] Phase 2: the lint rule
+- [x] Phase 1: `shown` and the package's helpers (TDD) (d1e4e17; red first: the four streamed-copy tests failed (`shown is not a function`, strict mode "resolved to 2 elements" in `readSelectedValue` and `getByLabel`, `expectFieldPresent` counting 2); after: `npx vitest run foundation/testing` 15 files, 198 tests green with `PLAYWRIGHT_CHROMIUM_PATH` set to the full Chrome as CI does; typecheck, ESLint and language gate pass)
+- [x] Phase 2: the lint rule (e27770f; red first: 5 of 7 rule tests failed with no report; after: `npx vitest run tools/config` 8 files, 172 tests green; typecheck, ESLint, language gate and both builds pass)

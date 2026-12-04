@@ -9,8 +9,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - New typed rule `softure/shown-locators` (#1661), on in the fixtures' test files (`e2e/**`, `integration/**` by
   default): a page-level `locator` / `getByText` / `getByLabel` / `getByPlaceholder` / `getByTestId` / `getByAltText` /
   `getByTitle` call on a Playwright `Page` or `Frame` must be wrapped in `shown(…)` from `@softure-ai/testing/playwright`
-  (0.8.0), so it never matches React's hidden streamed copy of the page. `getByRole`, locators chained from a locator
-  and `has` / `hasNot` option values are exempt. `fixtures.shownLocators: false` turns it off; `softurePlugin` and
+  (0.8.0), so it never matches React's hidden streamed copy of the page. `getByRole`, locators chained from a locator,
+  `has` / `hasNot` option values and `.and(…)` arguments are exempt. `fixtures.shownLocators: false` turns it off; `softurePlugin` and
   `shownLocatorsRule` are exported for other configs.
 - Migration for an app: with a fixtures module named, `npm run lint` now reports unwrapped page-level locators in the
   test files: wrap them in `shown(…)` (a local `shown` passes too, the rule goes by the name), or set

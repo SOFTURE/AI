@@ -90,12 +90,13 @@ describe("the shown-locators rule", () => {
     expect(await lintLines("e2e/shown.test.ts", body)).toEqual([]);
   });
 
-  it("leaves getByRole, locators chained from a locator and has/hasNot option values alone", async () => {
+  it("leaves getByRole, locators chained from a locator, has/hasNot option values and and() arguments alone", async () => {
     const body = [
       'values.push(page.getByRole("button", { name: "Save" }));',
       'values.push(scope.locator("li"), scope.getByText("Hello"));',
       'values.push(shown(page.locator("li")).filter({ has: page.locator("b"), hasNot: page.getByText("x") }));',
       'values.push(page.locator("li", { has: page.getByText("x") }));',
+      'export function local(locator: Locator): Locator { return locator.and(locator.page().locator(":not([hidden] *)")); }',
     ].join("\n");
     expect(await lintLines("e2e/exempt.test.ts", body)).toEqual([4]);
   });

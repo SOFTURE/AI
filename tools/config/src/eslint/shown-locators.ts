@@ -70,9 +70,21 @@ function isShownArgument(node: CallExpression & Rule.NodeParentExtension): boole
   );
 }
 
-/** `node` is the value of a `has` / `hasNot` option: Playwright matches it inside the outer locator's elements. */
-function isExemptOptionValue(node: CallExpression & Rule.NodeParentExtension): boolean {
+/**
+ * `node` only narrows another locator: the value of a `has` / `hasNot` option (matched inside the outer locator's
+ * elements) or the argument of `.and(…)` (an intersection with the receiver, as in `shown` itself).
+ */
+function isNarrowingArgument(node: CallExpression & Rule.NodeParentExtension): boolean {
   const { parent } = node;
+  if (
+    parent.type === "CallExpression" &&
+    parent.arguments.includes(node) &&
+    parent.callee.type === "MemberExpression" &&
+    parent.callee.property.type === "Identifier" &&
+    parent.callee.property.name === "and"
+  ) {
+    return true;
+  }
   if (parent.type !== "Property" || parent.value !== node) return false;
   const { key } = parent;
   const name = key.type === "Identifier" ? key.name : key.type === "Literal" ? String(key.value) : null;
@@ -102,7 +114,7 @@ export const shownLocatorsRule: Rule.RuleModule = {
         if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier") return;
         const method = callee.property.name;
         if (!METHODS.has(method)) return;
-        if (isShownArgument(node) || isExemptOptionValue(node)) return;
+        if (isShownArgument(node) || isNarrowingArgument(node)) return;
         if (callee.object.type === "Super" || !isPageType(types.getTypeAtLocation(callee.object))) return;
         context.report({ node, messageId: "wrap", data: { method } });
       },
