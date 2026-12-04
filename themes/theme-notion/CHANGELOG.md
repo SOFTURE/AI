@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.52.0
 
 - `PageHeader` `actionsPlacement` (#1652): `"title-row"` puts the actions (with the `status`) on the title's row from
   md up, right-aligned and centred on the title, with a long title wrapping to their left; below md they stay under
