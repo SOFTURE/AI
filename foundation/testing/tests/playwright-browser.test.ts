@@ -148,9 +148,12 @@ const SELECT_PAGE = `<main><form>
 </script></main>`;
 
 // A page mid-stream: the shown part and React's hidden copy of a late Suspense boundary (`<div hidden id="S:0">`),
-// which stays in the DOM until React swaps it in. The copy drops the ids, so its labels name its own inputs.
+// which stays in the DOM until React swaps it in. The copy drops the script and renames the ids, so its labels name
+// its own inputs. The test pages carry at most one script.
 function renderStreamedPage(shownMarkup: string): string {
-  const copy = shownMarkup.replace(/<script>[\s\S]*<\/script>/, "").replace(/ (id|for)="([^"]+)"/g, ' $1="$2-copy"');
+  const [beforeScript = "", afterScript = ""] = shownMarkup.split("</script>");
+  const withoutScript = afterScript === "" ? shownMarkup : beforeScript.slice(0, beforeScript.lastIndexOf("<script>")) + afterScript;
+  const copy = withoutScript.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-copy"');
   return `${shownMarkup}<div hidden id="S:0">${copy}</div>`;
 }
 
