@@ -92,6 +92,43 @@ describe("TabBar", () => {
     expect(html).toMatch(/<a data-router="" href="\?tab=all" class="[^"]*" data-tab="all" data-size="touch">All<\/a>/);
   });
 
+  it("puts a tab's title on its link as the native tooltip", () => {
+    const html = renderToStaticMarkup(
+      <TabBar label="Projects" tabs={[{ key: "app", label: "APP", href: "/app", title: "owner/APP" }]} current="app" />,
+    );
+
+    expect(html).toContain(`<a href="/app" class="${LINK_CLASS}" title="owner/APP" data-tab="app" aria-current="page">APP</a>`);
+  });
+
+  it("renders no title on a tab without one", () => {
+    const html = renderToStaticMarkup(<TabBar label="Views" tabs={TABS} current="open" />);
+
+    expect(html).not.toContain("title=");
+  });
+
+  it("passes a tab's title to the link component", () => {
+    const RouterLink: TabBarLinkComponent = ({ children, ...props }) => (
+      <a data-router="" {...props}>
+        {children}
+      </a>
+    );
+    const html = renderToStaticMarkup(
+      <TabBar
+        label="Projects"
+        tabs={[
+          { key: "app", label: "APP", href: "/app", title: "owner/APP" },
+          { key: "all", label: "All", href: "/all" },
+        ]}
+        current="all"
+        linkComponent={RouterLink}
+      />,
+    );
+
+    expect(html).toContain('<a data-router="" href="/app" class="');
+    expect(html).toMatch(/<a data-router="" href="\/app" class="[^"]*" title="owner\/APP" data-tab="app">APP<\/a>/);
+    expect(html).toMatch(/<a data-router="" href="\/all" class="[^"]*" data-tab="all" aria-current="page">All<\/a>/);
+  });
+
   it("is exported from the package root", () => {
     expect(theme.TabBar).toBe(TabBar);
   });
