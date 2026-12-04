@@ -76,10 +76,17 @@ export {
   GitHubIcon,
   describeExternalLink,
   drawExternalLinkIcon,
+  type ExternalLinkMessages,
   type ExternalLinkTarget,
   type ExternalTextLinkProps,
   type GitHubIconProps,
 } from "./notion/ExternalLink.js";
+export {
+  ExternalLinkHint,
+  ExternalLinkProvider,
+  type ExternalLinkHintProps,
+  type ExternalLinkProviderProps,
+} from "./notion/ExternalLinkProvider.js";
 export { HelpTooltip, type HelpTooltipProps } from "./notion/HelpTooltip.js";
 export { applyColumnVisibility } from "./notion/apply-column-visibility.js";
 export {

@@ -5,7 +5,8 @@ import type { ComponentProps, ElementType, ReactNode } from "react";
 
 import { cn } from "../lib/utils.js";
 
-import { EXTERNAL_LINK_REL, describeExternalLink, drawExternalLinkIcon, type ExternalLinkTarget } from "./ExternalLink.js";
+import { EXTERNAL_LINK_REL, drawExternalLinkIcon, type ExternalLinkTarget } from "./ExternalLink.js";
+import { ExternalLinkHint } from "./ExternalLinkProvider.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
 
 /**
@@ -201,7 +202,7 @@ export function ListEntry({
             className={cn(titleClasses, "outline-none after:absolute after:inset-0 after:rounded-md after:content-['']")}
           >
             {title}
-            {externalTarget === undefined ? null : <span className="sr-only"> ({describeExternalLink(externalTarget)})</span>}
+            {externalTarget === undefined ? null : externalTarget === true ? <ExternalLinkHint /> : <ExternalLinkHint label={externalTarget.label} hint={externalTarget.hint} />}
           </Link>
         ) : (
           <span data-slot="list-entry-title" className={titleClasses}>

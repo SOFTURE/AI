@@ -2,31 +2,15 @@ import { ExternalLink as ExternalLinkIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "../lib/utils.js";
-import { en } from "../messages/en.js";
 
+import type { ExternalLinkTarget } from "./describe-external-link.js";
+import { ExternalLinkHint } from "./ExternalLinkProvider.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
 
 /** The `rel` of a link that leaves the app: the destination learns nothing about the page it came from. */
 export const EXTERNAL_LINK_REL = "noreferrer";
 
-/**
- * Where a link that leaves the app goes. `icon`: drawn in place of the theme's external-link icon (a `GitHubIcon` for
- * the forge). `label`: the destination's name, announced as "opens in <label>, new tab". `hint`: the app's own
- * announced text, replacing the built-in copy (`notionMessages.en.externalLink`).
- */
-export interface ExternalLinkTarget {
-  readonly icon?: ReactNode;
-  readonly label?: string;
-  readonly hint?: string;
-}
-
-/** The text a screen reader announces after the link's own name: a new tab, and where it goes when known. */
-export function describeExternalLink(target: true | ExternalLinkTarget): string {
-  if (target === true) return en.externalLink.newTab;
-  if (target.hint !== undefined) return target.hint;
-  if (target.label === undefined) return en.externalLink.newTab;
-  return en.externalLink.newTabAt.replace("{destination}", target.label);
-}
+export { describeExternalLink, type ExternalLinkMessages, type ExternalLinkTarget } from "./describe-external-link.js";
 
 /** The icon an external link draws: the app's own, or the theme's box with an arrow at the given size. */
 export function drawExternalLinkIcon(target: true | ExternalLinkTarget, className: string): ReactNode {
@@ -64,18 +48,19 @@ export type ExternalTextLinkProps = Omit<ComponentProps<"a">, "target" | "rel"> 
 
 /**
  * A text link that leaves the app: opens in a new tab without a referrer, draws the external-link icon (or `icon`,
- * such as a `GitHubIcon`) after its text in the muted colour, and tells assistive tech where it goes. Looks like a
- * `ListEntry` with `external`, so a text link and a row link to the forge read the same.
+ * such as a `GitHubIcon`) after its text in the muted colour, and tells assistive tech where it goes (in the copy of an
+ * `ExternalLinkProvider`). Its text takes the line's colour, so a link in a red or muted line stays red or muted. Looks
+ * like a `ListEntry` with `external`, so a text link and a row link to the forge read the same.
  */
 export function ExternalTextLink({ icon, label, hint, className, children, ...props }: ExternalTextLinkProps) {
-  const target: ExternalLinkTarget = { icon, label, hint };
+  const target: ExternalLinkTarget = { icon };
   return (
     <a
       data-slot="external-text-link"
       target="_blank"
       rel={EXTERNAL_LINK_REL}
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm text-foreground underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        "inline-flex items-center gap-1 rounded-sm text-inherit underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
       {...props}
@@ -84,7 +69,7 @@ export function ExternalTextLink({ icon, label, hint, className, children, ...pr
       <span data-slot="external-text-link-icon" aria-hidden="true" className="inline-flex shrink-0 text-muted-foreground *:size-3.5">
         {drawExternalLinkIcon(target, "size-3.5")}
       </span>
-      <span className="sr-only"> ({describeExternalLink(target)})</span>
+      <ExternalLinkHint label={label} hint={hint} />
     </a>
   );
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { notionMessages } from "../../src/messages/index.js";
 import { ExternalTextLink, GitHubIcon, describeExternalLink } from "../../src/notion/ExternalLink.js";
+import { ExternalLinkProvider } from "../../src/notion/ExternalLinkProvider.js";
 
 afterEach(() => {
   cleanup();
@@ -73,5 +74,56 @@ describe("ExternalTextLink (#1634)", () => {
     );
 
     expect(screen.getByRole("link", { name: named("Docs (new window)") })).toBeTruthy();
+  });
+});
+
+const GERMAN_COPY = { newTab: "öffnet in neuem Tab", newTabAt: "öffnet {destination} in neuem Tab" };
+
+describe("describeExternalLink with the app's copy (#1664)", () => {
+  it("uses the given copy, and the per-link hint still wins", () => {
+    expect(describeExternalLink(true, GERMAN_COPY)).toBe("öffnet in neuem Tab");
+    expect(describeExternalLink({ label: "GitHub" }, GERMAN_COPY)).toBe("öffnet GitHub in neuem Tab");
+    expect(describeExternalLink({ hint: "own" }, GERMAN_COPY)).toBe("own");
+  });
+});
+
+describe("ExternalTextLink under ExternalLinkProvider (#1664)", () => {
+  it("announces the provider's copy, set once for every link", () => {
+    render(
+      <ExternalLinkProvider messages={GERMAN_COPY}>
+        <ExternalTextLink href="https://example.com">Docs</ExternalTextLink>
+        <ExternalTextLink href="https://github.com/acme" label="GitHub">
+          acme
+        </ExternalTextLink>
+      </ExternalLinkProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: named("Docs (öffnet in neuem Tab)") })).toBeTruthy();
+    expect(screen.getByRole("link", { name: named("acme (öffnet GitHub in neuem Tab)") })).toBeTruthy();
+  });
+
+  it("keeps the English copy for a text the provider leaves out, and the per-link hint over the provider", () => {
+    render(
+      <ExternalLinkProvider messages={{ newTabAt: "öffnet {destination} in neuem Tab" }}>
+        <ExternalTextLink href="https://example.com">Docs</ExternalTextLink>
+        <ExternalTextLink href="https://example.com/b" hint="own window">
+          Blog
+        </ExternalTextLink>
+      </ExternalLinkProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: named("Docs (opens in a new tab)") })).toBeTruthy();
+    expect(screen.getByRole("link", { name: named("Blog (own window)") })).toBeTruthy();
+  });
+});
+
+describe("ExternalTextLink colour (#1664)", () => {
+  it("inherits the line's text colour and keeps the border-coloured underline", () => {
+    const html = renderToStaticMarkup(<ExternalTextLink href="https://example.com">Docs</ExternalTextLink>);
+    const classes = /class="([^"]*)"/.exec(html)?.[1]?.split(" ") ?? [];
+
+    expect(classes).toContain("text-inherit");
+    expect(classes).not.toContain("text-foreground");
+    expect(classes).toContain("decoration-border");
   });
 });
