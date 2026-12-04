@@ -119,7 +119,7 @@ export { PALETTE_COLORS, type PaletteColor } from "./notion/palette.js";
 export { MarkPopover, type MarkPopoverProps } from "./notion/MarkPopover.js";
 export { MiniProgress, type MiniProgressProps } from "./notion/MiniProgress.js";
 export { PageFrame, type PageFrameProps } from "./notion/PageFrame.js";
-export { PageHeader, type PageCrumb, type PageHeaderProps } from "./notion/PageHeader.js";
+export { PageHeader, type PageCrumb, type PageHeaderActionsPlacement, type PageHeaderProps } from "./notion/PageHeader.js";
 export { PageLayout, type PageLayoutProps, type PageLayoutWidth } from "./notion/PageLayout.js";
 export { PROSE_CLASSES, Prose, type ProseProps } from "./notion/Prose.js";
 export { PropertyList, type Property, type PropertyListProps } from "./notion/PropertyList.js";
