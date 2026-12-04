@@ -146,7 +146,7 @@ All 37 shadcn/ui components of the design system, exported from the package root
 avatar, badge, breadcrumb, button, button-group, card, checkbox, collapsible, command, dialog, dropdown-menu, empty,
 field, input, input-group, item, kbd, label, popover, progress, radio-group, scroll-area, select, separator, sheet,
 sidebar, skeleton, sonner (`Toaster`), spinner, switch, table, tabs, textarea, tooltip. Compositions: `Status` (badge, icon,
-word), `ResultBadge` (a result as a filled tag in its tone's colour, with an icon and a word, below), `PageHeader` (breadcrumb, icon box, title, description, actions, and the page's `status` on the actions row), `PageLayout` (a screen in the app shell: its
+word), `ResultBadge` (a result as a filled tag in its tone's colour, with an icon and a word, below), `PageHeader` (breadcrumb, icon box, title, description, actions under it or on the title row, and the page's `status` on the actions row), `PageLayout` (a screen in the app shell: its
 `PageHeader`, then its sections, at one width and spacing, below), `PropertyList` (fields of one record),
 `DetailTable` (an item's details as a label and value table, laid out fixed at its container's width, each label
 above its value where the table is narrower than 28rem), `FoldRow` (a list row folding open to a `DetailTable`
@@ -265,6 +265,15 @@ a phone. With no actions it is alone on that row, on the right. `data-slot="page
 
 ```tsx
 <PageHeader title={project.name} actions={<Button size="sm" variant="outline">History</Button>} status={`Read ${readAt}`} />
+```
+
+**`PageHeader` `actionsPlacement`.** `"title-row"` puts the actions, with the `status`, on the title's row from md up:
+right-aligned, centred on the title, and a long title wraps to their left instead of running under them. Below md they
+stay under the description, as with `"below"` (the default). Use it for a header whose only action is a quiet secondary
+link, such as a history link on a list screen. The actions wrapper is `data-slot="page-header-actions"`.
+
+```tsx
+<PageHeader title="Invoices" actionsPlacement="title-row" actions={<Button size="sm" variant="ghost">History</Button>} />
 ```
 
 ```tsx

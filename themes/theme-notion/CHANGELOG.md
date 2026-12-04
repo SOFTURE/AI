@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `PageHeader` `actionsPlacement` (#1652): `"title-row"` puts the actions (with the `status`) on the title's row from
+  md up, right-aligned and centred on the title, with a long title wrapping to their left; below md they stay under
+  the description. `"below"` (the default) keeps today's layout. The actions wrapper now carries
+  `data-slot="page-header-actions"` in both placements. An app drops the arbitrary variants it put on the header to
+  move its last child next to the title.
+
 ## 0.51.0
 
 - `ListEntry` `external`, `GitHubIcon` and `ExternalTextLink` (#1634): a row whose `href` leaves the app takes

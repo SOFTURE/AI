@@ -2379,6 +2379,35 @@ const NOTION_CASES: readonly GalleryCase[] = [
     ),
   },
   {
+    name: "PageHeader[actionsPlacement=title-row]",
+    component: "PageHeader",
+    root: "[data-gallery-page-header-title-row]",
+    render: () => (
+      <div data-gallery-page-header-title-row="" className="grid gap-6">
+        <PageHeader
+          title="Invoices waiting for the accountant this month"
+          crumbs={[{ label: "Workspace", href: "#workspace" }, { label: "Invoices" }]}
+          description="Sent on the first working day of the month."
+          actionsPlacement="title-row"
+          actions={
+            <Button size="sm" variant="ghost">
+              History
+            </Button>
+          }
+        />
+        <PageHeader
+          title="Reports"
+          actionsPlacement="title-row"
+          actions={
+            <Button size="sm" variant="ghost">
+              History
+            </Button>
+          }
+        />
+      </div>
+    ),
+  },
+  {
     name: "PageLayout",
     component: "PageLayout",
     root: '[data-slot="page-layout"]',

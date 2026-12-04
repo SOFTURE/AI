@@ -47,7 +47,7 @@ describe("PageHeader", () => {
       renderToStaticMarkup(<PageHeader title="Project" actions={<button type="button">History</button>} status="Read 14:02" />),
     ).toBe(
       '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
-        '<div class="mt-3 flex flex-wrap items-center gap-1"><button type="button">History</button>' +
+        '<div data-slot="page-header-actions" class="mt-3 flex flex-wrap items-center gap-1"><button type="button">History</button>' +
         '<div data-slot="page-header-status" class="ms-auto text-sm text-muted-foreground">Read 14:02</div></div></header>',
     );
   });
@@ -55,7 +55,7 @@ describe("PageHeader", () => {
   it("draws the actions row with only the status when there are no actions", () => {
     expect(renderToStaticMarkup(<PageHeader title="Project" status={<time dateTime="2026-12-02">2 Dec</time>} />)).toBe(
       '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
-        '<div class="mt-3 flex flex-wrap items-center gap-1">' +
+        '<div data-slot="page-header-actions" class="mt-3 flex flex-wrap items-center gap-1">' +
         '<div data-slot="page-header-status" class="ms-auto text-sm text-muted-foreground"><time dateTime="2026-12-02">2 Dec</time></div>' +
         "</div></header>",
     );
@@ -64,7 +64,44 @@ describe("PageHeader", () => {
   it("keeps the actions row as it was when there is no status", () => {
     expect(renderToStaticMarkup(<PageHeader title="Project" actions={<button type="button">History</button>} />)).toBe(
       '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Project</h1>' +
-        '<div class="mt-3 flex flex-wrap gap-1"><button type="button">History</button></div></header>',
+        '<div data-slot="page-header-actions" class="mt-3 flex flex-wrap gap-1"><button type="button">History</button></div></header>',
+    );
+  });
+
+  it("puts the actions on the title row from md up with actionsPlacement title-row, and under the description below md", () => {
+    expect(
+      renderToStaticMarkup(
+        <PageHeader title="Tasks" description="Open tasks" actionsPlacement="title-row" actions={<a href="/history">History</a>} />,
+      ),
+    ).toBe(
+      '<header data-slot="page-header" data-actions-placement="title-row" class="flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-4 md:*:col-span-full">' +
+        '<h1 class="text-page-title text-balance md:col-[1]! md:row-start-1">Tasks</h1>' +
+        '<p class="mt-1 text-body text-muted-foreground">Open tasks</p>' +
+        '<div data-slot="page-header-actions" class="mt-3 flex flex-wrap gap-1 md:col-[2]! md:row-start-1 md:mt-0 md:self-center md:justify-end">' +
+        '<a href="/history">History</a></div></header>',
+    );
+  });
+
+  it("keeps the actions on the h1's row after the crumbs and the icon", () => {
+    const crumbs = [{ label: "Workspace", href: "/" }, { label: "Tasks" }];
+    const withCrumbs = renderToStaticMarkup(
+      <PageHeader title="Tasks" crumbs={crumbs} actionsPlacement="title-row" actions={<a href="/history">History</a>} />,
+    );
+    expect(withCrumbs).toContain('<h1 class="text-page-title text-balance md:col-[1]! md:row-start-2">');
+    expect(withCrumbs).toContain('data-slot="page-header-actions" class="mt-3 flex flex-wrap gap-1 md:col-[2]! md:row-start-2 ');
+
+    const withIcon = renderToStaticMarkup(
+      <PageHeader title="Tasks" crumbs={crumbs} icon={<Map />} actionsPlacement="title-row" actions={<a href="/history">History</a>} status="Read 14:02" />,
+    );
+    expect(withIcon).toContain('<h1 class="text-page-title text-balance md:col-[1]! md:row-start-3">');
+    expect(withIcon).toContain(
+      'data-slot="page-header-actions" class="mt-3 flex flex-wrap items-center gap-1 md:col-[2]! md:row-start-3 md:mt-0 md:self-center md:justify-end">',
+    );
+  });
+
+  it("leaves the header as it is with actionsPlacement title-row and nothing to place", () => {
+    expect(renderToStaticMarkup(<PageHeader title="Notes" actionsPlacement="title-row" />)).toBe(
+      '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Notes</h1></header>',
     );
   });
 
