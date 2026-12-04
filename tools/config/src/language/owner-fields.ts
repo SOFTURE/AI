@@ -2,8 +2,8 @@
 // `@softure-ai/skills` installs (WORKFLOW §12.1.1), so the language gate leaves them alone (issue #1590).
 //
 // Markdown: under `## Owner decisions and checks`, `## Before the next release` and a change's `## Roadmap handoff`,
-// an item head (a checkbox, or a `- **Owner step:**` / `- **Owner check:**` line) carries indented `- <key>:`
-// sub-items; a field goes on in the lines indented deeper than its bullet. The rules follow `context_state.py`
+// an item head (a checkbox, or a `- **Owner step:**` / `- **Owner check:**` line) is the entry's title and carries
+// indented `- <key>:` sub-items; a field goes on in the lines indented deeper than its bullet. The rules follow `context_state.py`
 // (`list_blocks`), which reads the same entries into `context/state.json`.
 // JSON: the copies of those fields in `context/state.json` (`owner_queue[]`) and the package-update entries of
 // `context/workflow.json` (`routines.packageUpdates.hold[]`, `ownerSteps[]`).
@@ -54,9 +54,10 @@ function readOwnerFieldLine(line: string, state: OwnerItemState): boolean {
   }
   if (!state.isInSection) return false;
   if (ITEM_HEAD.test(line)) {
+    // The head line is the entry's title (§12.1.1), a ticked one with its `— done/declined/later: …` tail (#1653).
     state.isInItem = true;
     state.fieldIndent = null;
-    return false;
+    return true;
   }
   if (!state.isInItem) return false;
   const field = OWNER_FIELD.exec(line);
@@ -97,7 +98,8 @@ function collectStrings(value: unknown, into: Set<string>): void {
 // The rules file of `@softure-ai/observability` (`GRAFANA_RULES_PATH` there); config does not depend on it.
 const GRAFANA_RULES_PATH = "ops/grafana/rules.json";
 
-const JSON_OWNER_FIELDS = ["title", "why", "what", "steps", "answers", "refs", "origin"];
+// `text` is the checkbox line copied by `context_state.py`: the entry's title in chatLanguage (#1653).
+const JSON_OWNER_FIELDS = ["text", "title", "why", "what", "steps", "answers", "refs", "origin"];
 
 function collectOwnerFields(entries: unknown, into: Set<string>): void {
   if (!Array.isArray(entries)) return;

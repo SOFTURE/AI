@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- The language gate skips an owner entry's title too (#1653): the checkbox line under `## Owner decisions and checks`
+  and `## Before the next release` (a ticked one with its `— done/declined/later: …` tail), the `- **Owner step:**` /
+  `- **Owner check:**` line of a `## Roadmap handoff`, and its copy in `context/state.json` `owner_queue[].text`.
+  WORKFLOW §12.1.1 has the title written in `chatLanguage`, and its id is derived from it, so it cannot be re-worded;
+  before, a commit that staged `roadmap.md` or `state.json` with such an open entry was refused. The same lines under
+  any other heading stay checked.
+
 ## 0.2.0
 
 - The ESLint fixtures rule also restricts `test` from `@softure-ai/testing/playwright` (#1639), the base the
