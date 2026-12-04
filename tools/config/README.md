@@ -281,9 +281,10 @@ Owner fields are skipped too: the rule `@softure-ai/skills` installs (WORKFLOW �
 `chatLanguage`, since the owner reads them in an aggregator without reading the roadmap. In Markdown these are the
 indented `- <key>:` sub-items (`title`, `kind`, `why`, `what`, `steps`, `done`, `yes`, `no`, `later`, `refs`,
 `origin`) of an entry under `## Owner decisions and checks`, `## Before the next release` or a change's
-`## Roadmap handoff`, with the lines indented deeper than their bullet. The entry's own checkbox (or
-`- **Owner step:**` line), the same sub-items under any other heading and everything after a blank line stay checked.
-In `context/state.json` the owner-field values of `owner_queue[]` are skipped (`text` stays checked), in
+`## Roadmap handoff`, with the lines indented deeper than their bullet, and the entry's own head line: its checkbox
+(a ticked one with its `— done/declined/later: …` tail) or `- **Owner step:**` / `- **Owner check:**` line, which is
+the entry's title. The same lines under any other heading and everything after a blank line stay checked.
+In `context/state.json` the owner-field values of `owner_queue[]` are skipped (`text`, the copied title, included), in
 `context/workflow.json` those of `routines.packageUpdates.hold[]` and `ownerSteps[]`; a file that does not parse is
 checked in full.
 
