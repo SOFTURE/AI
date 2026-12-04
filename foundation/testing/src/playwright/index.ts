@@ -16,6 +16,7 @@ export {
 export { tickCheckbox, type TickCheckboxOptions } from "./checkbox.js";
 export { CLIENT_ADDRESS_HEADER, clientAddressHeaders, openPageAsNewClient, randomClientAddress } from "./client-address.js";
 export { hostResolverRules, softurePlaywrightUse, type SofturePlaywrightOptions, type SofturePlaywrightUse } from "./preset.js";
+export { SHOWN_SELECTOR, shown } from "./shown.js";
 export { followLink, readHref, type FollowLinkOptions } from "./links.js";
 export { chooseOption, listRow, readSelectedValue, selectField } from "./select.js";
 export { uniqueEmail, uniqueName, withDatabase, type Closable } from "./test-data.js";
