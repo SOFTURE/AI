@@ -1044,6 +1044,11 @@
     ["empty-content","flex w-full max-w-sm min-w-0 flex-col items-center gap-4 text-sm text-balance"],
     ["button","inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground hover:bg-primary-hover h-6 gap-1 rounded-md px-2 text-[13px] has-[>svg:first-child]:pl-1.5 has-[>svg:last-child]:pr-1.5"]
   ],
+  "ExternalLinkProvider": [
+    ["external-text-link","inline-flex items-center gap-1 rounded-sm text-inherit underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"],
+    ["external-text-link-icon","inline-flex shrink-0 text-muted-foreground *:size-3.5"],
+    ["github-icon","shrink-0"]
+  ],
   "FieldError[errors]": [
     ["field-error","text-sm font-normal text-destructive"]
   ],
@@ -1478,10 +1483,10 @@
     ["list-entry-details","flex min-w-0 flex-col text-ui text-muted-foreground"],
     ["list-entry-side","group/list-entry-side pointer-events-none relative z-10 ml-auto flex max-w-full min-w-0 flex-nowrap gap-2 has-[[data-row-wide]]:ml-0 has-[[data-row-wide]]:basis-full items-center has-[[data-row-wide]]:items-start"],
     ["list-entry-arrow","flex h-5 shrink-0 items-center text-muted-foreground"],
-    ["external-text-link","inline-flex items-center gap-1 rounded-sm text-foreground underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"],
+    ["external-text-link","inline-flex items-center gap-1 rounded-sm text-inherit underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"],
     ["external-text-link-icon","inline-flex shrink-0 text-muted-foreground *:size-3.5"],
     ["github-icon","shrink-0"],
-    ["external-text-link","inline-flex items-center gap-1 rounded-sm text-foreground underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"],
+    ["external-text-link","inline-flex items-center gap-1 rounded-sm text-inherit underline decoration-border underline-offset-2 outline-none transition-colors hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"],
     ["external-text-link-icon","inline-flex shrink-0 text-muted-foreground *:size-3.5"]
   ],
   "ListEntry[menu]": [

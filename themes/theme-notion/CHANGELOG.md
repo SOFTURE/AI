@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `ExternalLinkProvider` (#1664): set the external-link hint copy once (`messages={{ newTab, newTabAt }}`), and every
+  `ExternalTextLink` and `ListEntry` with `external` below it announces it; a text left out stays English and a link's
+  own `hint` still wins. The links stay Server Components: only their hidden hint, the new client `ExternalLinkHint`,
+  reads the copy. `describeExternalLink(target, messages?)` takes the copy as a second argument. An app drops its own
+  context and the `hint` on every link.
+- `ExternalTextLink` inherits the line's text colour (`text-inherit` in place of `text-foreground`; the underline stays
+  `decoration-border`), so a link in a red or muted line keeps that colour. An app drops `className="text-inherit"`.
+
 ## 0.53.0
 
 - `TabBar` tab `title` (#1658): a tab's `title` renders as `title` on its link (and reaches `linkComponent`, whose

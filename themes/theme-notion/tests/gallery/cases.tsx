@@ -251,6 +251,8 @@ import {
   CopyButton,
   DatePicker,
   DateTimePicker,
+  ExternalLinkHint,
+  ExternalLinkProvider,
   ExternalTextLink,
   GitHubIcon,
   HelpTooltip,
@@ -1924,6 +1926,27 @@ const NOTION_CASES: readonly GalleryCase[] = [
           <ExternalTextLink href="#docs">the website</ExternalTextLink>.
         </p>
       </div>
+    ),
+  },
+  {
+    name: "ExternalLinkProvider",
+    component: "ExternalLinkProvider",
+    root: '[data-gallery-external-link-provider]',
+    render: () => (
+      <ExternalLinkProvider messages={{ newTab: "leaves the app in a new tab", newTabAt: "leaves the app for {destination}" }}>
+        <div data-gallery-external-link-provider="" className="flex w-full max-w-lg flex-col gap-2 px-2 text-ui">
+          <p className="text-destructive">
+            CI failed on{" "}
+            <ExternalTextLink href="#run-9" icon={<GitHubIcon />} label="GitHub">
+              run 9
+            </ExternalTextLink>
+          </p>
+          <a href="#status" target="_blank" rel="noreferrer" className="underline decoration-border underline-offset-2">
+            Status page
+            <ExternalLinkHint />
+          </a>
+        </div>
+      </ExternalLinkProvider>
     ),
   },
   {

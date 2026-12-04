@@ -673,10 +673,20 @@ a new tab", in brackets after the title). Pass `{ icon, label }` to draw the app
 returns the hint and `drawExternalLinkIcon(target, className)` the icon, for an app's own external control). `GitHubIcon` is the GitHub
 mark, monochrome in `currentColor` and sized like a lucide icon (24 px, size it with `className`), since lucide ships no
 brand icons. `ExternalTextLink` is the same for a link inside text: underlined, the icon after its words at 14 px in the
-muted colour, a new tab, no referrer, the same hint, so a text link and a row link to the forge look alike. A row with
-`href` and no `external` keeps the chevron.
+muted colour, a new tab, no referrer, the same hint, so a text link and a row link to the forge look alike. Its text
+takes the line's colour (`text-inherit`, the underline stays in `border`), so a link in a red "CI failed" value or a
+muted detail line keeps that colour. A row with `href` and no `external` keeps the chevron.
+
+**The hint in the app's language: `ExternalLinkProvider`.** Wrap the app (or a part of it) once in
+`ExternalLinkProvider` with `messages={{ newTab, newTabAt }}` (`{destination}` stands for the `label`), and every
+`ExternalTextLink` and `ListEntry` with `external` below it announces that copy; a text left out stays English, and a
+link's own `hint` still wins. It is a client component; the links stay Server Components, since only their hidden
+hint, `ExternalLinkHint`, reads the copy. Put `ExternalLinkHint` (`label`, `hint`) inside an app's own external
+control to announce the same text there; `describeExternalLink(target, messages)` returns it as a string.
 
 ```tsx
+<ExternalLinkProvider messages={{ newTab: t.links.newTab, newTabAt: t.links.newTabAt }}>{children}</ExternalLinkProvider>
+
 <ListEntry
   href={pull.url}
   external={{ icon: <GitHubIcon />, label: "GitHub" }}

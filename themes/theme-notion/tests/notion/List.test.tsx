@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { GitHubIcon } from "../../src/notion/ExternalLink.js";
+import { ExternalLinkProvider } from "../../src/notion/ExternalLinkProvider.js";
 
 import {
   LIST_CLASSES,
@@ -473,6 +474,18 @@ describe("ListEntry external (#1634)", () => {
 
     expect(link.hasAttribute("data-app-link")).toBe(true);
     expect(link.getAttribute("rel")).toBe("noreferrer");
+  });
+
+  it("announces the copy of an ExternalLinkProvider (#1664)", () => {
+    render(
+      <ExternalLinkProvider messages={{ newTab: "öffnet in neuem Tab", newTabAt: "öffnet {destination} in neuem Tab" }}>
+        <ListEntry title="Run" href="https://example.com/run" external />
+        <ListEntry title="Pull" href="https://github.com/acme/pull/1" external={{ label: "GitHub" }} />
+      </ExternalLinkProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: named("Run (öffnet in neuem Tab)") })).toBeTruthy();
+    expect(screen.getByRole("link", { name: named("Pull (öffnet GitHub in neuem Tab)") })).toBeTruthy();
   });
 
   it("ignores external on a row without href", () => {
