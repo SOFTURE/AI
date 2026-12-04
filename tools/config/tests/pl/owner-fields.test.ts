@@ -53,9 +53,41 @@ describe("findPolishText on owner fields in Markdown", () => {
     expect(findPolishText("context/changes/mail/change.md", text)).toEqual([]);
   });
 
-  it("keeps checking the checkbox line of an owner entry", () => {
-    const text = ["## Owner decisions and checks", "", "- [ ] **VC-5** Załóż konto", "  - why: Bo tak."].join("\n");
-    expect(findPolishText(ROADMAP, text)).toEqual([{ line: 3, reason: 'Polish diacritic "ł"' }]);
+  it("skips the checkbox title of an owner entry in each owner section (issue #1653)", () => {
+    const text = [
+      "## Owner decisions and checks",
+      "",
+      "- [ ] **VC-5** Załóż konto recenzenta",
+      "  - why: Bo tak.",
+      "## Before the next release",
+      "",
+      "- [ ] **VC-12** Ustaw klucz produkcyjny",
+      "- [x] **VC-13** Wybierz dostawcę płatności — done: #42 (wątek, PR #43)",
+      "- [x] **VC-14** Zatwierdź cennik — declined: #44",
+      "- [x] **VC-15** Przygotuj konto testowe — later: #45 → LT-3",
+    ].join("\n");
+    expect(findPolishText(ROADMAP, text)).toEqual([]);
+  });
+
+  it("skips the owner line of a change's ## Roadmap handoff", () => {
+    const text = [
+      "## Roadmap handoff",
+      "",
+      "- **Owner step:** ustaw sekret `SOFTURE_EMAIL_KEY_SECRET` na produkcji",
+      "- **Owner check:** sprawdź, czy mail dochodzi",
+    ].join("\n");
+    expect(findPolishText("context/changes/mail/change.md", text)).toEqual([]);
+  });
+
+  it("keeps checking the same entry heads under any other section", () => {
+    const text = [
+      "## Done",
+      "",
+      "- [ ] **VC-5** Załóż konto recenzenta",
+      "- [x] **VC-13** Wybierz dostawcę płatności — done: #42",
+      "- **Owner step:** ustaw sekret, bo maile nie działają",
+    ].join("\n");
+    expect(findPolishText(ROADMAP, text).map((hit) => hit.line)).toEqual([3, 4, 5]);
   });
 
   it("keeps checking the same sub-items under any other section", () => {
@@ -132,10 +164,15 @@ describe("findPolishText on owner fields in JSON", () => {
     expect(findPolishText("context/state.json", JSON.stringify({ owner_queue: [ENTRY] }))).toEqual([]);
   });
 
-  it("keeps checking an entry's text and every other value", () => {
+  it("skips an entry's text, its title in chatLanguage (issue #1653)", () => {
+    const state = { chat_language: "pl", owner_queue: [{ ...ENTRY, text: "**SR-5**: wybierz dostawcę rankingu" }] };
+    expect(findPolishText("context/state.json", JSON.stringify(state, null, 2))).toEqual([]);
+  });
+
+  it("keeps checking every other value", () => {
     const state = {
       project: "Klinika zwierząt",
-      owner_queue: [{ ...ENTRY, text: "**SR-5**: wybierz dostawcę" }],
+      owner_queue: [{ ...ENTRY, text: "**SR-5**: wybierz dostawcę", note: "uwaga dla zespołu" }],
       active_roadmap: { title: "Wyszukiwanie według trafności" },
     };
     const text = JSON.stringify(state, null, 2);
@@ -143,7 +180,7 @@ describe("findPolishText on owner fields in JSON", () => {
     const lineOf = (needle: string): number => lines.findIndex((line) => line.includes(needle)) + 1;
     expect(findPolishText("context/state.json", text).map((hit) => hit.line)).toEqual([
       lineOf('"project"'),
-      lineOf('"text"'),
+      lineOf('"note"'),
       lineOf('"Wyszukiwanie według'),
     ]);
   });
