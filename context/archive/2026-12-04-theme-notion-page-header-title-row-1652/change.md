@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-page-header-title-row-1652
 title: "theme-notion: PageHeader actions on the title row (issue #1652)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1652
 branch: claude/project-thread-x617h0
 created: 2026-12-04
 updated: 2026-12-04
+archived_at: 2026-12-04
 ---
 
 ## Intent
@@ -31,3 +32,13 @@ variants to move it.
 
 ## Notes
 - frame skipped: the issue names the prop, its values and the acceptance.
+- Archived 2026-12-04: `PageHeader` takes `actionsPlacement="title-row"` and marks its actions with
+  `data-slot="page-header-actions"`, with tests, a gallery case, README, CHANGELOG and the Design System artifact
+  (v141-142).
+
+## Done
+`PageHeader` `actionsPlacement`: `"title-row"` puts the actions (with the status) on the title's row from md up,
+right-aligned and centred on the title, a long title wrapping to their left; below md they stay under the description.
+`"below"` (the default) keeps today's layout. The actions wrapper carries `data-slot="page-header-actions"`. Tests,
+gallery case, fixture, baselines, README, CHANGELOG `Unreleased`, the Design System artifact (v141-142). An app drops
+the arbitrary variants it put on the header to move its last child next to the title.

@@ -40,4 +40,9 @@
   the right edge; at 800 px the long title wraps to two lines ending at x 723, left of the actions at x 739, centred
   on it (68/68); at 390 px the actions sit under the description, `scrollWidth` 390, no console error; typecheck,
   ESLint, the language gate and `npm run build -w @softure-ai/theme-notion` pass)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (version 141-142: the `PageHeader` function in `bundle.js` takes
+  `actionsPlacement` and puts `data-slot="page-header-actions"` on the actions; the grid classes appended to
+  `bundle.css` as a trailing `@layer utilities{}`; types in `index.d.ts`; the PageHeader card's README and a second
+  preview header with `"title-row"`; `lastChange` in the index; checked in Chromium: at 1280 px dark the actions' centre
+  equals the h1's (300/300) at the right edge, at 390 px light under the description, `scrollWidth` 390, no console
+  error)
