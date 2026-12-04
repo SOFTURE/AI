@@ -34,7 +34,16 @@ export default createSoftureEslintConfig({
 | `extends` | `[]` | Configs placed after the base rules (Next's flat configs, the app's own rules); they win. |
 | `ignores` | build output | Extra ignored paths; `dist/`, `.next/`, `next-env.d.ts`, `coverage/` and the Playwright reports are always ignored. |
 | `integration` | `{ files: ["integration/**"], appSource: ["@/*"] }` | Integration tests are a black box: no import matches `appSource` (gitignore-style patterns, as in `no-restricted-imports`). Add relative patterns such as `"**/lib/**"` when the tests could reach the source without the alias. `false` turns it off. |
-| `fixtures` | off | `{ module, files?, exempt?, rules? }`: tests (`e2e/**` and `integration/**` by default) import `test` from `module`, not from `@playwright/test` or `@softure-ai/testing/playwright` (whichever of the two is not `module` itself); `expect` and the rest stay allowed. `exempt` names the fixtures file itself, which has the import rule off. `rules` adds the app's own rules for the same files (e.g. `no-restricted-syntax` guards against `waitForTimeout`), so the app keeps the preset's entry; `no-restricted-imports` there throws, the preset sets it. |
+| `fixtures` | off | `{ module, files?, exempt?, rules?, shownLocators? }`: tests (`e2e/**` and `integration/**` by default) import `test` from `module`, not from `@playwright/test` or `@softure-ai/testing/playwright` (whichever of the two is not `module` itself); `expect` and the rest stay allowed. `exempt` names the fixtures file itself, which has the import rule off. `rules` adds the app's own rules for the same files (e.g. `no-restricted-syntax` guards against `waitForTimeout`), so the app keeps the preset's entry; `no-restricted-imports` there throws, the preset sets it. `shownLocators` (default on) adds `softure/shown-locators` on the same files; `false` turns it off. |
+
+**`softure/shown-locators`.** While Next streams a page, React keeps a late Suspense boundary in
+`<div hidden id="S:0">` until it swaps it in, so a page-level locator matches the streamed part twice and fails strict
+mode. In the fixtures' test files, a `locator` / `getByText` / `getByLabel` / `getByPlaceholder` / `getByTestId` /
+`getByAltText` / `getByTitle` call on a Playwright `Page` or `Frame` (or a `Page | Locator` scope) must be the direct
+argument of `shown(…)` from `@softure-ai/testing/playwright`. The receiver is known by its type, whatever it is called;
+`getByRole` (it skips hidden subtrees), locators chained from a locator and `has` / `hasNot` option values are exempt.
+The rule needs type information, so it checks TypeScript files only. Another flat config can register the plugin
+itself: `plugins: { softure: softurePlugin }`, `rules: { "softure/shown-locators": "error" }`.
 
 The type-checked rules cover TypeScript files (`.ts`, `.tsx`, `.mts`, `.cts`), which typescript-eslint's parser
 reads with `projectService`. That parser is set after `extends`, so Next's own parser cannot take its place; an app
