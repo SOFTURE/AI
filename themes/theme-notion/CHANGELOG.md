@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.54.0
 
 - `ExternalLinkProvider` (#1664): set the external-link hint copy once (`messages={{ newTab, newTabAt }}`), and every
   `ExternalTextLink` and `ListEntry` with `external` below it announces it; a text left out stays English and a link's
