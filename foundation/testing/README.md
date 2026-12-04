@@ -317,6 +317,21 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 | `readHref(link)` | The `href` of a link; fails naming the link when it has none. |
 | `expectPageStatus(page, path, status)` | Opens `path` and checks the document status (a closed page answers 404). |
 | `expectFieldPresent(page, name, because)`, `expectFieldAbsent(page, name, because)` | A form field present once, or absent from the DOM (not just hidden: a hidden field is still submitted). |
+| `shown(locator)`, `SHOWN_SELECTOR` | The locator without elements inside a `[hidden]` subtree (React's hidden streamed copy of the page); CSS-hidden elements still match. |
+
+**Page-level locators see only the shown page.** While Next streams a page, a late Suspense boundary waits in
+`<div hidden id="S:0">` until React swaps it in, so for a moment the streamed part is in the DOM twice. A page-level
+`page.locator(…)`, `getByText`, `getByLabel`, `getByPlaceholder`, `getByTestId`, `getByAltText` or `getByTitle` then
+matches both copies and fails strict mode ("resolved to 2 elements") or reads the hidden one. Wrap it in `shown`; the
+package's own helpers that build a locator on a page (`selectField`, `listRow`, the field assertions, the auth forms,
+`expectTouchTargets`) already do. `getByRole` skips `hidden` subtrees by itself, and a locator chained from a shown
+one stays inside it. `@softure-ai/config`'s ESLint preset enforces the wrap in the fixtures' test files
+(`softure/shown-locators`).
+
+```ts
+await shown(page.getByLabel("Name")).fill("Ada");
+await expect(shown(page.locator('[data-state="saved"]'))).toHaveCount(1);
+```
 
 **Server actions settle before navigation.** A click that starts a Next.js server action followed by `page.goto`
 cancels the action, and the test then checks a state the action never wrote. The package's `test` makes `goto`,

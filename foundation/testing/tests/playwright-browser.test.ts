@@ -15,6 +15,7 @@ import {
   readSelectedValue,
   registerAccount,
   selectField,
+  shown,
   signInPerFile,
   submitLogin,
   tickCheckbox,
@@ -146,6 +147,19 @@ const SELECT_PAGE = `<main><form>
   }
 </script></main>`;
 
+// A page mid-stream: the shown part and React's hidden copy of a late Suspense boundary (`<div hidden id="S:0">`),
+// which stays in the DOM until React swaps it in. The copy drops the script and renames the ids, so its labels name
+// its own inputs. The test pages carry at most one script.
+function renderStreamedPage(shownMarkup: string): string {
+  const [beforeScript = "", afterScript = ""] = shownMarkup.split("</script>");
+  const withoutScript = afterScript === "" ? shownMarkup : beforeScript.slice(0, beforeScript.lastIndexOf("<script>")) + afterScript;
+  const copy = withoutScript.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-copy"');
+  return `${shownMarkup}<div hidden id="S:0">${copy}</div>`;
+}
+
+const CSS_HIDDEN_PAGE = `<main><p data-x="a">Shown</p><p data-x="a" style="display:none">Styled away</p>
+  <div hidden id="S:0"><p data-x="a">Streamed copy</p></div></main>`;
+
 const CHECKBOX_PAGE = `<main>
   <label><input type="checkbox" name="ticked" checked> Ticked</label>
   <label><input type="checkbox" name="locked" disabled> Locked</label>
@@ -215,6 +229,10 @@ beforeAll(async () => {
       if (path === "/login-resetting") return sendHtml(response, 200, RESETTING_LOGIN_PAGE);
       if (path === "/account") return sendHtml(response, 200, "<h1>Account</h1>");
       if (path === "/select") return sendHtml(response, 200, SELECT_PAGE);
+      if (path === "/streamed/select") return sendHtml(response, 200, renderStreamedPage(SELECT_PAGE));
+      if (path === "/streamed/register") return sendHtml(response, 200, renderStreamedPage(renderAuthForm("register")));
+      if (path === "/streamed/login") return sendHtml(response, 200, renderStreamedPage(renderAuthForm("login")));
+      if (path === "/css-hidden") return sendHtml(response, 200, CSS_HIDDEN_PAGE);
       if (path === "/links") {
         return sendHtml(response, 200, `<a href="/account">Account</a><a href="https://app.example.com/register?ref=1">Register</a><a>Nowhere</a>`);
       }
@@ -423,6 +441,46 @@ describe.skipIf(!hasChromium)("Playwright helpers in a browser", () => {
     expect(await readHref(page.getByRole("link", { name: "Account" }))).toBe("/account");
     await expect(readHref(page.locator("a:not([href])"))).rejects.toThrow(/has no href/);
     await page.context().close();
+  });
+
+  describe("while React's hidden streamed copy of the page is in the DOM", () => {
+    it("scopes a page-level locator to the shown page and keeps CSS-hidden elements", async () => {
+      const page = await openPage();
+      await page.goto("/css-hidden");
+      expect(await page.locator('[data-x="a"]').count()).toBe(3);
+      expect(await shown(page.locator('[data-x="a"]')).allTextContents()).toEqual(["Shown", "Styled away"]);
+      expect(await shown(page.getByText("Streamed copy")).count()).toBe(0);
+      await page.context().close();
+    });
+
+    it("finds the select field and list row of the shown page", async () => {
+      const page = await openPage();
+      await page.goto("/streamed/select");
+      expect(await page.locator('div:has(> input[type="hidden"][name="currency"])').count()).toBe(2);
+      const field = selectField(page, "currency");
+      expect(await readSelectedValue(field)).toBe("PLN");
+      await chooseOption(field, "EUR");
+      expect(await readSelectedValue(field)).toBe("EUR");
+      expect(await listRow(page, "Dollar").count()).toBe(1);
+      await page.context().close();
+    });
+
+    it("asserts form fields of the shown page only", async () => {
+      const page = await openPage();
+      await page.goto("/streamed/register");
+      await expectFieldPresent(page, "consent", "registration asks for consent once");
+      await page.context().close();
+    });
+
+    it("registers and logs in through the shown form", async () => {
+      const page = await openPage();
+      await registerAccount(page, { copy: COPY, email: "streamed@example.com", password: PASSWORD, path: "/streamed/register" });
+      expect(registered).toEqual(["streamed@example.com"]);
+      await page.goto("/streamed/login");
+      await submitLogin(page, { copy: COPY, email: "streamed@example.com", password: PASSWORD });
+      expect(loggedIn).toEqual(["streamed@example.com"]);
+      await page.context().close();
+    });
   });
 
   it("asserts page statuses and form fields with messages that say why", async () => {

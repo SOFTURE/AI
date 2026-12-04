@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { shown } from "./shown.js";
 
 /** The touch target of the SOFTURE themes (`touch-target` / `touch` token), Apple's HIG minimum. */
 export const TOUCH_TARGET_PX = 44;
@@ -33,7 +34,7 @@ interface SmallControl {
  */
 export async function expectTouchTargets(scope: Page | Locator, options: ExpectTouchTargetsOptions = {}): Promise<void> {
   const minSize = options.minSize ?? TOUCH_TARGET_PX;
-  const controls = options.controls ?? scope.locator(TAPPABLE_SELECTOR);
+  const controls = options.controls ?? shown(scope.locator(TAPPABLE_SELECTOR));
   const small = await controls.evaluateAll(findSmallControls, minSize);
   if (small.length === 0) return;
   const lines = small.map((found) => `- ${found.control} is ${String(found.width)} × ${String(found.height)} px`);

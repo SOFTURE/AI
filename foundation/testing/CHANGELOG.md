@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- New `shown(locator)` (and `SHOWN_SELECTOR`, `:not([hidden] *)`) (#1661): the locator without elements inside a
+  `[hidden]` subtree, so a page-level locator no longer matches React's hidden streamed copy of the page
+  (`<div hidden id="S:0">`) while Next swaps a late Suspense boundary in. CSS-hidden elements still match.
+- The helpers that build a locator on a page use it: `selectField`, `listRow`, `expectFieldPresent`,
+  `expectFieldAbsent`, `registerAccount`, `submitLogin` (and `logIn`, `signInPerFile` through it) and
+  `expectTouchTargets`' default controls. Before, they failed strict mode ("resolved to 2 elements") or counted the
+  hidden copy during the swap.
+  - Migrate: an app that carries its own `shown` can import this one; `@softure-ai/config` 0.3.0 adds the lint rule.
+
 ## 0.7.0
 
 - New worker option `isolatedServer` on `test` (and `startIsolatedServer`): every Playwright worker runs `prepare`

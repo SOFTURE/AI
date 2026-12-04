@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, type Request } from "@playwright/test";
 import { tickCheckbox } from "./checkbox.js";
+import { shown } from "./shown.js";
 import { uniqueEmail } from "./test-data.js";
 
 /**
@@ -38,9 +39,9 @@ const ACCOUNT_PATH = "/account";
 export async function registerAccount(page: Page, input: AuthFormInput & AuthNavigationOptions): Promise<void> {
   const { copy, email, password, path = REGISTER_PATH, landingPath = ACCOUNT_PATH } = input;
   await page.goto(path);
-  await page.getByLabel(copy.fields.email, { exact: true }).fill(email);
-  await page.getByLabel(copy.fields.password, { exact: true }).fill(password);
-  await tickCheckbox(page.getByLabel(copy.fields.consent));
+  await shown(page.getByLabel(copy.fields.email, { exact: true })).fill(email);
+  await shown(page.getByLabel(copy.fields.password, { exact: true })).fill(password);
+  await tickCheckbox(shown(page.getByLabel(copy.fields.consent)));
   await page.getByRole("button", { name: copy.register.submit }).click();
   if (landingPath !== null) await expect(page).toHaveURL(landingPath);
 }
@@ -58,8 +59,8 @@ export async function registerAccount(page: Page, input: AuthFormInput & AuthNav
  */
 export async function submitLogin(page: Page, input: AuthFormInput): Promise<void> {
   const { copy, email, password } = input;
-  await page.getByLabel(copy.fields.email, { exact: true }).fill(email);
-  await page.getByLabel(copy.fields.password, { exact: true }).fill(password);
+  await shown(page.getByLabel(copy.fields.email, { exact: true })).fill(email);
+  await shown(page.getByLabel(copy.fields.password, { exact: true })).fill(password);
   const ends = watchRequestEnds(page);
   try {
     const answered = page.waitForResponse((response) => response.request().method() === "POST");
@@ -70,7 +71,7 @@ export async function submitLogin(page: Page, input: AuthFormInput): Promise<voi
     ends.stop();
   }
   // The button is busy until the action's render commits; the form's reset comes in that same render.
-  await expect(page.locator("form button[aria-busy]")).toHaveCount(0);
+  await expect(shown(page.locator("form button[aria-busy]"))).toHaveCount(0);
 }
 
 interface RequestEnds {

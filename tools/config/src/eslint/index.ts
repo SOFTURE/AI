@@ -1,12 +1,16 @@
 // ESLint flat config preset for a SOFTURE app: recommended JS and type-checked TypeScript rules,
 // the build output ignored, and two test rules (integration tests as a black box, `test` from the
 // app's fixtures). Next.js rules come in through `extends`, so the preset needs no Next package.
+// The fixtures' test files also get `softure/shown-locators` (page-level locators wrapped in `shown`).
 // The type-checked rules cover TypeScript files only: JavaScript files (`*.mjs` configs) have no type information.
 import js from "@eslint/js";
 import type { ESLint, Linter } from "eslint";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import { softurePlugin } from "./shown-locators.js";
+
+export { PAGE_LOCATOR_METHODS, SHOWN_FUNCTION, shownLocatorsRule, softurePlugin } from "./shown-locators.js";
 
 export interface IntegrationBoundary {
   /** The integration tests. Default: `integration/**`. */
@@ -30,6 +34,12 @@ export interface FixturesImport {
    * preset's own: naming it here throws.
    */
   rules?: Linter.RulesRecord;
+  /**
+   * `softure/shown-locators` on the same test files: a page-level `locator` / `getByText` / `getByLabel` /
+   * `getByPlaceholder` / `getByTestId` / `getByAltText` / `getByTitle` call must be wrapped in `shown(…)` from
+   * `@softure-ai/testing/playwright`. Default: on; `false` turns it off.
+   */
+  shownLocators?: boolean;
 }
 
 export interface SoftureEslintOptions {
@@ -63,6 +73,7 @@ export const FIXTURES_BASE_MODULES = ["@playwright/test", "@softure-ai/testing/p
 const TYPESCRIPT_PLUGIN = "@typescript-eslint";
 
 const RULE = "no-restricted-imports";
+const PLUGIN = "softure";
 
 interface RestrictedImports {
   paths: { name: string; importNames?: string[]; message: string }[];
@@ -117,6 +128,13 @@ function getTestImportConfigs(options: SoftureEslintOptions): Linter.Config[] {
       rules: { ...getFixturesExtraRules(fixtures), [RULE]: toRule({ paths: getFixturesPaths(fixtures), patterns: [] }) },
     });
   }
+  if (fixtures && fixtures.shownLocators !== false) {
+    configs.push({
+      name: "softure/shown-locators",
+      files: fixtures.files ?? DEFAULT_FIXTURES_FILES,
+      rules: { [`${PLUGIN}/shown-locators`]: "error" },
+    });
+  }
   if (integration) {
     configs.push({
       name: "softure/integration-black-box",
@@ -163,6 +181,7 @@ export function createSoftureEslintConfig(options: SoftureEslintOptions): Linter
     js.configs.recommended,
     ...getTypeCheckedConfigs(getTypeScriptPlugin(extendsConfigs)),
     { name: "softure/language-options", languageOptions: { globals: { ...globals.browser, ...globals.node } } },
+    { name: "softure/plugin", plugins: { [PLUGIN]: softurePlugin } },
     ...extendsConfigs,
     // After `extends`: the type-checked rules need typescript-eslint's parser with type information, whatever
     // parser an extended config (Next's Babel parser) sets for TypeScript files.
