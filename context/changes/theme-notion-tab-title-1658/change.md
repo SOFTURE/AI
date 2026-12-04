@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-tab-title-1658
 title: "theme-notion: TabBar tab title tooltip (issue #1658)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1658
 branch: claude/project-thread-34gpj9
 created: 2026-12-04
 updated: 2026-12-04
+archived_at: 2026-12-04
 ---
 
 ## Intent
@@ -29,3 +30,11 @@ theme-notion 0.52.0: `TabBarItem` has `key`, `label`, `href`, `icon`, `count` an
 
 ## Notes
 - frame skipped: the issue names the prop, where it renders and the acceptance.
+- Archived 2026-12-04: `TabBarItem.title` renders as the link's `title` (and reaches `linkComponent`), with tests,
+  README, CHANGELOG and the Design System artifact (v143-144).
+
+## Done
+`TabBar` tab `title`: a tab's `title` renders as `title` on its link and reaches `linkComponent` (its props type gains
+`title`), so a short label (`APP`) shows its full name (`owner/APP`) as the native tooltip. A tab without it renders
+unchanged markup. Tests, README, CHANGELOG `Unreleased`, the Design System artifact (v143-144). An app drops the client
+`linkComponent` that looked the title up by `data-tab`.

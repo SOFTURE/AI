@@ -23,5 +23,9 @@
 - Minor release of theme-notion (new optional prop, no dependent range broken).
 
 ## Progress
-- [ ] Phase 1: TabBarItem title (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: TabBarItem title (TDD) (eea6f18; red first: `npx vitest run themes/theme-notion/tests/notion/TabBar.test.tsx`
+  2 of 23 failed with no `title` on the link; after: 23 passed, `npx vitest run themes/theme-notion tests/repo` 115 files,
+  2989 passed, 81 skipped; typecheck, ESLint, the language gate and `npm run build -w @softure-ai/theme-notion` pass)
+- [x] Phase 2: Design System artifact (version 143-144: the two TabBar link renders in `bundle.js` pass `title`; `title?`
+  in `index.d.ts`; the TabBar card's README; `lastChange` in the index; checked in Chromium: the tab with `title` has
+  `title="owner/APP"`, the tab without it has none, no page error)
