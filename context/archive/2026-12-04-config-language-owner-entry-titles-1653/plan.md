@@ -1,6 +1,6 @@
 ---
 change_id: config-language-owner-entry-titles-1653
-status: in_progress
+status: archived
 ---
 
 # Plan: owner-entry titles and owner_queue[].text pass the language gate (issue #1653)
@@ -28,6 +28,6 @@ Files: `tools/config/src/language/owner-fields.ts`, `tools/config/tests/pl/owner
 
 ## Progress
 
-- [ ] Phase 1: skip the entry head and `text`
-- [ ] Phase 2: README and CHANGELOG
-- [ ] Implementation review
+- [x] Phase 1: skip the entry head and `text`, e0fc6d0
+- [x] Phase 2: README and CHANGELOG, 48f0c23
+- [x] Implementation review: approved

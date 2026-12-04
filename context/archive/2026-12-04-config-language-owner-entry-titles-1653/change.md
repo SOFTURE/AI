@@ -1,12 +1,13 @@
 ---
 change_id: config-language-owner-entry-titles-1653
 title: "config: the language gate skips owner-entry titles and owner_queue[].text (issue #1653)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1653
 branch: claude/project-thread-ssm2th
 created: 2026-12-04
 updated: 2026-12-04
+archived_at: 2026-12-04
 ---
 
 ## Intent
@@ -32,3 +33,11 @@ Labels: `bug`, `pkg: config`. The gate lives in `tools/config/src/language/owner
 ## Notes
 
 - Research: kept short in research.md; framing skipped, the issue names the cause, the place and the fix.
+- Archived 2026-12-04: the gate skips owner-entry titles and `owner_queue[].text`, with tests, README and CHANGELOG
+  under Unreleased.
+
+## Done
+`softure-check-language` skips an owner entry's title (the checkbox or owner line in the three owner sections, a
+ticked one with its tail) and `owner_queue[].text` in `context/state.json`, so a title in `chatLanguage` no longer
+blocks a commit. The same lines elsewhere stay checked. Tests, README, CHANGELOG under `## Unreleased`; ships in
+`@softure-ai/config` 0.2.1.
