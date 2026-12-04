@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.2.1
 
 - The language gate skips an owner entry's title too (#1653): the checkbox line under `## Owner decisions and checks`
   and `## Before the next release` (a ticked one with its `— done/declined/later: …` tail), the `- **Owner step:**` /
