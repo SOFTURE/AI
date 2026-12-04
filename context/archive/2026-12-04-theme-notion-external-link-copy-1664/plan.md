@@ -26,5 +26,11 @@
 - Minor release of theme-notion (new exports, no dependent range broken).
 
 ## Progress
-- [ ] Phase 1: provider copy and inherited colour (TDD)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 1: provider copy and inherited colour (TDD) (bf2e289; red first: the ExternalLink and List suites failed
+  to load without `ExternalLinkProvider`; after: 48 passed, `npx vitest run themes/theme-notion tests/repo` 115 files,
+  2996 passed, 81 skipped; typecheck, ESLint, the language gate and `npm run build` pass; `gallery.png` refreshed in
+  the four projects with Chromium 1243, the gallery spec passes with axe; the new case shows the link red in a red line)
+- [x] Phase 2: Design System artifact (seq 145-146: `ExternalLinkProvider`, `ExternalLinkHint` and
+  `describeExternalLink(target, messages)` in `bundle.js`, `text-inherit` on the link and `.text-inherit` in
+  `bundle.css`, types in `index.d.ts`, the List card; `lastChange` in the index; checked in Chromium: provider copy
+  announced, a link's `hint` wins, the link in a red line computes the line's red, no page error)
