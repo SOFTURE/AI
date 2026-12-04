@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.53.0
 
 - `TabBar` tab `title` (#1658): a tab's `title` renders as `title` on its link (and reaches `linkComponent`, whose
   props type gains `title`), so a short label (`APP`) shows its full name (`owner/APP`) as the native tooltip. A tab
