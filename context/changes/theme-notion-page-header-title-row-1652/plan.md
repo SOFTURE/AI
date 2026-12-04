@@ -32,5 +32,12 @@
 - Minor release of theme-notion (new optional prop).
 
 ## Progress
-- [ ] Phase 1: actionsPlacement (TDD)
+- [x] Phase 1: actionsPlacement (TDD) (6589670; red first: `npx vitest run themes/theme-notion/tests/notion/PageHeader`
+  5 of 10 failed with no slot and no `actionsPlacement`; after: `npx vitest run themes/theme-notion tests/repo` 115
+  files, 2986 passed, 81 skipped; `notion-slots.json` by `UPDATE_FIXTURES=1`; the four `gallery.png` baselines
+  regenerated in Chromium 1243 (`test:visual gallery.spec.ts`, 180 passed, axe included); Chromium check of
+  `PageHeader[actionsPlacement=title-row]`: at 1280 px the actions' centre equals the h1's centre (44/44, 144/144) at
+  the right edge; at 800 px the long title wraps to two lines ending at x 723, left of the actions at x 739, centred
+  on it (68/68); at 390 px the actions sit under the description, `scrollWidth` 390, no console error; typecheck,
+  ESLint, the language gate and `npm run build -w @softure-ai/theme-notion` pass)
 - [ ] Phase 2: Design System artifact
