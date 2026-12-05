@@ -1,12 +1,13 @@
 ---
 change_id: testing-shown-app-hidden-1668
 title: "testing: shown() leaves out only React's streamed segments, not the app's own [hidden] containers (issue #1668)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1668
 branch: claude/project-thread-bcw92e
 created: 2026-12-05
 updated: 2026-12-05
+archived_at: 2026-12-05
 ---
 
 ## Intent
@@ -32,3 +33,10 @@ on such fields passed vacuously. The app keeps those bodies unwrapped behind a l
 
 ## Notes
 - frame skipped: the issue names the cause, the measurement and the fix (scope the selector to React's boundary).
+- Archived 2026-12-05: `SHOWN_SELECTOR` leaves out only React's hidden streamed segments; a browser test covers an
+  app's own hidden wizard step and fieldset, and the `div` and table-body segment shapes; README and CHANGELOG.
+
+## Done
+`shown(…)` from `@softure-ai/testing/playwright` leaves out only React's hidden streamed copy of the page, so a spec of
+an adopting app reaches fields inside the app's own `hidden` containers (wizard steps, hidden fieldsets) and can drop
+its `eslint-disable softure/shown-locators` blocks for them.
