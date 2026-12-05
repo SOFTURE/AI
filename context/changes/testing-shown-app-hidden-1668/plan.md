@@ -22,4 +22,4 @@
 - Patch release (0.8.1): a fix of 0.8.0's behaviour, and apps on `^0.8.0` pick it up without a bump.
 
 ## Progress
-- [ ] Phase 1: scope the selector to React's streamed segments (TDD)
+- [x] Phase 1: scope the selector to React's streamed segments (TDD) (fd48e49; red first: the new test timed out on `locator.inputValue` for the app's hidden wizard field; after: `npx vitest run foundation/testing` 15 files, 199 tests green with `PLAYWRIGHT_CHROMIUM_PATH` set to the full Chrome as CI does; typecheck, ESLint, language gate and the testing build pass)
