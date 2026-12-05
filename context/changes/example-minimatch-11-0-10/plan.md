@@ -16,4 +16,7 @@ One phase: raise the example app's `minimatch` override floor to `^11.0.10`, reg
   typecheck and lint pass; CI's example-app job is green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (58d6f76): override floor `minimatch` `^11.0.10` in `examples/next-app/package.json`;
+  `npm install --package-lock-only` moves minimatch 11.0.9 to 11.0.10, lockfile diff limited to that entry;
+  `npm ci --dry-run` resolves; `npm audit --package-lock-only` no longer lists `minimatch`; pre-commit language gate
+  green.

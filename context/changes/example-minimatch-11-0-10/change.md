@@ -1,12 +1,13 @@
 ---
 change_id: example-minimatch-11-0-10
 title: "Move the example app's minimatch to 11.0.10 (issue #1671)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1671
 branch: claude/project-thread-jk7t46
 created: 2026-12-05
 updated: 2026-12-05
+archived_at: 2026-12-05
 ---
 
 ## Intent
@@ -25,3 +26,8 @@ The root lockfile already has 11.0.10.
 
 ## Notes
 - frame skipped: no product question; the advisory names the outcome.
+
+## Done
+- `examples/next-app/package.json`: `minimatch` override floor `^11.0.4` to `^11.0.10`;
+  `examples/next-app/package-lock.json`: `minimatch` 11.0.9 to 11.0.10, outside GHSA-3924-r96c-gp9w.
+- No release: the example app is not published.
