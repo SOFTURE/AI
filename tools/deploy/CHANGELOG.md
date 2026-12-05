@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.13
 
 - **The helper image builds for every Postgres major again** (#1673). On a host without Node, `deploy.sh` built
   `softure-deploy-tools:<cli>-pg<major>` from the floating `node:22-alpine` with `apk add postgresql<major>-client`;
