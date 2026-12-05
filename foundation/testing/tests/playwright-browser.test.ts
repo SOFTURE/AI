@@ -160,6 +160,15 @@ function renderStreamedPage(shownMarkup: string): string {
 const CSS_HIDDEN_PAGE = `<main><p data-x="a">Shown</p><p data-x="a" style="display:none">Styled away</p>
   <div hidden id="S:0"><p data-x="a">Streamed copy</p></div></main>`;
 
+// An app that keeps its own UI in `[hidden]` containers (a wizard step, a fieldset whose values must survive) while
+// React's hidden streamed copies of late boundaries wait in the DOM, in the `div` shape and in the table-body shape.
+const APP_HIDDEN_PAGE = `<main>
+  <section hidden><label>Age <input name="age" value="41"></label></section>
+  <fieldset disabled hidden><input name="city" value="Gdansk"></fieldset>
+  <table><tbody><tr><td data-x="row">Shown row</td></tr></tbody></table>
+  <div hidden id="S:0"><section><input name="age" value="streamed"></section></div>
+  <table hidden><tbody id="S:1"><tr><td data-x="row">Streamed row</td></tr></tbody></table></main>`;
+
 const CHECKBOX_PAGE = `<main>
   <label><input type="checkbox" name="ticked" checked> Ticked</label>
   <label><input type="checkbox" name="locked" disabled> Locked</label>
@@ -233,6 +242,7 @@ beforeAll(async () => {
       if (path === "/streamed/register") return sendHtml(response, 200, renderStreamedPage(renderAuthForm("register")));
       if (path === "/streamed/login") return sendHtml(response, 200, renderStreamedPage(renderAuthForm("login")));
       if (path === "/css-hidden") return sendHtml(response, 200, CSS_HIDDEN_PAGE);
+      if (path === "/app-hidden") return sendHtml(response, 200, APP_HIDDEN_PAGE);
       if (path === "/links") {
         return sendHtml(response, 200, `<a href="/account">Account</a><a href="https://app.example.com/register?ref=1">Register</a><a>Nowhere</a>`);
       }
@@ -450,6 +460,15 @@ describe.skipIf(!hasChromium)("Playwright helpers in a browser", () => {
       expect(await page.locator('[data-x="a"]').count()).toBe(3);
       expect(await shown(page.locator('[data-x="a"]')).allTextContents()).toEqual(["Shown", "Styled away"]);
       expect(await shown(page.getByText("Streamed copy")).count()).toBe(0);
+      await page.context().close();
+    });
+
+    it("keeps the elements inside the app's own [hidden] containers", async () => {
+      const page = await openPage();
+      await page.goto("/app-hidden");
+      await expect(shown(page.locator('input[name="age"]')).inputValue()).resolves.toBe("41");
+      await expect(shown(page.locator('input[name="city"]')).inputValue()).resolves.toBe("Gdansk");
+      expect(await shown(page.locator('[data-x="row"]')).allTextContents()).toEqual(["Shown row"]);
       await page.context().close();
     });
 

@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `shown(locator)` leaves out only React's hidden streamed segments (#1668): `SHOWN_SELECTOR` is now
+  `:not([hidden][id^="S:"] *):not([hidden] [id^="S:"] *)`, covering `<div hidden id="S:0">`, `<table hidden id="S:0">`
+  and the table-body, row and column-group shapes. Before, it left out every `[hidden]` subtree, so a spec could not
+  reach fields inside the app's own `hidden` containers (wizard steps, `<fieldset disabled hidden>`), and absence
+  assertions on them passed vacuously.
+  - Migrate: drop the `eslint-disable softure/shown-locators` blocks kept for fields in the app's own `hidden`
+    containers and wrap those locators in `shown`.
+
 ## 0.8.0
 
 - New `shown(locator)` (and `SHOWN_SELECTOR`, `:not([hidden] *)`) (#1661): the locator without elements inside a
