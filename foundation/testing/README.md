@@ -317,7 +317,7 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 | `readHref(link)` | The `href` of a link; fails naming the link when it has none. |
 | `expectPageStatus(page, path, status)` | Opens `path` and checks the document status (a closed page answers 404). |
 | `expectFieldPresent(page, name, because)`, `expectFieldAbsent(page, name, because)` | A form field present once, or absent from the DOM (not just hidden: a hidden field is still submitted). |
-| `shown(locator)`, `SHOWN_SELECTOR` | The locator without elements inside a `[hidden]` subtree (React's hidden streamed copy of the page); CSS-hidden elements still match. |
+| `shown(locator)`, `SHOWN_SELECTOR` | The locator without elements of React's hidden streamed copy of the page (a `[hidden]` segment with an `S:` id); CSS-hidden elements and the app's own `[hidden]` containers still match. |
 
 **Page-level locators see only the shown page.** While Next streams a page, a late Suspense boundary waits in
 `<div hidden id="S:0">` until React swaps it in, so for a moment the streamed part is in the DOM twice. A page-level
@@ -325,8 +325,9 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 matches both copies and fails strict mode ("resolved to 2 elements") or reads the hidden one. Wrap it in `shown`; the
 package's own helpers that build a locator on a page (`selectField`, `listRow`, the field assertions, the auth forms,
 `expectTouchTargets`) already do. `getByRole` skips `hidden` subtrees by itself, and a locator chained from a shown
-one stays inside it. `@softure-ai/config`'s ESLint preset enforces the wrap in the fixtures' test files
-(`softure/shown-locators`).
+one stays inside it. Only React's segments (`[hidden]` with an `S:` id, or holding one in a hidden table) are left out:
+fields inside the app's own `[hidden]` containers (a wizard step, `<fieldset disabled hidden>`) still match.
+`@softure-ai/config`'s ESLint preset enforces the wrap in the fixtures' test files (`softure/shown-locators`).
 
 ```ts
 await shown(page.getByLabel("Name")).fill("Ada");
