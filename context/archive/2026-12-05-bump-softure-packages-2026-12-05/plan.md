@@ -11,4 +11,4 @@ doctor and the gates.
   typecheck and lint pass. No project code changes, so no new test.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (3e20320): skills 0.44.0 installed (manifest, lockfile, npm latest agree); managed block refreshed; state.json schema 4; sweep: 0 incomplete; doctor exit 0; doctor --audit clean; typecheck and lint pass.

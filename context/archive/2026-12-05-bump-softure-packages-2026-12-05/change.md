@@ -1,12 +1,13 @@
 ---
 change_id: bump-softure-packages-2026-12-05
 title: "Bump @softure-ai/skills to 0.44.0"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-xelpl0
 created: 2026-12-05
 updated: 2026-12-05
+archived_at: 2026-12-05
 ---
 
 ## Intent
@@ -31,3 +32,10 @@ repository. `npx softure-skills doctor --audit` finds no high or critical adviso
 
 ## Decisions (auto)
 - `project` stays unset in `context/workflow.json`, as decided in earlier skills bumps.
+
+## Done
+- `@softure-ai/skills` ^0.43.0 to ^0.44.0 (manifest and lock; installed, lockfile and npm latest agree); the
+  installer refreshed the managed block of `AGENTS.md`.
+- `npx softure-skills state` regenerated `context/state.json` to schema version 4 (`owner_queue_pending: []`);
+  `owner_queue` is empty, so `doctor --sweep --json` lists nothing under `incomplete`.
+- `doctor --audit` finds no high or critical advisory; the doctor exits 0; typecheck and lint pass.
