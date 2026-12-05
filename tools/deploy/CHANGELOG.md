@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **The helper image builds for every Postgres major again** (#1673). On a host without Node, `deploy.sh` built
+  `softure-deploy-tools:<cli>-pg<major>` from the floating `node:22-alpine` with `apk add postgresql<major>-client`;
+  `node:22-alpine` is now Alpine 3.25, which no longer packages `postgresql16-client`, so a Postgres 16 app failed its
+  next deploy once its image was gone (a neighbour's `maintain` removes other apps' tools images). The image now
+  starts from the official `postgres:<major>-alpine` (that major's `pg_dump`, `pg_restore`, `psql`) with Node copied
+  from `node:22-alpine`: no Alpine package, checked for 13 to 18. A database app's `deploy`, `maintain` and `cleanup`
+  build a missing image first, in a step of its own, so a failure reads
+  `result|failed|tools-image|cannot build the helper image <tag> (its output is above); …` instead of "cannot read
+  the release's deploy.json", and the tail of the build's output goes to stderr instead of `/dev/null`.
+  - Migrate: regenerate `docker/server/deploy.sh` (`softure-deploy init --force` for that file, or take it from the
+    new version's output) and deploy; a host with Node is unaffected.
+
 ## 0.7.12
 
 - **`integration run` waits for the app's pre-push hook** (#1604). The push of `integration/<name>` (and
