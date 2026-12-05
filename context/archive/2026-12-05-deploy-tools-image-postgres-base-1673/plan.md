@@ -1,6 +1,6 @@
 ---
 change_id: deploy-tools-image-postgres-base-1673
-status: planned
+status: archived
 ---
 
 # Plan: the helper image builds for every Postgres major again (issue #1673)
@@ -39,6 +39,6 @@ README (host requirements; maintain and deploy steps list `tools-image` where st
 
 ## Progress
 
-- [ ] Phase 1: helper image base and build failure
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: helper image base and build failure (efb8ac1)
+- [x] Phase 2: docs (58866e9)
+- [x] Implementation review

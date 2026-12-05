@@ -1,7 +1,8 @@
 ---
 change_id: deploy-tools-image-postgres-base-1673
 title: "deploy: the helper image builds for every Postgres major again (issue #1673)"
-status: open
+status: archived
+archived_at: 2026-12-05
 roadmap_item: null
 issue: 1673
 branch: claude/project-thread-3v04az
@@ -40,3 +41,12 @@ Labels: `bug`, `pkg: deploy`. Package: `tools/deploy` (`@softure-ai/deploy` 0.7.
 ## Notes
 
 - Framing: skipped. The issue names the cause (the floating Alpine base drops a Postgres major) and the fixes.
+- Delivered by efb8ac1 (helper image base, failure output, tools-image step, tests) and 58866e9 (docs); merged
+  through the pull request that closes #1673.
+
+## Done
+
+- `@softure-ai/deploy`: the helper image of a host without Node builds from `postgres:<major>-alpine` with Node from
+  `node:22-alpine`, so every Postgres major builds whatever Alpine the images float to; a failed build prints its
+  output and ends deploy, maintain or cleanup with `result|failed|tools-image|…`; README and CHANGELOG
+  `## Unreleased`. Released as a patch (0.7.13).
