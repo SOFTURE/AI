@@ -86,6 +86,8 @@ printf '%s\\n' "$*" >> "$DOCKER_LOG"
 if [ -n "\${DOCKER_CONFIG:-}" ]; then printf '%s %s\\n' "$1" "$DOCKER_CONFIG" >> "$DOCKER_CONFIG_LOG"; fi
 if [ "$1" = "login" ]; then cat > "$LOGIN_STDIN"; fi
 if [ -n "\${FAIL_COMPOSE_CONFIG:-}" ] && [[ " $* " == *" config "* ]]; then exit 1; fi
+# FAIL_BUILD_OUTPUT: \`build\` prints it (both streams, as docker does) and fails.
+if [ "$1" = "build" ] && [ -n "\${FAIL_BUILD_OUTPUT:-}" ]; then printf '%s\\n' "$FAIL_BUILD_OUTPUT"; exit 1; fi
 if [ -n "\${FAIL_DOCKER_ON:-}" ] && [[ " $* " == *"$FAIL_DOCKER_ON"* ]]; then exit 1; fi
 # The helper image of a host without Node: absent until \`build\` ran; \`run\` executes the command after the image name
 # on the host, with TOOLS_BIN (softure-deploy, node) first on PATH.
@@ -567,9 +569,17 @@ describe("deploy.sh with a database on a host without Node", () => {
     expect(second.stdout).toMatch(/^step\|row-counts-after\|ok\|users=3,billing\.subscriptions=2$/m);
 
     const docker = readDockerLog();
-    expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --quiet --tag softure-deploy-tools:9.9.9-pg16 -"]);
+    expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --tag softure-deploy-tools:9.9.9-pg16 -"]);
+    // The Postgres image of the compose file's major carries its client tools; Node comes from node:22-alpine (#1673).
     expect(readFileSync(`${dockerLog}.tools-image`, "utf8")).toBe(
-      "FROM node:22-alpine\nRUN apk add --no-cache postgresql16-client && npm install --global --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0\n",
+      [
+        "FROM postgres:16-alpine",
+        "ENTRYPOINT []",
+        "COPY --from=node:22-alpine /usr/local/bin/node /usr/local/bin/node",
+        "COPY --from=node:22-alpine /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm",
+        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0",
+        "",
+      ].join("\n"),
     );
     const runs = docker.filter((line) => line.startsWith("run "));
     expect(runs.every((line) => line.includes(` --network host --user ${String(process.getuid?.())}:`) && line.includes(`--volume ${server}:${server}`))).toBe(true);
@@ -597,14 +607,28 @@ describe("deploy.sh with a database on a host without Node", () => {
     expect(readFileSync(`${npxLog}.env`, "utf8")).toBe(`acme-backups|${secret}|age1recipient\n`);
   });
 
-  it("stops before anything restarts when the helper image cannot be built", () => {
-    const result = deploy("v1", packArchive(), { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_DOCKER_ON: "build" });
+  const BUILD_ERROR = "ERROR: unable to select packages:\n  postgresql16-client (no such package)";
+
+  it("stops before anything restarts when the helper image cannot be built, naming the build and its output (#1673)", () => {
+    const result = deploy("v1", packArchive(), { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_BUILD_OUTPUT: BUILD_ERROR });
     expect(result.status).toBe(1);
-    // The CLI that reads the release's deploy.json runs in the helper image too, so the first step that needs it stops.
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "result|failed|settings|cannot read the release's deploy.json, or it is not valid; nothing was restarted.",
+      "result|failed|tools-image|cannot build the helper image softure-deploy-tools:9.9.9-pg16 (its output is above); nothing was restarted.",
     );
+    expect(result.stderr).toContain(`${BUILD_ERROR}\ndeploy: cannot build the helper image softure-deploy-tools:9.9.9-pg16.\n`);
+    expect(existsSync(npxLog) ? readFileSync(npxLog, "utf8") : "").toBe("");
     expect(readDockerLog().filter((line) => line.includes("traefik app"))).toEqual([]);
+  });
+
+  it("names the helper image build when maintain cannot build it (#1673)", () => {
+    expect(deployWithoutNode("v1").status).toBe(0);
+    rmSync(`${dockerLog}.tools-image`);
+    const result = runServer("maintain", "", { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_BUILD_OUTPUT: BUILD_ERROR });
+    expect(result.status).toBe(1);
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
+      "result|failed|tools-image|cannot build the helper image softure-deploy-tools:9.9.9-pg16 (its output is above); nothing was run.",
+    );
+    expect(result.stderr).toContain(BUILD_ERROR);
   });
 });
 
