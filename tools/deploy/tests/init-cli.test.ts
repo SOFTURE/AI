@@ -356,7 +356,8 @@ describe("softure-deploy init", () => {
       writeCompose("postgres:17-alpine", "postgresql://ledger_app:${LEDGER_APP_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit();
       expect(script).toContain(`TOOLS_IMAGE="softure-deploy-tools:${PACKAGE_VERSION}-pg17"`);
-      expect(script).toContain("apk add --no-cache postgresql17-client");
+      expect(script).toContain('"FROM postgres:17-alpine"');
+      expect(script).not.toContain("apk add");
       expect(script).toContain("REPORT_ROLE=ledger_app\n");
       expect(script).not.toContain("pg16");
       expect(warnings).toEqual([]);

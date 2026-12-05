@@ -43,8 +43,9 @@
 # The host needs Docker with the compose plugin, cron and flock (both in Ubuntu's base system).
 # The database steps run `@softure-ai/deploy` with Node.js 22 and pg_dump of the Postgres major version of the compose
 # file: the host's (`npx`, postgresql-client-16) when it has Node, otherwise a helper image this script
-# builds once per CLI version from node:22-alpine with postgresql16-client and the CLI
-# ($TOOLS_IMAGE), run with the host's network, the caller's uid and this folder mounted. Nothing else needs Node.
+# builds once per CLI version from postgres:16-alpine with Node from node:22-alpine and the CLI
+# ($TOOLS_IMAGE), run with the host's network, the caller's uid and this folder mounted. Nothing else needs Node. On
+# such a host deploy, maintain and cleanup build it first, in a step of its own (tools-image), when it is missing.
 # With database.access "compose-exec" in deploy.json, pg_dump and psql run in the postgres service instead (as
 # POSTGRES_USER on POSTGRES_DB of .env.prod, for a Postgres that publishes no port) and the CLI only reads their output.
 #
@@ -281,12 +282,35 @@ has_host_node() {
   command -v node > /dev/null && command -v npx > /dev/null
 }
 
-# The helper image for a host without Node: built on first use, then reused until the CLI version changes.
+# The helper image for a host without Node: built on first use, then reused until the CLI version changes. With a
+# database it starts from the official Postgres image of the compose file's major, which carries that major's client
+# tools, and takes Node from node:22-alpine: no Alpine package to drop a major (issue #1673). A failed build prints the
+# tail of its output.
 ensure_tools_image() {
+  local output
   if docker image inspect "$TOOLS_IMAGE" > /dev/null 2>&1; then return 0; fi
-  printf '%s\n' "FROM node:22-alpine" \
-    "RUN apk add --no-cache postgresql16-client && npm install --global --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
-    | docker build --quiet --tag "$TOOLS_IMAGE" - > /dev/null
+  if output="$(
+    printf '%s\n' \
+      "FROM postgres:16-alpine" \
+      "ENTRYPOINT []" \
+      "COPY --from=node:22-alpine /usr/local/bin/node /usr/local/bin/node" \
+      "COPY --from=node:22-alpine /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
+      "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
+      | docker build --tag "$TOOLS_IMAGE" - 2>&1
+  )"; then
+    return 0
+  fi
+  printf '%s\n' "$output" | tail -n 30 >&2
+  echo "deploy: cannot build the helper image $TOOLS_IMAGE." >&2
+  return 1
+}
+
+# On a host without Node, builds the helper image in a step of its own before the first step that needs it, so a failed
+# build names itself instead of the step that called the CLI. $1 says what the failure leaves undone.
+build_tools_image() {
+  if has_host_node; then return 0; fi
+  begin_step tools-image
+  ensure_tools_image || fail "cannot build the helper image $TOOLS_IMAGE (its output is above); $1"
 }
 
 # Runs a command in the helper image as the caller, on the host's network (Postgres listens on 127.0.0.1), with this
@@ -888,6 +912,7 @@ if [ "$command_name" = "maintain" ]; then
   work="$(mktemp -d)"
 
   # The deploy.json the live release installed.
+  build_tools_image "nothing was run."
   begin_step settings
   load_settings "$APP_DIR/deploy.json" || fail "cannot read deploy.json, or it is not valid; nothing was run."
   step_ok
@@ -948,6 +973,7 @@ if [ "$command_name" = "cleanup" ]; then
   export TAG
   work="$(mktemp -d)"
 
+  build_tools_image "nothing was removed."
   begin_step settings
   load_settings "$APP_DIR/deploy.json" || fail "cannot read deploy.json, or it is not valid; nothing was removed."
   step_ok
@@ -1094,6 +1120,7 @@ step_ok
 
 # The release's own deploy.json, validated before anything else changes; a bad file puts the previous files back.
 PREVIOUS_TAG="$previous_tag"
+build_tools_image "nothing was restarted."
 begin_step settings
 load_settings "$release_dir/deploy.json" || fail "cannot read the release's deploy.json, or it is not valid; nothing was restarted."
 # The newest releases.keep release folders stay, and the previous tag's (the rollback target); the rest go.

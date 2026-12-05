@@ -1444,7 +1444,8 @@ previous tag, which the failure message names.
 and each hook's name; `restore` after a restore; `backup`, `backup-data`, `offsite-backup`, `verify-backup`, `releases`, `images`, `tools-images`,
 `dangling`, `build-cache` and the hooks for `maintain`; [`cleanup`'s](#server-cleanup) own), and every `deploy`,
 `maintain` or `cleanup` run, refused commands included,
-ends with `result|ok` or `result|failed|<step>|<message>`. Messages for people start with `deploy:`.
+ends with `result|ok` or `result|failed|<step>|<message>`; `<step>` is `tools-image` when the helper image of a host
+without Node cannot be built (that step prints no `ok` line). Messages for people start with `deploy:`.
 
 **Cron.** Each release rewrites the deploy user's crontab lines marked `# softure-deploy:<name>`: `maintain`
 daily at 03:17 server time, its output to syslog under `<name>-maintain` (`journalctl -t <name>-maintain`), and one
@@ -1458,10 +1459,13 @@ the deploy user runs Docker, which is root on the host.
 The host needs Docker with the compose plugin (a registry login only with `registry-token: false`), `cron` and
 `flock` (both in Ubuntu's base system), and with a database Node.js 22 and `pg_dump` of the compose file's Postgres
 major version, or neither: on a host without `node` and `npx`, `deploy.sh` builds a helper image once per CLI version
-(`softure-deploy-tools:<version>-pg<major>`, from `node:22-alpine` with `postgresql<major>-client` and the CLI) and
-runs the database steps in it with `--network host`, the deploy user's uid and the app folder mounted at the same path.
-The build needs the registry and Alpine's package mirror once; a Postgres major Alpine does not package fails that
-build, and with it the backup step, before anything restarts. CI generates the files for the example app, staged as a
+(`softure-deploy-tools:<version>-pg<major>`, from the official `postgres:<major>-alpine` image, which carries that
+major's `pg_dump`, `pg_restore` and `psql`, with Node copied from `node:22-alpine` and the CLI) and runs the database
+steps in it with `--network host`, the deploy user's uid and the app folder mounted at the same path. The build needs
+the registry once and no Alpine package, so it works for every major Docker publishes whatever Alpine release the
+images float to (#1673). `deploy`, `maintain` and `cleanup` build a missing image first, in a step of its own: a failed
+build ends the run with `result|failed|tools-image|cannot build the helper image <tag> …` before anything restarts,
+and the tail of the build's output goes to stderr. CI generates the files for the example app, staged as a
 standalone app, and builds its image from the generated `Dockerfile` (`npm run e2e:deploy-init`).
 
 ### On Cloudflare Workers (`--host=cloudflare`)
