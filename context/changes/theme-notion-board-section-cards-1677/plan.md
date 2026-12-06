@@ -1,0 +1,47 @@
+# Plan: theme-notion-board-section-cards-1677
+
+## Approach
+
+1. Types: `BoardSectionData.variant`, `BoardProps.sectionVariant`, `BoardColumnBase.sectionsMovable` and
+   `acceptsSection`, `BoardProps.onMoveSection`, `getSectionLabel`, `BoardSectionMove` (in `board-move.ts`), section
+   announcement texts (`sectionPickedUp`, `sectionMoved`, `sectionDropped`, `sectionCancelled`) and `sectionHandle`
+   in `messages/en.ts`.
+2. `applyBoardSectionMove(columns, move)` in `board-move.ts`: validates the source, inserts clamped, keeps untouched
+   columns by identity.
+3. Board: section sortables (`<ctx>:section:<key>`) in a `SortableContext` per sectioned column, a sections-container
+   droppable (`<ctx>:sections:<column>`), kind-filtered collision detection, keyboard targets for sections,
+   `sectionPreview` for cross-column moves, drop → `onMoveSection`, cancel, announcements, overlay copy, open state
+   carried over.
+4. Section card variant classes; plain sections render as before.
+5. Tests: keyboard reorder and cross-column move, refusing column (`acceptsSection`, flat column, read-only), pointer
+   drag by the handle, announcements (default and app texts), cancel, card drags in movable sections unchanged,
+   variant classes, `applyBoardSectionMove`.
+6. README/CHANGELOG `## Unreleased`, docs in the component comments.
+
+## Decisions (auto)
+
+- `sectionsMovable` on a column means both "its sections move" and "it takes sections"; `acceptsSection` narrows it.
+  A flat column (no `sections`) refuses sections: the issue allows "simply the column", but turning loose cards into
+  sections is the app's decision.
+- The handle shares the board's sensors (mouse hold in `row` mode, distance in `handle` mode, touch hold): dnd-kit
+  6.3.1 cannot set a constraint per activator.
+- Only the board-level `sectionVariant` and the per-section `variant` (section wins); no new layout props.
+- No gallery case: plain boards keep their slots and baselines; the card look is checked on the artifact render.
+
+## Phases
+
+1. Types, messages, `applyBoardSectionMove`, section variant.
+2. Section drag (pointer, keyboard, preview, announcements, overlay).
+3. Tests, docs, CHANGELOG.
+
+## Acceptance
+
+- `npx vitest run themes/theme-notion` green, branch coverage of the package >= 90 %.
+- `npm run typecheck`, `npm run lint` (incl. language), `npm run build -w @softure-ai/theme-notion` green.
+- Existing Board tests pass unchanged; slot fixture unchanged.
+
+## Progress
+
+- [ ] Phase 1
+- [ ] Phase 2
+- [ ] Phase 3
