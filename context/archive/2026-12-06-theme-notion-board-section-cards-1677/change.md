@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-board-section-cards-1677
 title: "theme-notion: Board sections drawn as cards and dragged as a whole (issue #1677)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1677
 branch: claude/project-thread-annkj2
 created: 2026-12-06
 updated: 2026-12-06
+archived_at: 2026-12-06
 ---
 
 ## Intent
@@ -45,3 +46,11 @@ single cards, and the header holds no drag handle.
 ## Notes
 
 - frame skipped: the issue names the gap, the API and the acceptance; no product question.
+- Archived 2026-12-06: Board sections can be cards and move as a whole by pointer, touch and keyboard, with `onMoveSection` and `applyBoardSectionMove`.
+
+## Done
+
+- `BoardSectionData.variant` / `Board.sectionVariant` (`"card"`: bordered `bg-card` surface, inset cards).
+- `sectionsMovable`, `acceptsSection`, `onMoveSection`, a section handle (`sectionHandleLabel`, `sectionInstructions`),
+  section announcements, dashed slot and overlay copy; `applyBoardSectionMove`. Release: `@softure-ai/theme-notion`
+  (CHANGELOG `## Unreleased`).
