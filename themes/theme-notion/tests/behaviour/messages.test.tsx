@@ -271,6 +271,22 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       return document.getElementById(describedBy)?.textContent;
     },
   },
+  "board.sectionInstructions": {
+    render: (text) => (
+      <Board
+        label="Board"
+        columns={[{ id: "todo", label: "To do", sectionsMovable: true, sections: [{ id: "s", label: "S", header: "S", items: [] }] }]}
+        onMove={() => undefined}
+        onMoveSection={() => undefined}
+        renderCard={(id) => id}
+        {...(text === undefined ? {} : { sectionInstructions: text })}
+      />
+    ),
+    read: () => {
+      const describedBy = document.querySelector('[data-slot="board-section-handle"]')?.getAttribute("aria-describedby") ?? "";
+      return document.getElementById(describedBy)?.textContent;
+    },
+  },
   "board.empty": {
     render: (text) => (
       <Board label="Board" columns={[{ id: "todo", label: "To do", items: [] }]} onMove={() => undefined} renderCard={(id) => id} emptyText={text} />
@@ -436,7 +452,7 @@ function readMessage(path: string): string {
 
 const MESSAGE_PATHS = Object.entries(notionMessages.en).flatMap(([group, texts]) => Object.keys(texts).map((key) => `${group}.${key}`));
 // Checked elsewhere: the phone sheet's copy where a phone is stubbed (tests/behaviour/sidebar.test.tsx), the drag
-// announcements during a keyboard drag (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
+// announcements during a keyboard drag and a section handle's name (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
 // number filled in (tests/notion/FileInput.test.tsx), the texts of a loaded or broken document
 // (tests/notion/Document.test.tsx), the word after a copy (tests/notion/CopyButton.test.tsx), an external link's hint
 // with its destination filled in (tests/notion/ExternalLink.test.tsx).
@@ -460,6 +476,11 @@ const CHECKED_ELSEWHERE = new Set([
   "board.pickedUpInSection",
   "board.movedInSection",
   "board.droppedInSection",
+  "board.sectionHandle",
+  "board.sectionPickedUp",
+  "board.sectionMoved",
+  "board.sectionDropped",
+  "board.sectionCancelled",
   "sortable.pickedUp",
   "sortable.moved",
   "sortable.dropped",

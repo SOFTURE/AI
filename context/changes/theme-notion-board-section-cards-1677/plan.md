@@ -42,6 +42,8 @@
 
 ## Progress
 
-- [ ] Phase 1
-- [ ] Phase 2
-- [ ] Phase 3
+- [x] Phase 1-3 (one commit, the phases share `Board.tsx`): types, messages (`sectionInstructions`, `sectionHandle`,
+      four section announcements), `applyBoardSectionMove`, card variant, section drag (kind-filtered collision,
+      keyboard targets, `sectionPreview`, overlay copy, fold carried over), README section and CHANGELOG `## Unreleased`.
+      `tests/notion/Board.test.tsx` 63 tests (16 new); `npm run test:coverage` (theme-notion) 1730 of 1730, branches
+      91.07 % (gate 90 %); `npm run typecheck` and `npm run build` green.

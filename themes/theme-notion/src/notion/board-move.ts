@@ -64,3 +64,34 @@ export function applyBoardColumnsMove<T extends BoardMovableColumn>(columns: rea
     return { ...column, sections };
   });
 }
+
+// A section's move on a `Board`: from one sectioned column and place to another (or the same) column and place.
+// `fromIndex` and `toIndex` count among the column's sections; `toIndex` is the section's index once it has moved.
+export interface BoardSectionMove {
+  readonly id: string;
+  readonly fromColumn: string;
+  readonly toColumn: string;
+  readonly fromIndex: number;
+  readonly toIndex: number;
+}
+
+// The shape `applyBoardSectionMove` reads: a column with sections; a column of cards takes no section.
+export interface BoardSectionColumn<S extends { readonly id: string } = { readonly id: string }> {
+  readonly id: string;
+  readonly sections?: readonly S[];
+}
+
+// The columns after a section's move, as new objects; the input is not changed. A move whose section is not where it
+// says, or whose target column holds no sections, returns the columns unchanged.
+export function applyBoardSectionMove<T extends BoardSectionColumn>(columns: readonly T[], move: BoardSectionMove): T[] {
+  const from = columns.find((column) => column.id === move.fromColumn)?.sections;
+  const to = columns.find((column) => column.id === move.toColumn)?.sections;
+  const section = from?.[move.fromIndex];
+  if (!from || !to || section?.id !== move.id) return [...columns];
+  return columns.map((column) => {
+    if (column.id !== move.fromColumn && column.id !== move.toColumn) return column;
+    const sections = (column.sections ?? []).filter((entry) => column.id !== move.fromColumn || entry !== section);
+    if (column.id === move.toColumn) sections.splice(Math.min(Math.max(move.toIndex, 0), sections.length), 0, section);
+    return { ...column, sections };
+  });
+}
