@@ -61,6 +61,13 @@ export const en = {
     pickedUpInSection: "Picked up {item} in {section}, {column}, position {position} of {total}.",
     movedInSection: "{item} moved to {section} in {column}, position {position} of {total}.",
     droppedInSection: "Dropped {item} in {section}, {column}, at position {position} of {total}.",
+    sectionInstructions:
+      "To pick up a section, press Space or Enter on its handle. Use the up and down arrow keys to move it among the column's sections and the left and right arrow keys to move it to another column, then press Space or Enter to drop it, or Escape to cancel.",
+    sectionHandle: "Move {section}",
+    sectionPickedUp: "Picked up section {section} in {column}, position {position} of {total}.",
+    sectionMoved: "Section {section} moved to {column}, position {position} of {total}.",
+    sectionDropped: "Dropped section {section} in {column} at position {position} of {total}.",
+    sectionCancelled: "Cancelled. Section {section} is back in {column}.",
     empty: "No cards",
   },
   upload: {

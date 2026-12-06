@@ -86,7 +86,7 @@ wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHead
 `Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarCollapseToggle collapseLabel expandLabel`, `SidebarRail label`, `Spinner aria-label`,
 `CommandDialog title description` (`title` also names its search field), `Command label` (the search field's
 name outside a `CommandDialog`; without it the field has none), `SortableList instructions announcements`, `SortableHandle label`,
-`Board instructions announcements emptyText`.
+`Board instructions announcements emptyText sectionHandleLabel sectionInstructions`.
 
 ## Rules, in short
 
@@ -167,8 +167,9 @@ stages with a state, below), `Timeline` (dated entries on a vertical rail, below
 `DatePicker` and `DateTimePicker` (a day, or a local date and time, picked from the theme's calendar, below),
 `Prose` (the text styles of a long read the app does not draw itself, such as Markdown rendered to HTML, below),
 `SortableList`, `SortableItem`, `SortableHandle` and `SortableActivator` (rows reordered by dragging, below),
-`Board` (a Kanban board whose cards move inside a column and between columns, in foldable sections too, with
-`applyBoardMove` and `applyBoardColumnsMove`, below),
+`Board` (a Kanban board whose cards move inside a column and between columns, in foldable sections too, whose
+sections can be cards and move as a whole, with `applyBoardMove`, `applyBoardColumnsMove` and `applyBoardSectionMove`,
+below),
 `List`, `ListItem` and `ListRow` (a list of rows, compact or roomy by the page's density, below),
 `ListEntry` (a list row with an identity and a right column, its state over its controls, below),
 `ExternalTextLink` and `GitHubIcon` (a text link that leaves the app, and the GitHub mark for forge links, below),
@@ -1329,6 +1330,31 @@ heading and count (a primary "Send these" button). `layout="fill"` shares the ro
 and right also skip a column the app hides with CSS (its own tabs on a phone). `data-slot="board-column-sections"`,
 `board-section` (with `data-section` and `data-open`), `board-section-header`, `board-section-toggle`,
 `board-section-title`, `board-section-list` and `board-column-header-slot` mark the parts.
+
+A section can be a card and move as a whole. `variant: "card"` on a section (or `sectionVariant="card"` on the board,
+which a section's own `variant` overrides) draws it as a bordered, rounded `bg-card` surface with its header and its
+cards slightly inset; folded, the card is its header. With `onMoveSection` on the board, a column with
+`sectionsMovable` gets a drag handle in each section's header (`SortableHandle` look, named by `sectionHandleLabel`,
+default `Move {section}`): the mouse drags a section by it (with the board's hold or distance), a long press lifts it
+on a touch screen, and the keyboard picks it up with Space or Enter, moves it with up and down among the column's
+sections and with left and right to the next column that takes it, at the same place or the column's end (Escape
+cancels). A column takes sections from another column when it has `sectionsMovable` and its `acceptsSection(id,
+fromColumn)` agrees (without it, every one); a column of cards and a read-only column take none and fade like a
+column refusing a card. While lifted, the section leaves a dashed slot of its own size and a copy follows the pointer.
+`onMoveSection({ id, fromColumn, toColumn, fromIndex, toIndex })` counts among the column's sections, and
+`applyBoardSectionMove(columns, move)` returns the columns after it without changing the input; the section keeps its
+fold in its new column. A screen reader hears `sectionPickedUp`, `sectionMoved`, `sectionDropped` and
+`sectionCancelled` (`{section}`, `{column}`, `{position}`, `{total}`), and the handle is described by
+`sectionInstructions`. Card drags inside sections work as before. `data-variant="card"` on `board-section`,
+`board-section-handle` and `board-section-overlay` mark the new parts.
+
+```tsx
+<Board label="Planning" columns={columns} sectionVariant="card"
+  onMove={(move) => setColumns((current) => applyBoardColumnsMove(current, move))}
+  onMoveSection={(move) => setColumns((current) => applyBoardSectionMove(current, move))}
+  renderCard={(id) => <Link href={`/items/${id}`}>{byId[id].name}</Link>} />
+// columns: [{ id: "backlog", label: t("backlog"), sectionsMovable: true, sections: [{ id, label, header, items }] }, …]
+```
 
 ```tsx
 <Board label="Planning" columns={[
