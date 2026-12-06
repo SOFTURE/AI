@@ -396,6 +396,8 @@ export function Board({
   const sectionDragRef = useRef(sectionDrag);
   sectionDragRef.current = sectionDrag;
   const sectionLanding = useRef<SectionLanding | null>(null);
+  // The pointer's last place, read when a section is over a column of cards.
+  const sectionPointer = useRef<Point | null>(null);
   const [sectionSlot, setSectionSlot] = useState<SectionSlot | null>(null);
   const sectionSlotRef = useRef(sectionSlot);
   sectionSlotRef.current = sectionSlot;
@@ -574,6 +576,7 @@ export function Board({
   const sectionsPrefix = prefixes.sections;
   const collisionDetection: CollisionDetection = useCallback(
     (allArgs) => {
+      sectionPointer.current = allArgs.pointerCoordinates;
       if (allArgs.pointerCoordinates === null && keyboardTarget.current !== null) return [{ id: keyboardTarget.current }];
       // A column that refuses what is lifted is no target, and a drop over it is cancelled, whatever the pointer passed.
       if (allArgs.pointerCoordinates !== null && isOverRefusingColumn.current(allArgs.pointerCoordinates)) return [];
@@ -588,13 +591,16 @@ export function Board({
         if (area === null) return lastOverId.current === null ? [] : [{ id: lastOverId.current }];
         const areaColumn = String(area).slice(sectionsPrefix.length);
         const keys = sectionOrderRef.current[areaColumn];
-        // Over a column of cards that takes the section: the closest of its cards, so the place follows the pointer.
+        // Over a column of cards that takes the section: the card closest to the pointer (not to the tall section),
+        // so the place follows the pointer.
         const cards = keys === undefined ? readItems(orderRef.current, readBoardListKey(areaColumn, undefined)) : [];
         const targets =
           keys === undefined
             ? allArgs.droppableContainers.filter((entry) => cards.includes(String(entry.id)))
             : containers.filter((entry) => keys.includes(String(entry.id).slice(sectionPrefix.length)));
-        const overId = (targets.length > 0 ? closestCenter({ ...allArgs, droppableContainers: targets })[0]?.id : undefined) ?? area;
+        const point = keys === undefined ? allArgs.pointerCoordinates : null;
+        const collisionRect = point ? { top: point.y, bottom: point.y, left: point.x, right: point.x, width: 0, height: 0 } : allArgs.collisionRect;
+        const overId = (targets.length > 0 ? closestCenter({ ...allArgs, collisionRect, droppableContainers: targets })[0]?.id : undefined) ?? area;
         lastOverId.current = overId;
         return [{ id: overId }];
       }
@@ -776,11 +782,12 @@ export function Board({
 
   // A section over a column of cards that takes it shows a slot between the cards where its cards would start; the
   // section itself stays in its own column meanwhile.
-  function handleSectionOverCards({ active, over }: DragOverEvent & { over: NonNullable<DragOverEvent["over"]> }, drag: SectionDrag, target: SectionTarget) {
+  function handleSectionOverCards(over: NonNullable<DragOverEvent["over"]>, drag: SectionDrag, target: SectionTarget) {
     if (!isAcceptingSection(target.column, drag)) return;
     const cards = readItems(orderRef.current, readBoardListKey(target.column, undefined));
-    const translated = active.rect.current.translated;
-    const isBelow = !drag.isKeyboard && translated !== null && translated.top > over.rect.top + over.rect.height / 2;
+    // Before or after the card by the pointer's height; a section is tall, so its own top would land it too early.
+    const pointer = sectionPointer.current;
+    const isBelow = !drag.isKeyboard && pointer !== null && pointer.y > over.rect.top + over.rect.height / 2;
     const index = target.card === undefined ? cards.length : cards.indexOf(target.card) + (isBelow ? 1 : 0);
     if (findSectionColumn(sectionOrderRef.current, drag.key) !== drag.fromColumn) {
       const start = toSectionOrder(columns);
@@ -800,7 +807,7 @@ export function Board({
     const overTarget = readSectionTarget(over.id);
     if (overTarget === undefined) return;
     if (columnsById.get(overTarget.column)?.sections === undefined) {
-      handleSectionOverCards({ ...event, over }, drag, overTarget);
+      handleSectionOverCards(over, drag, overTarget);
       return;
     }
     placeSectionSlot(null);
