@@ -1339,8 +1339,8 @@ default `Move {section}`): the mouse drags a section by it (with the board's hol
 on a touch screen, and the keyboard picks it up with Space or Enter, moves it with up and down among the column's
 sections and with left and right to the next column that takes it, at the same place or the column's end (Escape
 cancels). A column takes sections from another column when it has `sectionsMovable` and its `acceptsSection(id,
-fromColumn)` agrees (without it, every one); a column of cards and a read-only column take none and fade like a
-column refusing a card. While lifted, the section leaves a dashed slot of its own size and a copy follows the pointer.
+fromColumn)` agrees (without it, every one); a read-only column takes none and fades like a column refusing a card,
+and so does a column of cards unless it opts in. While lifted, the section leaves a dashed slot of its own size and a copy follows the pointer.
 `onMoveSection({ id, fromColumn, toColumn, fromIndex, toIndex })` counts among the column's sections, and
 `applyBoardSectionMove(columns, move)` returns the columns after it without changing the input; the section keeps its
 fold in its new column. A screen reader hears `sectionPickedUp`, `sectionMoved`, `sectionDropped` and
@@ -1354,6 +1354,20 @@ fold in its new column. A screen reader hears `sectionPickedUp`, `sectionMoved`,
   onMoveSection={(move) => setColumns((current) => applyBoardSectionMove(current, move))}
   renderCard={(id) => <Link href={`/items/${id}`}>{byId[id].name}</Link>} />
 // columns: [{ id: "backlog", label: t("backlog"), sectionsMovable: true, sections: [{ id, label, header, items }] }, …]
+```
+
+A column of cards can take a whole section, so a section's cards join an ordered list of cards (a queue ordered card
+by card across parents): `takesSections: true` on it, or an `acceptsSection(id, fromColumn)` on it, which also narrows
+which sections it takes. While a section is over that column, a dashed `board-section-slot` stands between its cards
+where the section's cards would start (in an empty column, in place of the empty text); the section itself stays in its
+own column until the drop. The keyboard's left and right reach the column at the same place or its end, up and down
+move the slot among its places, and the announcements count those places (the cards plus the slot). The drop calls
+`onMoveSection` with `toIndex` counted among the column's cards, and `applyBoardSectionMove` inserts the section's
+cards into the column's `items` there and removes the section from its column. Card drags into and out of that column
+work as before.
+
+```tsx
+// columns: [{ id: "backlog", label: t("backlog"), sectionsMovable: true, sections }, { id: "queue", label: t("queue"), takesSections: true, items: queue }]
 ```
 
 ```tsx

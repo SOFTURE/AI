@@ -27,6 +27,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight } from "lucide-react";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -76,9 +77,13 @@ interface BoardColumnBase {
   // The column is not rendered, and the keyboard skips it (an app showing one column at a time on a phone).
   readonly hidden?: boolean;
   // A column of sections whose sections move as a whole (with the board's `onMoveSection`) and which takes sections
-  // from other such columns. A column of cards takes no section.
+  // from other such columns.
   readonly sectionsMovable?: boolean;
-  // Whether a section from another column may land here; without it a column with movable sections takes every one.
+  // A column of cards that takes a whole section: the section's cards land among its cards as cards. Without it (or an
+  // `acceptsSection`) a column of cards takes no section.
+  readonly takesSections?: boolean;
+  // Whether a section from another column may land here; without it a column with movable sections, or a column of
+  // cards with `takesSections`, takes every one. On a column of cards it also opts the column in.
   readonly acceptsSection?: (id: string, fromColumn: string) => boolean;
 }
 
@@ -201,6 +206,19 @@ interface SectionLanding {
   readonly column: string;
   readonly index: number;
   readonly total: number;
+}
+
+// Where a lifted section would land in a column of cards: the index among its cards where the section's cards start.
+interface SectionSlot {
+  readonly column: string;
+  readonly index: number;
+}
+
+// What a lifted section is over: a section of a column, a column's area, or a card of a column of cards.
+interface SectionTarget {
+  readonly column: string;
+  readonly overKey?: string;
+  readonly card?: string;
 }
 
 // The board's sections: each sectioned column's id with its sections' list keys in order.
@@ -378,6 +396,11 @@ export function Board({
   const sectionDragRef = useRef(sectionDrag);
   sectionDragRef.current = sectionDrag;
   const sectionLanding = useRef<SectionLanding | null>(null);
+  // The pointer's last place, read when a section is over a column of cards.
+  const sectionPointer = useRef<Point | null>(null);
+  const [sectionSlot, setSectionSlot] = useState<SectionSlot | null>(null);
+  const sectionSlotRef = useRef(sectionSlot);
+  sectionSlotRef.current = sectionSlot;
   const overHeaderRef = useRef(overHeader);
   overHeaderRef.current = overHeader;
   const columnNodes = useRef(new Map<string, HTMLElement>());
@@ -421,12 +444,18 @@ export function Board({
     return onMoveSection !== undefined && !disabled && column.disabled !== true && column.sectionsMovable === true && column.sections !== undefined;
   }
 
-  // A column takes the lifted section when it is the section's own column, or its sections move and `acceptsSection`
-  // agrees; a column of cards takes none.
+  // Whether a column of cards takes sections: the board moves sections and the column opts in.
+  function isTakingSections(column: BoardColumnData): boolean {
+    const isOptedIn = column.takesSections === true || column.acceptsSection !== undefined;
+    return onMoveSection !== undefined && !disabled && column.disabled !== true && column.sections === undefined && isOptedIn;
+  }
+
+  // A column takes the lifted section when it is the section's own column, or its sections move (or, as a column of
+  // cards, it takes sections) and `acceptsSection` agrees.
   function isAcceptingSection(columnId: string, drag: SectionDrag | null): boolean {
     if (!drag || columnId === drag.fromColumn) return true;
     const column = columnsById.get(columnId);
-    if (!column || !isMovingSections(column)) return false;
+    if (!column || !(isMovingSections(column) || isTakingSections(column))) return false;
     return column.acceptsSection ? column.acceptsSection(drag.id, drag.fromColumn) : true;
   }
 
@@ -494,8 +523,11 @@ export function Board({
   }
 
   // A lifted section moves over the column's sections: up and down to the neighbouring section, left and right to the
-  // next shown column that takes it, at the same place or its end.
+  // next shown column that takes it, at the same place or its end. In a column of cards it moves over the places
+  // between the cards.
   function findSectionKeyboardTarget(code: string, key: string, overId: UniqueIdentifier | undefined): UniqueIdentifier | null {
+    const slot = sectionSlotRef.current;
+    if (slot) return findSlotKeyboardTarget(code, slot);
     const current = sectionOrderRef.current;
     const column = findSectionColumn(current, key) ?? "";
     const keys = current[column] ?? [];
@@ -505,13 +537,30 @@ export function Board({
       const next = keys[position + (code === KEY_DOWN ? 1 : -1)];
       return next === undefined ? null : `${prefixes.section}${next}`;
     }
+    return findSectionColumnTarget(code, column, position);
+  }
+
+  // In a column of cards a place is the card it stands before, or the column's area for its end.
+  function findSlotKeyboardTarget(code: string, slot: SectionSlot): UniqueIdentifier | null {
+    if (code !== KEY_DOWN && code !== KEY_UP) return findSectionColumnTarget(code, slot.column, slot.index);
+    const cards = readItems(orderRef.current, readBoardListKey(slot.column, undefined));
+    const next = slot.index + (code === KEY_DOWN ? 1 : -1);
+    if (next < 0 || next > cards.length) return null;
+    return cards[next] ?? `${prefixes.sections}${slot.column}`;
+  }
+
+  // The next shown column to the left or right that takes the lifted section, at the same place or its end.
+  function findSectionColumnTarget(code: string, column: string, position: number): UniqueIdentifier | null {
+    const current = sectionOrderRef.current;
     const ids = columns.map((entry) => entry.id);
     const step = code === KEY_RIGHT ? 1 : -1;
     for (let index = ids.indexOf(column) + step; index >= 0 && index < ids.length; index += step) {
       const candidate = ids[index] ?? "";
       if (!isAcceptingSection(candidate, sectionDragRef.current) || !isShown(columnNodes.current.get(candidate))) continue;
-      const next = (current[candidate] ?? [])[position];
-      return next === undefined ? `${prefixes.sections}${candidate}` : `${prefixes.section}${next}`;
+      const keys = current[candidate];
+      const next = keys === undefined ? readItems(orderRef.current, readBoardListKey(candidate, undefined))[position] : keys[position];
+      if (next === undefined) return `${prefixes.sections}${candidate}`;
+      return keys === undefined ? next : `${prefixes.section}${next}`;
     }
     return null;
   }
@@ -527,6 +576,7 @@ export function Board({
   const sectionsPrefix = prefixes.sections;
   const collisionDetection: CollisionDetection = useCallback(
     (allArgs) => {
+      sectionPointer.current = allArgs.pointerCoordinates;
       if (allArgs.pointerCoordinates === null && keyboardTarget.current !== null) return [{ id: keyboardTarget.current }];
       // A column that refuses what is lifted is no target, and a drop over it is cancelled, whatever the pointer passed.
       if (allArgs.pointerCoordinates !== null && isOverRefusingColumn.current(allArgs.pointerCoordinates)) return [];
@@ -539,9 +589,18 @@ export function Board({
         const areaHits = pointerWithin({ ...allArgs, droppableContainers: areas });
         const area = getFirstCollision(areaHits.length > 0 ? areaHits : rectIntersection({ ...allArgs, droppableContainers: areas }), "id");
         if (area === null) return lastOverId.current === null ? [] : [{ id: lastOverId.current }];
-        const keys = sectionOrderRef.current[String(area).slice(sectionsPrefix.length)] ?? [];
-        const sections = containers.filter((entry) => keys.includes(String(entry.id).slice(sectionPrefix.length)));
-        const overId = (sections.length > 0 ? closestCenter({ ...allArgs, droppableContainers: sections })[0]?.id : undefined) ?? area;
+        const areaColumn = String(area).slice(sectionsPrefix.length);
+        const keys = sectionOrderRef.current[areaColumn];
+        // Over a column of cards that takes the section: the card closest to the pointer (not to the tall section),
+        // so the place follows the pointer.
+        const cards = keys === undefined ? readItems(orderRef.current, readBoardListKey(areaColumn, undefined)) : [];
+        const targets =
+          keys === undefined
+            ? allArgs.droppableContainers.filter((entry) => cards.includes(String(entry.id)))
+            : containers.filter((entry) => keys.includes(String(entry.id).slice(sectionPrefix.length)));
+        const point = keys === undefined ? allArgs.pointerCoordinates : null;
+        const collisionRect = point ? { top: point.y, bottom: point.y, left: point.x, right: point.x, width: 0, height: 0 } : allArgs.collisionRect;
+        const overId = (targets.length > 0 ? closestCenter({ ...allArgs, collisionRect, droppableContainers: targets })[0]?.id : undefined) ?? area;
         lastOverId.current = overId;
         return [{ id: overId }];
       }
@@ -701,16 +760,62 @@ export function Board({
     onDragStart?.(id);
   }
 
-  // A section over another column moves into that column's preview at the place it is over; inside its own column
-  // the sortable strategy shows the place.
-  function handleSectionDragOver({ active, over }: DragOverEvent) {
+  // What a lifted section is over: a section, a column's area, or a card of a column of cards.
+  function readSectionTarget(overId: UniqueIdentifier): SectionTarget | undefined {
+    const overKey = readSectionKey(overId);
+    if (overKey !== undefined) {
+      const column = findSectionColumn(sectionOrderRef.current, overKey);
+      return column === undefined ? undefined : { column, overKey };
+    }
+    const value = String(overId);
+    if (value.startsWith(prefixes.sections)) return { column: value.slice(prefixes.sections.length) };
+    const list = findList(orderRef.current, value);
+    return list === undefined ? undefined : { column: readColumnOfList(list), card: value };
+  }
+
+  function placeSectionSlot(slot: SectionSlot | null) {
+    const current = sectionSlotRef.current;
+    if (current?.column === slot?.column && current?.index === slot?.index) return;
+    sectionSlotRef.current = slot;
+    setSectionSlot(slot);
+  }
+
+  // A section over a column of cards that takes it shows a slot between the cards where its cards would start; the
+  // section itself stays in its own column meanwhile.
+  function handleSectionOverCards(over: NonNullable<DragOverEvent["over"]>, drag: SectionDrag, target: SectionTarget) {
+    if (!isAcceptingSection(target.column, drag)) return;
+    const cards = readItems(orderRef.current, readBoardListKey(target.column, undefined));
+    // Before or after the card by the pointer's height; a section is tall, so its own top would land it too early.
+    const pointer = sectionPointer.current;
+    const isBelow = !drag.isKeyboard && pointer !== null && pointer.y > over.rect.top + over.rect.height / 2;
+    const index = target.card === undefined ? cards.length : cards.indexOf(target.card) + (isBelow ? 1 : 0);
+    if (findSectionColumn(sectionOrderRef.current, drag.key) !== drag.fromColumn) {
+      const start = toSectionOrder(columns);
+      sectionOrderRef.current = start;
+      setSectionPreview(start);
+    }
+    sectionLanding.current = { column: target.column, index, total: cards.length + 1 };
+    placeSectionSlot({ column: target.column, index });
+  }
+
+  // A section over another column of sections moves into that column's preview at the place it is over; inside its own
+  // column the sortable strategy shows the place.
+  function handleSectionDragOver(event: DragOverEvent) {
+    const { active, over } = event;
     const drag = sectionDragRef.current;
     if (!over || !drag) return;
+    const overTarget = readSectionTarget(over.id);
+    if (overTarget === undefined) return;
+    if (columnsById.get(overTarget.column)?.sections === undefined) {
+      handleSectionOverCards(over, drag, overTarget);
+      return;
+    }
+    placeSectionSlot(null);
     const current = sectionOrderRef.current;
-    const overKey = readSectionKey(over.id);
+    const overKey = overTarget.overKey;
     const fromColumn = findSectionColumn(current, drag.key);
-    const toColumn = overKey === undefined ? String(over.id).slice(prefixes.sections.length) : findSectionColumn(current, overKey);
-    if (fromColumn === undefined || toColumn === undefined) return;
+    const toColumn = overTarget.column;
+    if (fromColumn === undefined) return;
     const target = current[toColumn] ?? [];
     if (fromColumn === toColumn) {
       sectionLanding.current = { column: toColumn, index: overKey === undefined ? target.indexOf(drag.key) : target.indexOf(overKey), total: target.length };
@@ -784,6 +889,8 @@ export function Board({
     setSectionPreview(null);
     setSectionDrag(null);
     sectionDragRef.current = null;
+    setSectionSlot(null);
+    sectionSlotRef.current = null;
     sectionLanding.current = null;
     lightHeader(null);
     originRef.current = null;
@@ -848,15 +955,22 @@ export function Board({
   }
 
   function handleSectionDragEnd(event: DragEndEvent, drag: SectionDrag) {
-    const place = readSectionDrop(event, drag);
+    const slot = sectionSlotRef.current;
+    const place = slot
+      ? { ...slot, total: readItems(orderRef.current, readBoardListKey(slot.column, undefined)).length + 1 }
+      : readSectionDrop(event, drag);
     const isMoved =
-      event.over !== null && isAcceptingSection(place.column, drag) && (place.column !== drag.fromColumn || place.index !== drag.fromIndex);
+      event.over !== null && isAcceptingSection(place.column, drag) && (slot !== null || place.column !== drag.fromColumn || place.index !== drag.fromIndex);
     const move: BoardSectionMove | null = isMoved
       ? { id: drag.id, fromColumn: drag.fromColumn, toColumn: place.column, fromIndex: drag.fromIndex, toIndex: place.index }
       : null;
     dropAnnouncement.current = event.over ? formatSectionLanding(copy.sectionDropped, drag.key, move ? place : readSectionOrigin()) : announceSectionCancel(drag);
     resetDrag();
     if (!move) return;
+    if (slot) {
+      onMoveSection?.(move);
+      return;
+    }
     // The section keeps its fold in its new column.
     const toKey = readBoardListKey(move.toColumn, move.id);
     setOpenState((current) => (drag.key in current ? { ...current, [toKey]: current[drag.key] ?? false } : current));
@@ -935,6 +1049,8 @@ export function Board({
                     : undefined
                 }
                 isSectionDragging={sectionDrag !== null}
+                takesSections={isTakingSections(column)}
+                sectionSlot={sectionSlot?.column === column.id ? sectionSlot.index : undefined}
                 sectionVariant={sectionVariant}
                 overHeader={overHeader}
                 onToggle={toggleList}
@@ -1047,6 +1163,9 @@ interface BoardColumnViewProps {
   readonly prefixes: Prefixes;
   readonly sectionMoves: SectionMoves | undefined;
   readonly isSectionDragging: boolean;
+  // A column of cards that takes sections, and the place a lifted section's slot stands in it.
+  readonly takesSections: boolean;
+  readonly sectionSlot: number | undefined;
   readonly sectionVariant: BoardSectionVariant;
   readonly overHeader: string | null;
   readonly onToggle: (list: BoardList) => void;
@@ -1070,6 +1189,8 @@ function BoardColumnView({
   prefixes,
   sectionMoves,
   isSectionDragging,
+  takesSections,
+  sectionSlot,
   sectionVariant,
   overHeader,
   onToggle,
@@ -1091,7 +1212,7 @@ function BoardColumnView({
   const sectionsArea = useDroppable({
     id: `${prefixes.sections}${column.id}`,
     data: { kind: "sections" },
-    disabled: column.sections === undefined || !isAccepting || !isSectionDragging,
+    disabled: (column.sections === undefined && !takesSections) || !isAccepting || !isSectionDragging,
   });
   const setColumnRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -1100,8 +1221,9 @@ function BoardColumnView({
     },
     [nodeRef, sectionsArea.setNodeRef],
   );
-  // While a section is lifted, no card takes a drop; the column's own acceptance is then the section's.
-  const shared = { column: column.id, isAccepting: isAccepting && !isSectionDragging, list, emptyText, renderCard, cardClassName };
+  // While a section is lifted, no card takes a drop; the column's own acceptance is then the section's. A column of
+  // cards that takes the section keeps its cards as targets, so the section's place follows them.
+  const shared = { column: column.id, isAccepting: isAccepting && (!isSectionDragging || takesSections), list, emptyText, renderCard, cardClassName };
   return (
     <div
       ref={setColumnRef}
@@ -1150,6 +1272,7 @@ function BoardColumnView({
             droppableId={`${prefixes.list}${entry.key}`}
             slot="board-column-list"
             name={{ "aria-labelledby": headingId }}
+            slotIndex={sectionSlot}
             {...shared}
           />
         ))
@@ -1167,6 +1290,8 @@ interface BoardListViewProps {
   readonly id?: string;
   // Inside a card section the cards sit slightly inset from its border.
   readonly inset?: boolean;
+  // Where a lifted section's dashed slot stands among the cards.
+  readonly slotIndex?: number | undefined;
   readonly column: string;
   readonly isAccepting: boolean;
   readonly list: ListBehaviour;
@@ -1176,18 +1301,23 @@ interface BoardListViewProps {
 }
 
 // The cards of one list (a column or an open section): a droppable sortable list.
-function BoardListView({ items, droppableId, slot, name, id, inset = false, column, isAccepting, list, emptyText, renderCard, cardClassName }: BoardListViewProps) {
+function BoardListView({ items, droppableId, slot, name, id, inset = false, slotIndex, column, isAccepting, list, emptyText, renderCard, cardClassName }: BoardListViewProps) {
   const { setNodeRef } = useDroppable({ id: droppableId, data: { column }, disabled: !isAccepting });
+  const sectionSlot = <li aria-hidden="true" data-slot="board-section-slot" className="min-h-12 rounded-lg border border-dashed border-border" />;
   return (
     <SortableContext id={droppableId} items={[...items]} strategy={verticalListSortingStrategy}>
       <SortableListContext.Provider value={list}>
         <ul ref={setNodeRef} id={id} {...name} data-slot={slot} className={cn(slot === "board-column-list" ? "flex min-h-12 flex-col gap-1.5" : "flex min-h-8 flex-col gap-1.5", inset && "px-1 pb-1")}>
-          {items.map((card) => (
-            <BoardCard key={card} id={card} column={column} isAccepting={isAccepting} className={cardClassName}>
-              {renderCard(card, column)}
-            </BoardCard>
+          {items.map((card, index) => (
+            <Fragment key={card}>
+              {index === slotIndex ? sectionSlot : null}
+              <BoardCard id={card} column={column} isAccepting={isAccepting} className={cardClassName}>
+                {renderCard(card, column)}
+              </BoardCard>
+            </Fragment>
           ))}
-          {items.length === 0 ? (
+          {slotIndex !== undefined && slotIndex >= items.length ? sectionSlot : null}
+          {items.length === 0 && slotIndex === undefined ? (
             <li data-slot="board-column-empty" className="px-1.5 py-2 text-small text-muted-foreground">
               {emptyText}
             </li>
@@ -1216,7 +1346,7 @@ function BoardSectionsArea({ id, sortableIds, headingId, children }: BoardSectio
   );
 }
 
-interface BoardSectionViewProps extends Omit<BoardListViewProps, "items" | "droppableId" | "slot" | "name" | "id" | "inset"> {
+interface BoardSectionViewProps extends Omit<BoardListViewProps, "items" | "droppableId" | "slot" | "name" | "id" | "inset" | "slotIndex"> {
   readonly entry: ColumnList;
   readonly listDroppableId: string;
   readonly headerDroppableId: string;
