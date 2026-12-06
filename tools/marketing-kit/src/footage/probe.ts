@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { FootageClip } from "./film.js";
 import { runProcess } from "./process.js";
+import { readFootageRecording, type FootageRecording } from "./recording.js";
 
 /**
  * What ffprobe says about a clip, reduced to what the footage pipeline needs: its length, its picture as it is
@@ -28,6 +29,8 @@ export interface FootageProbe {
   colorTransfer: string | null;
   hdr: HdrKind | null;
   hasAudio: boolean;
+  /** When and where the clip was shot, from the container's tags (`readFootageRecording`); set by `readFootageProbe`. */
+  recording?: FootageRecording;
 }
 
 export type ProbeResult = { ok: true; probe: FootageProbe } | { ok: false; error: string };
@@ -97,6 +100,7 @@ export function readFootageProbe(json: unknown): ProbeResult {
       colorTransfer: video.color_transfer ?? null,
       hdr: readHdr(video),
       hasAudio: streams.some((stream) => stream.codec_type === "audio"),
+      recording: readFootageRecording(json),
     },
   };
 }

@@ -4,6 +4,24 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.52.0
+
+- **The probe reads when and where a clip was shot.** `readFootageProbe` (and so `probeFile`) now sets
+  `probe.recording` from the container's tags (`readFootageRecording`): the recording time with the local offset an
+  iPhone writes (`com.apple.quicktime.creationdate`, `shotAt: "2025-12-10T04:12:33+07:00"`), else `creation_time` in
+  UTC; the position from `com.apple.quicktime.location.ISO6709` or Android's `location` (latitude, longitude,
+  altitude); the device's make and model. Missing or odd tags read as null and never fail a probe; a camera clock
+  before 1990 and a 0,0 position read as unknown. Read the original upload: ffmpeg drops the Apple tags when it
+  remuxes. New exports: `readFootageRecording`, `parseRecordingTime`, `parseIso6709` and their types; `FootageProbe`
+  gains the optional `recording`.
+- **A place lookup names a position.** `createPlaceLookup({ reverseGeocode })` caches by position rounded to three
+  decimals (about 110 m), shares one request among lookups of one spot in flight and sends requests one at a time at
+  least a second apart; found places and known misses are cached, failures are not. `createNominatimGeocoder({
+  userAgent, language })` asks OpenStreetMap Nominatim's `/reverse` within its usage policy and `readNominatimPlace`
+  turns its answer into a `PlaceName` (`label` "locality, name", `country`, `countryCode`). New exports:
+  `createPlaceLookup`, `createMemoryPlaceCache`, `createNominatimGeocoder`, `readNominatimPlace`, `getPlaceKey` and
+  their types.
+
 ## 0.51.3
 
 - **A cut between two film frames renders and drafts on the same frames.** The render's composition now changes the
