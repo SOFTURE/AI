@@ -24,3 +24,5 @@
 - Minor release: a new export, no dependent range to break.
 
 ## Progress
+- [x] Phase 1: kept state reader and 400-day cookie (TDD) (35eda5f; red first: 10 of 10 new tests failed on missing exports; after: `npx vitest run themes/theme-notion` 81 files, 1723 tests green; typecheck, ESLint and language gate pass)
+- [x] Phase 2: SidebarCollapseToggle (TDD) (35eda5f; message-layer cases for `sidebar.collapse` / `sidebar.expand`, gallery `Sidebar[collapsible=icon]` with the toggle, parity fixture and two desktop baselines updated; `npm run test:visual` 256 passed with Chromium 1243; `npm run build` passes)

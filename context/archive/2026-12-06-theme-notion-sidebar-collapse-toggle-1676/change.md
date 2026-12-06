@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-sidebar-collapse-toggle-1676
 title: "theme-notion: sidebar collapse toggle and a server reader of the kept sidebar state (issue #1676)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1676
 branch: claude/project-thread-jmqoqk
 created: 2026-12-06
 updated: 2026-12-06
+archived_at: 2026-12-06
 ---
 
 ## Intent
@@ -30,3 +31,10 @@ adopting apps carry a local copy of both; one writes its own 400-day cookie.
 
 ## Notes
 - frame skipped: the issue names the gap, the evidence from two apps and the API.
+- Archived 2026-12-06: `SidebarCollapseToggle`, `SIDEBAR_STATE_COOKIE`, `SIDEBAR_STATE_MAX_AGE` (400 days) and
+  `readSidebarDefaultOpen`, with tests, gallery case, README and CHANGELOG.
+
+## Done
+`@softure-ai/theme-notion` ships `SidebarCollapseToggle` for the top of the desktop menu and exports the kept state's
+cookie name and `readSidebarDefaultOpen`, so an app renders the menu folded or open on the first server render and
+drops its local toggle and cookie; the choice is kept for 400 days.
