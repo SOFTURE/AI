@@ -886,16 +886,156 @@ describe("Board section cards and moves", () => {
   });
 });
 
+const QUEUED: readonly BoardColumnData[] = [
+  {
+    id: "backlog",
+    label: "Backlog",
+    sectionsMovable: true,
+    sections: [
+      { id: "s1", label: "Plan one", header: <span>Plan one</span>, items: ["a", "b"], isOpenInitially: true },
+      { id: "s2", label: "Plan two", header: <span>Plan two</span>, items: ["c"] },
+    ],
+  },
+  { id: "queue", label: "Queue", takesSections: true, items: ["x", "y"] },
+  { id: "flat", label: "Flat", items: ["z"] },
+];
+
+function readSlot(): { column: string; index: number } | null {
+  const slot = document.querySelector<HTMLElement>('[data-slot="board-section-slot"]');
+  const column = slot?.closest<HTMLElement>('[data-slot="board-column"]');
+  if (!slot?.parentElement || !column) return null;
+  return { column: column.dataset["column"] ?? "", index: [...slot.parentElement.children].indexOf(slot) };
+}
+
+describe("Board section into a column of cards", () => {
+  it("moves a section from the keyboard into a column of cards between its cards, announcing its places", async () => {
+    const { onMoveSection, onMove } = renderMovable({ columns: QUEUED });
+    await pressKey(getHandle("s1"), "Space");
+    expect(readRefusing()).toEqual(["flat"]);
+
+    await pressKey(getHandle("s1"), "ArrowRight");
+    expect(readSlot()).toEqual({ column: "queue", index: 0 });
+    expect(readSections()["backlog"]).toEqual(["s1", "s2"]);
+    expect(getLiveRegionText()).toContain("Section Plan one moved to Queue, position 1 of 3.");
+
+    await pressKeys(() => getHandle("s1"), ["ArrowDown", "ArrowDown", "ArrowDown"]);
+    expect(readSlot()).toEqual({ column: "queue", index: 2 });
+    expect(getLiveRegionText()).toContain("Section Plan one moved to Queue, position 3 of 3.");
+    await pressKeys(() => getHandle("s1"), ["ArrowUp", "Space"]);
+
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s1", fromColumn: "backlog", toColumn: "queue", fromIndex: 0, toIndex: 1 }]]);
+    expect(onMove).not.toHaveBeenCalled();
+    expect(getLiveRegionText()).toContain("Dropped section Plan one in Queue at position 2 of 3.");
+    expect([readSlot(), readRefusing()]).toEqual([null, []]);
+  });
+
+  it("lands the section's cards as cards when the app applies the move", async () => {
+    const onMoveSection = vi.fn<(move: BoardSectionMove) => void>();
+    render(<StatefulSectionBoard initial={QUEUED} onMoveSection={onMoveSection} />);
+    await pressKeys(() => getHandle("s1"), ["Space", "ArrowRight", "ArrowDown", "Space"]);
+
+    expect(readSections()).toEqual({ backlog: ["s2"], queue: [], flat: [] });
+    expect(readColumns()["queue"]).toEqual(["x", "a", "b", "y"]);
+  });
+
+  it("takes a section into an empty column of cards in place of its empty text", async () => {
+    const columns = QUEUED.map((column): BoardColumnData => (column.id === "queue" ? { id: "queue", label: "Queue", takesSections: true, items: [] } : column));
+    const { onMoveSection } = renderMovable({ columns });
+    await pressKeys(() => getHandle("s2"), ["Space", "ArrowRight"]);
+
+    expect(readSlot()).toEqual({ column: "queue", index: 0 });
+    expect(document.querySelector('[data-column="queue"] [data-slot="board-column-empty"]')).toBeNull();
+    expect(getLiveRegionText()).toContain("Section Plan two moved to Queue, position 1 of 1.");
+    await pressKey(getHandle("s2"), "Space");
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s2", fromColumn: "backlog", toColumn: "queue", fromIndex: 1, toIndex: 0 }]]);
+  });
+
+  it("takes the section out of a column of sections it passed on its way to a column of cards", async () => {
+    const next: BoardColumnData = { id: "next", label: "Next", sectionsMovable: true, sections: [{ id: "s3", label: "Plan three", header: "Plan three", items: ["d"] }] };
+    const { onMoveSection } = renderMovable({ columns: [QUEUED[0], next, ...QUEUED.slice(1)].filter((column) => column !== undefined) });
+    await pressKeys(() => getHandle("s1"), ["Space", "ArrowRight"]);
+    expect(readSections()["next"]).toEqual(["s1", "s3"]);
+
+    await pressKey(getHandle("s1"), "ArrowRight");
+    expect([readSections()["backlog"], readSections()["next"], readSlot()]).toEqual([["s1", "s2"], ["s3"], { column: "queue", index: 0 }]);
+    await pressKey(getHandle("s1"), "Space");
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s1", fromColumn: "backlog", toColumn: "queue", fromIndex: 0, toIndex: 0 }]]);
+  });
+
+  it("goes back to a column of sections from a column of cards and drops there as before", async () => {
+    const { onMoveSection } = renderMovable({ columns: QUEUED });
+    await pressKeys(() => getHandle("s1"), ["Space", "ArrowRight", "ArrowLeft"]);
+
+    expect([readSlot(), readSections()["backlog"]]).toEqual([null, ["s1", "s2"]]);
+    await pressKeys(() => getHandle("s1"), ["ArrowDown", "Space"]);
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s1", fromColumn: "backlog", toColumn: "backlog", fromIndex: 0, toIndex: 1 }]]);
+  });
+
+  it("opts a column of cards in by its acceptsSection, which also narrows it", async () => {
+    const acceptsSection = vi.fn((id: string) => id === "s2");
+    const columns = QUEUED.map((column) => (column.id === "flat" ? { ...column, acceptsSection } : column.id === "queue" ? { ...column, takesSections: false } : column));
+    const { onMoveSection } = renderMovable({ columns });
+    await pressKeys(() => getHandle("s1"), ["Space", "ArrowRight"]);
+    expect([readRefusing(), readSlot()]).toEqual([["queue", "flat"], null]);
+    await pressKeys(() => getHandle("s1"), ["Escape"]);
+
+    await pressKeys(() => getHandle("s2"), ["Space", "ArrowRight", "Space"]);
+    expect(acceptsSection).toHaveBeenCalledWith("s2", "backlog");
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s2", fromColumn: "backlog", toColumn: "flat", fromIndex: 1, toIndex: 1 }]]);
+  });
+
+  it("moves a section into a column of cards by the mouse, showing the slot there", async () => {
+    const { onMoveSection } = renderMovable({ columns: QUEUED });
+    await holdMouse(getHandle("s1"), 10, SECTION_TOP + 10);
+    await moveMouse(COLUMN_WIDTH + 10, HEADER_HEIGHT + 10);
+    await moveMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+
+    expect(readSlot()?.column).toBe("queue");
+    expect(document.querySelector('[data-slot="board-section-overlay"]')?.textContent).toBe("Plan oneab");
+    await releaseMouse(COLUMN_WIDTH + 12, HEADER_HEIGHT + 12);
+
+    expect(onMoveSection.mock.calls).toHaveLength(1);
+    expect(onMoveSection.mock.calls[0]?.[0]).toMatchObject({ id: "s1", fromColumn: "backlog", toColumn: "queue", fromIndex: 0 });
+    expect(readSlot()).toBeNull();
+  });
+
+  it("keeps card drags into and out of a column that takes sections as they were", async () => {
+    const { onMove, onMoveSection } = renderMovable({ columns: QUEUED });
+    await pressKeys(() => getCard("x"), ["Space", "ArrowLeft", "Space"]);
+
+    expect(onMove.mock.calls).toEqual([[{ id: "x", fromColumn: "queue", toColumn: "backlog", fromIndex: 0, toIndex: 0, toSection: "s1" }]]);
+    expect(onMoveSection).not.toHaveBeenCalled();
+  });
+});
+
 describe("applyBoardSectionMove", () => {
   const columns = [
     { id: "a", sections: [{ id: "s1" }, { id: "s2" }] },
     { id: "b", sections: [{ id: "s3" }] },
     { id: "c", items: ["x"] },
+    { id: "d" },
   ];
+
+  it("inserts a section's cards into a column of cards at its index and removes the section", () => {
+    const withCards = [
+      { id: "a", sections: [{ id: "s1", items: ["p", "q"] }, { id: "s2", items: [] }] },
+      { id: "c", items: ["x", "y"] },
+      { id: "e", items: [] },
+    ];
+    const next = applyBoardSectionMove(withCards, { id: "s1", fromColumn: "a", toColumn: "c", fromIndex: 0, toIndex: 1 });
+    expect(next).toEqual([
+      { id: "a", sections: [{ id: "s2", items: [] }] },
+      { id: "c", items: ["x", "p", "q", "y"] },
+      { id: "e", items: [] },
+    ]);
+    expect([next[2], withCards[1]?.items]).toEqual([withCards[2], ["x", "y"]]);
+    expect(applyBoardSectionMove(withCards, { id: "s2", fromColumn: "a", toColumn: "c", fromIndex: 1, toIndex: 9 })[1]).toEqual({ id: "c", items: ["x", "y"] });
+    expect(applyBoardSectionMove([{ id: "a", sections: [{ id: "s1" }] }, { id: "c", items: ["x"] }], { id: "s1", fromColumn: "a", toColumn: "c", fromIndex: 0, toIndex: -3 })[1]).toEqual({ id: "c", items: ["x"] });
+  });
 
   it("moves a section to another column at its index without changing the input", () => {
     const next = applyBoardSectionMove(columns, { id: "s1", fromColumn: "a", toColumn: "b", fromIndex: 0, toIndex: 5 });
-    expect(next.map((column) => column.sections?.map((section) => section.id))).toEqual([["s2"], ["s3", "s1"], undefined]);
+    expect(next.map((column) => column.sections?.map((section) => section.id))).toEqual([["s2"], ["s3", "s1"], undefined, undefined]);
     expect([columns[0]?.sections?.length, next[2]]).toEqual([2, columns[2]]);
   });
 
@@ -906,7 +1046,7 @@ describe("applyBoardSectionMove", () => {
 
   it.each([
     ["a section that is not where the move says", { id: "s2", fromColumn: "a", toColumn: "b", fromIndex: 0, toIndex: 0 }],
-    ["a column of cards as the target", { id: "s1", fromColumn: "a", toColumn: "c", fromIndex: 0, toIndex: 0 }],
+    ["a column with neither cards nor sections as the target", { id: "s1", fromColumn: "a", toColumn: "d", fromIndex: 0, toIndex: 0 }],
     ["an unknown column", { id: "s1", fromColumn: "z", toColumn: "b", fromIndex: 0, toIndex: 0 }],
   ])("returns the columns unchanged for %s", (_name, move: BoardSectionMove) => {
     expect(applyBoardSectionMove(columns, move)).toEqual(columns);

@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Board`: a whole section into a column of cards (#1681). A column of cards with `takesSections: true` (or its own
+  `acceptsSection`, which also narrows) takes a section from a column with `sectionsMovable`: a dashed
+  `board-section-slot` shows between its cards where the section's cards would start, the keyboard reaches it with
+  left and right and moves the slot with up and down, and the drop calls `onMoveSection` with `toIndex` counted among
+  that column's cards. `applyBoardSectionMove` inserts the section's cards into the column's `items` there and removes
+  the section. A column of cards that does not opt in still refuses sections. An app drops its own flattening of a
+  section into its queue.
+
 ## 0.55.0
 
 - `SidebarCollapseToggle` (#1676): a ready toggle for the top of the desktop menu (`SidebarHeader`) that folds
