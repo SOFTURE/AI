@@ -197,11 +197,18 @@ export interface NominatimOptions {
 
 export const NOMINATIM_URL = "https://nominatim.openstreetmap.org";
 
+/** The URL without its trailing slashes; a loop, not a regular expression, so a long run of slashes stays linear. */
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end -= 1;
+  return url.slice(0, end);
+}
+
 /** A reverse geocoder on Nominatim's `/reverse` (`format=jsonv2`). Throws on an empty user agent: a bug, not a failure. */
 export function createNominatimGeocoder(options: NominatimOptions): ReverseGeocode {
   if (options.userAgent.trim() === "") throw new Error("createNominatimGeocoder: Nominatim's usage policy needs an identifying userAgent");
   const fetchImpl = options.fetch ?? globalThis.fetch;
-  const baseUrl = (options.baseUrl ?? NOMINATIM_URL).replace(/\/+$/, "");
+  const baseUrl = trimTrailingSlashes(options.baseUrl ?? NOMINATIM_URL);
   return async (position, { signal }) => {
     const url = new URL(`${baseUrl}/reverse`);
     url.searchParams.set("format", "jsonv2");

@@ -208,6 +208,14 @@ describe("createNominatimGeocoder", () => {
     expect(init?.headers).toEqual({ "User-Agent": "test-app/1.0", Accept: "application/json", "Accept-Language": "pl,en" });
   });
 
+  it("drops every trailing slash of the base URL, a long run of them too", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(answer({ error: "Unable to geocode" })));
+    const reverseGeocode = createNominatimGeocoder({ userAgent: "test-app/1.0", baseUrl: `https://geo.example/nominatim${"/".repeat(10_000)}`, fetch });
+    await reverseGeocode(SPOT, {});
+    const [url] = fetch.mock.calls[0] ?? [];
+    expect((url as URL).href).toBe("https://geo.example/nominatim/reverse?format=jsonv2&lat=13.690000&lon=100.750100&zoom=17&addressdetails=1");
+  });
+
   it("uses Nominatim, its own zoom and the signal, without a language", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(answer({ error: "Unable to geocode" })));
     const controller = new AbortController();
