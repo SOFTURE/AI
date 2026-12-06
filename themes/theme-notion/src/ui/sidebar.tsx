@@ -4,7 +4,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { en as messages } from "../messages/en.js"
 import { cn } from "../lib/utils.js"
-import { PanelLeftIcon } from "lucide-react"
+import { PanelLeftCloseIcon, PanelLeftIcon, PanelLeftOpenIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@softure-ai/theme-kit/react"
@@ -18,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "./sheet.js"
+import { SIDEBAR_STATE_COOKIE, SIDEBAR_STATE_MAX_AGE } from "./sidebar-state.js"
 import { Skeleton } from "./skeleton.js"
 import {
   Tooltip,
@@ -26,8 +27,8 @@ import {
   TooltipTrigger,
 } from "./tooltip.js"
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state"
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
+const SIDEBAR_COOKIE_NAME = SIDEBAR_STATE_COOKIE
+const SIDEBAR_COOKIE_MAX_AGE = SIDEBAR_STATE_MAX_AGE
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
@@ -284,6 +285,41 @@ function SidebarTrigger({
     >
       <PanelLeftIcon />
       <span className="sr-only">{label}</span>
+    </Button>
+  )
+}
+
+function SidebarCollapseToggle({
+  className,
+  onClick,
+  collapseLabel = messages.sidebar.collapse,
+  expandLabel = messages.sidebar.expand,
+  ...props
+}: React.ComponentProps<typeof Button> & {
+  // The toggle's name while the menu is open, and while it is folded, from the app's message layer.
+  collapseLabel?: string
+  expandLabel?: string
+}) {
+  const { open, setOpen } = useSidebar()
+  const Icon = open ? PanelLeftCloseIcon : PanelLeftOpenIcon
+
+  return (
+    <Button
+      data-sidebar="collapse-toggle"
+      data-slot="sidebar-collapse-toggle"
+      variant="ghost"
+      size="icon"
+      aria-label={open ? collapseLabel : expandLabel}
+      aria-expanded={open}
+      aria-keyshortcuts="Control+B Meta+B"
+      className={cn("size-7 max-md:hidden", className)}
+      onClick={(event) => {
+        onClick?.(event)
+        setOpen(!open)
+      }}
+      {...props}
+    >
+      <Icon />
     </Button>
   )
 }
@@ -740,5 +776,6 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  SidebarCollapseToggle,
   useSidebar,
 }

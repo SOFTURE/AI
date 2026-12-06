@@ -33,6 +33,7 @@ export * from "./ui/select.js";
 export * from "./ui/separator.js";
 export * from "./ui/sheet.js";
 export * from "./ui/sidebar.js";
+export * from "./ui/sidebar-state.js";
 export * from "./ui/skeleton.js";
 export * from "./ui/sonner.js";
 export * from "./ui/spinner.js";

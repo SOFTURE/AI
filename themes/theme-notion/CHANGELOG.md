@@ -6,6 +6,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `SidebarCollapseToggle` (#1676): a ready toggle for the top of the desktop menu (`SidebarHeader`) that folds
+  `Sidebar collapsible="icon"` to a rail of icons and back, named for what it does next ("Collapse menu" / "Expand
+  menu", `collapseLabel` / `expandLabel`), with `aria-expanded`, `aria-keyshortcuts="Control+B Meta+B"` and the
+  `PanelLeftClose` / `PanelLeftOpen` icon, hidden below `md`. An app drops its own toggle.
+- Kept sidebar state on the server (#1676): `SIDEBAR_STATE_COOKIE` (`sidebar_state`) and
+  `readSidebarDefaultOpen(value)` (only `"false"` folds) give `SidebarProvider defaultOpen` the user's choice on the
+  first render, from a plain module a Server Component can call. The cookie now lives 400 days
+  (`SIDEBAR_STATE_MAX_AGE`, the browser's maximum) instead of 7. An app drops its hard-coded cookie name and its own
+  long-lived cookie.
 - `Board` sections as cards, moved as a whole (#1677): `variant: "card"` on a section (or `sectionVariant` on the
   board) draws it as a bordered `bg-card` surface around its header and inset cards. With `onMoveSection`, a column
   with `sectionsMovable` gets a drag handle in each section header (`sectionHandleLabel`, default `Move {section}`):

@@ -189,6 +189,7 @@ import {
   SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
+  SidebarCollapseToggle,
   SidebarSeparator,
   SidebarTrigger,
   Skeleton,
@@ -441,6 +442,7 @@ function SidebarDemo({ collapsible, side, variant }: { collapsible?: "offcanvas"
     <SidebarProvider defaultOpen>
       <Sidebar collapsible={collapsible} side={side} variant={variant}>
         <SidebarHeader>
+          {collapsible === "icon" ? <SidebarCollapseToggle /> : null}
           <SidebarInput placeholder="Search" aria-label="Search" />
         </SidebarHeader>
         <SidebarSeparator />
