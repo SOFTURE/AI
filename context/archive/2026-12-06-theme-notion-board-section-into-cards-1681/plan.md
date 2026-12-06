@@ -41,3 +41,14 @@
 
 ## Progress
 
+- [x] Phase 1 (red): 9 new Board tests (keyboard into the queue and along it, app-applied drop, empty queue, passing a
+      sectioned column on the way, back to a sectioned column, `acceptsSection` opt-in and narrowing, mouse drop, card
+      drags unchanged) and the `applyBoardSectionMove` case; 7 failed before the change. Commit `0136616` (record).
+- [x] Phases 2-3: `takesSections`, `isTakingSections`, section slot, collision over card columns, keyboard targets,
+      drop, `BoardListView` slot, `applyBoardSectionMove` into cards, README and CHANGELOG `## Unreleased`. Commit
+      `140dbdf`. `npm run test:coverage` (theme-notion) 1752 of 1752, branches 91.3 % (gate 90 %); `npm run typecheck`,
+      ESLint, `npm run build` green.
+- [x] Real Chromium check (artifact build of the Board module, preview with a `takesSections` queue): keyboard right
+      twice reaches the queue with the slot before its card, down moves it after, Space drops (`f, a, b`). The mouse
+      first placed the slot by the section's tall rect (one card too low); fixed to follow the pointer (`1bdd18c`), then
+      the mouse lands the slot above and below the queue's card as aimed, drops apply, no console errors.

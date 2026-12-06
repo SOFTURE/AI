@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-board-section-into-cards-1681
 title: "theme-notion: Board takes a whole section into a column of cards (issue #1681)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1681
 branch: claude/project-thread-x1p97s
 created: 2026-12-06
 updated: 2026-12-06
+archived_at: 2026-12-06
 ---
 
 ## Intent
@@ -42,3 +43,10 @@ column of cards as the target.
 ## Notes
 
 - frame skipped: the issue names the gap, the API and the acceptance; no product question.
+- Archived 2026-12-06: a column of cards with `takesSections` takes a whole section as its cards, by pointer and keyboard, with a slot preview and `applyBoardSectionMove` support.
+
+## Done
+
+- `takesSections` (or `acceptsSection`) on a column of cards; the `board-section-slot` preview, keyboard places,
+  `onMoveSection` with `toIndex` among cards; `applyBoardSectionMove` into a column of cards. Release:
+  `@softure-ai/theme-notion` (CHANGELOG `## Unreleased`).
