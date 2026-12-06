@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `Board` sections as cards, moved as a whole (#1677): `variant: "card"` on a section (or `sectionVariant` on the
+  board) draws it as a bordered `bg-card` surface around its header and inset cards. With `onMoveSection`, a column
+  with `sectionsMovable` gets a drag handle in each section header (`sectionHandleLabel`, default `Move {section}`):
+  mouse, long press and keyboard (Space or Enter, up and down among sections, left and right to the next column that
+  takes it, filtered by `acceptsSection(id, fromColumn)`), a dashed slot and a copy that follows the pointer, and the
+  announcements `sectionPickedUp`, `sectionMoved`, `sectionDropped`, `sectionCancelled` with `sectionInstructions`.
+  `onMoveSection({ id, fromColumn, toColumn, fromIndex, toIndex })` and `applyBoardSectionMove(columns, move)`. A column
+  of cards takes no section. Boards without these props render as before.
+
 ## 0.54.0
 
 - `ExternalLinkProvider` (#1664): set the external-link hint copy once (`messages={{ newTab, newTabAt }}`), and every
