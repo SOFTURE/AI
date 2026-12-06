@@ -31,7 +31,7 @@ export const en = {
   helpTooltip: { label: "Help" },
   sheet: { close: "Close" },
   sidePanel: { close: "Close" },
-  sidebar: { mobileTitle: "Sidebar", mobileDescription: "Displays the mobile sidebar.", toggle: "Toggle Sidebar" },
+  sidebar: { mobileTitle: "Sidebar", mobileDescription: "Displays the mobile sidebar.", toggle: "Toggle Sidebar", collapse: "Collapse menu", expand: "Expand menu" },
   spinner: { label: "Loading" },
   tableViewSettings: {
     trigger: "View settings",

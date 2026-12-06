@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `SidebarCollapseToggle` (#1676): a ready toggle for the top of the desktop menu (`SidebarHeader`) that folds
+  `Sidebar collapsible="icon"` to a rail of icons and back, named for what it does next ("Collapse menu" / "Expand
+  menu", `collapseLabel` / `expandLabel`), with `aria-expanded`, `aria-keyshortcuts="Control+B Meta+B"` and the
+  `PanelLeftClose` / `PanelLeftOpen` icon, hidden below `md`. An app drops its own toggle.
+- Kept sidebar state on the server (#1676): `SIDEBAR_STATE_COOKIE` (`sidebar_state`) and
+  `readSidebarDefaultOpen(value)` (only `"false"` folds) give `SidebarProvider defaultOpen` the user's choice on the
+  first render, from a plain module a Server Component can call. The cookie now lives 400 days
+  (`SIDEBAR_STATE_MAX_AGE`, the browser's maximum) instead of 7. An app drops its hard-coded cookie name and its own
+  long-lived cookie.
+
 ## 0.54.0
 
 - `ExternalLinkProvider` (#1664): set the external-link hint copy once (`messages={{ newTab, newTabAt }}`), and every

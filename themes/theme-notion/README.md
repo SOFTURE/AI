@@ -83,7 +83,7 @@ wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHead
 `DialogContent closeLabel`, `DialogFooter closeLabel` (the `showCloseButton` button's text), `SheetContent closeLabel`, `SidePanel closeLabel`, `AsidePanelToggle showLabel hideLabel`,
 `AsidePanel widenLabel narrowLabel closeLabel`, `AsidePanelSidebarOpener label`, `Steps stateLabels`, `CopyButton label copiedLabel`, `HelpTooltip label`, `TableSortHead label`,
 `TableViewSettings label messages`, `DatePicker messages`, `DateTimePicker messages`,
-`Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarRail label`, `Spinner aria-label`,
+`Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarCollapseToggle collapseLabel expandLabel`, `SidebarRail label`, `Spinner aria-label`,
 `CommandDialog title description` (`title` also names its search field), `Command label` (the search field's
 name outside a `CommandDialog`; without it the field has none), `SortableList instructions announcements`, `SortableHandle label`,
 `Board instructions announcements emptyText`.
@@ -410,6 +410,28 @@ missing `controls` element falls back to `onChange` per move. For a `SidePanel`:
 ```tsx
 <ResizeHandle label={copy.resizeDays} controls="days" value={width} min={240} max={480} defaultValue={384}
   liveVariable={SIDE_PANEL_WIDTH_VARIABLE} onChange={setWidth} onCommit={keepWidth} />
+```
+
+**Sidebar fold and kept state.** `SidebarCollapseToggle` folds the desktop menu (`Sidebar collapsible="icon"`) to a
+rail of icons and back; put it in `SidebarHeader`. It is named for what it does next (`collapseLabel` "Collapse menu",
+`expandLabel` "Expand menu"), carries `aria-expanded` and `aria-keyshortcuts="Control+B Meta+B"`, shows
+`PanelLeftClose` or `PanelLeftOpen`, and is hidden below `md` (`max-md:hidden`), where the menu is a sheet with its own
+close. An uncontrolled `SidebarProvider` keeps the choice in the `SIDEBAR_STATE_COOKIE` cookie (`sidebar_state`) for
+`SIDEBAR_STATE_MAX_AGE`, 400 days, the browser's maximum. `readSidebarDefaultOpen(value)` (only `"false"` folds) turns
+the cookie into `defaultOpen` on the server, so the first render shows the menu as the user left it; both come from a
+plain module a Server Component can call.
+
+```tsx
+const cookieStore = await cookies();
+
+<SidebarProvider defaultOpen={readSidebarDefaultOpen(cookieStore.get(SIDEBAR_STATE_COOKIE)?.value)}>
+  <Sidebar collapsible="icon">
+    <SidebarHeader>
+      <SidebarCollapseToggle />
+    </SidebarHeader>
+    ...
+  </Sidebar>
+</SidebarProvider>
 ```
 
 **`AsidePanel`.** A column of the app shell that slides in from the right, beside `SidebarInset`: the content

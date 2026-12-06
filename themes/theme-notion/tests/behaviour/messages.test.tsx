@@ -34,6 +34,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  SidebarCollapseToggle,
   SortableHandle,
   SortableItem,
   SortableList,
@@ -159,6 +160,22 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       const rail = attributeOf('[data-slot="sidebar-rail"]', "aria-label")();
       return trigger === rail ? trigger : `${String(trigger)} / ${String(rail)}`;
     },
+  },
+  "sidebar.collapse": {
+    render: (text) => (
+      <SidebarProvider>
+        <SidebarCollapseToggle collapseLabel={text} />
+      </SidebarProvider>
+    ),
+    read: attributeOf('[data-slot="sidebar-collapse-toggle"]', "aria-label"),
+  },
+  "sidebar.expand": {
+    render: (text) => (
+      <SidebarProvider defaultOpen={false}>
+        <SidebarCollapseToggle expandLabel={text} />
+      </SidebarProvider>
+    ),
+    read: attributeOf('[data-slot="sidebar-collapse-toggle"]', "aria-label"),
   },
   "datePicker.placeholder": {
     render: (text) => <DatePicker messages={text === undefined ? undefined : { placeholder: text }} />,

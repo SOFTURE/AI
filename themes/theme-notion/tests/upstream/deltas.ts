@@ -929,6 +929,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "import { en as messages } from \"../messages/en.js\"\nimport { cn } from \"../lib/utils.js\"",
     },
     {
+      reason: "sidebar: a collapse toggle for the desktop menu, `SidebarCollapseToggle` (#1676)",
+      upstream: "import { PanelLeftIcon } from \"lucide-react\"",
+      ours: "import { PanelLeftCloseIcon, PanelLeftIcon, PanelLeftOpenIcon } from \"lucide-react\"",
+    },
+    {
       reason: "imports: relative paths with `.js`, `useIsMobile` from the kit",
       upstream: "import { useIsMobile } from \"@/registry/new-york-v4/hooks/use-mobile\"\nimport { Button } from \"@/registry/new-york-v4/ui/button\"\nimport { Input } from \"@/registry/new-york-v4/ui/input\"\nimport { Separator } from \"@/registry/new-york-v4/ui/separator\"",
       ours: "import { useIsMobile } from \"@softure-ai/theme-kit/react\"\nimport { Button } from \"./button.js\"\nimport { Input } from \"./input.js\"\nimport { Separator } from \"./separator.js\"",
@@ -939,9 +944,19 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "} from \"./sheet.js\"\nimport { Skeleton } from \"./skeleton.js\"",
     },
     {
+      reason: "sidebar: the kept state's cookie name and 400-day lifetime from a plain module a Server Component can read (#1676)",
+      upstream: "import { Skeleton } from \"./skeleton.js\"",
+      ours: "import { SIDEBAR_STATE_COOKIE, SIDEBAR_STATE_MAX_AGE } from \"./sidebar-state.js\"\nimport { Skeleton } from \"./skeleton.js\"",
+    },
+    {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
       upstream: "} from \"@/registry/new-york-v4/ui/tooltip\"",
       ours: "} from \"./tooltip.js\"",
+    },
+    {
+      reason: "sidebar: the kept state's cookie name and 400-day lifetime from a plain module a Server Component can read (#1676)",
+      upstream: "const SIDEBAR_COOKIE_NAME = \"sidebar_state\"\nconst SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7",
+      ours: "const SIDEBAR_COOKIE_NAME = SIDEBAR_STATE_COOKIE\nconst SIDEBAR_COOKIE_MAX_AGE = SIDEBAR_STATE_MAX_AGE",
     },
     {
       reason: "sidebar: only an uncontrolled sidebar writes the cookie",
@@ -994,6 +1009,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "function SidebarRail({\n  className,\n  label = messages.sidebar.toggle,\n  ...props\n}: React.ComponentProps<\"button\"> & {\n  // The rail's accessible name and tooltip, from the app's message layer.\n  label?: string\n}) {",
     },
     {
+      reason: "sidebar: a collapse toggle for the desktop menu, `SidebarCollapseToggle` (#1676)",
+      upstream: "function SidebarRail({",
+      ours: "function SidebarCollapseToggle({\n  className,\n  onClick,\n  collapseLabel = messages.sidebar.collapse,\n  expandLabel = messages.sidebar.expand,\n  ...props\n}: React.ComponentProps<typeof Button> & {\n  // The toggle's name while the menu is open, and while it is folded, from the app's message layer.\n  collapseLabel?: string\n  expandLabel?: string\n}) {\n  const { open, setOpen } = useSidebar()\n  const Icon = open ? PanelLeftCloseIcon : PanelLeftOpenIcon\n\n  return (\n    <Button\n      data-sidebar=\"collapse-toggle\"\n      data-slot=\"sidebar-collapse-toggle\"\n      variant=\"ghost\"\n      size=\"icon\"\n      aria-label={open ? collapseLabel : expandLabel}\n      aria-expanded={open}\n      aria-keyshortcuts=\"Control+B Meta+B\"\n      className={cn(\"size-7 max-md:hidden\", className)}\n      onClick={(event) => {\n        onClick?.(event)\n        setOpen(!open)\n      }}\n      {...props}\n    >\n      <Icon />\n    </Button>\n  )\n}\n\nfunction SidebarRail({",
+    },
+    {
       reason: "copy: built-in English text from the message layer, overridable by a prop",
       upstream: "      aria-label=\"Toggle Sidebar\"",
       ours: "      aria-label={label}",
@@ -1017,6 +1037,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "sidebar: the menu skeleton's width is stable per item (pure render)",
       upstream: "    return `${Math.floor(Math.random() * 40) + 50}%`\n  }, [])",
       ours: "    const seed = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)\n    return `${(seed % 40) + 50}%`\n  }, [id])",
+    },
+      {
+      reason: "sidebar: a collapse toggle for the desktop menu, `SidebarCollapseToggle` (#1676)",
+      upstream: "  SidebarTrigger,\n  useSidebar,",
+      ours: "  SidebarTrigger,\n  SidebarCollapseToggle,\n  useSidebar,",
     },
   ],
   "skeleton": [
