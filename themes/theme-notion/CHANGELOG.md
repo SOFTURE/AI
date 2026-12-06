@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.56.0
 
 - `Board`: a whole section into a column of cards (#1681). A column of cards with `takesSections: true` (or its own
   `acceptsSection`, which also narrows) takes a section from a column with `sectionsMovable`: a dashed
