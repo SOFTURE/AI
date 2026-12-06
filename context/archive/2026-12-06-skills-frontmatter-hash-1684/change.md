@@ -1,12 +1,13 @@
 ---
 change_id: skills-frontmatter-hash-1684
 title: "Keep '#' inside quoted front matter values in context/state.json (issue #1684)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1684
 branch: claude/project-thread-btzxdk
 created: 2026-12-06
 updated: 2026-12-06
+archived_at: 2026-12-06
 ---
 
 ## Intent
@@ -31,3 +32,10 @@ Upstream: SOFTURE/SKILLS#123, fixed in SOFTURE/SKILLS#124 (merge `d07ec2a`), rel
 ## Decisions (auto)
 - Fix upstream and bump, not a local patch of `node_modules`: the installer restores the package on every install.
 - Patch release 0.44.1: a bug fix with no schema or contract change.
+
+## Done
+- Upstream: SOFTURE/SKILLS#123 filed and fixed in SOFTURE/SKILLS#124 (merge `d07ec2a`): a quoted front matter value
+  keeps `#`, an unquoted value is cut only at a whitespace-led comment; 8 tests, 4 red before the fix.
+- `@softure-ai/skills` 0.44.1 published to npm (auto-release, then release.yml green).
+- Here `@softure-ai/skills` ^0.44.0 to ^0.44.1 (manifest and lock); state regenerated, doctor exit 0, audit clean,
+  typecheck and lint pass.
