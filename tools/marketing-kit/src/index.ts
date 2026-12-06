@@ -564,6 +564,34 @@ export {
   type ProbedClip,
 } from "./footage/probe.js";
 export {
+  parseIso6709,
+  parseRecordingTime,
+  readFootageRecording,
+  type FootagePosition,
+  type FootageRecording,
+  type RecordingTime,
+  type RecordingTimeSource,
+} from "./footage/recording.js";
+export {
+  DEFAULT_PLACE_KEY_DECIMALS,
+  DEFAULT_PLACE_LOOKUP_INTERVAL_MS,
+  MAX_MEMORY_PLACE_CACHE_KEYS,
+  NOMINATIM_URL,
+  createMemoryPlaceCache,
+  createNominatimGeocoder,
+  createPlaceLookup,
+  getPlaceKey,
+  readNominatimPlace,
+  type LookupPlace,
+  type NominatimOptions,
+  type PlaceCache,
+  type PlaceLookupOptions,
+  type PlaceLookupResult,
+  type PlaceName,
+  type ReverseGeocode,
+  type ReverseGeocodeResult,
+} from "./footage/place.js";
+export {
   MUSIC_FILE_TYPES,
   checkMusicFileType,
   describeAudioProbe,

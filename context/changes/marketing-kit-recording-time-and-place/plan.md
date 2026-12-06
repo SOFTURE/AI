@@ -31,4 +31,4 @@
 - Done when: the new tests pass, typecheck, lint, the marketing-kit suite and its dependents pass.
 
 ## Progress
-- [ ] Phase 1: recording facts and place lookup
+- [x] Phase 1: recording facts and place lookup (`npx vitest run tools/marketing-kit/src/footage/recording.test.ts tools/marketing-kit/src/footage/place.test.ts`: 38 passed, the ffprobe fixtures under ffmpeg 6.1.1 included; coverage of the two modules 100 % lines, 96.9 % branches; marketing-kit suite passed; typecheck and ESLint clean)
