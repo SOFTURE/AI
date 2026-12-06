@@ -12,3 +12,4 @@ The fix and its red test land upstream (SOFTURE/SKILLS#124, released as 0.44.1).
   clean; typecheck and lint pass. No project code changes, so no new test here (the upstream test covers it).
 
 ## Progress
+- [x] Phase 1 (ca5d83b): skills 0.44.1 installed (manifest, lockfile, npm latest agree); installed frontmatter() gives `Drop it (#296)`, `a#b`, `a` for `a # note`; state regenerated (no change: no open change carries a `#` title); sweep: 0 incomplete; doctor exit 0; doctor --audit clean; typecheck and lint pass.
