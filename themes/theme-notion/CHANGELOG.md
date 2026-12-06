@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.55.0
 
 - `SidebarCollapseToggle` (#1676): a ready toggle for the top of the desktop menu (`SidebarHeader`) that folds
   `Sidebar collapsible="icon"` to a rail of icons and back, named for what it does next ("Collapse menu" / "Expand
