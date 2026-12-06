@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-recording-time-and-place
 title: "marketing-kit: the probe reads when and where a clip was shot, and a place lookup names the spot"
-status: new
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-12hm3z
 created: 2026-12-06
 updated: 2026-12-06
+archived_at: 2026-12-06
 ---
 
 ## Intent
@@ -27,3 +28,19 @@ results cached; bulk geocoding is not allowed.
 - Additive: `FootageProbe` gains an optional `recording`; existing callers and fixtures keep compiling.
 - No test calls the network: the geocoder takes an injected `fetch`, the lookup an injected geocoder and clock.
 - Odd or missing tags never fail a probe: they read as unknown.
+
+## Decisions (auto)
+- `recording` is optional on `FootageProbe`, so apps' probe literals keep compiling.
+- The shot time keeps the file's own offset; `creation_time` alone is UTC.
+- Cache by position rounded to three decimals (about 110 m); misses cached, failures not.
+
+## Notes
+- research skipped: the findings were gathered in the adopting app's change (format tags dropped by `readFootageProbe`, Nominatim's policy, no package geocodes) and are in Context.
+- frame skipped: the need is a missing fact of the probe, not a disputed problem.
+
+## Done
+The footage probe reads when a clip was shot (local time with its offset from an iPhone, else UTC), where (latitude,
+longitude, altitude) and on what device, from the container's tags; `createPlaceLookup` with
+`createNominatimGeocoder` names a position within Nominatim's usage policy (one request a second, cached by rounded
+position, an identifying user agent). Locked by `recording.test.ts` (ffprobe on ffmpeg-made MOV and MP4 fixtures) and
+`place.test.ts`. Released as marketing-kit 0.52.0.
