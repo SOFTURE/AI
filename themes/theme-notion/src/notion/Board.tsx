@@ -1087,11 +1087,24 @@ function BoardColumnView({
   const headingId = useId();
   const count = lists.reduce((sum, entry) => sum + entry.items.length, 0);
   const headerSlot = renderColumnHeader?.(column.id);
+  // The whole column is the target of a lifted section, so a section lands in a column whose sections are all elsewhere.
+  const sectionsArea = useDroppable({
+    id: `${prefixes.sections}${column.id}`,
+    data: { kind: "sections" },
+    disabled: column.sections === undefined || !isAccepting || !isSectionDragging,
+  });
+  const setColumnRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      nodeRef(node);
+      sectionsArea.setNodeRef(node);
+    },
+    [nodeRef, sectionsArea.setNodeRef],
+  );
   // While a section is lifted, no card takes a drop; the column's own acceptance is then the section's.
   const shared = { column: column.id, isAccepting: isAccepting && !isSectionDragging, list, emptyText, renderCard, cardClassName };
   return (
     <div
-      ref={nodeRef}
+      ref={setColumnRef}
       data-slot="board-column"
       data-column={column.id}
       data-disabled={list.isDisabled ? "" : undefined}
@@ -1112,12 +1125,7 @@ function BoardColumnView({
         </div>
       )}
       {column.sections ? (
-        <BoardSectionsArea
-          droppableId={`${prefixes.sections}${column.id}`}
-          sortableIds={lists.map((entry) => `${prefixes.section}${entry.key}`)}
-          headingId={headingId}
-          isAccepting={isAccepting && isSectionDragging}
-        >
+        <BoardSectionsArea id={`${prefixes.sections}${column.id}`} sortableIds={lists.map((entry) => `${prefixes.section}${entry.key}`)} headingId={headingId}>
           {lists.map((entry) => (
             <BoardSectionView
               key={entry.key}
@@ -1191,20 +1199,17 @@ function BoardListView({ items, droppableId, slot, name, id, inset = false, colu
 }
 
 interface BoardSectionsAreaProps {
-  readonly droppableId: string;
+  readonly id: string;
   readonly sortableIds: readonly string[];
   readonly headingId: string;
-  readonly isAccepting: boolean;
   readonly children: ReactNode;
 }
 
-// A column's sections: a sortable list of sections and a droppable of its own, so a lifted section lands in a column
-// whose sections are all elsewhere.
-function BoardSectionsArea({ droppableId, sortableIds, headingId, isAccepting, children }: BoardSectionsAreaProps) {
-  const { setNodeRef } = useDroppable({ id: droppableId, data: { kind: "sections" }, disabled: !isAccepting });
+// A column's sections: a sortable list of sections.
+function BoardSectionsArea({ id, sortableIds, headingId, children }: BoardSectionsAreaProps) {
   return (
-    <SortableContext id={droppableId} items={[...sortableIds]} strategy={verticalListSortingStrategy}>
-      <div ref={setNodeRef} data-slot="board-column-sections" role="group" aria-labelledby={headingId} className="flex flex-col gap-1">
+    <SortableContext id={id} items={[...sortableIds]} strategy={verticalListSortingStrategy}>
+      <div data-slot="board-column-sections" role="group" aria-labelledby={headingId} className="flex flex-col gap-1">
         {children}
       </div>
     </SortableContext>

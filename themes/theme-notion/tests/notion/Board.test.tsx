@@ -44,8 +44,8 @@ beforeEach(() => {
     const column = this.closest('[data-slot="board-column"]');
     const columnIndex = column?.parentElement ? [...column.parentElement.children].indexOf(column) : 0;
     const x = columnIndex * COLUMN_WIDTH;
-    // A column's sections area runs the whole height of the board.
-    if (this.matches('[data-slot="board-column-sections"]')) return DOMRect.fromRect({ x, y: 0, width: COLUMN_WIDTH - 20, height: 5000 });
+    // A column of sections runs the whole height of the board.
+    if (this === column && column.querySelector('[data-slot="board-column-sections"]')) return DOMRect.fromRect({ x, y: 0, width: COLUMN_WIDTH - 20, height: 5000 });
     const sectionRect = readSectionRect(this, x);
     if (sectionRect) return sectionRect;
     const card = this.closest('[data-slot="board-card"]');
@@ -852,6 +852,17 @@ describe("Board section cards and moves", () => {
 
     expect(onMoveSection.mock.calls).toHaveLength(1);
     expect(onMoveSection.mock.calls[0]?.[0]).toMatchObject({ id: "s1", fromColumn: "backlog", toColumn: "next", fromIndex: 0 });
+  });
+
+  it("drops a section by the mouse into a column whose sections are all elsewhere", async () => {
+    const { onMoveSection } = renderMovable();
+    await holdMouse(getHandle("s3"), COLUMN_WIDTH + 10, SECTION_TOP + 10);
+    await moveMouse(4 * COLUMN_WIDTH + 10, SECTION_TOP + 10);
+    await moveMouse(4 * COLUMN_WIDTH + 12, SECTION_TOP + 12);
+    expect(readSections()["empty"]).toEqual(["s3"]);
+    await releaseMouse(4 * COLUMN_WIDTH + 12, SECTION_TOP + 12);
+
+    expect(onMoveSection.mock.calls).toEqual([[{ id: "s3", fromColumn: "next", toColumn: "empty", fromIndex: 0, toIndex: 0 }]]);
   });
 
   it("cancels a section dropped over a column that takes none", async () => {

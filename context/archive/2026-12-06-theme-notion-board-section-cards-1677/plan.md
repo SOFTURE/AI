@@ -47,3 +47,9 @@
       keyboard targets, `sectionPreview`, overlay copy, fold carried over), README section and CHANGELOG `## Unreleased`.
       `tests/notion/Board.test.tsx` 63 tests (16 new); `npm run test:coverage` (theme-notion) 1730 of 1730, branches
       91.07 % (gate 90 %); `npm run typecheck` and `npm run build` green.
+- [x] Fix after the real-browser check (Chromium, artifact page): a column whose sections were all elsewhere had a
+      zero-height sections area, so the mouse could not drop a section there. The whole column is now the section
+      target (`useDroppable` on `board-column`). New test "drops a section by the mouse into a column whose sections
+      are all elsewhere"; Board tests 64 of 64. Chromium: keyboard move right and mouse move into the empty column
+      both land, no console errors.
+
