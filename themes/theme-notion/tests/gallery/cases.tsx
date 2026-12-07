@@ -241,6 +241,7 @@ import {
   UploadField,
   UploadItem,
   UploadList,
+  VoiceRecorder,
   DocumentList,
   DocumentRow,
   DocumentViewer,
@@ -2670,6 +2671,14 @@ const NOTION_CASES: readonly GalleryCase[] = [
         <UploadItem item={{ id: "d", name: "contract-signed.pdf", size: 240_000, state: "done" }} onRemove={() => undefined} />
         <UploadItem item={{ id: "e", name: "scan.jpg", size: 3_100_000, state: "failed", error: "The connection dropped." }} onRetry={() => undefined} onRemove={() => undefined} />
       </UploadList>
+    ),
+  },
+  {
+    name: "VoiceRecorder",
+    component: "VoiceRecorder",
+    root: '[data-slot="voice-recorder"]',
+    render: () => (
+      <VoiceRecorder prompt="Four in the morning, a quiet fictional airport." onSend={() => Promise.resolve({ ok: true })} className="w-96 max-w-full" />
     ),
   },
   {
