@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.55.0
+
+- **Pictures planned under a separate voice.** `planVoicePictures` places each stretch's clips (a sentence of a
+  voiceover over muted clips) under the voice with the shots changing only on its breaks (`findVoiceBreaks`: a
+  sentence's end, a comma or dash, a pause of `PHRASE_GAP_SECONDS`; a word's edge only when nothing else fits the
+  footage), at `VOICE_PICTURE_PACE` (shots of 1.5 to 4 s, about 2.5 s), every clip once when the stretch is long enough,
+  clips played in turn when their footage is short, and each shot from its clip's steadiest window. Pure: the caller
+  lays the shots over its voice.
+- **A clip's motion, measured.** `measureFootageMotion` runs one ffmpeg pass (10 fps, 64 px, grey frame difference)
+  and answers a `MotionProfile` (the mean difference per 0.5 s); `findSteadiestStart` picks the stillest window of a
+  shot's length, clear of the clip's earlier shots where it can. `buildMotionArgs`, `parseMotionLog` and
+  `toMotionProfile` are exported for callers that run ffmpeg themselves.
+
 ## 0.54.0
 
 - **A hook title's place label never touches its title.** The gap under a hook title's `place` row is now

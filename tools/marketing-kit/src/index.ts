@@ -566,6 +566,34 @@ export {
   type ProbedClip,
 } from "./footage/probe.js";
 export {
+  buildMotionArgs,
+  findSteadiestStart,
+  measureFootageMotion,
+  MOTION_SAMPLE_FPS,
+  MOTION_SAMPLE_WIDTH,
+  MOTION_STEP_SECONDS,
+  parseMotionLog,
+  toMotionProfile,
+  type MeasureMotionOptions,
+  type MotionProfile,
+  type MotionSample,
+  type SteadiestStartOptions,
+} from "./footage/motion-measure.js";
+export {
+  findVoiceBreaks,
+  PHRASE_GAP_SECONDS,
+  planVoicePictures,
+  VOICE_PICTURE_PACE,
+  type VoiceBreak,
+  type VoiceBreakStrength,
+  type VoicePictureClip,
+  type VoicePicturePace,
+  type VoicePicturePlanInput,
+  type VoicePictureShot,
+  type VoicePictureStretch,
+  type VoiceWord,
+} from "./footage/voice-pictures.js";
+export {
   AUDIO_WINDOW_SECONDS,
   CLIPPED_MIN_SECONDS,
   CLIPPED_PEAK_DBFS,
