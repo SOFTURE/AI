@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Dependencies (#1692): `lucide-react` ^1.87.0.
+
 ## 0.58.0
 
 - `CopyButton` says when the clipboard refuses (#1688): a refused write or a page without a clipboard shows a crossed

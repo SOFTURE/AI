@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- Dependencies (#1692): `@playwright/test` ^1.65.2.
+
 ## 0.8.1
 
 - `shown(locator)` leaves out only React's hidden streamed segments (#1668): `SHOWN_SELECTOR` is now
