@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 
+import { toast } from "sonner";
 import { describe, expect, it } from "vitest";
 
 import * as theme from "../src/index.js";
@@ -21,5 +22,9 @@ describe("@softure-ai/theme-notion", () => {
       expect([file, names.length > 0]).toEqual([file, true]);
       for (const name of names) expect([file, name, name in theme]).toEqual([file, name, true]);
     }
+  });
+
+  it("exports sonner's toast, so an app's toasts reach the theme's Toaster", () => {
+    expect(theme.toast).toBe(toast);
   });
 });
