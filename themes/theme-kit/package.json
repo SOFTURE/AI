@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.3"
   },
   "peerDependencies": {
     "next": "^16.0.0",
@@ -72,7 +72,7 @@
     }
   },
   "devDependencies": {
-    "lucide": "^1.81.0"
+    "lucide": "^1.87.0"
   },
   "softure": {
     "workers": [
