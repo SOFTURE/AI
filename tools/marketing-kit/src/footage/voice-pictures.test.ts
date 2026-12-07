@@ -8,7 +8,7 @@ function speak(text: string, start = 0, seconds = 0.4): VoiceWord[] {
   let at = start;
   for (const raw of text.split(" ")) {
     const isPause = raw.endsWith("|");
-    words.push({ text: raw.replace("|", ""), start: at, end: at + seconds });
+    words.push({ text: raw.replaceAll("|", ""), start: at, end: at + seconds });
     at += seconds + (isPause ? 0.5 : 0.1);
   }
   return words;
