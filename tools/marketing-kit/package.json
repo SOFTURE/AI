@@ -51,10 +51,10 @@
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "gsap": "^3.15.1",
-    "hyperframes": "0.9.102",
+    "hyperframes": "0.10.12",
     "jpeg-js": "^0.4.4",
-    "playwright": "^1.65.1",
-    "satori": "0.63.2",
+    "playwright": "^1.65.2",
+    "satori": "0.64.3",
     "tsx": "^4.23.0",
     "zod": "^4.6.7"
   },

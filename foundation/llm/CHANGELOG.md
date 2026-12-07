@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Dependencies (#1692): `ai` 7.1.0 (was 7.0.183, pinned exactly) and `@opentelemetry/sdk-trace` ~3.1.2.
+
 ## 0.4.0
 
 - **Embeddings**: `createEmbedder({ model, dimensions })` with `embedTexts({ values, attributes })`, over AI SDK
