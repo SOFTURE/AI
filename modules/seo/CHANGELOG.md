@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
-## Unreleased
+## 0.2.5
 
 - `NEXT_DEFAULT_HTML_LIMITED_BOTS` follows Next 16.5's default list (#1692): its first two entries are now
   `[\w-]-Google|Google-[\w-]`, word for word as Next ships them. The list still matches the same user agents,
