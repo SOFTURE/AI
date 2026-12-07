@@ -27,4 +27,4 @@
 - Minor release, taken after PR #1689's 0.57.0 (or as the next free minor when it is still open).
 
 ## Progress
-- [ ] Phase 1: failed state, outcome callback and icon-only form (TDD)
+- [x] Phase 1: failed state, outcome callback and icon-only form (TDD) — 104f835 (red first: 7 of 12 new or changed tests failed; after: `npx vitest run themes/theme-notion tests/repo` 116 files, 3042 tests green; typecheck, ESLint on theme-notion and the language gate pass; `npm run build` passes)
