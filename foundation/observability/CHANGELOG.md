@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.11
 
 - Dependencies (#1692): OpenTelemetry SDK ~3.1.2 and its experimental packages ~0.302.0,
   `instrumentation-runtime-node` ~0.39.1 and `instrumentation-undici` ~0.36.1.
