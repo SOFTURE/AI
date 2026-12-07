@@ -14,6 +14,17 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - `toast` is exported next to `Toaster`, from the same sonner copy, so an app's toasts (e.g. "Address copied") land in
   the theme's stack without installing `sonner` itself.
 
+## 0.57.0
+
+- `VoiceRecorder`: record a voice reading a text (a prompter's sentence above the controls): a microphone picker that
+  remembers the choice, a level meter, a countdown, record and stop, the take to listen to, a retake and the app's
+  send with its progress and Send again after a failure. The browser's echo cancellation, noise suppression and
+  automatic gain are off and 48 kHz mono is asked for; the format is the best the browser records (ALAC in MP4, PCM
+  in WebM, Opus, AAC). Plain parts for an app or a test: `pickVoiceRecordingFormat`, `buildVoiceConstraints`,
+  `classifyMicrophoneError`, `measureVoiceLevel`, `formatVoiceTime`, `listVoiceMicrophones`, `chooseVoiceMicrophone`,
+  `readRememberedMicrophone`, `rememberMicrophone`. Copy: `notionMessages.en.voiceRecorder`. An app drops its own
+  `getUserMedia` and `MediaRecorder` code.
+
 ## 0.56.0
 
 - `Board`: a whole section into a column of cards (#1681). A column of cards with `takesSections: true` (or its own

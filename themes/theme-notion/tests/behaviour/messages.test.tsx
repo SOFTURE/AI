@@ -43,6 +43,7 @@ import {
   type StepState,
   UploadField,
   UploadItem,
+  VoiceRecorder,
   type UploadFileItem,
   type UploadState,
   RowActionsMenu,
@@ -412,6 +413,18 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       },
     ]),
   ),
+  "voiceRecorder.label": {
+    render: (text) => <VoiceRecorder onSend={() => Promise.resolve({ ok: true })} messages={text === undefined ? undefined : { label: text }} />,
+    read: attributeOf('[data-slot="voice-recorder"]', "aria-label"),
+  },
+  "voiceRecorder.ready": {
+    render: (text) => <VoiceRecorder onSend={() => Promise.resolve({ ok: true })} messages={text === undefined ? undefined : { ready: text }} />,
+    read: textOf('[data-slot="voice-recorder-status"]'),
+  },
+  "voiceRecorder.record": {
+    render: (text) => <VoiceRecorder onSend={() => Promise.resolve({ ok: true })} messages={text === undefined ? undefined : { record: text }} />,
+    read: textOf('[data-slot="voice-recorder-actions"] [data-slot="button"]'),
+  },
   // The document parts whose text shows at once (MR-344 of an adopting app); the rest need a loaded document and are
   // checked in tests/notion/Document.test.tsx.
   "document.close": {
@@ -503,6 +516,10 @@ const CHECKED_ELSEWHERE = new Set([
   "sortable.moved",
   "sortable.dropped",
   "sortable.cancelled",
+  // The recorder's later phases need a microphone: tests/notion/VoiceRecorder.test.tsx walks them with the app's words.
+  ...Object.keys(notionMessages.en.voiceRecorder)
+    .filter((key) => !["label", "ready", "record"].includes(key))
+    .map((key) => `voiceRecorder.${key}`),
 ]);
 
 describe("the message layer", () => {
