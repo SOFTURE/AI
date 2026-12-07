@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-copy-button-failed-1688
 title: "theme-notion: CopyButton says when the clipboard refuses, icon-only form, toast from the theme (issue #1688)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1688
 branch: claude/project-thread-8qll12
 created: 2026-12-07
 updated: 2026-12-07
+archived_at: 2026-12-07
 ---
 
 ## Intent
@@ -32,3 +33,10 @@ to the same copy as the theme's, or its toasts never reach the theme's stack.
 
 ## Notes
 - frame skipped: the issue names the gap, where it was seen and the three asks.
+- Archived 2026-12-07: `CopyButton` shows and announces "Copy failed", reports `onCopy(outcome)`, has an icon-only
+  form, and the theme exports `toast`, with tests, README and CHANGELOG.
+
+## Done
+`@softure-ai/theme-notion`'s `CopyButton` tells the reader when the clipboard refused the value (a crossed icon and
+"Copy failed", announced politely), reports every press's outcome to the app, has an icon-only form for tight rows,
+and the theme exports `toast`, so an app confirms a copy with a themed toast without installing `sonner` itself.
