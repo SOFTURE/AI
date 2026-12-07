@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.53.0
+
+- **An audio recording is read on its own.** `inspectRecordingFile(path)` probes a voiceover recorded on a phone or a
+  laptop (Voice Memos `.m4a`, a browser's `MediaRecorder` `.webm` or `.mp4`, `.wav`, `.mp3`, `.caf`) and answers its
+  stream facts (`readRecordingProbe`: length, sample rate, channels, codec, container, bit rate), its quality
+  (`measureAudioQuality`, one decode: integrated loudness and true peak (EBU R128), the loudest sample, a noise floor
+  and a speech level from 50 ms windows, the seconds that touch full scale) and its warnings (`findAudioWarnings`:
+  `silent`, `too_quiet` under -32 LUFS, `clipped` from 0.1 s at full scale, `noisy` with a floor over -50 dBFS or
+  speech less than 20 dB over it; mono is no warning). A live WebM with no length in its header gets the decoded
+  length. A file with a video stream (not an album cover) is refused with `reason: "has_picture"`, one with no sound
+  with `no_audio`, one nothing decodes with `unreadable`. The measurement reads ffmpeg's lines as they come, so a long
+  recording is never held as text. The footage probe (`probeFile`) and the music probe (`probeAudio`) are unchanged.
+
 ## 0.52.0
 
 - **The probe reads when and where a clip was shot.** `readFootageProbe` (and so `probeFile`) now sets
