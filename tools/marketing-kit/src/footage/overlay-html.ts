@@ -525,7 +525,7 @@ function addList(overlay: Extract<ResolvedOverlay, { kind: "list" }>, id: string
 }
 
 /**
- * A checklist: one card on the list's side with every point from its start, each with its outlined box before it
+ * A checklist: one card on the list's side (without one, on the frame's axis) with every point from its start, each with its outlined box before it
  * (`getChecklistLayout`); as a point is said its box fills with the accent and its tick draws in, in the card's colour.
  */
 function addChecklist(overlay: Extract<ResolvedOverlay, { kind: "list" }>, ticks: readonly number[], id: string, context: MarkupContext, out: OverlayMarkup): void {
@@ -548,7 +548,8 @@ function addChecklist(overlay: Extract<ResolvedOverlay, { kind: "list" }>, ticks
   });
   const cardStyle = `left:${card.left - box.left}px;top:${card.top - box.top}px;width:${card.width}px;height:${card.height}px;padding:0${own === "" ? "" : `;${own};padding:0`}`;
   const style = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;font-size:${fontSize}px`;
-  out.html.push(clipDiv(overlay, id, `ov ov-list${overlay.side === "right" ? " right" : ""}`, style, `<div class="ov-card ck" style="${cardStyle}">${wipe}${items.join("")}</div>`));
+  const side = overlay.isCentred === true ? " center" : overlay.side === "right" ? " right" : "";
+  out.html.push(clipDiv(overlay, id, `ov ov-list${side}`, style, `<div class="ov-card ck" style="${cardStyle}">${wipe}${items.join("")}</div>`));
   out.tweens.push(...getListCardEntrance(overlay, `#${id} .ov-card`, overlay.start, context));
   ticks.forEach((at, i) => {
     if (at >= overlay.end) return;

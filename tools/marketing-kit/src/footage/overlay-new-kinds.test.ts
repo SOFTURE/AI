@@ -12,6 +12,7 @@ import type { EdlOverlay } from "./overlay-schema.js";
 import {
   CHECKLIST_BOX_EM,
   OVERLAY_LIST_LINE_HEIGHT,
+  OVERLAY_MARGIN,
   STICKER_ICON_POLYGONS,
   STICKER_TILT,
   getChecklistLayout,
@@ -21,6 +22,7 @@ import {
   getObjectBoxBrackets,
   getObjectBoxOpacity,
   getOverlayBounds,
+  getOverlayPadding,
   getOverlayPairSpacing,
   getOverlaySafeZone,
   getProgressParts,
@@ -87,6 +89,8 @@ function only<K extends ResolvedOverlay["kind"]>(overlay: EdlOverlay, kind: K): 
 }
 
 const CHECKLIST: EdlOverlay = { kind: "list", at: 0.5, duration: 4, items: ["Passport", "Charger", "Rain jacket"], style: { list_layout: "checklist" } };
+/** A point wider than the span centred on the frame's axis, yet inside the whole safe zone. */
+const WIDE_POINT = "Waterproof rain jacket too";
 const STICKER: EdlOverlay = { kind: "sticker", at: 1, duration: 2, icon: "star", anchor: { x: 700, y: 640 } };
 const PROGRESS: EdlOverlay = { kind: "progress", at: 1, duration: 2, value: 3, total: 15 };
 const BOX: EdlOverlay = { kind: "object_box", at: 1, duration: 3, anchor: { x: 200, y: 420, width: 320, height: 300 }, anchor_to: { x: 520, y: 700, width: 260, height: 240 } };
@@ -184,6 +188,44 @@ describe("a checklist", () => {
     const list = only({ ...CHECKLIST, style: { list_layout: "checklist", side: "right" } }, "list");
     const { card } = getChecklistLayout(list);
     expect(card.left + card.width).toBe(list.box.left + list.box.width);
+    expect(card.left + card.width).toBe(FRAME.width - ZONE.right - OVERLAY_MARGIN);
+    expect(list.isCentred).toBeUndefined();
+  });
+
+  it("centres a checklist without a side on the frame's axis, as the captions are, not on the safe zone's middle", () => {
+    const list = only(CHECKLIST, "list");
+    const { card, rows } = getChecklistLayout(list);
+    expect(list.isCentred).toBe(true);
+    expect(card).toEqual(list.box);
+    expect(Math.abs(card.left + card.width / 2 - FRAME.width / 2)).toBeLessThanOrEqual(0.5);
+    // The zone's sides differ, so the axis is not the zone's middle: the card is not where a left-side one stands.
+    expect(ZONE.left).not.toBe(ZONE.right);
+    expect(card.left).toBeGreaterThan(ZONE.left + OVERLAY_MARGIN);
+    // Its points stay aligned on the left inside the card.
+    expect(new Set(rows.map((row) => row.box.left))).toEqual(new Set([card.left + getOverlayPadding(list).x]));
+  });
+
+  it("centres it at the draft's half size too, on the 540 px frame's axis", () => {
+    const list = resolved([CHECKLIST], { frame: { width: 540, height: 960 }, caption: { top: 645, bottom: 210, left: 60, right: 60, fontSize: 32 } })[0] as Extract<ResolvedOverlay, { kind: "list" }>;
+    const { card } = getChecklistLayout(list);
+    expect(Math.abs(card.left + card.width / 2 - 270)).toBeLessThanOrEqual(0.5);
+  });
+
+  it("keeps a left-side checklist on the safe zone's left edge", () => {
+    const list = only({ ...CHECKLIST, style: { list_layout: "checklist", side: "left" } }, "list");
+    const { card } = getChecklistLayout(list);
+    expect(card.left).toBe(ZONE.left + OVERLAY_MARGIN);
+    expect(list.box.width).toBe(FRAME.width - ZONE.left - ZONE.right - 2 * OVERLAY_MARGIN);
+    expect(list.isCentred).toBeUndefined();
+  });
+
+  it("pushes a centred checklist wider than the centred span inwards only as far as the safe zone needs", () => {
+    const list = only({ ...CHECKLIST, items: ["Passport", WIDE_POINT], style: { list_layout: "checklist" } }, "list");
+    const { card } = getChecklistLayout(list);
+    const span = FRAME.width - 2 * (Math.max(ZONE.left, ZONE.right) + OVERLAY_MARGIN);
+    expect(card.width).toBeGreaterThan(span);
+    expect(card.left).toBeGreaterThanOrEqual(ZONE.left + OVERLAY_MARGIN);
+    expect(card.left + card.width).toBe(FRAME.width - ZONE.right - OVERLAY_MARGIN);
   });
 
   it("ticks on the points' words when it has them", () => {
@@ -389,6 +431,17 @@ describe("the render's markup of the new kinds", () => {
     expect(out.html[0]).toContain('stroke="#1d1a2b"');
     expect(out.tweens).toContain('tl.fromTo("#ov0f1", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none", immediateRender: false }, 2);');
     expect(out.tweens).toContain('tl.fromTo("#ov0k1", { attr: { "stroke-dashoffset": 1 } }, { attr: { "stroke-dashoffset": 0 }, duration: 0.3, ease: "power2.out", immediateRender: false }, 2.08);');
+  });
+
+  it("marks a checklist without a side as centred in the render, its card at the box's own left, and a sided one by its side", () => {
+    const list = only(CHECKLIST, "list");
+    const centred = markup([list]).html[0] ?? "";
+    expect(centred).toContain('class="clip ov ov-list center"');
+    expect(centred).toContain(`left:${String(list.box.left)}px;top:${String(list.box.top)}px;width:${String(list.box.width)}px`);
+    expect(centred).toContain(`<div class="ov-card ck" style="left:0px;top:0px;width:${String(list.box.width)}px`);
+    expect(markup([only({ ...CHECKLIST, style: { list_layout: "checklist", side: "right" } }, "list")]).html[0]).toContain('class="clip ov ov-list right"');
+    const left = markup([only({ ...CHECKLIST, style: { list_layout: "checklist", side: "left" } }, "list")]).html[0] ?? "";
+    expect(left).toContain('class="clip ov ov-list"');
   });
 
   it("leaves out a tick that falls after the checklist leaves, and wipes a checklist in when asked", () => {
