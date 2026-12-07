@@ -484,10 +484,11 @@ const MESSAGE_PATHS = Object.entries(notionMessages.en).flatMap(([group, texts])
 // Checked elsewhere: the phone sheet's copy where a phone is stubbed (tests/behaviour/sidebar.test.tsx), the drag
 // announcements during a keyboard drag and a section handle's name (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
 // number filled in (tests/notion/FileInput.test.tsx), the texts of a loaded or broken document
-// (tests/notion/Document.test.tsx), the word after a copy (tests/notion/CopyButton.test.tsx), an external link's hint
+// (tests/notion/Document.test.tsx), the words after a copy and a refused one (tests/notion/CopyButton.test.tsx), an external link's hint
 // with its destination filled in (tests/notion/ExternalLink.test.tsx).
 const CHECKED_ELSEWHERE = new Set([
   "copy.copied",
+  "copy.failed",
   "externalLink.newTabAt",
   "document.zoomIn",
   "document.zoomOut",

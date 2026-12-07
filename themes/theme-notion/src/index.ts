@@ -36,6 +36,9 @@ export * from "./ui/sidebar.js";
 export * from "./ui/sidebar-state.js";
 export * from "./ui/skeleton.js";
 export * from "./ui/sonner.js";
+// The function that shows a toast, from the same sonner copy as `Toaster`: sonner keeps its toasts in a module store,
+// so a toast from another copy would never reach the theme's stack. Call it from client code.
+export { toast } from "sonner";
 export * from "./ui/spinner.js";
 export * from "./ui/switch.js";
 export { SWITCH_THUMB_SHADOW_CLASS } from "./ui/switch-thumb.js";
@@ -61,7 +64,7 @@ export {
 } from "./notion/AsidePanel.js";
 export { isOverlayOpen } from "./notion/overlay-open.js";
 export { Code, CodeBlock, type CodeBlockProps } from "./notion/Code.js";
-export { CopyButton, type CopyButtonProps } from "./notion/CopyButton.js";
+export { CopyButton, type CopyButtonOutcome, type CopyButtonProps } from "./notion/CopyButton.js";
 export { DetailTable, type DetailRow, type DetailTableProps } from "./notion/DetailTable.js";
 export { FilterChip, FilterChipAdd, type FilterChipAddProps, type FilterChipProps } from "./notion/FilterChip.js";
 export {

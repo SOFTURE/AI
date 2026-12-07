@@ -11,7 +11,7 @@ export const en = {
     showSidebar: "Show the menu and hide the panel",
   },
   breadcrumb: { label: "breadcrumb", more: "More" },
-  copy: { copy: "Copy", copied: "Copied" },
+  copy: { copy: "Copy", copied: "Copied", failed: "Copy failed" },
   datePicker: {
     placeholder: "Pick a date",
     placeholderDateTime: "Pick a date and time",

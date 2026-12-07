@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `CopyButton` says when the clipboard refuses (#1688): a refused write or a page without a clipboard shows a crossed
+  copy icon and `failedLabel` ("Copy failed") for two seconds, announced politely, instead of nothing.
+  `onCopy(outcome)` reports `"copied" | "failed"` (type `CopyButtonOutcome`) after every press; `onCopied` stays.
+  `isIconOnly` shows only the icon, with the current label as the button's visually hidden name (`size` defaults to
+  `icon`). `data-copy-state` names the state.
+- `toast` is exported next to `Toaster`, from the same sonner copy, so an app's toasts (e.g. "Address copied") land in
+  the theme's stack without installing `sonner` itself.
+
 ## 0.57.0
 
 - `VoiceRecorder`: record a voice reading a text (a prompter's sentence above the controls): a microphone picker that

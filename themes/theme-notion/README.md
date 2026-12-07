@@ -76,12 +76,13 @@ import { CircleCheck } from "lucide-react";
 
 **Dark scheme.** Light by default, dark by the system setting; `class="dark"` (`next-themes` with
 `attribute="class"`) or `data-theme="dark"` (`@softure-ai/ui`'s `ThemeScript` and `ThemeSwitch`) choose it, and
-`light` the other way. `Toaster` follows the system unless it gets `theme="light" | "dark"`.
+`light` the other way. `Toaster` follows the system unless it gets `theme="light" | "dark"`. `toast` (sonner's, exported
+by the theme) shows a toast in it from client code.
 
 **Copy.** The components' built-in texts are accessible names in English (`notionMessages.en`). Pass the app's own
 wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHeader crumbsLabel`,
 `DialogContent closeLabel`, `DialogFooter closeLabel` (the `showCloseButton` button's text), `SheetContent closeLabel`, `SidePanel closeLabel`, `AsidePanelToggle showLabel hideLabel`,
-`AsidePanel widenLabel narrowLabel closeLabel`, `AsidePanelSidebarOpener label`, `Steps stateLabels`, `CopyButton label copiedLabel`, `HelpTooltip label`, `TableSortHead label`,
+`AsidePanel widenLabel narrowLabel closeLabel`, `AsidePanelSidebarOpener label`, `Steps stateLabels`, `CopyButton label copiedLabel failedLabel`, `HelpTooltip label`, `TableSortHead label`,
 `TableViewSettings label messages`, `DatePicker messages`, `DateTimePicker messages`,
 `Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarCollapseToggle collapseLabel expandLabel`, `SidebarRail label`, `Spinner aria-label`,
 `CommandDialog title description` (`title` also names its search field), `Command label` (the search field's
@@ -872,16 +873,40 @@ plain text. No syntax highlighting. `data-slot="code"` and `data-slot="code-bloc
 
 **`CopyButton`.** One value to the clipboard, for a URL, a command or a code the reader pastes elsewhere: a
 `secondary` button (any `Button` variant and size) with Lucide's copy icon that turns into a tick and says
-`copiedLabel` for two seconds once the browser took the text, announced politely to a screen
-reader. A refused write (an insecure page, a denied permission) leaves it as it was, so keep the value visible beside
-it (a `CodeBlock`) for the reader to select by hand. The value is never part of the button's name; `onCopied` tells the
-app after a copy. A client component. `data-slot="copy-button"`, `data-copied` while it says "Copied".
+`copiedLabel` for two seconds once the browser took the text, announced politely to a screen reader. A refused write
+(an insecure page, a denied permission, the document lost focus) turns it into a crossed copy icon that says
+`failedLabel` ("Copy failed") for two seconds, announced the same way, so keep the value visible beside it (a
+`CodeBlock`) for the reader to select by hand. The value is never part of the button's name. `onCopy(outcome)` tells
+the app every press's outcome (`"copied" | "failed"`, type `CopyButtonOutcome`), e.g. to show a toast; `onCopied`
+tells it after a copy only. `isIconOnly` shows only the icon for a tight row: the current label stays the button's
+name as visually hidden text, and `size` defaults to `icon` (pass `icon-touch-compact` for a 44 px target on a phone).
+A client component. `data-slot="copy-button"`, `data-copy-state="idle" | "copied" | "failed"`, `data-copied` while it
+says "Copied".
 
 ```tsx
 <div className="flex items-center gap-2">
   <CodeBlock className="min-w-0 flex-1">{url}</CodeBlock>
   <CopyButton value={url} label="Copy URL" copiedLabel="Copied" />
 </div>
+```
+
+A short page-level confirmation goes through the theme's `toast`, which reaches the app's `<Toaster />` (import both
+from the theme, not from `sonner`, so they share one store):
+
+```tsx
+"use client";
+import { CopyButton, toast } from "@softure-ai/theme-notion";
+
+<CopyButton
+  value={address}
+  label="Copy address"
+  isIconOnly
+  variant="ghost"
+  size="icon-touch-compact"
+  onCopy={(outcome) => {
+    if (outcome === "copied") toast.success("Address copied");
+  }}
+/>
 ```
 
 **`HelpTooltip`.** A field's "?" hint: a ghost icon button (Lucide's circle-help) whose tooltip opens on hover, focus,
