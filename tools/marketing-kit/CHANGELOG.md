@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.53.2
+
+- **A checklist without a side sits on the frame's axis.** `style.list_layout: "checklist"` with no `style.side` used
+  to hug the safe zone's left edge (in a 1080 px reels frame 84 px from the left, about 270 px from the right), so it
+  stood left of the captions under it. Its card now centres on the frame's vertical axis, as a stacked list without a
+  side, a note and the captions do (`getCentredLeft`); one wider than the centred span is pushed inwards only as far
+  as the safe zone needs. The resolved list's `box` is its card and carries `isCentred: true`; the render's clip gets
+  the `center` class. `side: "left"` and `"right"` are unchanged. The draft and the render move together (both draw
+  from `getChecklistLayout`), locked by `tests/new-overlays-match-render.test.ts`.
+
 ## 0.53.1
 
 - Dependencies (#1692): `hyperframes` 0.10.12 (was 0.9.102) and `satori` 0.64.3 (was 0.63.2), both still pinned
