@@ -2,7 +2,7 @@
 
 Newest first. Each version lists what changed for an app or a theme package that uses the kit.
 
-## Unreleased
+## 0.1.11
 
 - Dependencies (#1692): `tailwind-merge` ^3.7.3.
 
