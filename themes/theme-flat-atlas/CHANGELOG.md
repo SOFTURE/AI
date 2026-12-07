@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.6.1
+
+- Dependencies (#1692): `lucide-react` ^1.87.0.
+
 ## 0.6.0
 
 - **`CountryChip` `onClick`:** with a handler the chip is a `<button type="button">` with the stamp-ink focus ring
