@@ -68,6 +68,7 @@ import {
   getNoteTickPoints,
   getNoteWordsByLine,
   getTitleContentBox,
+  getHookPlaceGap,
   isHandFontNeeded,
   type OverlayBox,
   type ResolvedOverlay,
@@ -167,7 +168,7 @@ function getOverlayCss(colors: OverlayColors, fonts: { heading: string; interfac
     `.ov-line{min-height:1lh}`,
     `.ty .ov-stack:not(.left) .ch{display:none}`,
     `.ov-hook-title .ov-line{font-family:${fonts.heading};font-weight:800;letter-spacing:${toCssEm(OVERLAY_LETTER_SPACING_EM.hookTitle)}}`,
-    `.ov-place{display:flex;align-items:center;justify-content:center;gap:.25em;font-weight:650;opacity:.92;margin-bottom:.12em}`,
+    `.ov-place{display:flex;align-items:center;justify-content:center;gap:.25em;font-weight:650;opacity:.92}`,
     `.ov-pin{flex:none;width:1.05em;height:1.05em}`,
     `.ov-place-card .ov-line{font-family:${fonts.heading};font-weight:800;line-height:${OVERLAY_TITLE_LINE_HEIGHT};letter-spacing:${toCssEm(OVERLAY_LETTER_SPACING_EM.placeTitle)}}`,
     `.ov-sub{font-weight:600;opacity:.88;margin-top:.12em}`,
@@ -649,7 +650,7 @@ type CardOverlay = Extract<ResolvedOverlay, { kind: "hook_title" | "search_bar" 
 function getCardBody(overlay: CardOverlay, id: string, colors: OverlayColors, locale: string): { classes: string; body: string; typed: number } {
   const typedOrPlain = (text: string) => (overlay.typing === null ? escapeHtml(text) : toTypedHtml(text));
   if (overlay.kind === "hook_title") {
-    const place = overlay.place === null ? "" : `<div class="ov-place" style="font-size:${overlay.placeFontSize}px">${getPinSvg(colors.accent)}<span>${escapeHtml(overlay.place)}</span></div>`;
+    const place = overlay.place === null ? "" : `<div class="ov-place" style="font-size:${overlay.placeFontSize}px;margin-bottom:${r3(getHookPlaceGap(overlay.fontSize, overlay.backdrop === "highlight"))}px">${getPinSvg(colors.accent)}<span>${escapeHtml(overlay.place)}</span></div>`;
     const isMarked = overlay.backdrop === "highlight";
     const draw = (line: string) => (overlay.entrance === "drop" ? toDropHtml(line) : typedOrPlain(line));
     const lines = overlay.lines.map((line, index) => `<div class="ov-line">${isMarked ? `<span class="ov-mark" id="${id}m${String(index)}" style="background:${colors.background}">${draw(line)}</span>` : draw(line)}</div>`).join("");

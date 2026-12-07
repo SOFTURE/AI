@@ -1604,6 +1604,19 @@ function splitInTwoLines(text: string): [string, string] | null {
 /** A place card's title may shrink this many steps more in the centred span than in the whole zone (0.9² ≈ 0.81). */
 const CENTRED_TITLE_EXTRA_SHRINKS = 2;
 
+/**
+ * The gap between a hook title's place label and its first line, in ems of the title's size: on a card, and with a
+ * highlight backdrop, where each line's mark reaches above the line's box (the heading font's content area taller than
+ * the line, and the mark's own padding), so the gap leaves room for that reach and still keeps the label clear of the
+ * mark for any heading font whose content area is up to 1.5 em tall (an adopting app's place label sat on the mark).
+ */
+export const HOOK_PLACE_GAP_EM = { card: 0.12, highlight: 0.3 } as const;
+
+/** The gap under a hook title's place label, in px: `HOOK_PLACE_GAP_EM` of the title's size for its backdrop. */
+export function getHookPlaceGap(fontSize: number, isMarked: boolean): number {
+  return fontSize * (isMarked ? HOOK_PLACE_GAP_EM.highlight : HOOK_PLACE_GAP_EM.card);
+}
+
 /** A hook title's or a place card's second line: the place label (with its pin) or the subtitle. */
 type TitleOverlay = Extract<ResolvedOverlay, { kind: "hook_title" | "place_card" }>;
 
@@ -1621,6 +1634,8 @@ export function getTitleContentSize(input: {
   pin?: boolean;
   /** A place card's wrapped subtitle (`subtitleLines`); absent: `second` on one line. */
   secondLines?: readonly string[];
+  /** A hook title drawn with the highlight backdrop (its place label then keeps the wider gap); absent: a card. */
+  isMarked?: boolean;
 }): {
   width: number;
   height: number;
@@ -1631,7 +1646,8 @@ export function getTitleContentSize(input: {
   const secondWidth = Math.max(0, ...seconds.map((line) => estimateTextWidth(line, secondSize) + (isHook ? Math.round(secondSize * 1.1) : 0)));
   const lineHeight = isHook ? OVERLAY_LINE_HEIGHT : OVERLAY_TITLE_LINE_HEIGHT;
   // A wrapped subtitle's further lines each add a card line (`OVERLAY_LINE_HEIGHT`), as the render's `<br>` does.
-  const secondHeight = seconds.length === 0 ? 0 : secondSize * 1.3 + fontSize * 0.12 + (seconds.length - 1) * secondSize * OVERLAY_LINE_HEIGHT;
+  const gap = isHook ? getHookPlaceGap(fontSize, input.isMarked === true) : fontSize * 0.12;
+  const secondHeight = seconds.length === 0 ? 0 : secondSize * 1.3 + gap + (seconds.length - 1) * secondSize * OVERLAY_LINE_HEIGHT;
   return {
     width: Math.max(secondWidth, input.pin === true ? getPlaceCardPinSize(fontSize) : 0, ...lines.map((line) => estimateTextWidth(line, fontSize))),
     height: lines.length * fontSize * lineHeight + secondHeight + (input.pin === true ? getPlaceCardPinRow(fontSize) : 0),
@@ -1661,6 +1677,7 @@ export function getTitleContentBox(overlay: TitleOverlay): OverlayBox {
     secondSize,
     pin: isPlace && overlay.pin !== undefined,
     ...(isPlace && overlay.subtitleLines !== undefined ? { secondLines: overlay.subtitleLines } : {}),
+    ...(overlay.kind === "hook_title" && overlay.backdrop === "highlight" ? { isMarked: true } : {}),
   });
   const { box } = overlay;
   return { left: box.left + (box.width - size.width) / 2, top: box.top + (box.height - size.height) / 2, width: size.width, height: size.height };
@@ -1690,7 +1707,16 @@ function measureTitle(overlay: EdlOverlay & { kind: "hook_title" | "place_card" 
   return {
     ok: true,
     content: {
-      ...getTitleContentSize({ kind: overlay.kind, lines, fontSize, second, secondSize, pin: pin !== undefined, ...(subtitleLines === undefined ? {} : { secondLines: subtitleLines }) }),
+      ...getTitleContentSize({
+        kind: overlay.kind,
+        lines,
+        fontSize,
+        second,
+        secondSize,
+        pin: pin !== undefined,
+        ...(subtitleLines === undefined ? {} : { secondLines: subtitleLines }),
+        ...(isHook && overlay.style?.backdrop === "highlight" ? { isMarked: true } : {}),
+      }),
       fields: isHook
         ? { kind: "hook_title", lines, place: second, fontSize, placeFontSize: secondSize, align, ...(overlay.style?.backdrop === "highlight" ? { backdrop: "highlight" } : {}) }
         : {

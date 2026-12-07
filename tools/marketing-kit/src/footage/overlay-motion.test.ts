@@ -27,7 +27,7 @@ import {
   type OverlayEase,
 } from "./overlay-motion.js";
 import { OVERLAY_EASINGS, OVERLAY_ENTRANCES, OVERLAY_EXITS, type EdlOverlay, type OverlayEntrance } from "./overlay-schema.js";
-import { getPlaceCardPinRow, getTitleContentSize, resolveEdlOverlays, type ResolveOverlaysInput, type ResolvedOverlay } from "./overlays.js";
+import { getHookPlaceGap, getPlaceCardPinRow, getTitleContentSize, HOOK_PLACE_GAP_EM, resolveEdlOverlays, type ResolveOverlaysInput, type ResolvedOverlay } from "./overlays.js";
 import { readFfmpegListing } from "./tools.js";
 
 /** RV-133 of an adopting app: new entrances (pop, rise, blur, wipe), exits, easings, a staggered list, a place card's pin and subtitle delay, a keyword's underline. */
@@ -289,6 +289,43 @@ describe("resolving the new knobs", () => {
   it("carries an exit, an easing, an underline, a pin and a subtitle delay", () => {
     expect(only({ ...KEYWORD, style: { exit: "none", easing: "snappy", underline: true } }, "keyword")).toMatchObject({ exit: "none", easing: "snappy", underline: true });
     expect(only({ ...PLACE, style: { pin: "drop", subtitle_delay: 0.3 } }, "place_card")).toMatchObject({ pin: "drop", subtitleDelay: 0.3 });
+  });
+
+  it("keeps a hook title's place label a card gap above a card's lines and a wider one above highlight marks", () => {
+    expect(HOOK_PLACE_GAP_EM).toEqual({ card: 0.12, highlight: 0.3 });
+    expect(getHookPlaceGap(100, false)).toBeCloseTo(12, 6);
+    expect(getHookPlaceGap(100, true)).toBeCloseTo(30, 6);
+    const base = { kind: "hook_title" as const, lines: ["I"], fontSize: 100, second: "Rome", secondSize: 50 };
+    // The place's line (1.3 of its size) and the gap under it, over the title's line (1.15 of its size).
+    expect(getTitleContentSize(base).height).toBeCloseTo(115 + 65 + 12, 6);
+    expect(getTitleContentSize({ ...base, isMarked: true }).height).toBeCloseTo(115 + 65 + 30, 6);
+    expect(getTitleContentSize({ ...base, isMarked: true, second: null }).height).toBeCloseTo(115, 6);
+    // A place card's subtitle keeps its own gap, whatever is passed.
+    expect(getTitleContentSize({ kind: "place_card", lines: ["I"], fontSize: 100, second: "Rome", secondSize: 50, isMarked: true }).height).toBeCloseTo(105 + 65 + 12, 6);
+  });
+
+  it("draws a hook title's place label with the gap of its backdrop, in the render and the draft", () => {
+    const HOOK: EdlOverlay = { kind: "hook_title", at: 0, duration: 2, text: "Packed", place: "Rome, Italy" };
+    const MARKED: EdlOverlay = { ...HOOK, style: { backdrop: "highlight" } };
+    const card = only(HOOK, "hook_title");
+    const marked = only(MARKED, "hook_title");
+    // The cards' heights are rounded to whole px.
+    expect(Math.abs(marked.box.height - card.box.height - marked.fontSize * (0.3 - 0.12))).toBeLessThanOrEqual(1);
+    const gap = (fontSize: number, em: number) => String(Math.round(fontSize * em * 1000) / 1000);
+    expect(markup([HOOK]).html).toContain(`margin-bottom:${gap(card.fontSize, 0.12)}px`);
+    expect(markup([MARKED]).html).toContain(`margin-bottom:${gap(marked.fontSize, 0.3)}px`);
+    expect(markup([HOOK]).css).not.toContain("margin-bottom:.12em}");
+    // The draft sets the first line the place's line and the gap below the place's top, as the render does.
+    const lineTop = (events: string[], text: string) => {
+      const event = events.find((line) => line.endsWith(text));
+      const match = event === undefined ? null : /\\move\([\d.-]+,[\d.-]+,[\d.-]+,([\d.-]+),/.exec(event);
+      if (match === null) throw new Error(`no ${text} in the draft`);
+      // Where the line rests once its entrance is over.
+      return Number(match[1]);
+    };
+    const [cardEvents, markedEvents] = [draft([HOOK]), draft([MARKED])];
+    const drop = (events: string[]) => lineTop(events, "Packed") - lineTop(events, "Rome, Italy");
+    expect(drop(markedEvents) - drop(cardEvents)).toBeCloseTo(marked.fontSize * (0.3 - 0.12), 0);
   });
 
   it("makes a place card with a pin taller by the pin's row, its text block lower", () => {
