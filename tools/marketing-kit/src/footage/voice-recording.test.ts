@@ -126,6 +126,15 @@ describe("readAudioQuality", () => {
     expect(readAudioQuality(windowLines(0, "-6", "-20").join("\n"))).toBeNull();
   });
 
+  it("skips other astats keys and a key without a value, and reads a hostile long line in linear time", () => {
+    const odd = ["[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.DC_offset=0.000", "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.RMS_level"];
+    expect(readAudioQuality([...windowLines(0, "-6", "-20"), ...odd, ...LOUDNESS_BLOCK].join("\n"))).toMatchObject({ peakDbfs: -6, speechLevelDbfs: -20, noiseFloorDbfs: -20 });
+    const hostile = `lavfi.astats.Overall.RMS_level=${"lavfi.astats.Overall.RMS_level=a".repeat(50_000)}`;
+    const started = performance.now();
+    expect(readAudioQuality([hostile, ...LOUDNESS_BLOCK].join("\n"))).toMatchObject({ speechLevelDbfs: null });
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("finds the loudness block after thousands of windows", () => {
     const lines = Array.from({ length: 3000 }, (_, index) => windowLines(index * 0.05, "-6", "-20")).flat();
     expect(readAudioQuality([...lines, ...LOUDNESS_BLOCK].join("\n"))).toMatchObject({ loudnessLufs: -21.4, measuredSeconds: 150 });

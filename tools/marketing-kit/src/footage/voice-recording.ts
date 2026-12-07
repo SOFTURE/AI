@@ -151,6 +151,23 @@ export interface AudioQualityReader {
   finish: () => AudioQuality | null;
 }
 
+const ASTATS_PREFIX = "lavfi.astats.Overall.";
+
+/**
+ * The overall level a metadata line prints (`lavfi.astats.Overall.RMS_level=-21.3`), or null for any other line. Read
+ * with string search, not a regular expression, so a long line of ffmpeg output costs linear time.
+ */
+function readAstatsLevel(line: string): { readonly name: "Peak_level" | "RMS_level"; readonly value: string } | null {
+  const start = line.indexOf(ASTATS_PREFIX);
+  if (start === -1) return null;
+  const rest = line.slice(start + ASTATS_PREFIX.length);
+  const equals = rest.indexOf("=");
+  if (equals === -1) return null;
+  const name = rest.slice(0, equals);
+  if (name !== "Peak_level" && name !== "RMS_level") return null;
+  return { name, value: rest.slice(equals + 1) };
+}
+
 /**
  * Reads the measurement pass's stderr line by line, so a long recording's thousands of windows are never held as
  * text: each window adds its levels, the last lines are kept for the loudness block.
@@ -168,14 +185,14 @@ export function createAudioQualityReader(): AudioQualityReader {
         lastTime = Math.max(lastTime, readLevel(time[1] as string) ?? 0);
         return;
       }
-      const level = /lavfi\.astats\.Overall\.(Peak_level|RMS_level)=(.*)$/.exec(line);
+      const level = readAstatsLevel(line);
       if (level === null) {
         tail = [...tail.slice(1 - LOUDNESS_TAIL_LINES), line];
         return;
       }
-      const value = readLevel(level[2] as string);
+      const value = readLevel(level.value);
       if (value === null) return;
-      if (level[1] === "RMS_level") {
+      if (level.name === "RMS_level") {
         rmsLevels.push(Math.max(value, SILENCE_FLOOR_DBFS));
         return;
       }
