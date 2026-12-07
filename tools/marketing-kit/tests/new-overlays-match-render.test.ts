@@ -225,6 +225,17 @@ describe.runIf(hasChromium && canBurn)("the draft draws the new overlays as the 
     return run.stdout;
   }
 
+  it("centres the checklist without a side on the frame's axis in the render and in the draft alike", async () => {
+    const list = overlays[0] as Extract<ResolvedOverlay, { kind: "list" }>;
+    expect(list.isCentred).toBe(true);
+    for (const [name, frame] of [["render", await grabRender(2.6)], ["draft", grabDraft(2.6)]] as const) {
+      const card = findPaint(frame, "card");
+      expect(card, `${name}: card drawn`).not.toBeNull();
+      const middle = ((card?.left ?? 0) + (card?.right ?? 0) + 1) / 2;
+      expect(Math.abs(middle - DRAFT.width / 2), `${name}: card middle ${String(middle)} of ${String(DRAFT.width)}`).toBeLessThanOrEqual(DRAFT.width * 0.01);
+    }
+  });
+
   it.each(MOMENTS)("draws the overlay live at %s s where the render draws it, as much of it", async (seconds) => {
     const render = await grabRender(seconds);
     const draft = grabDraft(seconds);

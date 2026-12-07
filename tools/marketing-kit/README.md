@@ -1005,8 +1005,8 @@ never calls it itself, so the app decides when a paid sound is made.
 
 **More overlay animations (0.49.0).** Three kinds, a list layout, a punch-in knob and spacing per kind:
 
-- `style.list_layout: "checklist"`: every point shows from the list's start in one card on its side, each with an
-  empty box; each box fills in the accent and its tick draws on its point's `item_words` or `item_at`, else spread
+- `style.list_layout: "checklist"`: every point shows from the list's start in one card on its `style.side`, or
+  without one on the frame's axis as the captions are (0.53.2), each with an empty box; each box fills in the accent and its tick draws on its point's `item_words` or `item_at`, else spread
   over the stay (`getChecklistLayout`, `CHECKLIST_BOX_EM`, `CHECKLIST_TICK_SECONDS`). A checklist takes no `stagger`
   and stays at most 8 s after its last tick.
 - `sticker`: a round badge in the accent, ringed in the card colour, centred on `anchor: { x, y }` and leaning

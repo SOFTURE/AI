@@ -273,7 +273,10 @@ export type ResolvedOverlay =
       side: OverlaySide;
       box: OverlayBox;
       itemStarts?: number[];
-      /** Its card sits in the middle of `box` with its lines centred (a stack without `style.side`); absent: on its side. */
+      /**
+       * Its card sits in the middle of `box` with its lines centred (a stack without `style.side`), or a checklist's card
+       * is `box` itself, on the frame's axis, its points still aligned on the left; absent: on its side.
+       */
       isCentred?: boolean;
       /** Each point's own card in one row (`style.list_layout` chips, or auto when they fit); absent: one stacked card. */
       chips?: OverlayBox[];
@@ -1349,9 +1352,11 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
   const centred = { ...box, ...getCentredSpan(place, margin) };
   if (isChecklist) {
     const list = { ...drawn, kind: "list" as const, items: overlay.items ?? [], fontSize, side, box, ticks: [] as number[] };
-    const { card } = getChecklistLayout(list);
-    if (getChecklistContentWidth(list) > card.width) return { ok: false, error: "the checklist's widest point does not fit beside its box; shorten it or use a smaller size" };
-    return { ok: true, overlay: list };
+    const width = getChecklistContentWidth(list);
+    if (width > box.width) return { ok: false, error: "the checklist's widest point does not fit beside its box; shorten it or use a smaller size" };
+    if (overlay.style?.side !== undefined) return { ok: true, overlay: list };
+    // Without a side its card sits on the frame's axis, as a stack's and the captions do, not on the safe zone's middle.
+    return { ok: true, overlay: { ...list, box: { ...box, left: getCentredLeft(place, width, margin), width }, isCentred: true } };
   }
   if (overlay.kind === "list") {
     const isCentred = row === null && overlay.style?.side === undefined;
