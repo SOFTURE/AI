@@ -14,7 +14,9 @@ satori pin test and the OG snapshots, the root `overrides` and the kit's README 
 - D2 Rebuild the lock from master's instead of patching Dependabot's: Dependabot's lock nests the new
   `@playwright/test` and pglite under the workspaces next to stale root copies, and npm keeps such entries when only
   asked to fill gaps. Deleting the stale `@playwright/test`, `playwright`, `playwright-core` and pglite entries before
-  `npm install --package-lock-only` hoists one copy each; only 1 entry changes flags.
+  `npm install --package-lock-only` hoists one copy each. The first rebuild still left 30 bumped packages nested
+  in their workspaces only (`hyperframes` among them, so the fixture-film job found no `hyperframes` bin at the root);
+  deleting every workspace-only entry and resolving again hoists them all, with no flag-only changes.
 - D4 Drop the root `fflate` and `undici` overrides: they were added for satori's and hyperframes' old pins, both
   lifted now, and the `undici` one would force undici 7 under hyperframes 0.10, which pins 8.13.0. `npm audit
   --omit=dev` on hyperframes 0.10.12 and satori 0.64.3 alone reports 0 vulnerabilities.
@@ -38,6 +40,9 @@ satori pin test and the OG snapshots, the root `overrides` and the kit's README 
   are looked at against the old ones.
 
 ## Progress
+
+- [x] CI fix: hoist the workspace-only entries. — see the next commit (verified by agent: no bumped package left in
+  a workspace's `node_modules` only; `node_modules/.bin/hyperframes` resolves 0.10.12; `npm ci`, typecheck green)
 
 #### Automated
 - [x] Phase 1: lock rebuilt; `npm ci` green. — ccce25f (verified by agent: one root copy of `@playwright/test`,
