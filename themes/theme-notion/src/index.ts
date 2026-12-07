@@ -230,6 +230,36 @@ export {
   type UploadMessagesOverride,
   type UploadState,
 } from "./notion/Upload.js";
+export { createBrowserVoiceMedia, type VoiceLevelReader, type VoiceRecorderMedia, type VoiceTakeRecorder } from "./notion/voice-media.js";
+export {
+  VoiceRecorder,
+  type VoiceRecorderMessages,
+  type VoiceRecorderMessagesOverride,
+  type VoiceRecorderProps,
+  type VoiceSendOptions,
+  type VoiceSendResult,
+  type VoiceTake,
+} from "./notion/VoiceRecorder.js";
+export {
+  buildVoiceConstraints,
+  chooseVoiceMicrophone,
+  classifyMicrophoneError,
+  formatVoiceTime,
+  getVoiceFileType,
+  listVoiceMicrophones,
+  measureVoiceLevel,
+  pickVoiceRecordingFormat,
+  readRememberedMicrophone,
+  rememberMicrophone,
+  VOICE_LEVEL_FLOOR_DB,
+  VOICE_MICROPHONE_STORAGE_KEY,
+  VOICE_RECORDING_TYPES,
+  VOICE_SAMPLE_RATE,
+  type MicrophoneProblem,
+  type VoiceChoiceStorage,
+  type VoiceMicrophone,
+  type VoiceRecordingFormat,
+} from "./notion/voice-recording.js";
 export { formatFileSize } from "./notion/format-file-size.js";
 export { PullToRefresh, type PullToRefreshPhase, type PullToRefreshProps } from "./notion/PullToRefresh.js";
 export { UpdatePrompt, type UpdatePromptProps } from "./notion/UpdatePrompt.js";

@@ -184,6 +184,8 @@ below),
 `RouteLoading` (the launch screen or the top bar, picked by the browser, below),
 `UploadField`, `UploadList` and `UploadItem` (pick or drop files, one row per file with progress, retry and remove,
 below),
+`VoiceRecorder` (record a voice reading a text: microphone picker, level meter, countdown, listen, retake, send;
+below),
 `FileInput` (a compact file picker for a form row: a button and the chosen file's name, below),
 `DocumentViewer`, `DocumentList` and `DocumentRow` (a PDF's pages or an image shown inside the page, with page count
 and zoom; one row per document with its type, size and an "available offline" mark, below),
@@ -1146,6 +1148,25 @@ name); `messages` replaces any of it.
     <UploadItem key={item.id} item={item} onRetry={uploads.retry} onPause={uploads.pause} onResume={uploads.resume} onRemove={uploads.remove} />
   ))}
 </UploadList>
+```
+
+**`VoiceRecorder`.** A recorder for a page that asks someone to read a text aloud (a voiceover, a dictated note). It
+holds one take and sends nothing itself: `onSend(take, { signal, onProgress })` is the app's send (e.g. in chunks to
+`@softure-ai/files`, resumed after a lost network) and answers `{ ok: true }` or `{ ok: false, error }`; a failed send
+shows the error with Send again (the same take), and `onSent(take)` follows a sent one. `prompt` is shown large above
+the controls (the sentence to read). Record opens the microphone with the browser's echo cancellation, noise
+suppression and automatic gain off and 48 kHz mono asked for (`buildVoiceConstraints`), counts down
+`countdownSeconds` (default 3) with the level meter running, records in the best format the browser offers
+(`pickVoiceRecordingFormat`: ALAC in MP4 on Safari, PCM in WebM on Chrome, then Opus, then AAC) and stops into a take
+to listen to (`<audio controls>`), send or record again. A `VoiceTake` is `{ blob, mimeType, fileType, extension
+(m4a or webm), seconds }`. Once allowed, the connected microphones are listed (a picker when there are two or more);
+the choice is remembered in `localStorage` under `storageKey` and used while it stays connected. A refused microphone
+says why (`classifyMicrophoneError`: denied, no microphone, busy, failed), as do a browser without `MediaRecorder` and
+an empty take. Copy is `notionMessages.en.voiceRecorder`; `messages` replaces any of it. `media` takes fakes of the
+browser's parts in tests (`VoiceRecorderMedia`; `createBrowserVoiceMedia()` by default).
+
+```tsx
+<VoiceRecorder prompt={sentence.text} onSend={(take, { signal, onProgress }) => uploads.send(new File([take.blob], `take.${take.extension}`, { type: take.fileType }), { signal, onProgress })} />
 ```
 
 **`DocumentViewer`, `DocumentList`, `DocumentRow`.** Documents shown inside the page, never in a new browser window
