@@ -22,10 +22,17 @@ with a lockfile that `npm ci` accepts, the gates pass, and #1692 is superseded o
 - typescript-eslint declares the optional peer `@typescript/native` (`npm:typescript@>=7.1.0-dev…`). Dependabot's
   lockfile drops its nested entries under typescript-eslint, its parser, type-utils and utils, so `npm ci` finds the
   lock incomplete. Same cause as dependabot-1533.
+- Dependabot's lock also keeps the old hoisted `@playwright/test`/`playwright` 1.65.1 and `@electric-sql/pglite`
+  0.6.0 at the root and nests the new versions in the workspaces. The pre-push suite then fails: the
+  `shown-locators` rule cannot see `@playwright/test`'s types (5 tests), and `foundation/db` sees two pglite types.
+- Next 16.5 ships a new default `htmlLimitedBots` list (`[\w-]-Google|Google-[\w-]`), which seo copies word for
+  word; satori 0.64 moves glyph edges by a pixel in the four OG snapshots, and the kit's test pins satori 0.63.2.
+- hyperframes 0.10.12 pins `undici` 8.13.0 and satori 0.64.3 pins `fflate` 0.7.5: the root `overrides` for both
+  (added for the old pins) now force undici 7 under hyperframes, and the kit's README audit table is out of date.
 
 ## Constraints
 
-- Keep every update Dependabot proposed; change nothing else in the manifests. No deploy.
+- Keep every update Dependabot proposed. No deploy.
 
 ## Notes
 
