@@ -1,7 +1,7 @@
 ---
 change_id: theme-notion-copy-button-failed-1688
 title: "theme-notion: CopyButton says when the clipboard refuses, icon-only form, toast from the theme (issue #1688)"
-status: new
+status: plan_reviewed
 roadmap_item: null
 issue: 1688
 branch: claude/project-thread-8qll12
