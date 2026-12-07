@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## Unreleased
+
+- Dependencies (#1692): `hyperframes` 0.10.12 (was 0.9.102) and `satori` 0.64.3 (was 0.63.2), both still pinned
+  exactly. They pin `undici` 8.13.0 and `fflate` 0.7.5, so `npm audit --omit=dev` no longer reports the kit and the
+  README drops the accepted-risk table and its `overrides`. OG images render with the same layout; glyph edges move
+  by a pixel, so the snapshots were re-recorded. `playwright` ^1.65.2.
+
 ## 0.53.0
 
 - **An audio recording is read on its own.** `inspectRecordingFile(path)` probes a voiceover recorded on a phone or a
