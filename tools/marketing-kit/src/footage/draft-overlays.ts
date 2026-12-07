@@ -77,6 +77,7 @@ import {
   getPlaceCardPinSize,
   getSideTextLines,
   getTitleContentBox,
+  getHookPlaceGap,
   type OverlayBox,
   type OverlayFontRole,
   type OverlayPoint,
@@ -1013,7 +1014,7 @@ function getCardEvents(overlay: CardOverlay, context: DraftContext): string[] {
       const rowLeft = isLeft ? content.left : centerX - rowWidth / 2;
       events.push(getShapeEvent(overlay, getPinDrawing({ x: rowLeft, y: y + (size * OVERLAY_LINE_HEIGHT - pin) / 2 }, pin), colors.accent, motion, 4));
       events.push(...text({ x: rowLeft + pin + Math.round(size * 0.25), y }, 7, size, OVERLAY_FONT_ROLES.date_stamp, [{ from: span.start, to: span.end, text: toAssText(overlay.place) }]));
-      y += size * 1.3 + fontSize * 0.12;
+      y += size * 1.3 + getHookPlaceGap(fontSize, isMarked);
     }
     const times = overlay.kind === "place_card" ? getPlaceCardTimes(overlay) : { pin: null, title: span.start, subtitle: null };
     if (overlay.kind === "place_card" && overlay.pin !== undefined) {

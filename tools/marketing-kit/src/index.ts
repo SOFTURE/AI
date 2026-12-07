@@ -242,6 +242,8 @@ export {
   getPlaceCardPinSize,
   getTitleContentBox,
   getTitleContentSize,
+  getHookPlaceGap,
+  HOOK_PLACE_GAP_EM,
   wrapOverlayTitle,
   getOverlaySafeZone,
   getOverlayTexts,

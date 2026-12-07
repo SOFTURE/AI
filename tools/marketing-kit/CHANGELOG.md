@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.54.0
+
+- **A hook title's place label never touches its title.** The gap under a hook title's `place` row is now
+  `HOOK_PLACE_GAP_EM` of the title's size (`getHookPlaceGap`): 0.12 on a card and 0.3 with `style.backdrop:
+  "highlight"`, whose marks reach above their lines by the heading font's content area and their padding (an adopting
+  app's first-line mark covered the place's letters). The layout (`getTitleContentSize`, new `isMarked`), the render
+  (the place row's `margin-bottom` in px) and the draft use the same gap, so a highlighted hook title with a place is
+  0.18 of its size taller, and a card's render gap (0.12 of the place's size before) matches the draft's. Locked on real
+  pixels in Chromium and libass (`tests/hook-place-clear-of-title.test.ts`), also for a heading face with a 1.45 em
+  content area.
+
 ## 0.53.1
 
 - Dependencies (#1692): `hyperframes` 0.10.12 (was 0.9.102) and `satori` 0.64.3 (was 0.63.2), both still pinned
