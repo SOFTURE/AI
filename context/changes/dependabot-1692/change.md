@@ -1,12 +1,13 @@
 ---
 change_id: dependabot-1692
 title: "deps: land Dependabot #1692 (npm minor/patch group, 28 updates) with a lockfile npm ci accepts"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-p8qawd
 created: 2026-12-07
 updated: 2026-12-07
+archived_at: 2026-12-07
 ---
 
 ## Intent
@@ -38,3 +39,15 @@ with a lockfile that `npm ci` accepts, the gates pass, and #1692 is superseded o
 
 - research and frame skipped: the failing step and its cause are read directly from the CI log and match
   dependabot-1533; there is no product question.
+- Archived 2026-12-07: the 28 updates of #1692 land with a lockfile `npm ci` accepts and the fixes the new versions
+  need; gates green.
+
+## Done
+
+- All 28 updates of Dependabot #1692, with `package-lock.json` rebuilt so `npm ci` accepts it and one current copy of
+  each bumped package sits at the root.
+- Next 16.5's default `htmlLimitedBots` list followed in `@softure-ai/seo`; satori 0.64.3 pinned in
+  `@softure-ai/marketing-kit` with its four OG snapshots re-recorded; the root `fflate` and `undici` overrides and the
+  kit's npm-audit table dropped, both pins having been lifted upstream.
+- Changed pinned runtime dependencies (`ai` and OpenTelemetry in llm and observability, `hyperframes` and `satori` in
+  marketing-kit) and the seo list change go out in a patch release of those four packages.

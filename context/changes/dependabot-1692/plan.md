@@ -40,5 +40,9 @@ satori pin test and the OG snapshots, the root `overrides` and the kit's README 
 ## Progress
 
 #### Automated
-- [ ] Phase 1: lock rebuilt; `npm ci` green.
-- [ ] Phase 2: new versions followed; gates green.
+- [x] Phase 1: lock rebuilt; `npm ci` green. — ccce25f (verified by agent: one root copy of `@playwright/test`,
+  `playwright`, `playwright-core` and `@electric-sql/pglite`; the nested `@typescript/native` 7.1.0-dev tree is
+  back; `npm ci` exit 0; `npm audit --omit=dev` 0 vulnerabilities without the dropped overrides)
+- [x] Phase 2: new versions followed; gates green. — fabbfc4 (verified by agent: typecheck, lint with the language
+  gate and build exit 0; the pre-push suite 15494 passed, 362 skipped, 967 files, 0 failures; the four re-recorded
+  OG snapshots compared side by side with the old ones: same layout and text, glyph edges move by a pixel)
