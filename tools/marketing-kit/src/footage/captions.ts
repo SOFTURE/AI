@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, balanceCaptionGroups, captionChunks, resolveLayout, splitAfterKept, type CaptionLayout, type LayoutOverride } from "../compose/timeline.js";
+import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, balanceCaptionGroups, captionChunks, isCaptionBreak, resolveLayout, splitAfterKept, type CaptionLayout, type LayoutOverride } from "../compose/timeline.js";
 import type { BrandFont } from "../config/config.js";
 import { readCharacterMap, type CharacterMap } from "../og/character-map.js";
 import type { TimedWord } from "../voice/voiceover.js";
@@ -41,7 +41,8 @@ export interface PhraseChunkOptions {
 
 /**
  * The words as phrases of 2-6: a phrase ends at punctuation, after six words (`maxWords`) or at a pause, never on a
- * word `keepsWithNext` keeps (unless punctuation ends it or the phrase holds kept words only); a single word left
+ * word `keepsWithNext` keeps (unless punctuation ends it, the phrase holds kept words only, or a silence over
+ * `CAPTION_BREAK_SECONDS` follows it); a single word left
  * alone joins the phrase before it when that one has room and no pause separates them. With `minWords`, short phrases
  * are then evened out (`balanceCaptionGroups`).
  */
@@ -52,7 +53,9 @@ export function phraseChunks(words: TimedWord[], options: PhraseChunkOptions = {
   words.forEach((word, index) => {
     const previous = words[index - 1];
     const isPreviousKept = previous !== undefined && keepsWithNext !== undefined && keepsWithNext(previous);
-    if (current.length > 0 && previous !== undefined && !isPreviousKept && word.start - previous.end > PHRASE_GAP_SECONDS) {
+    // A kept word holds the phrase over a short pause, never over a silence (`isCaptionBreak`).
+    const isPause = previous !== undefined && ((!isPreviousKept && word.start - previous.end > PHRASE_GAP_SECONDS) || isCaptionBreak(previous, word));
+    if (current.length > 0 && isPause) {
       groups.push(current);
       current = [];
     }

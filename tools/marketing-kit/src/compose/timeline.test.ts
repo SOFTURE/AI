@@ -6,8 +6,10 @@ import {
   LAYOUT_NAMES,
   VIDEO_FORMATS,
   cameraPose,
+  CAPTION_BREAK_SECONDS,
   balanceCaptionGroups,
   captionChunks,
+  isCaptionBreak,
   crossfadeArgs,
   fitScale,
   fitsFrame,
@@ -318,6 +320,19 @@ describe("captionChunks", () => {
     expect(texts(captionChunks(["a", "b", "w", "z", "c"].map((t, i) => word(t, i)), { keepsWithNext: keeps }))).toEqual(["a b", "w z c"]);
   });
 
+  it("ends a chunk at a silence over a second, even after a kept word, and not at one of exactly a second", () => {
+    // Each word lasts 0.3 s: "to" ends at 1.3 s.
+    expect(texts(captionChunks([word("go", 0), word("to", 1), word("Hanoi", 2.31)], { keepsWithNext: keeps }))).toEqual(["go to", "Hanoi"]);
+    expect(texts(captionChunks([word("go", 0), word("the", 1), word("Hanoi", 2.3)], { keepsWithNext: keeps }))).toEqual(["go the Hanoi"]);
+    expect(texts(captionChunks([word("go", 0), word("to", 1), word("Hanoi", 15)]))).toEqual(["go to", "Hanoi"]);
+  });
+
+  it("never evens out a short chunk across a silence over a second", () => {
+    expect(texts(captionChunks([word("We", 0), word("went", 1), word("there", 2), word("yes", 4)], { minWords: 2 }))).toEqual(["We went there", "yes"]);
+    expect(texts(captionChunks([word("yes", 0), word("we", 1.4), word("went", 2), word("there", 3)], { minWords: 2 }))).toEqual(["yes", "we went there"]);
+    expect(texts(captionChunks([word("yes", 0), word("we", 1.3), word("went", 2), word("there", 3)], { minWords: 2 }))).toEqual(["yes we went there"]);
+  });
+
   it("ends a chunk of kept words only, and a kept word with punctuation, where they would end", () => {
     expect(texts(captionChunks(["w", "z", "a", "the", "b"].map((t, i) => word(t, i)), { keepsWithNext: keeps }))).toEqual(["w z a the", "b"]);
     expect(texts(captionChunks([word("a", 0), word("o,", 1), word("b", 2)], { keepsWithNext: (w) => w.text.startsWith("o") }))).toEqual(["a o,", "b"]);
@@ -399,7 +414,11 @@ describe("crossfadeArgs", () => {
 
 describe("balanceCaptionGroups", () => {
   const word = (text: string, start: number) => ({ text, start, end: start + 0.3 });
-  const groupsOf = (...texts: string[][]) => texts.map((group, index) => group.map((text, at) => word(text, index * 10 + at)));
+  // One word a second, the groups one after another: pauses of 0.7 s, never a silence (`isCaptionBreak`).
+  const groupsOf = (...texts: string[][]) => {
+    let at = 0;
+    return texts.map((group) => group.map((text) => word(text, at++)));
+  };
   const texts = (groups: { text: string }[][]) => groups.map((group) => group.map((w) => w.text).join(" "));
 
   it("leaves the groups as they are with minWords 1", () => {
@@ -423,6 +442,22 @@ describe("balanceCaptionGroups", () => {
     expect(texts(balanceCaptionGroups(groupsOf(["Mate,"], ["to", "is", "to."]), { minWords: 2, maxWords: 4 }))).toEqual(["Mate, to is to."]);
     expect(texts(balanceCaptionGroups(groupsOf(["Mate,"], ["to", "is", "to."]), { minWords: 2, maxWords: 4, maxCharacters: 12 }))).toEqual(["Mate, to", "is to."]);
     expect(texts(balanceCaptionGroups(groupsOf(["Mate,"], ["to", "to."]), { minWords: 2, maxWords: 4, maxCharacters: 10 }))).toEqual(["Mate,", "to to."]);
+  });
+
+  it("neither joins nor moves words across a silence over a second", () => {
+    const [first, second] = groupsOf(["a", "b", "c"], ["d."]);
+    const late = (group: { text: string; start: number; end: number }[]) => group.map((w) => ({ ...w, start: w.start + 10, end: w.end + 10 }));
+    expect(texts(balanceCaptionGroups([first ?? [], late(second ?? [])], { minWords: 2, maxWords: 4 }))).toEqual(["a b c", "d."]);
+    expect(texts(balanceCaptionGroups([first ?? [], late(second ?? [])], { minWords: 2, maxWords: 4, maxCharacters: 4 }))).toEqual(["a b c", "d."]);
+    const [lone, rest] = groupsOf(["Mate,"], ["to", "is", "to."]);
+    expect(texts(balanceCaptionGroups([lone ?? [], late(rest ?? [])], { minWords: 2, maxWords: 4 }))).toEqual(["Mate,", "to is to."]);
+    expect(texts(balanceCaptionGroups([lone ?? [], late(rest ?? [])], { minWords: 2, maxWords: 4, maxCharacters: 12 }))).toEqual(["Mate,", "to is to."]);
+  });
+
+  it("knows a silence from a pause by the gap between the words", () => {
+    expect(isCaptionBreak(word("a", 0), word("b", 1.31))).toBe(true);
+    expect(isCaptionBreak(word("a", 0), word("b", 1.3))).toBe(false);
+    expect(CAPTION_BREAK_SECONDS).toBe(1);
   });
 
   it("keeps a text shorter than minWords and handles no groups", () => {

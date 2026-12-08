@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { BrandFont } from "../config/config.js";
 import type { TimedWord } from "../voice/voiceover.js";
-import { CAPTION_SAFE_ZONES, applySegmentCaption, findMissingCaptionGlyphs, getCaptionBounds, getCaptionChunkLayouts, getCaptionKeepsWithNext, getCaptionPlaceAt, getCaptionPresetLayout, getFootageCaptionChunks, getFootageCaptionLayout, getSegmentCaptionLayout, phraseChunks } from "./captions.js";
+import { CAPTION_SAFE_ZONES, applySegmentCaption, findMissingCaptionGlyphs, getCaptionBounds, getCaptionChunkLayouts, getCaptionKeepsWithNext, getCaptionPlaceAt, getCaptionPresetLayout, getFootageCaptionChunks, getCaptionSpans, getFootageCaptionLayout, getSegmentCaptionLayout, phraseChunks } from "./captions.js";
 import type { Edl } from "./edl.js";
+import type { FootageFilm } from "./film.js";
 
 const w = (text: string, start: number): TimedWord => ({ text, start, end: start + 0.3 });
 
@@ -22,11 +23,29 @@ describe("phraseChunks", () => {
   it("ends a phrase on a kept word neither at a pause nor at six words", () => {
     const keepsWithNext = (word: TimedWord) => word.text === "a";
     const texts = (chunks: { words: TimedWord[] }[]) => chunks.map((chunk) => chunk.words.map((word) => word.text).join(" "));
-    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 2)], { keepsWithNext }))).toEqual(["Buy a house."]);
-    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 2)]))).toEqual(["Buy a", "house."]);
+    // "a" ends at 0.7 s and "house." starts 0.9 s later: a pause, not a silence.
+    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 1.6)], { keepsWithNext }))).toEqual(["Buy a house."]);
+    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 1.6)]))).toEqual(["Buy a", "house."]);
     const six = ["p", "b", "c", "d", "e", "a", "f", "g."].map((text, index) => w(text, index * 0.4));
     expect(texts(phraseChunks(six, { keepsWithNext }))).toEqual(["p b c d e", "a f g."]);
     expect(texts(phraseChunks(six))).toEqual(["p b c d e a", "f g."]);
+  });
+
+  it("ends a phrase on a kept word at a silence over a second, and not at one of exactly a second", () => {
+    const keepsWithNext = (word: TimedWord) => word.text === "a";
+    const texts = (chunks: { words: TimedWord[] }[]) => chunks.map((chunk) => chunk.words.map((word) => word.text).join(" "));
+    // "a" ends at 0.7 s; "house." starts 1.01 s later, then exactly 1 s later.
+    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 1.71)], { keepsWithNext }))).toEqual(["Buy a", "house."]);
+    expect(texts(phraseChunks([w("Buy", 0), w("a", 0.4), w("house.", 1.7)], { keepsWithNext }))).toEqual(["Buy a house."]);
+  });
+
+  it("never evens out a short phrase across a silence over a second", () => {
+    const texts = (chunks: { words: TimedWord[] }[]) => chunks.map((chunk) => chunk.words.map((word) => word.text).join(" "));
+    // "Yes." alone after 1.2 s of silence stays alone, before and after the phrase it follows.
+    expect(texts(phraseChunks([w("We", 0), w("went", 0.4), w("there.", 0.8), w("Yes.", 2.3)], { minWords: 2 }))).toEqual(["We went there.", "Yes."]);
+    expect(texts(phraseChunks([w("Yes.", 0), w("We", 1.31), w("went", 1.7), w("there.", 2.1)], { minWords: 2 }))).toEqual(["Yes.", "We went there."]);
+    // At 0.9 s the evening out still joins it.
+    expect(texts(phraseChunks([w("We", 0), w("went", 0.4), w("there.", 0.8), w("Yes.", 2)], { minWords: 2 }))).toEqual(["We went there. Yes."]);
   });
 
   it("times a phrase from its first word's start to its last word's end", () => {
@@ -69,6 +88,35 @@ describe("getFootageCaptionChunks", () => {
     expect(texts(getFootageCaptionChunks({ ...film, captionStyle: "highlight", captionMinWords: 2 }, tail))).toEqual(["a b, c."]);
     expect(texts(getFootageCaptionChunks({ ...film, captionStyle: "highlight", captionMaxWords: 3 }, words))).toEqual(["one two three", "four five w", "six seven."]);
     expect(texts(getFootageCaptionChunks({ ...film, captionMaxWords: 7, captionMinWords: 2, captionMaxCharacters: 10 }, words))).toEqual(["one two three four five w", "six seven."]);
+  });
+});
+
+describe("captions around a silent stretch (a b-roll without speech between two spoken parts)", () => {
+  // Spoken words up to 4.5 s, about 14 s of silence, spoken words again from 18.3 s; no punctuation at the seam.
+  const before = ["we", "take", "the", "train", "to"].map((text, index) => w(text, 3 + index * 0.3));
+  const after = ["the", "mountains", "today"].map((text, index) => w(text, 18.3 + index * 0.3));
+  const words = [...before, ...after];
+  const film = { language: "pl", captions: true, captionKeepWithNext: ["to", "the"] };
+  const styles: Pick<FootageFilm, "captionStyle" | "captionMinWords">[] = [{}, { captionStyle: "highlight" }, { captionStyle: "ribbon" }, { captionMinWords: 3 }, { captionStyle: "highlight", captionMinWords: 3 }];
+
+  it.each(styles)("never puts words of both sides on one card (%o)", (style) => {
+    const chunks = getFootageCaptionChunks({ ...film, ...style }, words);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      const sides = new Set(chunk.words.map((word) => (word.start < 10 ? "before" : "after")));
+      expect(sides.size).toBe(1);
+    }
+  });
+
+  it.each(styles)("shows no card in the silence and ends each card within 0.5 s of its last word (%o)", (style) => {
+    const chunks = getFootageCaptionChunks({ ...film, ...style }, words);
+    const spans = getCaptionSpans(chunks, 30);
+    spans.forEach((span, index) => {
+      const chunk = chunks[index] as { end: number };
+      expect(span.end - chunk.end).toBeLessThanOrEqual(0.5);
+    });
+    expect(spans.filter((span) => span.start <= 11 && span.end >= 11)).toEqual([]);
+    expect(Math.max(...spans.filter((span) => span.start < 10).map((span) => span.end))).toBe(4.85);
   });
 });
 
