@@ -4,6 +4,7 @@ import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, balanceCaptionGroups, captio
 import type { BrandFont } from "../config/config.js";
 import { readCharacterMap, type CharacterMap } from "../og/character-map.js";
 import type { TimedWord } from "../voice/voiceover.js";
+import { CAPTION_SECONDS_PER_LETTER, CAPTION_WORD_MIN_CAP_SECONDS, toSayableWord } from "./words.js";
 import { findCaptionRangeAt, findSegmentAt, type Edl, type EdlCaption, type EdlCaptionBounds } from "./edl.js";
 import { CAPTION_RIBBON, CAPTION_RIBBON_TILT, DEFAULT_CAPTION_KEEP_WITH_NEXT, type CaptionPreset, type FootageFilm } from "./film.js";
 
@@ -117,23 +118,7 @@ export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFil
   return film.captionStyle === "highlight" || film.captionStyle === "ribbon" ? captionChunks(words, options) : phraseChunks(words, options);
 }
 
-/** The longest a caption counts one letter of a word as said, in seconds (a drawn-out word included). */
-export const CAPTION_SECONDS_PER_LETTER = 0.15;
-
-/** The longest any word is counted as said is never cut below this, in seconds, however short it is. */
-export const CAPTION_WORD_MIN_CAP_SECONDS = 1;
-
-/**
- * A word as a caption times it: its own end, or, when the transcript holds it longer than it can be said (more than
- * `CAPTION_SECONDS_PER_LETTER` a letter and `CAPTION_WORD_MIN_CAP_SECONDS`), its start plus that. Punctuation and
- * spaces are not letters. The word is never moved, only shortened.
- */
-export function toSayableWord(word: TimedWord): TimedWord {
-  const letters = word.text.replace(/[^\p{L}\p{N}]/gu, "").length;
-  const longest = Math.max(CAPTION_WORD_MIN_CAP_SECONDS, letters * CAPTION_SECONDS_PER_LETTER);
-  if (word.end - word.start <= longest) return word;
-  return { ...word, end: Math.round((word.start + longest) * 1000) / 1000 };
-}
+export { CAPTION_SECONDS_PER_LETTER, CAPTION_WORD_MIN_CAP_SECONDS, toSayableWord };
 
 /** A caption's text as the film shows it: a `ribbon` caption in capitals of the film's locale, the others as said. */
 export function toCaptionDisplayText(film: Pick<FootageFilm, "captionStyle">, text: string, locale: string): string {

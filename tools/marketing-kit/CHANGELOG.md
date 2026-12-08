@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.58.1
+
+- **A word timed through a silence keeps its place when the cut ends in that silence.** `remapWords` places each word
+  by its sayable part (`toSayableWord`): a cut right after the word is said keeps the word, and its caption, ending
+  where it can be said. Before, its middle lay in the silence the cut removed and the word was dropped. Words said at
+  a normal pace are placed as before. `toSayableWord` and its constants now live in `footage/words.ts`; the exports
+  are unchanged.
+
 ## 0.58.0
 
 - **No caption card flashes up as an overlay it gave way to leaves.** A card that an overlay with `captions_yield`

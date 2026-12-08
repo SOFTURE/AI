@@ -9,7 +9,7 @@ import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
 import { CUT_TRANSITIONS, type ClipRole, type CutOptions, type CutTransition, type FootageTransitions } from "./film.js";
 import { splitFilmSentences, type Sentence } from "./sentences.js";
-import { isFiller } from "./words.js";
+import { isFiller, toSayableWord } from "./words.js";
 
 export { isFiller, normalizeWord } from "./words.js";
 
@@ -636,7 +636,8 @@ export function getFrameTime(frame: number): number {
 
 /**
  * The words the film says, in film time: the words of each segment's sound span (its own, or `audio`) that fall in it
- * (by their middle), shifted by where the segment lands; fillers left out. Every cut shifts every later word.
+ * (by the middle of the part that can be said, `toSayableWord`), shifted by where the segment lands, each ending where
+ * it can be said; fillers left out. Every cut shifts every later word.
  */
 export function remapWords(edl: Edl, words: Record<string, TimedWord[]>, fillers: readonly string[]): TimedWord[] {
   const starts = getSegmentStarts(edl);
@@ -644,7 +645,10 @@ export function remapWords(edl: Edl, words: Record<string, TimedWord[]>, fillers
   edl.segments.forEach((segment, index) => {
     const sound = getSoundSpan(segment);
     const offset = (starts[index] as number) - sound.start;
-    for (const word of words[sound.clip] ?? []) {
+    for (const timed of words[sound.clip] ?? []) {
+      // A word the transcript timed through the silence after it is placed by the part that can be said, so a cut in
+      // that silence keeps the word (and its caption) instead of dropping it for a middle that lies in the silence.
+      const word = toSayableWord(timed);
       const middle = (word.start + word.end) / 2;
       if (middle < sound.start || middle >= sound.end || isFiller(word.text, fillers)) continue;
       film.push({ text: word.text, start: r3(Math.max(word.start, sound.start) + offset), end: r3(Math.min(word.end, sound.end) + offset) });

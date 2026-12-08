@@ -120,6 +120,26 @@ describe("remapWords", () => {
     const edl: Edl = { version: 2, film: "film", segments: [{ id: "g4", clip: "talk", start: 1, end: 2, transition: "cut", motion: "none" }] };
     expect(remapWords(edl, { talk: [w("long", 0.8, 1.6)] }, PL)).toEqual([w("long", 0, 0.6)]);
   });
+
+  it("keeps a word timed through the silence after it when the cut ends in that silence, ending where it can be said", () => {
+    // "Niesamowite." (11 letters) can be said in 1.65 s; the transcript held it 3.76 s, so its raw middle (44.88) lay
+    // past a cut at 44.7 and the word, with its caption, was dropped.
+    const edl: Edl = { version: 2, film: "film", segments: [{ id: "g5", clip: "talk", start: 42.9, end: 44.7, transition: "cut", motion: "none" }] };
+    expect(remapWords(edl, { talk: [w("Niesamowite.", 43, 46.76)] }, PL)).toEqual([w("Niesamowite.", 0.1, 1.75)]);
+  });
+
+  it("drops a stretched word whose sayable part lies past the cut, and keeps one whose sayable middle is just inside", () => {
+    const words = { talk: [w("Niesamowite.", 43, 46.76)] };
+    const before = (end: number): Edl => ({ version: 2, film: "film", segments: [{ id: "g6", clip: "talk", start: 42, end, transition: "cut", motion: "none" }] });
+    // The sayable part is 43 to 44.65, its middle 43.825.
+    expect(remapWords(before(43.825), words, PL)).toEqual([]);
+    expect(remapWords(before(43.83), words, PL)).toEqual([w("Niesamowite.", 1, 1.83)]);
+  });
+
+  it("leaves a word said at a normal pace as the transcript timed it", () => {
+    const edl: Edl = { version: 2, film: "film", segments: [{ id: "g7", clip: "talk", start: 0, end: 5, transition: "cut", motion: "none" }] };
+    expect(remapWords(edl, { talk: [w("blisko.", 1, 1.54)] }, PL)).toEqual([w("blisko.", 1, 1.54)]);
+  });
 });
 
 describe("readEdl and findEdlProblems", () => {
