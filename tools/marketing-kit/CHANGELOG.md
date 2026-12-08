@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.56.0
+
+- **A sound's map.** `mapSoundFile` decodes a span of an audio or video file's sound once (mono float PCM at
+  `SOUND_MAP_SAMPLE_RATE`) and `mapSoundSamples` reads what a film cut to that sound can cut on, in the span's time:
+  the tempo (60 to 190 BPM, leaning towards 120 against doubled or halved readings) with a `confidence`, the beats
+  tracked onto the sound's real onsets (each attack placed within a millisecond or two, so a click track's beats land
+  within one frame) with every fourth one from the loudest phase marked a downbeat, the drop (the largest rise of
+  loudness over two seconds, `DROP_MIN_RISE_DB`, placed on its strongest onset), the sections (`silence`, `quiet`,
+  `build`, `drop`, `steady`, split where the loudness changes by `SECTION_CHANGE_DB`), the strong hits and the
+  silences. No library and no paid call. `toSoundWords` places a transcription's words in the span's time (a trend's
+  spoken "no ... yes" as markers) and `describeSoundMap` reads the map and its words in one short paragraph for a chat.
+
 ## 0.55.0
 
 - **Pictures planned under a separate voice.** `planVoicePictures` places each stretch's clips (a sentence of a
