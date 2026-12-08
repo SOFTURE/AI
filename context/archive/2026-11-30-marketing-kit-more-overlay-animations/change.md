@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-more-overlay-animations
 title: "marketing-kit: checklist, sticker, progress and object box overlays, a tilted punch-in, spacing per kind"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-more-overlay-animations
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-08
+archived_at: 2026-12-08
 ---
 
 ## Intent
@@ -35,3 +36,5 @@ becomes settable per kind.
 ## Notes
 
 - Requested by an adopting app's roadmap item (more overlay animations, spacing per kind).
+
+Archived 2026-12-08: delivered in @softure-ai/marketing-kit@0.49.0; the folder had been left open after the release and is closed here.
