@@ -8,6 +8,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { runFfmpeg } from "./process.js";
 import { buildSoundMapArgs, describeSoundMap, fitBeatSeconds, mapSoundFile, mapSoundSamples, readMonoFloats, SOUND_MAP_SAMPLE_RATE, toSoundWords, type SoundMap } from "./sound-map.js";
 
+/** The real decode runs where ffmpeg is installed (the unit shards of CI have none). */
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+
 const RATE = SOUND_MAP_SAMPLE_RATE;
 /** One frame of a 30 fps film: the beats' tolerance. */
 const FRAME = 1 / 30;
@@ -279,7 +282,7 @@ describe("mapSoundFile", () => {
     expect(readdirSync(work)).toEqual([]);
   });
 
-  it("reads a real file's span with ffmpeg: the beats in the span's time", async () => {
+  it.runIf(hasFfmpeg)("reads a real file's span with ffmpeg: the beats in the span's time", async () => {
     // A folder of its own: the other tests check that the work folder is left empty, in any order.
     const folder = mkdtempSync(join(tmpdir(), "sound-map-real-"));
     const file = join(folder, "clicks.wav");
