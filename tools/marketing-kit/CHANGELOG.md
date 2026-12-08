@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.58.0
+
+- **No caption card flashes up as an overlay it gave way to leaves.** A card that an overlay with `captions_yield`
+  covers all of but less than `CAPTION_YIELD_MIN_SECONDS` (0.6 s) is not drawn at all, in the render and the draft
+  alike; `isCaptionLostToYield` tells such a card, so an app describing the draft's frames can leave it out too. A
+  card no such overlay touches is drawn as before.
+- **A word timed through a silence no longer holds its card there.** `getFootageCaptionChunks` times each word as
+  `toSayableWord` does: a word the transcript holds longer than `CAPTION_SECONDS_PER_LETTER` (0.15 s) a letter, and
+  never less than `CAPTION_WORD_MIN_CAP_SECONDS` (1 s), ends there for the captions. Its card then ends 0.35 s later,
+  and a silence after it ends the card (`CAPTION_BREAK_SECONDS`). Words keep their text and starts.
+
 ## 0.57.0
 
 - **Captions never stay on screen through a silence.** A silence longer than `CAPTION_BREAK_SECONDS` (1 s) between two

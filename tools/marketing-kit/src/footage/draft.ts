@@ -8,7 +8,7 @@ import type { BrandFont } from "../config/config.js";
 import { err, ok } from "./failure.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionHighlight, type CaptionHighlightLook } from "./caption-highlight.js";
-import { getCaptionChunkLayouts, withholdCaptionEvents, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, getFootageCaptionLayout, isSameCaptionPlace, toCaptionDisplayText, type CaptionWordsFilm } from "./captions.js";
+import { getCaptionChunkLayouts, isCaptionLostToYield, withholdCaptionEvents, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, getFootageCaptionLayout, isSameCaptionPlace, toCaptionDisplayText, type CaptionWordsFilm } from "./captions.js";
 import { getCameraMoveFrames, getCameraOrigin, getCameraScaleExpression, type CameraAnchor, type EdlCamera } from "./camera.js";
 import { getSegmentFadeFrames, getSegmentScales, getSegmentZoomEases } from "./compose.js";
 import { buildDrawnTransitionFilters, DRAWN_TRANSITION_FRAMES, FRAME_TIMING, getDrawnTransitionStyle, isDrawnTransition, STUTTER_FRAMES, type DrawnTransition, type DrawnTransitionStyle } from "./drawn-transitions.js";
@@ -524,8 +524,11 @@ export function buildFootageDraftCaptions(input: FootageDraftCaptionsInput): str
   const measure =
     fonts === undefined ? (input.measure ?? ((line: string, size: number) => estimateTextWidth(line, size))) : withLetterSpacing(fonts.body.measure, isRibbon ? CAPTION_RIBBON_LETTER_SPACING_EM : CAPTION_LETTER_SPACING_EM);
   const pillColors = { background: colors.captionBackground, accent: lit.style === "box" ? lit.box : colors.captionHighlight };
+  const yieldWindows = getCaptionYieldWindows(overlays);
   const events = chunks.flatMap((chunk, index) => {
     const span = spans[index] as { start: number; end: number };
+    // A card an overlay it gives way to leaves only a moment of is not drawn (no flash as the overlay leaves).
+    if (isCaptionLostToYield(span, yieldWindows)) return [];
     if (isRibbon) {
       const ribbonText = toCaptionDisplayText(input.film, chunk.words.map((word) => word.text.replace(/\u00a0/g, " ")).join(" "), input.locale ?? "en-US");
       return getRibbonEvents({ text: ribbonText, span, place: places[index] ?? caption, frame, tilt: getCaptionRibbonTilt(input.film), measure, lineScale, colors: { background: colors.captionBackground, text: colors.captionText } });
@@ -562,7 +565,7 @@ export function buildFootageDraftCaptions(input: FootageDraftCaptionsInput): str
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     // The captions give way to an overlay that asks for it (`captions_yield`): cut out while it shows, as the render fades them.
-    ...withholdCaptionEvents(events, getCaptionYieldWindows(overlays)),
+    ...withholdCaptionEvents(events, yieldWindows),
     ...buildDraftOverlayEvents(overlays, input.overlayColors ?? FOOTAGE_DRAFT_OVERLAY_COLORS, input.frame, {
       ...(fonts === undefined ? (input.overlayFonts === undefined ? {} : { fonts: input.overlayFonts }) : { fonts: getOverlayFamilies(fonts), drawnFonts: fonts }),
       ...(input.locale === undefined ? {} : { locale: input.locale }),

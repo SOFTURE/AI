@@ -103,8 +103,11 @@ export function getCaptionKeepsWithNext(film: CaptionWordsFilm): (word: TimedWor
  * `captionMaxWords`, `captionMinWords` and `captionMaxCharacters` (absent: each style's defaults, no evening out). The
  * render and the draft share it.
  */
-export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFilm, "captions" | "captionStyle">, words: TimedWord[]): PhraseChunk[] {
+export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFilm, "captions" | "captionStyle">, timed: TimedWord[]): PhraseChunk[] {
   if (!film.captions) return [];
+  // A word the transcript stretched over a silence (a speech-to-text engine times a word through the noise after it)
+  // would hold its card there and join it with the next words: its card times only as long as the word can be said.
+  const words = timed.map(toSayableWord);
   const options = {
     keepsWithNext: getCaptionKeepsWithNext(film),
     ...(film.captionMaxWords === undefined ? {} : { maxWords: film.captionMaxWords }),
@@ -112,6 +115,24 @@ export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFil
     ...(film.captionMaxCharacters === undefined ? {} : { maxCharacters: film.captionMaxCharacters }),
   };
   return film.captionStyle === "highlight" || film.captionStyle === "ribbon" ? captionChunks(words, options) : phraseChunks(words, options);
+}
+
+/** The longest a caption counts one letter of a word as said, in seconds (a drawn-out word included). */
+export const CAPTION_SECONDS_PER_LETTER = 0.15;
+
+/** The longest any word is counted as said is never cut below this, in seconds, however short it is. */
+export const CAPTION_WORD_MIN_CAP_SECONDS = 1;
+
+/**
+ * A word as a caption times it: its own end, or, when the transcript holds it longer than it can be said (more than
+ * `CAPTION_SECONDS_PER_LETTER` a letter and `CAPTION_WORD_MIN_CAP_SECONDS`), its start plus that. Punctuation and
+ * spaces are not letters. The word is never moved, only shortened.
+ */
+export function toSayableWord(word: TimedWord): TimedWord {
+  const letters = word.text.replace(/[^\p{L}\p{N}]/gu, "").length;
+  const longest = Math.max(CAPTION_WORD_MIN_CAP_SECONDS, letters * CAPTION_SECONDS_PER_LETTER);
+  if (word.end - word.start <= longest) return word;
+  return { ...word, end: Math.round((word.start + longest) * 1000) / 1000 };
 }
 
 /** A caption's text as the film shows it: a `ribbon` caption in capitals of the film's locale, the others as said. */
@@ -166,6 +187,33 @@ export function getCaptionSpans(chunks: readonly { start: number; end: number }[
     const stop = Math.min(chunk.end + CAPTION_HOLD_SECONDS, next === undefined ? cutEnd : next.start - CAPTION_GAP_SECONDS);
     return { start, end: r3(start + r3(Math.max(MIN_CAPTION_SECONDS, stop - start))) };
   });
+}
+
+/**
+ * The least a caption card must still show outside the overlays it gives way to (`captions_yield`), in seconds: a card
+ * such an overlay leaves less of is not drawn at all, so no card flashes up for a moment as the overlay leaves.
+ */
+export const CAPTION_YIELD_MIN_SECONDS = 0.6;
+
+/**
+ * Whether a caption card is not drawn because the overlays it gives way to cover all of it but less than
+ * `CAPTION_YIELD_MIN_SECONDS` (overlapping windows counted once). A card no window touches is always drawn, however
+ * short. The render, the draft and an app describing the draft's frames read it alike.
+ */
+export function isCaptionLostToYield(span: CaptionSpan, windows: readonly { start: number; end: number }[]): boolean {
+  const covering = windows
+    .map((window) => ({ start: Math.max(span.start, window.start), end: Math.min(span.end, window.end) }))
+    .filter((part) => part.end > part.start)
+    .sort((a, b) => a.start - b.start);
+  if (covering.length === 0) return false;
+  let hidden = 0;
+  let reached = span.start;
+  for (const part of covering) {
+    const from = Math.max(part.start, reached);
+    if (part.end > from) hidden += part.end - from;
+    reached = Math.max(reached, part.end);
+  }
+  return span.end - span.start - hidden < CAPTION_YIELD_MIN_SECONDS;
 }
 
 /** How long the captions take to fade out and back in around an overlay they give way to (`captions_yield`), in seconds. */
