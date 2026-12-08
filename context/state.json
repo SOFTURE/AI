@@ -4,27 +4,10 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-06T10:25:04Z",
+  "updated_at": "2026-12-08T14:36:18Z",
   "active_roadmap": null,
   "queued": [],
-  "open_changes": [
-    {
-      "change_id": "marketing-kit-keyword-side-and-caption-yield",
-      "title": "marketing-kit: a keyword at the side and captions that give way to an overlay",
-      "status": "planned",
-      "roadmap_item": null,
-      "updated": "2026-12-01",
-      "stage": null
-    },
-    {
-      "change_id": "marketing-kit-more-overlay-animations",
-      "title": "marketing-kit: checklist, sticker, progress and object box overlays, a tilted punch-in, spacing per kind",
-      "status": "planned",
-      "roadmap_item": null,
-      "updated": "2026-11-30",
-      "stage": null
-    }
-  ],
+  "open_changes": [],
   "owner_queue": [],
   "owner_queue_pending": [],
   "last_release": null

@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-keyword-side-and-caption-yield
 title: "marketing-kit: a keyword at the side and captions that give way to an overlay"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-keyword-side-and-caption-yield
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-08
+archived_at: 2026-12-08
 ---
 
 ## Intent
@@ -32,3 +33,5 @@ captions to give way while it shows (`captions_yield: true`).
 ## Notes
 
 - Requested by an adopting app's roadmap item (a keyword card finds free room).
+
+Archived 2026-12-08: delivered in @softure-ai/marketing-kit@0.50.0; the folder had been left open after the release and is closed here.
