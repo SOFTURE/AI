@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.57.0
+
+- **Captions never stay on screen through a silence.** A silence longer than `CAPTION_BREAK_SECONDS` (1 s) between two
+  words always ends a caption card, in every caption style: `captionChunks` (`highlight`, `ribbon`) now breaks there,
+  `phraseChunks` breaks there even after a word that keeps with the next, and `balanceCaptionGroups` (`minWords`)
+  never joins or moves words across it. A film with a stretch without speech between two spoken parts shows no card
+  in that stretch; with `getCaptionSpans` a card ends at most 0.35 s after its last word. `isCaptionBreak` tells a
+  silence from a pause. Continuous speech is cut as before.
+
 ## 0.56.0
 
 - **A sound's map.** `mapSoundFile` decodes a span of an audio or video file's sound once (mono float PCM at

@@ -279,6 +279,16 @@ describe("buildFootageDraftCaptions", () => {
     expect(lines).toEqual(["Dialogue: 0,0:00:00.05,0:00:02.35,Caption,,0,0,0,,Live w Lodz."]);
   });
 
+  it("ends the caption at a silence over a second, even after a kept word, and shows none in the silence", () => {
+    const silent = [
+      { text: "Live", start: 0.1, end: 0.4 },
+      { text: "w", start: 0.5, end: 0.6 },
+      { text: "Lodz.", start: 2, end: 2.4 },
+    ];
+    const lines = (buildFootageDraftCaptions({ film, edl, words: silent, caption, frame: FRAME }) ?? "").split("\n").filter((line) => line.startsWith("Dialogue:"));
+    expect(lines).toEqual(["Dialogue: 0,0:00:00.05,0:00:00.95,Caption,,0,0,0,,Live w", "Dialogue: 0,0:00:01.95,0:00:02.75,Caption,,0,0,0,,Lodz."]);
+  });
+
   it("lays the captions out in the film's frame, in the caption box, with the shipped font", () => {
     const ass = buildFootageDraftCaptions({ film, edl, words, caption: { top: 1470, left: 60, right: 80, fontSize: 50 }, frame: FRAME }) ?? "";
     expect(ass).toContain("PlayResX: 1080\nPlayResY: 1920\n");

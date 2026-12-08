@@ -345,6 +345,18 @@ export interface CaptionChunkOptions {
   maxCharacters?: number;
 }
 
+/**
+ * A silence longer than this, in seconds, between two words always ends a caption card, in every caption style and
+ * whatever word stands before it: a card never stays on screen through a pause in the speech (a b-roll stretch
+ * without words between two spoken parts), and evening out (`balanceCaptionGroups`) never joins or moves words across it.
+ */
+export const CAPTION_BREAK_SECONDS = 1;
+
+/** Whether the silence between `previous` and `next` is long enough to end a caption card (`CAPTION_BREAK_SECONDS`). */
+export function isCaptionBreak(previous: TimedWord, next: TimedWord): boolean {
+  return next.start - previous.end > CAPTION_BREAK_SECONDS;
+}
+
 /** How short caption chunks are evened out (`balanceCaptionGroups`). */
 export interface CaptionBalanceOptions {
   /** The fewest words a chunk shows; 1 leaves the chunks as they are. */
@@ -372,7 +384,9 @@ export function balanceCaptionGroups(groups: readonly (readonly TimedWord[])[], 
   const fits = (words: readonly TimedWord[]): boolean => words.length <= maxWords + 1 && (maxCharacters === undefined || getGroupText(words).length <= maxCharacters);
   const balanced: TimedWord[][] = [];
   for (const group of result) {
-    const previous = balanced.at(-1);
+    const before = balanced.at(-1);
+    // A group after a silence (`isCaptionBreak`) neither joins the one before it nor takes words from it.
+    const previous = before !== undefined && !isCaptionBreak(before.at(-1) as TimedWord, group[0] as TimedWord) ? before : undefined;
     if (group.length < minWords && previous !== undefined) {
       if (fits([...previous, ...group])) {
         previous.push(...group);
@@ -384,7 +398,7 @@ export function balanceCaptionGroups(groups: readonly (readonly TimedWord[])[], 
     balanced.push(group);
   }
   const [first, second] = balanced;
-  if (first === undefined || second === undefined || first.length >= minWords) return balanced;
+  if (first === undefined || second === undefined || first.length >= minWords || isCaptionBreak(first.at(-1) as TimedWord, second[0] as TimedWord)) return balanced;
   if (fits([...first, ...second])) return [[...first, ...second], ...balanced.slice(2)];
   // `second` has more than `minWords` words while the loop runs, so `shift` returns a word.
   while (first.length < minWords && second.length > minWords) first.push(second.shift() as TimedWord);
@@ -404,7 +418,7 @@ export function splitAfterKept(words: TimedWord[], keepsWithNext: ((word: TimedW
 
 /**
  * Words → caption chunks: at most `maxWords` words, broken after the end of a sentence and after a comma, so a caption
- * does not glue two thoughts together; never after a word `keepsWithNext` keeps, unless punctuation ends it or every
+ * does not glue two thoughts together, and at every silence over `CAPTION_BREAK_SECONDS`; never after a word `keepsWithNext` keeps, unless punctuation ends it or every
  * word of the chunk is kept. With `minWords`, short chunks are evened out (`balanceCaptionGroups`). A number as
  * `options` is `maxWords`.
  */
@@ -413,6 +427,11 @@ export function captionChunks(words: TimedWord[], options: number | CaptionChunk
   const groups: TimedWord[][] = [];
   let current: TimedWord[] = [];
   for (const word of words) {
+    const previous = current.at(-1);
+    if (previous !== undefined && isCaptionBreak(previous, word)) {
+      groups.push(current);
+      current = [];
+    }
     current.push(word);
     if (/[.,?!:;]$/.test(word.text)) {
       groups.push(current);

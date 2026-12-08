@@ -381,6 +381,8 @@ export {
   VIDEO_FORMATS,
   cameraPose,
   balanceCaptionGroups,
+  CAPTION_BREAK_SECONDS,
+  isCaptionBreak,
   captionChunks,
   splitAfterKept,
   crossfadeArgs,
