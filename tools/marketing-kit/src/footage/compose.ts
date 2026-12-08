@@ -5,7 +5,7 @@ import { assertLocalReferences, escapeHtml, fontFaces, fontStack } from "../comp
 import { CAPTION_LETTER_SPACING_EM, CAPTION_LINE_HEIGHT, CAPTION_RIBBON_LETTER_SPACING_EM, getCaptionPillCss, getCaptionPositionCss, toCssEm, type CaptionLayout } from "../compose/timeline.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionEntranceTween, getCaptionHighlight } from "./caption-highlight.js";
-import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
+import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, isCaptionLostToYield, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
 import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
 import { getEdlDuration, getFrameTime, getSegmentFrames, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
@@ -374,8 +374,12 @@ export function composeFootage(input: FootageComposeInput): string {
   const caption = getFootageCaptionChunks(film, words);
   const spans = getCaptionSpans(caption, cutEnd);
   const boxes = getCaptionChunkLayouts(caption, edl, captionBox);
+  const yieldWindows = film.captions ? getCaptionYieldWindows(overlays) : [];
+  // A card an overlay it gives way to leaves only a moment of is not drawn (no flash as the overlay leaves).
+  const isLost = caption.map((_, i) => isCaptionLostToYield(spans[i] as CaptionSpan, yieldWindows));
   const captionHtml = caption
     .map((chunk, i) => {
+      if (isLost[i] === true) return "";
       const { start, end: stop } = spans[i] as CaptionSpan;
       const place = boxes[i] ?? captionBox;
       // A chunk in a segment's own box overrides the shared rule's anchor; one in the film's box is written as before.
@@ -387,10 +391,11 @@ export function composeFootage(input: FootageComposeInput): string {
         : `<p class="phrase">${escapeHtml(chunk.words.map((w) => w.text).join(" "))}</p>`;
       return `<div id="cap${i}" class="clip caption${isRibbon ? " turned" : ""}" data-start="${start}" data-duration="${r3(stop - start)}"${style}>${box}</div>`;
     })
+    .filter((html) => html !== "")
     .join("\n  ");
 
   // The captions give way to an overlay that asks for it (`captions_yield`): faded out while it shows.
-  const captionYield = film.captions ? getCaptionYieldTweens(getCaptionYieldWindows(overlays)) : [];
+  const captionYield = getCaptionYieldTweens(yieldWindows);
   const captionFit = film.captions && film.captionMaxLines !== undefined ? getCaptionFitScript(film.captionMaxLines, Math.round(captionBox.fontSize * CAPTION_MIN_FONT_SCALE)) : "";
 
   // --- Sound ---
@@ -488,8 +493,9 @@ ${overlayMarkup.css.map((rule) => `${rule}\n`).join("")}${shrink.css.map((rule) 
 ${captionFit}<script>
 const tl = gsap.timeline({ paused: true });
 ${tweens.join("\n")}
-const captions = ${JSON.stringify(isHighlight ? caption.map((chunk) => chunk.words.map((w) => w.start)) : isRibbon ? caption.map((chunk) => [chunk.start]) : [])};
+const captions = ${JSON.stringify(isHighlight ? caption.map((chunk, i) => (isLost[i] === true ? [] : chunk.words.map((w) => w.start))) : isRibbon ? caption.map((chunk, i) => (isLost[i] === true ? [] : [chunk.start])) : [])};
 captions.forEach((words, i) => {
+  if (words.length === 0) return;
 ${entrance === null ? "" : `  tl.fromTo("#cap" + i + " ${isRibbon ? ".ribbon" : ".pill"}", ${toTweenVars(entrance.from)}, ${toTweenVars(entrance.to)}, Math.max(0, words[0] - 0.05));\n`}${
   isRibbon
     ? ""
