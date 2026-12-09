@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.59.0
+
+- **Every overlay can be placed on a point of the frame.** `style.center: { x, y }`, in px of the film's frame, centres
+  an overlay's card on that point in place of its kind's own place (`position`): a keyword, a lower third, a list, a
+  hook title, a search bar, a place card, a counter, a date stamp, a note, an end word, a progress mark, and a shrink's
+  window. The card keeps its size and look and is kept inside the platform safe zone (a shrink's window inside the
+  frame, on even px); a card that would land on the caption rows is refused unless the overlay has `captions_yield`.
+  The render and the draft move every part of it by the same step (`moveOverlayTo`, exported, with
+  `OVERLAY_CENTERED_KINDS`). A punch-in, an arrow, a highlight, a sticker and an object box refuse it (they zoom the
+  picture or sit on their `anchor`), and `center` with `position` is refused. Without `center` every overlay sits
+  where it did.
+
 ## 0.58.1
 
 - **A word timed through a silence keeps its place when the cut ends in that silence.** `remapWords` places each word

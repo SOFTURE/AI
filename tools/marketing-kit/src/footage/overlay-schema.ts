@@ -221,10 +221,28 @@ export interface EdlOverlayColors {
   accent?: string;
 }
 
+/** A point of the film's frame, in px from its top left corner: where an overlay's card is centred (`style.center`). */
+export interface EdlOverlayPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * The kinds that take `style.center`: every drawn card and a shrink's window. A punch_in zooms the picture itself, and
+ * an arrow, a highlight, a sticker and an object box already sit on their `anchor`.
+ */
+export const OVERLAY_CENTERED_KINDS: readonly OverlayKind[] = OVERLAY_KINDS.filter((kind) => !["punch_in", "arrow", "highlight", "sticker", "object_box"].includes(kind));
+
 export interface EdlOverlayStyle {
   size?: OverlaySize;
   side?: OverlaySide;
   position?: OverlayPosition;
+  /**
+   * The point its card (a shrink: its window) is centred on, in px of the film's frame, in place of the kind's own
+   * place (`position`); kept inside the platform safe zone (a shrink's window inside the frame). Absent: the kind's own
+   * place, as before.
+   */
+  center?: EdlOverlayPoint;
   entrance?: OverlayEntrance;
   /** Characters per second of the `type` entrance and the search bar's query. */
   typing_speed?: number;
@@ -488,6 +506,10 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
   if (style.position !== undefined && !(positions ?? []).includes(style.position)) {
     issue(["style", "position"], positions === undefined ? `${article(kind)} has a fixed place; leave position out` : `${article(kind)} sits at ${positions.join(", ")}`);
   }
+  if (style.center !== undefined) {
+    if (!OVERLAY_CENTERED_KINDS.includes(kind)) issue(["style", "center"], kind === "punch_in" ? "a punch_in zooms the picture itself; leave center out" : `${article(kind)} sits on its anchor; leave center out`);
+    else if (style.position !== undefined) issue(["style", "center"], "give position or center, not both");
+  }
   const entrances = OVERLAY_ENTRANCES_BY_KIND[kind];
   if (style.entrance !== undefined && !entrances.includes(style.entrance)) {
     issue(["style", "entrance"], entrances.length === 0 ? `${article(kind)} has no entrance; leave it out` : `${article(kind)} enters by ${entrances.join(", ")}`);
@@ -623,6 +645,15 @@ export const overlaySchema = z
           .optional()
           .describe(
             "top, middle or bottom of the room above the captions: keyword, search_bar, place_card, counter (any), lower_third and progress (top or bottom), list and note (top or middle); side (a keyword only): a narrow column on its side at the middle row, beside a face high in the frame, its text wrapped to two lines and shrunk a little when needed.",
+          ),
+        center: z
+          .strictObject({
+            x: z.number().min(0).describe("Px from the frame's left edge."),
+            y: z.number().min(0).describe("Px from the frame's top edge."),
+          })
+          .optional()
+          .describe(
+            "Any kind but punch_in, arrow, highlight, sticker and object_box (they sit on their anchor): the point its card (a shrink: its window) is centred on, in px of the film's frame (1080 x 1920 for a vertical film; 540, 960 is the middle), in place of position. Kept inside the platform safe zone (a shrink's window inside the frame); refused on the caption rows unless captions_yield. Without it the kind's own place.",
           ),
         entrance: z
           .enum(OVERLAY_ENTRANCES)

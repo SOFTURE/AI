@@ -692,6 +692,11 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   in the brand's heading font, labels, lists, the search query and the stamp in its new optional interface font
   (`brand.fonts.interface`, the body font without one); the glyph check reads each text against its own font. The
   draft draws the same cards (a rounded card, the pin, the magnifier, the text typing in, the number stepping up).
+- **An overlay on a point of the frame** (0.59.0): `style.center: { x, y }` (px of the film's frame) centres the card
+  of any drawn kind but an arrow, a highlight, a sticker and an object box (they sit on their `anchor`), and a
+  shrink's window, on that point, in place of `position`. The card keeps its size, stays inside the platform safe zone
+  (a shrink's window inside the frame) and is refused on the caption rows unless `captions_yield`; the render and the
+  draft move it alike (`moveOverlayTo`). Without it the kind's own place.
 - **The card an overlay draws** (0.25.0): a keyword, a lower third and a list are placed in the whole width they may
   take (`box`), but the card shows only round its text. `getDrawnOverlayCard(overlay)` answers that card in px of the
   frame: its widest line by `estimateTextWidth` plus its padding, on its `side`, as tall as its box (every other kind:

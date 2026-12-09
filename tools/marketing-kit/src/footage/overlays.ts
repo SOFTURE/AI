@@ -997,7 +997,7 @@ function getTextRegion(place: Placement): { top: number; bottom: number } {
 }
 
 /** Whether a row range overlaps the caption band. */
-function isOnCaptions(place: Placement, top: number, bottom: number): boolean {
+function isOnCaptions(place: Pick<Placement, "band">, top: number, bottom: number): boolean {
   return place.band !== null && top < place.band.bottom && bottom > place.band.top;
 }
 
@@ -1121,6 +1121,54 @@ function placeShrink(overlay: EdlOverlay, base: OverlayBase, frame: { width: num
 }
 
 function placeOverlay(overlay: EdlOverlay, base: OverlayBase, place: Placement): Placed {
+  const placed = placeOverlayAtItsPlace(overlay, base, place);
+  const center = overlay.style?.center;
+  return center === undefined || !placed.ok ? placed : moveOverlayTo(placed.overlay, center, place);
+}
+
+/**
+ * The overlay moved so its card (a shrink: its window) is centred on `center` (`style.center`), every part of it by the
+ * same step, so the draft and the render draw it alike: the card kept inside the platform safe zone, where the kinds'
+ * own places keep it (a card wider or taller than the zone sits at its left or top edge, as `getCentredLeft` does), a
+ * shrink's window inside the frame on even px. Refused when the card lands on the caption rows (they stay unless
+ * `captions_yield`).
+ */
+export function moveOverlayTo(overlay: ResolvedOverlay, center: OverlayPoint, place: Pick<Placement, "zone" | "frame" | "band">): Placed {
+  const { zone, frame } = place;
+  if (overlay.kind === "shrink") {
+    const { rect } = overlay;
+    const left = 2 * Math.round(clampEdge(center.x - rect.width / 2, 0, frame.width - rect.width) / 2);
+    const top = 2 * Math.round(clampEdge(center.y - rect.height / 2, 0, frame.height - rect.height) / 2);
+    return { ok: true, overlay: { ...overlay, rect: { ...rect, left, top } } };
+  }
+  const card = getDrawnOverlayCard(overlay);
+  // A punch_in and the anchored kinds never reach here: the schema refuses their center.
+  if (card === null || !("box" in overlay)) return { ok: true, overlay };
+  const left = Math.round(clampEdge(center.x - card.width / 2, zone.left, frame.width - zone.right - card.width));
+  const top = Math.round(clampEdge(center.y - card.height / 2, zone.top, frame.height - zone.bottom - card.height));
+  if (isOnCaptions(place, top, top + card.height)) {
+    return { ok: false, error: `its card centred on (${center.x}, ${center.y}) would sit on the captions (rows ${top}-${top + card.height} px, captions ${place.band?.top ?? 0}-${place.band?.bottom ?? 0} px); move it above or below them, or set captions_yield` };
+  }
+  const dx = left - card.left;
+  const dy = top - card.top;
+  const moved = { ...overlay, box: shiftBox(overlay.box, dx, dy) } as ResolvedOverlay;
+  if (moved.kind === "list" && moved.chips !== undefined) {
+    moved.chips = moved.chips.map((chip) => shiftBox(chip, dx, dy));
+    if (moved.chipAxis !== undefined) moved.chipAxis += dx;
+  }
+  return { ok: true, overlay: moved };
+}
+
+/** `value` kept from `lowest` to `highest`; `lowest` when the room is too small. */
+function clampEdge(value: number, lowest: number, highest: number): number {
+  return Math.max(lowest, Math.min(highest, value));
+}
+
+function shiftBox(box: OverlayBox, dx: number, dy: number): OverlayBox {
+  return { ...box, left: box.left + dx, top: box.top + dy };
+}
+
+function placeOverlayAtItsPlace(overlay: EdlOverlay, base: OverlayBase, place: Placement): Placed {
   if (overlay.kind === "punch_in") {
     const ease = r3(Math.min(PUNCH_IN_EASE_SECONDS, (base.end - base.start) / 2));
     return { ok: true, overlay: { ...base, kind: "punch_in", scale: PUNCH_IN_SCALES[overlay.style?.size ?? "m"], ease } };
