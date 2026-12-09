@@ -20,9 +20,9 @@ in real Chromium across a page reload.
 - Typecheck, lint, language gate, both suites and repository tests green; CI green on the pull request.
 
 ## Progress
-- [ ] 1 Upload store
-- [ ] 2 Screen wake lock
-- [ ] 3 Docs and versions
+- [x] 1 Upload store (modules/files/tests/client-upload-store.test.ts 19 green, branch coverage 100%; client-upload-store-browser.test.ts green in Chromium: saved before a reload, listed after it)
+- [x] 2 Screen wake lock (modules/pwa/tests/screen-wake-lock.test.tsx 17 green, branch coverage 100%)
+- [x] 3 Docs and versions (files README §4.3, pwa README §1, §10, §12; CHANGELOGs; files 0.7.0, pwa 0.8.0) — fefebfd, 122cffa, c39919b
 
 ## Decisions (auto)
 - A store beside the queue, not an option of `createUploadQueue`: the adopting app has its own list with pause and

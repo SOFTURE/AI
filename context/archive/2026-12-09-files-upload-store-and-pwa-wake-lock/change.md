@@ -1,12 +1,13 @@
 ---
 change_id: files-upload-store-and-pwa-wake-lock
 title: "files and pwa: an upload list that survives a reload of the page, and a screen wake lock while it sends"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/files-upload-store-and-pwa-wake-lock
 created: 2026-12-09
 updated: 2026-12-09
+archived_at: 2026-12-09
 ---
 
 ## Intent
@@ -41,3 +42,5 @@ upload cannot go on with the screen off. Two generic pieces make it bearable:
   were checked in the adopting app's production logs and the browsers' feature tables.
 
 ## Done
+
+- files 0.7.0 (`createUploadStore`) and pwa 0.8.0 (`useScreenWakeLock`); released by auto-release after the merge.
