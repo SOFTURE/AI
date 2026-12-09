@@ -1,5 +1,6 @@
 // The page side: the new-build update flow (headless, and as a hook), the online state, the install offer, the pull
-// to refresh and the soft refresh it can call, and the refresh of a page the installed app opened from its kept copy.
+// to refresh and the soft refresh it can call, the refresh of a page the installed app opened from its kept copy, and a
+// screen wake lock held while a long task runs.
 export { isInstalledApp, isIosDevice, isPhoneDevice, type DeviceNavigator, type DeviceWindow } from "./device.js";
 export { pickInstallOffer, type InstallOffer, type InstallOfferFacts } from "./install-offer.js";
 export { getInstallOfferKey, isInstallOfferClosed, rememberInstallOfferClosed, type InstallOfferStorage } from "./install-offer-storage.js";
@@ -56,3 +57,13 @@ export {
   type WorkerContainer,
   type WorkerRegistration,
 } from "./watch-service-worker.js";
+export {
+  holdScreenWakeLock,
+  isScreenWakeLockSupported,
+  type HoldScreenWakeLockOptions,
+  type ScreenWakeLock,
+  type ScreenWakeLockEnvironment,
+  type ScreenWakeLockHold,
+  type ScreenWakeLockSentinel,
+} from "./screen-wake-lock.js";
+export { useScreenWakeLock, type ScreenWakeLockState } from "./use-screen-wake-lock.js";

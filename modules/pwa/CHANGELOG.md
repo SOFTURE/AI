@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `useScreenWakeLock(isActive)` in `@softure-ai/pwa/react` keeps the screen on while a long task runs (an upload from a
+  phone): the Screen Wake Lock API, asked again each time the page is shown because the browser drops it with a hidden
+  page, let go when `isActive` turns false or the component unmounts. A browser without the API or a refused request
+  leaves the screen to lock as usual. Framework-free: `holdScreenWakeLock(environment, { onChange })`,
+  `isScreenWakeLockSupported(environment)`.
+  - Migrate: nothing.
+
 ## 0.7.0
 
 - The installed app opens at once (stale while revalidating): `openInstalledAppFromKeptPage: true` in the worker's
