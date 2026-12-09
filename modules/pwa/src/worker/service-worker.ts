@@ -179,21 +179,30 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
   // The same-origin scripts, styles and icons the offline page's HTML names, so the page renders with no network.
   function findPageAssets(html: string): string[] {
     const urls = new Set<string>();
-    for (const match of html.matchAll(/<(script|link)\b[^>]*>/gi)) {
+    for (const match of html.matchAll(/<(script|link|img)\b[^>]*>/gi)) {
       const tag = match[0];
-      const isScript = (match[1] ?? "").toLowerCase() === "script";
-      const rel = isScript ? "" : (readAttribute(tag, "rel") ?? "").toLowerCase();
+      const name = (match[1] ?? "").toLowerCase();
+      const isLink = name === "link";
+      const rel = isLink ? (readAttribute(tag, "rel") ?? "").toLowerCase() : "";
       const as = (readAttribute(tag, "as") ?? "").toLowerCase();
+      // A script, an image the page draws (a loading screen's logo) and the styles and icons a link names.
       const isAsset =
-        isScript ||
+        !isLink ||
         /(^|\s)(stylesheet|icon|apple-touch-icon|modulepreload)(\s|$)/.test(rel) ||
         (/(^|\s)preload(\s|$)/.test(rel) && (as === "script" || as === "style"));
-      const value = readAttribute(tag, isScript ? "src" : "href");
+      const value = readAttribute(tag, isLink ? "href" : "src");
       if (!isAsset || value === null || value === "") continue;
       const url = new URL(value, offlineUrl);
       if (url.origin === origin && !isExcluded(url.pathname)) urls.add(url.href);
     }
     return [...urls];
+  }
+
+  // A file to keep at install. A build file (`staticPrefixes`, named by its content) comes from the browser's HTTP
+  // cache when the page that registered the worker just loaded it, so the install does not download the page's files
+  // a second time over the same slow network; any other file is asked of the server.
+  function fetchAsset(url: string): Promise<Response> {
+    return scope.fetch(new Request(url, { cache: isStatic(new URL(url).pathname) ? "default" : "reload" }));
   }
 
   async function keepShell(): Promise<void> {
@@ -207,7 +216,7 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     await shell.put(offlineUrl, page);
     await Promise.all(
       findPageAssets(html).map(async (url) => {
-        const asset = await scope.fetch(new Request(url, { cache: "reload" }));
+        const asset = await fetchAsset(url);
         if (isWholeAnswer(asset, false)) await shell.put(url, asset);
       }),
     );
@@ -244,7 +253,7 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
         [...missing].map(async (url) => {
           tried.add(url);
           try {
-            const chunk = await scope.fetch(new Request(url, { cache: "reload" }));
+            const chunk = await fetchAsset(url);
             if (isWholeAnswer(chunk, false)) await shell.put(url, chunk);
           } catch {
             // Offline at install: the screen loads it from the network later.
@@ -266,7 +275,7 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
       await Promise.all(
         findPageAssets(html).map(async (asset) => {
           if (await shell.match(asset)) return;
-          const response = await scope.fetch(new Request(asset, { cache: "reload" }));
+          const response = await fetchAsset(asset);
           if (isWholeAnswer(response, false)) await shell.put(asset, response);
         }),
       );
@@ -292,10 +301,11 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
   }
 
   // A streamed page answers 200 before it knows how it ends: a sign-in redirect in the page arrives as Next's
-  // `<meta http-equiv="refresh">`, a failed boundary as React's client-render instruction (`$RX`). Keeping either
-  // would replace the good copy, e.g. an expired session would overwrite the offline page with a redirect.
+  // `<meta http-equiv="refresh">`, a failed boundary as a call of React's client-render instruction (`$RX("B:0",…)`).
+  // Keeping either would replace the good copy, e.g. an expired session would overwrite the offline page with a
+  // redirect. Only the call counts: React 19 also defines `$RX` with its stylesheet runtime on a whole page.
   function isCompletePage(html: string): boolean {
-    if (/\$RX\s*=\s*function\s*\(|\$RX\(/.test(html)) return false;
+    if (/\$RX\("/.test(html)) return false;
     return !/<meta\b[^>]*\shttp-equiv\s*=\s*["']?refresh["'\s/>]/i.test(html);
   }
 

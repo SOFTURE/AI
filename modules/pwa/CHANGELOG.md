@@ -13,6 +13,17 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `isScreenWakeLockSupported(environment)`.
   - Migrate: nothing.
 
+## 0.7.1
+
+- Fixed: a whole page that React 19 streamed with its stylesheet runtime (which defines `$RX` without calling it) was
+  taken for a failed boundary and never kept, so the start page was not kept at install and the installed app never
+  opened from its kept page. Only a call (`$RX("…")`) now marks a failed boundary.
+- Install also keeps the same-origin images the offline and start pages draw (`<img src>`, e.g. a loading screen's
+  logo), so a page opened on a silent network no longer waits `assetTimeoutMs` for one.
+- Install takes the build's hashed files (`staticPrefixes`) from the browser's HTTP cache, so a first visit on a slow
+  network does not download the page's files twice; the offline page, the start page and other files still come from
+  the server.
+
 ## 0.7.0
 
 - The installed app opens at once (stale while revalidating): `openInstalledAppFromKeptPage: true` in the worker's

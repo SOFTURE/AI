@@ -21,13 +21,15 @@ mark.
   `@softure-ai/pwa/worker`) and a JSON config, so it is unit-tested in Node and every build changes its bytes:
   - caches `<app>-shell-<build>` and `<app>-pages-<build>`; activate drops the app's caches of other builds and claims
     the open pages;
-  - install keeps the offline page and the same-origin scripts, styles and icons its HTML names;
+  - install keeps the offline page and the same-origin scripts, styles, icons and images its HTML names; the build's
+    hashed files (`staticPrefixes`) come from the browser's HTTP cache when the page just loaded them, everything else
+    from the server;
   - a navigation goes to the network first, with a 5 s timeout, then to the kept copy of the page, then to the offline
     page; at most 60 pages are kept, the least recently kept dropped first; `maxPages: 0` keeps none, for an app
     whose pages are live data (a navigation is the network, else the offline page);
   - only whole same-origin answers are kept: 200, fetched by the browser itself (`basic`), not redirected, HTML for a
     page; a page whose streamed HTML ends in a sign-in redirect (Next's `<meta http-equiv="refresh">`) or a failed
-    boundary (React's `$RX`) is served but not kept, so an expired session never overwrites the kept copy;
+    boundary (a call of React's `$RX("…")`; React 19 defines `$RX` on whole pages too) is served but not kept, so an expired session never overwrites the kept copy;
   - Next's hashed files (`/_next/static/`) and the icons are served from the shell first and kept on first use;
   - excluded prefixes are never touched: `/api/`, `/oauth/`, `/.well-known/`, `/cdn-cgi/`, the sign-in and account
     pages, the worker itself;
