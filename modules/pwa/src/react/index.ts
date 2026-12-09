@@ -1,5 +1,5 @@
 // The page side: the new-build update flow (headless, and as a hook), the online state, the install offer, the pull
-// to refresh and the soft refresh it can call.
+// to refresh and the soft refresh it can call, and the refresh of a page the installed app opened from its kept copy.
 export { isInstalledApp, isIosDevice, isPhoneDevice, type DeviceNavigator, type DeviceWindow } from "./device.js";
 export { pickInstallOffer, type InstallOffer, type InstallOfferFacts } from "./install-offer.js";
 export { getInstallOfferKey, isInstallOfferClosed, rememberInstallOfferClosed, type InstallOfferStorage } from "./install-offer-storage.js";
@@ -13,6 +13,19 @@ export {
 } from "./install-prompt.js";
 export { useInstallOffer, type InstallOfferOptions, type InstallOfferState } from "./use-install-offer.js";
 export { useIsOnline } from "./use-is-online.js";
+export {
+  announceInstalledApp,
+  FOREGROUND_REFRESH_MS,
+  KEPT_PAGE_REFRESH_KEY,
+  KEPT_PAGE_STALE_MS,
+  resetKeptNavigationForTest,
+  takeKeptNavigation,
+  watchKeptPageRefresh,
+  type InstalledAppWorkerContainer,
+  type NavigationTimingSource,
+  type WatchKeptPageRefreshOptions,
+} from "./kept-page-refresh.js";
+export { useKeptPageRefresh, type KeptPageRefreshOptions } from "./use-kept-page-refresh.js";
 export {
   getPullDistance,
   getPullPhase,

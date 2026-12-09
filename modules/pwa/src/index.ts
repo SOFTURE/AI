@@ -29,6 +29,7 @@ export {
   type KeptFilesSync,
   type KeptFilesUsage,
 } from "./kept-files.js";
+export { INSTALLED_APP_MESSAGE, KEPT_PAGE_TIMING } from "./kept-page.js";
 export { findPwaIcon, getIconMetadata, getIconPath, getIconSizes, PWA_ICONS, type IconLink, type PwaIcon, type PwaIconShape } from "./icons.js";
 export {
   buildManifest,

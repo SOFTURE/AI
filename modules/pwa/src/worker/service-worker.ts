@@ -26,6 +26,11 @@ export interface ExtraOrigin {
   readonly origin: string;
   /** The paths this entry serves (whole segments, as `excludedPrefixes`), or `null` for every path. The first match wins. */
   readonly pathPrefixes: readonly string[] | null;
+  /**
+   * A regular expression (its source text) the path must also match, or `null` for none: tells apart files under one
+   * folder, e.g. a tile host's tiles (`/planet/<build>/<z>/<x>/<y>.pbf`) from its TileJSON (`/planet`).
+   */
+  readonly pathPattern: string | null;
   /** The cache's name after the app's prefix (`<app>-<cache>`). It carries no build, so it survives a new build. */
   readonly cache: string;
   /** The most entries kept (oldest dropped first), or `null` for no cap. */
@@ -59,6 +64,24 @@ export interface ServiceWorkerConfig {
   readonly excludedPrefixes: readonly string[];
   /** Path prefixes of immutable files served from the shell cache first and kept there (`/_next/static/`). */
   readonly staticPrefixes: readonly string[];
+  /**
+   * The same-origin files (not navigations, not kept files) the worker answers from the shell first, or `null` for
+   * every path not excluded. A path outside them goes to the network untouched, with no time limit: the app's data
+   * reads, a framework's refresh requests.
+   */
+  readonly assetPrefixes: readonly string[] | null;
+  /**
+   * Whether the install also keeps the chunks the kept scripts load on demand (a lazy import, a worker file), which no
+   * HTML names, so a screen that loads a library lazily still opens offline after a deploy.
+   */
+  readonly keepLazyChunks: boolean;
+  /**
+   * Whether the installed app opens at once from the page kept at its last opening (stale while revalidating): a page
+   * that runs as the installed app says so (`{ type: "installed-app" }`), and from then on an opening that is not a
+   * reload answers the kept page, marked with the `Server-Timing` entry `kept-page`, while the network's page replaces
+   * the copy behind it. A browser tab and every reload keep the network first.
+   */
+  readonly openInstalledAppFromKeptPage: boolean;
   /** How long a navigation waits for the network before a kept page is shown, in milliseconds. */
   readonly navigationTimeoutMs: number;
   /**
@@ -105,8 +128,11 @@ export interface WorkerScope {
   addEventListener(type: "message", listener: (event: WorkerMessageEvent) => void): void;
 }
 
-/** The messages a page sends the worker: `{ type: "skip-waiting" }` and `{ type: "clear-pages" }`. */
-export type ServiceWorkerMessage = { readonly type: "skip-waiting" } | { readonly type: "clear-pages" };
+/**
+ * The messages a page sends the worker: `{ type: "skip-waiting" }`, `{ type: "clear-pages" }` and
+ * `{ type: "installed-app" }` (the page runs as the installed app, `openInstalledAppFromKeptPage`).
+ */
+export type ServiceWorkerMessage = { readonly type: "skip-waiting" } | { readonly type: "clear-pages" } | { readonly type: "installed-app" };
 
 export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): void {
   const origin = scope.location.origin;
@@ -114,6 +140,15 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
   const pagesCacheName = `${config.app}-pages-${config.build}`;
   const buildCachePrefixes = [`${config.app}-shell-`, `${config.app}-pages-`];
   const offlineUrl = new URL(config.offlinePath, origin).href;
+  // What the worker knows of its device, kept across builds and sign-outs: whether the app runs here installed.
+  const deviceCacheName = `${config.app}-device`;
+  const installedAppKey = `${origin}/~device/installed-app`;
+  // `KEPT_PAGE_TIMING`, written out: the worker imports nothing.
+  const keptPageTiming = "kept-page";
+  // A chunk a script loads on demand, as the bundler names it: `"static/chunks/<name>.js"`, relative to `/_next/`; and
+  // a worker file a script starts, `"/_next/static/media/<name>-worker.<hash>.mjs"` (never a development `-worker-dev`).
+  const lazyChunkPattern = /["'](static\/chunks\/[\w.\-/]+\.js)["']/g;
+  const lazyWorkerPattern = /["']\/_next\/(static\/media\/[\w-]+-worker\.\w+\.mjs)["']/g;
 
   function matchesPrefix(path: string, prefix: string): boolean {
     // `/login` covers `/login` and `/login/…`, never `/logins`; `/api/` covers `/api` too.
@@ -177,6 +212,46 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
       }),
     );
     if (config.startPath !== null) await keepStartPage(shell, new URL(config.startPath, origin).href);
+    if (config.keepLazyChunks) await keepLazyChunks(shell);
+  }
+
+  function findLazyChunks(script: string): string[] {
+    const urls = new Set<string>();
+    for (const match of [...script.matchAll(lazyChunkPattern), ...script.matchAll(lazyWorkerPattern)]) {
+      urls.add(new URL(`/_next/${match[1] ?? ""}`, origin).href);
+    }
+    return [...urls];
+  }
+
+  // The chunks the kept scripts load on demand, and theirs in turn, each tried once. Best effort: a chunk that fails
+  // is loaded from the network when the screen asks for it, and never fails the install.
+  async function keepLazyChunks(shell: Cache): Promise<void> {
+    const scanned = new Set<string>();
+    const tried = new Set<string>();
+    for (;;) {
+      const missing = new Set<string>();
+      for (const key of await shell.keys()) {
+        if (scanned.has(key.url) || !new URL(key.url).pathname.endsWith(".js")) continue;
+        scanned.add(key.url);
+        const script = await shell.match(key.url);
+        if (script === undefined) continue;
+        for (const url of findLazyChunks(await script.text())) {
+          if (!tried.has(url) && (await shell.match(url)) === undefined) missing.add(url);
+        }
+      }
+      if (missing.size === 0) return;
+      await Promise.all(
+        [...missing].map(async (url) => {
+          tried.add(url);
+          try {
+            const chunk = await scope.fetch(new Request(url, { cache: "reload" }));
+            if (isWholeAnswer(chunk, false)) await shell.put(url, chunk);
+          } catch {
+            // Offline at install: the screen loads it from the network later.
+          }
+        }),
+      );
+    }
   }
 
   // The start page in this build's pages and the files it names in its shell: a new build drops the old build's pages,
@@ -257,6 +332,31 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     }
   }
 
+  // A reload (the browser's, an app's "Refresh", the new-build prompt's) sets the request's cache mode; opening the app
+  // from its icon, a link or an address leaves it `default`.
+  function isReload(request: Request): boolean {
+    return request.cache === "no-cache" || request.cache === "reload";
+  }
+
+  async function isInstalledAppDevice(): Promise<boolean> {
+    // Asked first, so a browser tab never creates the device's cache by reading it.
+    if (!(await scope.caches.has(deviceCacheName))) return false;
+    const device = await scope.caches.open(deviceCacheName);
+    return (await device.match(installedAppKey)) !== undefined;
+  }
+
+  async function rememberInstalledApp(): Promise<void> {
+    const device = await scope.caches.open(deviceCacheName);
+    await device.put(installedAppKey, new Response("1"));
+  }
+
+  // The kept page with the `Server-Timing` mark the page reads (`takeKeptNavigation`).
+  function markKeptPage(kept: Response): Response {
+    const headers = new Headers(kept.headers);
+    headers.append("server-timing", keptPageTiming);
+    return new Response(kept.body, { status: kept.status, statusText: kept.statusText, headers });
+  }
+
   // Network first with a timeout, then the kept copy of the page, then, after at most `navigationMaxWaitMs`, the offline
   // page: a network that connects and never answers never holds the app's start.
   async function navigate(event: WorkerFetchEvent): Promise<Response> {
@@ -270,6 +370,13 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     // Registered now, while the event is open: the page is kept even when it arrives after another answer was served.
     if (isKeepingPages) {
       event.waitUntil(networkOrNull.then((response) => (response !== null && isWholeAnswer(response, true) ? keepPage(url, response.clone()) : undefined)));
+    }
+    if (isKeepingPages && config.openInstalledAppFromKeptPage && !isReload(event.request) && (await isInstalledAppDevice())) {
+      const pages = await scope.caches.open(pagesCacheName);
+      const kept = await pages.match(url);
+      // Stale while revalidating: the installed app opens at once on its kept page, and the network's page (kept above)
+      // replaces the copy behind it; the page reads the mark and refreshes its data in place.
+      if (kept !== undefined) return markKeptPage(kept);
     }
     const first = await raceNetwork(networkOrNull, config.navigationTimeoutMs);
     if (first !== null) return first;
@@ -316,13 +423,21 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
   const extraKeyPatterns = new Map(
     config.extraOrigins.flatMap((extra) => (extra.cacheKey === null ? [] : [[extra, new RegExp(extra.cacheKey.pattern)] as const])),
   );
+  const extraPathPatterns = new Map(
+    config.extraOrigins.flatMap((extra) => (extra.pathPattern === null ? [] : [[extra, new RegExp(extra.pathPattern)] as const])),
+  );
 
   function findExtraOrigin(url: URL): ExtraOrigin | undefined {
     return config.extraOrigins.find(
       (candidate) =>
         candidate.origin === url.origin &&
-        (candidate.pathPrefixes === null || candidate.pathPrefixes.some((prefix) => matchesPrefix(url.pathname, prefix))),
+        (candidate.pathPrefixes === null || candidate.pathPrefixes.some((prefix) => matchesPrefix(url.pathname, prefix))) &&
+        (extraPathPatterns.get(candidate)?.test(url.pathname) ?? true),
     );
+  }
+
+  function isServedAsset(path: string): boolean {
+    return config.assetPrefixes === null || config.assetPrefixes.some((prefix) => matchesPrefix(path, prefix));
   }
 
   // The same rule as `getExtraOriginCacheKey`, which the page uses to fill the cache.
@@ -408,7 +523,11 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
       return;
     }
     if (isExcluded(url.pathname)) return;
-    event.respondWith(request.mode === "navigate" ? navigate(event) : fromShell(request));
+    if (request.mode === "navigate") {
+      event.respondWith(navigate(event));
+    } else if (isServedAsset(url.pathname)) {
+      event.respondWith(fromShell(request));
+    }
   });
 
   scope.addEventListener("message", (event) => {
@@ -416,5 +535,6 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     const type = typeof data === "object" && data !== null && "type" in data ? data.type : null;
     if (type === "skip-waiting") event.waitUntil(scope.skipWaiting());
     if (type === "clear-pages") event.waitUntil(scope.caches.delete(pagesCacheName));
+    if (type === "installed-app" && config.openInstalledAppFromKeptPage) event.waitUntil(rememberInstalledApp());
   });
 }

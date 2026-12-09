@@ -38,6 +38,10 @@ describe("the built worker", () => {
       offlinePath: "/offline",
       excludedPrefixes: ["/sw.js"],
       staticPrefixes: ["/_next/static/"],
+      assetPrefixes: ["/_next/static/"],
+      // The lazy chunks and the instant opening of the installed app run from the text too (pwa-instant-reopen).
+      keepLazyChunks: true,
+      openInstalledAppFromKeptPage: true,
       navigationTimeoutMs: 20,
       navigationMaxWaitMs: 80,
       assetTimeoutMs: 40,
@@ -49,6 +53,7 @@ describe("the built worker", () => {
         {
           origin: "https://tiles.example.com",
           pathPrefixes: ["/planet/"],
+          pathPattern: "\\.pbf$",
           cache: "map",
           maxEntries: null,
           strategy: { kind: "network-first", timeoutMs: 20 },
@@ -60,7 +65,9 @@ describe("the built worker", () => {
       keptFiles: { cache: "documents", pathPrefixes: ["/api/documents/"] },
     };
     const scope = new FakeWorkerScope();
-    scope.route("/offline", answer("<html>offline</html>"));
+    scope.route("/offline", answer('<html><script src="/_next/static/chunks/main.js"></script>offline</html>'));
+    scope.route("/_next/static/chunks/main.js", answer('load("static/chunks/lazy.js")', { contentType: "text/javascript" }));
+    scope.route("/_next/static/chunks/lazy.js", answer("/* lazy */", { contentType: "text/javascript" }));
     scope.route("/tasks", answer("<p>tasks</p>"));
 
     // A fresh script from the text alone: anything it reached outside its body would be undefined here.
@@ -71,6 +78,7 @@ describe("the built worker", () => {
     run(scope.asScope(), config);
     await scope.dispatchLifecycle("install");
     expect(scope.caches.get("fire-pages-b1").getPaths()).toEqual(["/tasks"]);
+    expect(scope.caches.get("fire-shell-b1").getPaths()).toContain("/_next/static/chunks/lazy.js");
     const dispatched = scope.dispatchFetch(navigation("/tasks"));
 
     expect(await (await dispatched.response)?.text()).toBe("<p>tasks</p>");
@@ -80,6 +88,13 @@ describe("the built worker", () => {
     scope.route("https://tiles.example.com/planet/b7/1/2/3.pbf", answer("tile", { type: "cors" }));
     expect(await (await scope.dispatchFetch(new Request("https://tiles.example.com/planet/b7/1/2/3.pbf")).response)?.text()).toBe("tile");
     expect(scope.caches.get("fire-map").getPaths()).toEqual(["https://tiles.example.com/planet/1/2/3.pbf"]);
+
+    expect(scope.dispatchFetch(new Request(`${ORIGIN}/tasks?_rsc=1`)).response).toBeNull();
+    await scope.dispatchMessage({ type: "installed-app" });
+    scope.route("/tasks", () => new Promise(() => undefined));
+    const opened = await scope.dispatchFetch(navigation("/tasks")).response;
+    expect(await opened?.text()).toBe("<p>tasks</p>");
+    expect(opened?.headers.get("server-timing")).toBe("kept-page");
 
     await (await scope.caches.open("fire-documents")).put("/api/documents/d1", answer("%PDF kept", { contentType: "application/pdf" }));
     expect(await (await scope.dispatchFetch(new Request(`${ORIGIN}/api/documents/d1`)).response)?.text()).toBe("%PDF kept");

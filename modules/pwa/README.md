@@ -113,6 +113,9 @@ interface ServiceWorkerOptions {
   offlinePath: string; // e.g. "/offline"
   excludedPrefixes?: readonly string[]; // replaces DEFAULT_EXCLUDED_PREFIXES; /sw.js is always excluded
   staticPrefixes?: readonly string[]; // ["/_next/static/", "/pwa/icons/"]
+  assetPrefixes?: readonly string[]; // every path not excluded; else only these same-origin files from the shell
+  keepLazyChunks?: boolean; // false; true keeps at install the chunks and worker files the kept scripts load lazily
+  openInstalledAppFromKeptPage?: boolean; // false; true opens the installed app at once from its kept page
   startPath?: string; // the manifest's start_url, kept at install by every build; none by default
   navigationTimeoutMs?: number; // 5000: the network's head start before a kept page answers
   navigationMaxWaitMs?: number; // 12000: with no kept page, the longest wait before the offline page
@@ -125,6 +128,7 @@ interface ServiceWorkerOptions {
 interface ExtraOriginOptions {
   origin: string;
   pathPrefixes?: readonly string[]; // every path; several entries may name one origin, the first match wins
+  pathPattern?: string; // a regular expression the path must match as well; none by default
   cache: string; // the cache `<app>-<cache>`, kept across builds
   maxEntries?: number; // no cap
   strategy?: "cache-first" | "network-first"; // "cache-first"
@@ -149,6 +153,54 @@ extraOrigins: [
 Order matters here: `/planet` covers `/planet/…` too, so the tile entry goes first. The page fills the cache with the
 worker's own rule: `(await caches.open(getExtraOriginCacheName("myapp", "map"))).put(getExtraOriginCacheKey(url,
 tileKey), response)`, both from `@softure-ai/pwa/worker`.
+
+A tile host that serves its TileJSON and its tiles under one folder (`/planet` and `/planet/<build>/<z>/<x>/<y>.pbf`)
+tells them apart with `pathPattern` instead of the order:
+
+```ts
+const tilePath = "^/([^/]+)/(?:[^/]+/)*(\\d+)/(\\d+)/(\\d+)\\.(pbf|png)$";
+extraOrigins: [
+  { origin: "https://tiles.example.com", pathPattern: tilePath, cache: "map", store: false,
+    cacheKey: { pattern: tilePath, replacement: "/~kept/$1/$2/$3/$4.$5" } },
+  { origin: "https://tiles.example.com", cache: "map", strategy: "network-first", timeoutMs: 4000, store: false },
+],
+```
+
+### The installed app opens at once (stale while revalidating)
+
+Every opening of the installed app is a navigation to its start page. Network first, a phone far from the server
+paints nothing until the whole page comes back (seconds of a blank or launch screen). With
+`openInstalledAppFromKeptPage: true` the worker answers an opening from the page kept at the last one at once and keeps
+the network's page behind it; the page then reads its data again in place. Measured in an adopting app over a network
+that answers after 3 s: first paint 3.1 s → 0.09 s, fresh data in place after about 3.5 s in the same document.
+
+- Only the installed app: its pages tell the worker so (`{ type: "installed-app" }`, remembered in `<app>-device`
+  across builds and sign-outs). A browser tab, which may be opened by address after days, keeps the network first.
+- Only an opening: a reload (the browser's, an app's Refresh, the new-build prompt's) asks the network first.
+- The kept page carries the `Server-Timing` entry `kept-page` (`KEPT_PAGE_TIMING` from `@softure-ai/pwa`).
+- Offline and silent-network starts are unchanged; a network answer that is a redirect, an error or a failed stream
+  never replaces the kept page.
+
+The page side is one hook in the root layout of the kept screens; the layout passes the time of its render:
+
+```tsx
+// app/(app)/layout.tsx (server): <KeptPageRefresh renderedAt={Date.now()} />
+"use client";
+import { useKeptPageRefresh } from "@softure-ai/pwa/react";
+import { useRouter } from "next/navigation";
+
+export function KeptPageRefresh({ renderedAt }: { renderedAt: number }) {
+  const router = useRouter();
+  useKeptPageRefresh({ renderedAt, refresh: () => router.refresh() });
+  return null;
+}
+```
+
+It refreshes a page the worker marked at once, any page whose render is `staleAfterMs` old (30 s; a browser that hides
+the mark), and a page back in the foreground `foregroundRefreshMs` after its render (5 minutes). Offline it asks
+nothing; one render is refreshed at most once per tab session (`sessionStorage`), so a refresh the server cannot
+answer (an expired sign-in, a new build) never loops. Screens that hold client state should follow the refreshed
+props unless the user changed them.
 
 ### Kept files (documents offline)
 
@@ -477,6 +529,10 @@ refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch sc
 - `keptFiles` with `createKeptFiles(options, { caches, fetch, digest, origin })`: same-origin files the page keeps;
   every browser dependency is injectable for tests.
 - A page sends the worker `{ type: "clear-pages" }` to drop the kept pages (e.g. on sign-out).
+- `useKeptPageRefresh({ renderedAt, refresh, staleAfterMs, foregroundRefreshMs })` and its framework-free parts
+  `watchKeptPageRefresh({ renderedAt, isDrawnFromKeptPage, refresh, isOnline, now, storage, document, … })`,
+  `takeKeptNavigation(performance)` (once per document; `resetKeptNavigationForTest()`) and
+  `announceInstalledApp({ isInstalledApp, container })`: every browser dependency is injectable for tests.
 - `registerDeviceData({ caches?, indexedDb?, storageKeys? })`: what the device keeps for the signed-in user. `caches`
   are Cache Storage names (deleted whole), `indexedDb` entries `{ database, store? }` (the whole database, or one store
   emptied), `storageKeys` `localStorage` keys. Call it once per owner, at module load of a client file; it returns
