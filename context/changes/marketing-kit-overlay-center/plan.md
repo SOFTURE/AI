@@ -6,7 +6,7 @@
 - `footage/overlays.ts`: `placeOverlay` applies `moveOverlayTo` after the kind's own placement: card from
   `getDrawnOverlayCard`, clamped into the safe zone, refused on the caption band, `box`/`chips`/`chipAxis` shifted; a
   shrink's `rect` clamped into the frame on even px.
-- Exports, regenerated `schema/edl.schema.json`, CHANGELOG and README, version 0.59.0, `tools/deploy` range.
+- Exports, regenerated `schema/edl.schema.json`, CHANGELOG and README, version 0.60.0, `tools/deploy` range.
 
 ## Phases
 ### Phase 1: style.center (test-after)

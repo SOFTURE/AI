@@ -423,7 +423,7 @@ describe("the draft's new kinds", () => {
   it("takes each overlay's entrance and colours on the drawn cards and the marks", () => {
     const lines = draft([
       { kind: "keyword", at: 1, duration: 2, text: "3x", style: { entrance: "type", colors: { card: "#ffffff", text: "#000000" } } },
-      { kind: "lower_third", at: 11, duration: 2, text: "Hue", style: { entrance: "slide" } },
+      { kind: "lower_third", at: 11, duration: 2, text: "Hue", style: { entrance: "slide", side: "left" } },
       { kind: "list", at: 21, duration: 2, items: ["a", "b"], style: { entrance: "none", side: "left" } },
       { kind: "arrow", at: 25, duration: 2, anchor: { x: 800, y: 900 }, style: { entrance: "none", colors: { accent: "#00ff00" } } },
       { kind: "highlight", at: 28, duration: 1.5, anchor: { x: 300, y: 500, width: 100, height: 100 } },

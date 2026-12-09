@@ -34,7 +34,7 @@ elsewhere; the editor decides per film.
   names `captions_yield`.
 - Taken by every drawn card and the shrink's window; refused on punch_in and the anchored kinds; refused with
   `position`. `side` and `align` stay allowed (they decide how the text sits in its card).
-- Minor release 0.59.0.
+- Minor release 0.60.0 (0.59.0 went to the lower third on the axis).
 
 ## Notes
 - research skipped: the placement path was read directly (Context); one new knob on an existing pipeline.

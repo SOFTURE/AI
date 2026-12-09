@@ -265,7 +265,15 @@ export type ResolvedOverlay =
       /** Its text on a tight box (`style.backdrop` highlight); absent: the card. */
       backdrop?: "highlight";
     })
-  | (Drawn & { kind: "lower_third"; text: string; fontSize: number; side: OverlaySide; box: OverlayBox })
+  | (Drawn & {
+      kind: "lower_third";
+      text: string;
+      fontSize: number;
+      side: OverlaySide;
+      box: OverlayBox;
+      /** Without a `style.side`: its card sits in the middle of `box`, on the frame's axis, its text after its dot; absent: on its side. */
+      isCentred?: boolean;
+    })
   | (Drawn & {
       kind: "list";
       items: string[];
@@ -543,7 +551,7 @@ function getSideTextCard(overlay: SideTextOverlay, lines: readonly string[], hei
   const padX = getOverlayPadding(overlay).x;
   const textWidth = Math.max(0, ...lines.map((line) => estimateTextWidth(line, fontSize)));
   const width = Math.min(box.width, Math.ceil(textWidth + 2 * padX));
-  const isCentred = (overlay.kind === "list" || overlay.kind === "keyword") && overlay.isCentred === true;
+  const isCentred = overlay.isCentred === true;
   const left = isCentred ? box.left + Math.round((box.width - width) / 2) : side === "right" ? box.left + box.width - width : box.left;
   return { left, top: box.top, width, height };
 }
@@ -611,8 +619,10 @@ export function getSideTextLayout(overlay: Extract<ResolvedOverlay, { kind: "key
   // A highlighted keyword's text is one block (a flex item) on its mark, padded on every side.
   const markPadY = isMarked ? fontSize * MARK_PADDING_EM.y : 0;
   const height = Math.ceil(lines.length * fontSize * OVERLAY_LINE_HEIGHT + 2 * markPadY + 2 * pad.y + edge);
-  const isCentred = overlay.kind === "keyword" && overlay.isCentred === true;
-  const left = isCentred ? box.left + Math.round((box.width - width) / 2) : side === "right" ? box.left + box.width - width : box.left;
+  // A centred keyword centres its text too; a centred lower third keeps its text after its dot, on its card's left.
+  const isCentredCard = overlay.isCentred === true;
+  const isCentred = overlay.kind === "keyword" && isCentredCard;
+  const left = isCentredCard ? box.left + Math.round((box.width - width) / 2) : side === "right" ? box.left + box.width - width : box.left;
   const top = overlay.kind === "lower_third" ? box.top + box.height - height : box.top;
   const card = { left, top, width, height };
   const textTop = top + pad.y + markPadY;
@@ -1412,8 +1422,10 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
     // A row of chips may be drawn smaller than the list's size, to fit one row.
     return { ok: true, overlay: { ...drawn, kind: "list", items: overlay.items ?? [], fontSize: row?.fontSize ?? fontSize, side, box: isCentred ? centred : box, ...layout } };
   }
-  const fields = { text: overlay.text ?? "", fontSize, side, box: align === "center" ? centred : box };
-  if (overlay.kind === "lower_third") return { ok: true, overlay: { ...drawn, kind: "lower_third", ...fields } };
+  // A lower third without a side sits on the frame's axis, as the captions under it do.
+  const isCentredThird = overlay.kind === "lower_third" && overlay.style?.side === undefined;
+  const fields = { text: overlay.text ?? "", fontSize, side, box: align === "center" || isCentredThird ? centred : box };
+  if (overlay.kind === "lower_third") return { ok: true, overlay: { ...drawn, kind: "lower_third", ...fields, ...(isCentredThird ? { isCentred: true } : {}) } };
   return {
     ok: true,
     overlay: {

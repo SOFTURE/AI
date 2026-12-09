@@ -392,7 +392,8 @@ interface MarkupContext {
 /** A keyword or a lower third, entering as the soft pill (or by its own entrance). */
 function addSideText(overlay: Extract<ResolvedOverlay, { kind: "keyword" | "lower_third" }>, id: string, context: MarkupContext, out: OverlayMarkup): void {
   const { box, fontSize, side } = overlay;
-  const isCentred = overlay.kind === "keyword" && overlay.isCentred === true;
+  // A centred keyword or a lower third without a side: the card in the middle of its box (`.ov.center`).
+  const isCentred = overlay.isCentred === true;
   const colors = getOverlayColors(overlay, context.colors);
   const cardStyle = getCardStyle(overlay, colors, context.scale);
   const dotStyle = overlay.colors.accent === undefined ? "" : ` style="background:${colors.accent}"`;

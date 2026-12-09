@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## 0.59.0
+## 0.60.0
 
 - **Every overlay can be placed on a point of the frame.** `style.center: { x, y }`, in px of the film's frame, centres
   an overlay's card on that point in place of its kind's own place (`position`): a keyword, a lower third, a list, a
@@ -15,6 +15,16 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `OVERLAY_CENTERED_KINDS`). A punch-in, an arrow, a highlight, a sticker and an object box refuse it (they zoom the
   picture or sit on their `anchor`), and `center` with `position` is refused. Without `center` every overlay sits
   where it did.
+
+## 0.59.0
+
+- **A lower third without a side sits on the frame's axis.** A `lower_third` with no `style.side` used to hug the safe
+  zone's left edge (in a 1080 px reels frame 84 px from the left), so a place label stood visibly left of the captions
+  under it. Its card now centres on the frame's vertical axis in the centred span (`getCentredSpan`), as a stacked list,
+  a note, a checklist and the captions do; its dot and its text keep their order on the card's left, and a wrapped one
+  fills the span. The resolved lower third carries `isCentred: true`, and the render's clip gets the `center` class.
+  `side: "left"` and `"right"` are unchanged: an app that wants the old place passes `side: "left"`. The draft and the
+  render move together (`getSideTextLayout`, `getDrawnOverlayCard`), locked by `tests/draft-cards-match-render.test.ts`.
 
 ## 0.58.1
 

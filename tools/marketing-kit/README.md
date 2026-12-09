@@ -683,7 +683,8 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   characters, with an optional one-line `subtitle`), `counter` (a `value` with up to two decimals counting up from
   `from`, 0 by default, eased, with an optional `unit`, grouped as the brand's locale writes numbers) and
   `date_stamp` (a day or a date with an optional `place`, small, in a top corner). Every overlay takes optional
-  knobs in `style`, each checked against its kind: `size`; `side` (keyword, lower third, list, date stamp);
+  knobs in `style`, each checked against its kind: `size`; `side` (keyword, lower third, list, date stamp; a lower
+  third without one sits on the frame's axis, as the captions do, since 0.59.0);
   `position` (`top`, `middle`, `bottom` of the room above the captions: keyword, search bar, place card, counter;
   `top` or `bottom` for a lower third; `top` or `middle` for a list); `entrance` (`fade`, `slide`, `type` for text
   kinds, `none`, and since 0.31.0 `pop`, `rise`, `blur`, `wipe`; never a bounce; without it the kind's own); `typing_speed` (4-40 characters per second, 14
@@ -692,7 +693,7 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   in the brand's heading font, labels, lists, the search query and the stamp in its new optional interface font
   (`brand.fonts.interface`, the body font without one); the glyph check reads each text against its own font. The
   draft draws the same cards (a rounded card, the pin, the magnifier, the text typing in, the number stepping up).
-- **An overlay on a point of the frame** (0.59.0): `style.center: { x, y }` (px of the film's frame) centres the card
+- **An overlay on a point of the frame** (0.60.0): `style.center: { x, y }` (px of the film's frame) centres the card
   of any drawn kind but an arrow, a highlight, a sticker and an object box (they sit on their `anchor`), and a
   shrink's window, on that point, in place of `position`. The card keeps its size, stays inside the platform safe zone
   (a shrink's window inside the frame) and is refused on the caption rows unless `captions_yield`; the render and the

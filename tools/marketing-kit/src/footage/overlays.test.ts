@@ -124,8 +124,9 @@ describe("resolveEdlOverlays", () => {
       if (overlay.kind !== "keyword" && overlay.kind !== "lower_third" && overlay.kind !== "list") throw new Error("a text overlay");
       expect(overlay.box.top).toBeGreaterThanOrEqual(zone.top);
       expect(overlay.box.top + overlay.box.height).toBeLessThanOrEqual(band.top - 24);
-      // A centred stack (a list without a side) takes the wider side on both edges, so it sits on the frame's axis.
-      const sides = overlay.kind === "list" ? { left: Math.max(zone.left, zone.right), right: Math.max(zone.left, zone.right) } : zone;
+      // A centred stack (a list without a side) and a lower third without a side take the wider side on both edges, so
+      // they sit on the frame's axis.
+      const sides = overlay.kind === "list" || overlay.kind === "lower_third" ? { left: Math.max(zone.left, zone.right), right: Math.max(zone.left, zone.right) } : zone;
       expect(overlay.box.left).toBe(sides.left + 24);
       expect(overlay.box.left + overlay.box.width).toBe(1080 - sides.right - 24);
     }
@@ -229,7 +230,7 @@ function composeInput(overlays?: ResolvedOverlay[]): FootageComposeInput {
 
 const ALL_KINDS: EdlOverlay[] = [
   { kind: "keyword", at: 0.2, duration: 1, text: "3x" },
-  { kind: "lower_third", at: 1.3, duration: 1.2, text: "Lisbon, Portugal" },
+  { kind: "lower_third", at: 1.3, duration: 1.2, text: "Lisbon, Portugal", style: { side: "left" } },
   { kind: "list", at: 2.6, duration: 1.2, items: ["Cheap", "Sunny"], style: { side: "left" } },
   { kind: "punch_in", at: 4.5, duration: 1.2 },
   { kind: "arrow", at: 5.8, duration: 1, anchor: { x: 800, y: 700 } },
