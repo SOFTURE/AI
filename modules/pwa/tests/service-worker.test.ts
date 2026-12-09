@@ -107,6 +107,35 @@ describe("the service worker's install", () => {
     await expect(scope.dispatchLifecycle("install")).rejects.toThrow("Failed to fetch");
   });
 
+  it("keeps a same-origin image the offline page draws, such as a loading screen's logo, and no other origin's", async () => {
+    const scope = startWorker();
+    scope.route("/offline", answer('<html><body><img alt="" src="/pwa/icons/icon-192.png"><img src="https://cdn.example.com/x.png"></body></html>'));
+    scope.route("/pwa/icons/icon-192.png", answer("png", { contentType: "image/png" }));
+
+    await scope.dispatchLifecycle("install");
+
+    expect(scope.caches.get("fire-shell-b1").getPaths().sort()).toEqual(["/offline", "/pwa/icons/icon-192.png"]);
+  });
+
+  it("takes the build's own files from the HTTP cache and asks the server for the offline page and every other file", async () => {
+    const scope = startWorker();
+    const modes: string[] = [];
+    scope.route("/offline", (request) => {
+      modes.push(`${new URL(request.url).pathname} ${request.cache}`);
+      return Promise.resolve(answer('<html><head><script src="/_next/static/chunks/app.js"></script><link rel="icon" href="/favicon.ico"></head></html>'));
+    });
+    for (const path of ["/_next/static/chunks/app.js", "/favicon.ico"]) {
+      scope.route(path, (request) => {
+        modes.push(`${new URL(request.url).pathname} ${request.cache}`);
+        return Promise.resolve(answer("file", { contentType: "text/javascript" }));
+      });
+    }
+
+    await scope.dispatchLifecycle("install");
+
+    expect(modes.sort()).toEqual(["/_next/static/chunks/app.js default", "/favicon.ico reload", "/offline reload"]);
+  });
+
   it("fetches the shell past the HTTP cache", async () => {
     const scope = startWorker();
     const modes: RequestCache[] = [];
@@ -226,6 +255,20 @@ describe("the service worker's navigations", () => {
     await dispatched.settled();
     scope.routes.clear();
     expect(await readBody(scope.dispatchFetch(navigation("/tasks")).response)).toBe("<p>kept</p>");
+  });
+
+  it("keeps a whole streamed page whose React runtime defines $RX for its stylesheets but never calls it", async () => {
+    const scope = await installWorker();
+    // React 19 writes `$RX` with its stylesheet runtime (`$RR`) on a page with no failed boundary: only a call fails it.
+    const html =
+      '<html><body><div>day</div><script>$RX=function(b,c,d,e,f){var a=document.getElementById(b)};' +
+      '$RR=function(n,w){Promise.all([]).then($RC.bind(null,n,w),$RX.bind(null,n,"CSS failed to load"))};' +
+      '$RR("B:0","S:0",[])</script></body></html>';
+    scope.route("/today", answer(html));
+
+    await scope.dispatchFetch(navigation("/today")).settled();
+
+    expect(await (await scope.caches.get("fire-pages-b1").match(`${ORIGIN}/today`))?.text()).toBe(html);
   });
 
   it("keeps a page that only mentions a refresh or $RX in its text", async () => {
