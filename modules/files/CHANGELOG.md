@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.7.0
 
 - `createUploadStore({ database })` in `@softure-ai/files/client` keeps the files of an upload list and their sessions
   in IndexedDB (`save`, `setSession`, `list` oldest first with each `File` rebuilt with its name, type and date,
