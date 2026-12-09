@@ -122,7 +122,7 @@ describe("getSideTextLayout", () => {
   });
 
   it("stands a lower third on its box's foot, its dot first and its text after the dot's gap", () => {
-    const lower = resolveOne({ kind: "lower_third", at: 0, duration: 3, text: "Travel clinic" });
+    const lower = resolveOne({ kind: "lower_third", at: 0, duration: 3, text: "Travel clinic", style: { side: "left" } });
     const layout = getSideTextLayout(lower, HALF_EM);
     const pad = getOverlayPadding(lower);
     const dot = lower.fontSize * (OVERLAY_DOT_EM.size + OVERLAY_DOT_EM.gap);

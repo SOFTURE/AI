@@ -258,6 +258,18 @@ describe.runIf(hasChromium && canBurn)("the draft draws every overlay card as th
     return box;
   }
 
+  it("centres the lower third without a side on the frame's axis in the render and in the draft alike", async () => {
+    const lower = overlays.find((overlay) => overlay.kind === "lower_third");
+    expect(lower?.kind === "lower_third" && lower.isCentred).toBe(true);
+    const whole = { left: 0, top: 0, right: DRAFT.width, bottom: DRAFT.height };
+    for (const [name, frame] of [["render", await grabRender(19.5)], ["draft", grabDraft(19.5)]] as const) {
+      const card = findCard(frame, whole);
+      expect(card, `${name}: card drawn`).not.toBeNull();
+      const middle = ((card?.left ?? 0) + (card?.right ?? 0) + 1) / 2;
+      expect(Math.abs(middle - DRAFT.width / 2), `${name}: card middle ${String(middle)} of ${String(DRAFT.width)}`).toBeLessThanOrEqual(DRAFT.width * 0.01);
+    }
+  });
+
   it.each(MOMENTS)("draws every card at %s s where the render draws it, as large, its text on as many lines", async (seconds) => {
     const render = await grabRender(seconds);
     const draft = grabDraft(seconds);
