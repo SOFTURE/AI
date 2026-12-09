@@ -723,6 +723,9 @@ describe("resolveServiceWorkerConfig", () => {
       offlinePath: "/offline",
       excludedPrefixes: [...DEFAULT_EXCLUDED_PREFIXES, "/sw.js"],
       staticPrefixes: ["/_next/static/", "/pwa/icons/"],
+      assetPrefixes: null,
+      keepLazyChunks: false,
+      openInstalledAppFromKeptPage: false,
       navigationTimeoutMs: 5000,
       navigationMaxWaitMs: 12000,
       assetTimeoutMs: 10000,
@@ -746,6 +749,7 @@ describe("resolveServiceWorkerConfig", () => {
       {
         origin: "https://tiles.example.com",
         pathPrefixes: null,
+        pathPattern: null,
         cache: "tiles",
         maxEntries: null,
         strategy: { kind: "cache-first" },

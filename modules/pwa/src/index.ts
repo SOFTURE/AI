@@ -29,6 +29,7 @@ export {
   type KeptFilesSync,
   type KeptFilesUsage,
 } from "./kept-files.js";
+export { INSTALLED_APP_MESSAGE, KEPT_PAGE_TIMING } from "./kept-page.js";
 export { findPwaIcon, getIconMetadata, getIconPath, getIconSizes, PWA_ICONS, type IconLink, type PwaIcon, type PwaIconShape } from "./icons.js";
 export {
   buildManifest,
@@ -80,7 +81,7 @@ export const MODULE_ID = "pwa";
 export const pwa = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.6.0",
+    version: "0.7.0",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: null,

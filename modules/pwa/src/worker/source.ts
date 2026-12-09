@@ -44,6 +44,11 @@ interface ExtraOriginBaseOptions {
    * origin: the first whose paths match serves the request, and a path no entry names goes to the network untouched.
    */
   readonly pathPrefixes?: readonly string[];
+  /**
+   * A regular expression on the path that the request must match as well, e.g. `"/\\d+/\\d+/\\d+\\.pbf$"` for a tile
+   * host's tiles, so its TileJSON under the same folder goes to another entry. None by default.
+   */
+  readonly pathPattern?: string;
   readonly cache: string;
   /** No cap by default. */
   readonly maxEntries?: number;
@@ -77,6 +82,25 @@ export interface ServiceWorkerOptions {
   readonly excludedPrefixes?: readonly string[];
   /** Replaces `DEFAULT_STATIC_PREFIXES`. */
   readonly staticPrefixes?: readonly string[];
+  /**
+   * The same-origin files (not navigations) the worker answers from its shell first, e.g. `["/_next/static/", "/pwa/"]`;
+   * every path not excluded by default. Any other request goes to the network untouched, with no time limit, so an
+   * app's slow data reads (a framework's refresh request, a large JSON download) are never cut at `assetTimeoutMs`.
+   */
+  readonly assetPrefixes?: readonly string[];
+  /**
+   * `true` also keeps, at install, the chunks the kept scripts load on demand (a lazy import, a worker file such as a
+   * map library's), which no HTML names: a screen that loads one opens offline on the first start after a deploy.
+   * Best effort, `false` by default.
+   */
+  readonly keepLazyChunks?: boolean;
+  /**
+   * `true` opens the installed app at once from the page kept at its last opening, and the network's page replaces the
+   * copy behind it (stale while revalidating). The page tells the worker it runs installed and refreshes its data in
+   * place (`useKeptPageRefresh` in `@softure-ai/pwa/react`); a browser tab and every reload keep the network first.
+   * Needs kept pages; `false` by default.
+   */
+  readonly openInstalledAppFromKeptPage?: boolean;
   /**
    * The installed app's start page (the manifest's `start_url`, e.g. `/`): kept at install in the new build's pages, so
    * the first cold start after a deploy opens offline. None by default.
@@ -143,22 +167,35 @@ function resolveCacheKey(cacheKey: ExtraOriginCacheKey | undefined): ExtraOrigin
   return { pattern: cacheKey.pattern, replacement: cacheKey.replacement };
 }
 
-function resolvePathPrefixes(prefixes: readonly string[] | undefined): readonly string[] | null {
+function resolvePathPrefixes(prefixes: readonly string[] | undefined, field = "extraOrigins[].pathPrefixes", owner = "extra origin"): readonly string[] | null {
   if (prefixes === undefined) return null;
-  if (prefixes.length === 0) throw new Error("resolveServiceWorkerConfig: extraOrigins[].pathPrefixes must name at least one path");
+  if (prefixes.length === 0) throw new Error(`resolveServiceWorkerConfig: ${field} must name at least one path`);
   for (const prefix of prefixes) {
-    if (!prefix.startsWith("/")) throw new Error(`resolveServiceWorkerConfig: extra origin path prefix ${JSON.stringify(prefix)} must start with /`);
+    if (!prefix.startsWith("/")) throw new Error(`resolveServiceWorkerConfig: ${owner} path prefix ${JSON.stringify(prefix)} must start with /`);
   }
   return [...prefixes];
+}
+
+function resolvePathPattern(pattern: string | undefined): string | null {
+  if (pattern === undefined) return null;
+  try {
+    new RegExp(pattern);
+  } catch {
+    throw new Error(`resolveServiceWorkerConfig: extra origin pathPattern ${JSON.stringify(pattern)} is not a regular expression`);
+  }
+  return pattern;
 }
 
 function checkCacheName(owner: string, cache: string): void {
   if (!APP_NAME_PATTERN.test(cache)) {
     throw new Error(`resolveServiceWorkerConfig: ${owner} cache ${JSON.stringify(cache)} must be lowercase letters, digits and dashes`);
   }
-  // `shell` and `pages` would collide with the build caches that activate drops.
+  // `shell` and `pages` would collide with the build caches that activate drops, `device` with the worker's own.
   if (cache.startsWith("shell") || cache.startsWith("pages")) {
     throw new Error(`resolveServiceWorkerConfig: ${owner} cache ${JSON.stringify(cache)} must not start with "shell" or "pages"`);
+  }
+  if (cache === "device") {
+    throw new Error(`resolveServiceWorkerConfig: ${owner} cache "device" is the worker's own`);
   }
 }
 
@@ -182,6 +219,7 @@ function resolveExtraOrigin(options: ExtraOriginOptions): ExtraOrigin {
   return {
     origin: readOrigin(options.origin),
     pathPrefixes: resolvePathPrefixes(options.pathPrefixes),
+    pathPattern: resolvePathPattern(options.pathPattern),
     cache: options.cache,
     maxEntries: options.maxEntries === undefined ? null : checkPositiveInteger("extraOrigins[].maxEntries", options.maxEntries),
     strategy: resolveExtraOriginStrategy(options),
@@ -225,6 +263,10 @@ export function resolveServiceWorkerConfig(options: ServiceWorkerOptions, build:
   if (maxPages === 0 && options.startPath !== undefined) {
     throw new Error("resolveServiceWorkerConfig: startPath needs kept pages, but maxPages is 0");
   }
+  const openInstalledAppFromKeptPage = options.openInstalledAppFromKeptPage ?? false;
+  if (maxPages === 0 && openInstalledAppFromKeptPage) {
+    throw new Error("resolveServiceWorkerConfig: openInstalledAppFromKeptPage needs kept pages, but maxPages is 0");
+  }
   const excludedPrefixes = options.excludedPrefixes ?? DEFAULT_EXCLUDED_PREFIXES;
   const extraOrigins = (options.extraOrigins ?? []).map(resolveExtraOrigin);
   return {
@@ -233,6 +275,9 @@ export function resolveServiceWorkerConfig(options: ServiceWorkerOptions, build:
     offlinePath: options.offlinePath,
     excludedPrefixes: excludedPrefixes.includes(SERVICE_WORKER_PATH) ? [...excludedPrefixes] : [...excludedPrefixes, SERVICE_WORKER_PATH],
     staticPrefixes: [...(options.staticPrefixes ?? DEFAULT_STATIC_PREFIXES)],
+    assetPrefixes: resolvePathPrefixes(options.assetPrefixes, "assetPrefixes", "assetPrefixes"),
+    keepLazyChunks: options.keepLazyChunks ?? false,
+    openInstalledAppFromKeptPage,
     navigationTimeoutMs,
     navigationMaxWaitMs,
     assetTimeoutMs: checkPositiveInteger("assetTimeoutMs", options.assetTimeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS),

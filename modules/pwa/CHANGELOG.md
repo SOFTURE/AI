@@ -4,6 +4,25 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.7.0
+
+- The installed app opens at once (stale while revalidating): `openInstalledAppFromKeptPage: true` in the worker's
+  options answers an opening of the installed app (a navigation that is not a reload) from the page kept at its last
+  opening, marked with the `Server-Timing` entry `kept-page` (`KEPT_PAGE_TIMING`), and keeps the network's page behind
+  it. The page side, `useKeptPageRefresh({ renderedAt, refresh })` in `@softure-ai/pwa/react`, tells the worker the app
+  runs installed (`{ type: "installed-app" }`, kept in `<app>-device` across builds) and refreshes the page's data in
+  place when it was drawn from the copy or comes back to the foreground after 5 minutes; framework-free parts
+  `watchKeptPageRefresh`, `takeKeptNavigation`, `announceInstalledApp`. A browser tab and every reload keep the network
+  first. Moved from an adopting app, where the first paint went from 3.1 s to 0.09 s on a slow network.
+- `keepLazyChunks: true` also keeps at install the chunks the kept scripts load on demand and the worker files they
+  start (`/_next/static/media/*-worker.*.mjs`), so a lazily loaded screen (a map) opens offline after a deploy.
+- `assetPrefixes` limits the same-origin files the worker answers from its shell; every other request goes to the
+  network untouched, so slow data reads are never cut at `assetTimeoutMs`.
+- `extraOrigins[].pathPattern`: a regular expression the path must match as well, to tell a tile host's tiles from its
+  TileJSON under the same folder.
+- An extra origin's or kept files' cache may no longer be named `device` (the worker's own).
+  - Migrate: nothing; every new option is off by default and the worker behaves as in 0.6.0.
+
 ## 0.6.0
 
 - A soft pull to refresh: `useTransitionRefresh(refresh)` in `@softure-ai/pwa/react` runs a refresh that updates React
