@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.0
 
 - `useScreenWakeLock(isActive)` in `@softure-ai/pwa/react` keeps the screen on while a long task runs (an upload from a
   phone): the Screen Wake Lock API, asked again each time the page is shown because the browser drops it with a hidden
