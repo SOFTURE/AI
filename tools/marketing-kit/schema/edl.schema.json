@@ -684,6 +684,27 @@
                   "side"
                 ]
               },
+              "center": {
+                "description": "Any kind but punch_in, arrow, highlight, sticker and object_box (they sit on their anchor): the point its card (a shrink: its window) is centred on, in px of the film's frame (1080 x 1920 for a vertical film; 540, 960 is the middle), in place of position. Kept inside the platform safe zone (a shrink's window inside the frame); refused on the caption rows unless captions_yield. Without it the kind's own place.",
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Px from the frame's left edge."
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Px from the frame's top edge."
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
               "entrance": {
                 "description": "fade, slide, type (text typed in letter by letter), none, pop (92 % to 100 %, no overshoot), rise (up from 5 % of the height), blur (blurred to sharp), wipe (card revealed from the left in the accent, then the text) or drop (hook_title, keyword, end_word: letters fall into place one by one, never below their line); without it the kind's own. Never a bounce.",
                 "type": "string",
