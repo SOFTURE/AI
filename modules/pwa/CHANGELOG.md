@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.7.1
 
 - Fixed: a whole page that React 19 streamed with its stylesheet runtime (which defines `$RX` without calling it) was
   taken for a failed boundary and never kept, so the start page was not kept at install and the installed app never
