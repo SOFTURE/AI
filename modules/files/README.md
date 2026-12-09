@@ -46,7 +46,8 @@ sandbox, a phone behind a proxy with a body limit) uploads through a signed URL 
   `saveFile` (quota, dedupe). See §4.1.
 - **A browser client** (`@softure-ai/files/client`): `sendUpload(file, { uploadUrl, signal?, onProgress? })` sends a
   `File` to a session, only the chunks it lacks, and `createUploadQueue({ open, finalize })` keeps an upload list for
-  an upload screen (theme-notion's `UploadItem` takes its items as they are). See §4.3.
+  an upload screen (theme-notion's `UploadItem` takes its items as they are); `createUploadStore({ database })` keeps
+  a list's files and sessions in IndexedDB so it resumes after the page was reloaded or killed. See §4.3.
 - **MCP upload tools** (`@softure-ai/files/mcp`): `registerFileUploadTools(server, { identity, getContext })` adds
   `create_upload` (a signed URL, a ready `curl` loop and the browser page) and `finalize_upload`, so an assistant hands
   over a video without its bytes going through a tool call. See §4.2.
@@ -277,6 +278,33 @@ const items = useSyncExternalStore(queue.subscribe, queue.getItems, queue.getIte
 - `concurrency` (1 by default) uploads run at once. `pause` aborts the running send and keeps the session; `resume`
   and `retry` send only what is missing in the same session, and a session that expired is opened again on the next
   `retry`. `remove` stops the upload and drops it; the unfinished session expires and `files.prune` removes it.
+
+#### An upload list that survives a reload
+
+A phone puts an installed web app away when the screen locks and may kill it later; a list kept only in memory is
+then gone, and the user picks every file again. `createUploadStore` keeps the files and their sessions in IndexedDB:
+
+```ts
+"use client";
+import { createUploadStore } from "@softure-ai/files/client";
+import { registerDeviceData } from "@softure-ai/pwa";
+
+const store = createUploadStore<MySession>({ database: "acme-uploads" });
+registerDeviceData({ indexedDb: [{ database: "acme-uploads" }] }); // cleared on sign-out
+
+await store.save({ id, file, session: null, addedAt: Date.now() }); // when the user picks the file
+await store.setSession(id, session); // once the session is open, so a resume sends only the missing chunks
+await store.remove(id); // finalized or removed by the user
+const left = await store.list(); // on the next start: resume these, oldest first
+```
+
+- `list` rebuilds each `File` with its name, type and `lastModified`, and skips records it cannot read.
+- Nothing throws: without IndexedDB, on a full quota or a broken database `save`, `setSession`, `remove` and `clear`
+  answer `false` and `list` answers `[]`, with a console warning; the upload still runs, only without persistence.
+- A stored file takes its size on the device until it is removed: remove it as soon as the upload is finalized.
+- It does not send anything by itself. On iOS no web app can send with the screen off (no Background Fetch or Sync);
+  the list resumes when the app is shown again. `useScreenWakeLock` (`@softure-ai/pwa/react`) keeps the screen from
+  locking by itself while the list sends.
 
 ### 4.2 MCP upload tools
 

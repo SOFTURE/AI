@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.7.0
+
+- `createUploadStore({ database })` in `@softure-ai/files/client` keeps the files of an upload list and their sessions
+  in IndexedDB (`save`, `setSession`, `list` oldest first with each `File` rebuilt with its name, type and date,
+  `remove`, `clear`), so a page that was reloaded or killed (a phone that put the installed app away) resumes the list
+  without the user picking the files again. It never throws: without IndexedDB, on a full quota or a broken database it
+  answers `false` or an empty list and warns on the console, and the upload runs on without persistence.
+  - Migrate: nothing. An app that uses it registers the database for sign-out:
+    `registerDeviceData({ indexedDb: [{ database }] })` (`@softure-ai/pwa`).
+
 ## 0.6.1
 
 - `uploads.maxOpenPerOwner` defaults to 20 (was 5): an assistant or a browser that uploads a batch from a phone (a

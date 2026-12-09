@@ -66,6 +66,9 @@ mark.
   refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`). In a Next.js app it
   refreshes in place (`useTransitionRefresh(() => router.refresh())`) instead of reloading the page.
 - **`useIsOnline()`** over `navigator.onLine` (the server render counts as online).
+- **`useScreenWakeLock(isActive)`**: keeps the screen on while a long task runs (an upload of large files from a
+  phone), asking again each time the page is shown, since the browser drops the lock with a hidden page. It cannot keep
+  a page running with the screen off (§12).
 - **Clearing the device on sign-out**: a registry of what the device keeps for the signed-in user
   (`registerDeviceData`, for the app and its modules) and `clearDeviceData()`, which clears every part and the pages
   the worker kept (§10).
@@ -566,6 +569,11 @@ refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch sc
   }
   ```
 
+- `useScreenWakeLock(isActive, environment?)` answers `{ isHeld }`; `holdScreenWakeLock(environment, { onChange })`
+  is the framework-free watcher (`stop()` lets the screen lock again) and `isScreenWakeLockSupported(environment)`
+  says whether the browser has the API. A refused request (low battery, a hidden page) is only reported on the
+  console: the screen locks as usual.
+
 ## 11. GDPR
 
 The worker keeps copies of pages the user opened, in the browser, under this build's `<app>-pages-<build>` cache.
@@ -598,6 +606,10 @@ session cookie.
   another browser clears nothing here.
 - The launch screen covers the time from the first byte. Before it, iOS shows the manifest's background: the package
   draws no `apple-touch-startup-image` (one image per device size and orientation).
+- **No work with the screen off on iOS.** Safari and the installed app on iOS have no Background Fetch, Background
+  Sync or Periodic Sync, and freeze the page when the screen locks: an upload, a sync or a timer stops until the app is
+  shown again. `useScreenWakeLock` keeps the screen from locking by itself; `createUploadStore`
+  (`@softure-ai/files/client`) lets an upload list resume after the app was killed.
 - On a client-side navigation React inserts the launch screen without running its script, so the bar stays at 0%;
   the counter moves on a page load (the app's launch, a reload).
 - **The share target** works where the browser supports it: Chromium on Android for an installed app. Safari (iOS,
