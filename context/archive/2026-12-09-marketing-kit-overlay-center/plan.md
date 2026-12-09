@@ -16,4 +16,4 @@
 - Done when: new tests pass, the marketing-kit suite, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: style.center (`npx vitest run tools/marketing-kit` green; `npm run typecheck`, `npm run lint` clean)
+- [x] Phase 1: style.center (`npx vitest run tools/marketing-kit` green, 2078 tests; typecheck and lint clean; PR CI green at dd524c6)

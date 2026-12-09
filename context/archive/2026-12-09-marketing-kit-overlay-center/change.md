@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-overlay-center
 title: "marketing-kit: every overlay placed on a point of the frame (style.center)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-overlay-center
 created: 2026-12-09
 updated: 2026-12-09
+archived_at: 2026-12-09
 ---
 
 ## Intent
@@ -39,3 +40,8 @@ elsewhere; the editor decides per film.
 ## Notes
 - research skipped: the placement path was read directly (Context); one new knob on an existing pipeline.
 - frame skipped: the owner's request names the solution and it is the cheapest generic one.
+
+## Done
+`style.center { x, y }` centres any drawn overlay's card, or a shrink's window, on a point of the frame; kept in the
+safe zone, refused on the caption rows unless `captions_yield`, render and draft moved alike (`moveOverlayTo`). Locked
+by 12 tests in `overlay-center.test.ts`; PR CI green (SOFTURE/AI#1709). Released as marketing-kit 0.60.0.
