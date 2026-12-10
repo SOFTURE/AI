@@ -250,7 +250,20 @@ if (sent.ok) await finishUpload(opened.value.uploadId); // a server action aroun
 calling it again resumes. It reports `{ sentBytes, totalBytes }` once with what already arrived and after every chunk,
 and answers a `Result`: `files.upload_expired` (`404`: expired, finalized for a write, or forged),
 `files.upload_rejected` (another `4xx`, or a file whose size is not the session's), `files.network` (a failed request,
-`429`, `5xx`) or `files.upload_aborted` (the signal). It never throws for these.
+`408`, `429`, `5xx`) or `files.upload_aborted` (the signal). It never throws for these.
+
+On a phone far from the server (a round trip of half a second) one request carries little at a time, and a proxy that
+stops reading a slow request (a 60 s read timeout) cuts it. Two options help:
+
+- `concurrency` (1 by default): chunks sent at the same time. Each request is its own stream with its own window, so
+  four to six fill a long link that one cannot. The first failure stops the chunks still in flight; what arrived stays
+  in the session, and a later call sends the rest.
+- `retryDelaysMs` (none by default): waits before each new attempt at a request the network cut (a failed fetch,
+  `408`, `429`, `5xx`); `[2000, 5000, 10000]` tries four times in about 17 s before `files.network`. A refusal (another
+  `4xx`) is never retried.
+
+Keep the session's chunk small enough to arrive within the proxy's timeout at the slowest link you expect
+(`uploads.chunkBytes`; 512 KiB takes about 25 s at 20 KB/s).
 
 For a list of files, `createUploadQueue` does the bookkeeping:
 

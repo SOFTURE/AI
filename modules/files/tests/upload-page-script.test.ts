@@ -88,6 +88,10 @@ describe("the upload page script", () => {
       document: { getElementById: (id: string) => (Object.hasOwn(elements, id) ? elements[id as ElementId] : null) },
       location: { href: uploadUrl },
       fetch: fetchUpload,
+      // Browser globals the sender uses.
+      AbortController,
+      setTimeout,
+      clearTimeout,
     });
     const click = elements.start.listeners.get("click");
     if (click === undefined) throw new Error("the page wired no click handler");
