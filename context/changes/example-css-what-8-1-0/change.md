@@ -1,12 +1,13 @@
 ---
 change_id: example-css-what-8-1-0
 title: "Move the example app's css-what to 8.1.0 (issue #1715)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1715
 branch: claude/project-thread-293108
 created: 2026-12-10
 updated: 2026-12-10
+archived_at: 2026-12-10
 ---
 
 ## Intent
@@ -24,3 +25,8 @@ Issues #1715 to #1717 (label `security`), opened by `.github/workflows/security-
 
 ## Notes
 - frame skipped: no product question; the advisories name the outcome.
+
+## Done
+- `examples/next-app/package.json`: scoped override `css-select > css-what ^8.1.0`;
+  `examples/next-app/package-lock.json`: `css-what` 6.2.2 to 8.1.0, outside the advisories' range.
+- No release: the example app is not published.
