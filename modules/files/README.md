@@ -59,7 +59,8 @@ sandbox, a phone behind a proxy with a body limit) uploads through a signed URL 
 - **A privacy contributor** (the export lists the owner's files, the deletion removes them) and **a health check**
   (the table answers, storage takes a write, free space above `health.minFreeBytes`).
 - **`/testing`**: an in-memory driver, a fixed link keyring, `fetchFileLink` (status, headers and bytes of a link,
-  with a range or `HEAD`) and `readFileLinkExpiry`.
+  with a range or `HEAD`), `readFileLinkExpiry`, and `startSlowLink` (a slow, far-away link in front of an upload
+  route, for uploads tested on a phone's network).
 
 ## 2. Installation
 
@@ -525,6 +526,32 @@ It answers path-style ListObjectsV2 (prefix, `max-keys`, continuation tokens) an
 range); with `isWritable` also a single-part PutObject (body checked against `x-amz-content-sha256`), HeadObject and
 DeleteObject. A wrong signature is `403`, an unknown bucket `404`. `s3.handle(request)` answers one `Request`, for a
 local HTTP server that end-to-end tests point an app at.
+
+Uploads from a phone meet long round trips, a thin rate per request, a reverse proxy that cuts a body still arriving
+after its read timeout, and dropped connections. `startSlowLink` puts all four in front of an upload route, on a real
+local socket, so `sendUpload` (or an app's own sender around it) is tested over them and the stored file compared byte
+for byte:
+
+```ts
+import { sendUpload } from "@softure-ai/files/client";
+import { serveUpload } from "@softure-ai/files/server";
+import { startSlowLink } from "@softure-ai/files/testing";
+
+// A 60 s read timeout at 20 KB/s, scaled down 100 times: the same chunk either fits or is cut.
+const link = await startSlowLink({
+  handle: (request) => serveUpload(ctx, request),
+  roundTripMs: 600,
+  bytesPerSecond: 2_000_000,
+  readTimeoutMs: 600,
+  dropPuts: [2, 5], // these PUTs lose their connection halfway
+});
+const result = await sendUpload(file, { uploadUrl: link.through(uploadUrl), concurrency: 6, retryDelaysMs: [20, 20] });
+expect(link.stats).toMatchObject({ timedOut: 0, dropped: 2 }); // also puts, abandoned, mostInFlight
+await link.close();
+```
+
+The link hands the route a `Request` with the origin of the URL passed to `through`; a body cut by the read timeout
+is answered `502` and its connection closed, one the sender abandons (an abort) never reaches the route.
 
 ## Build
 
