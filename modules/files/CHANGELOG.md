@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.9.0
 
 - `startSlowLink` in `@softure-ai/files/testing`: a local HTTP server in front of an upload route that adds a round
   trip, reads each body no faster than a set rate, answers `502` and closes a body still arriving after a read timeout,
