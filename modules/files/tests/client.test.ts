@@ -223,6 +223,84 @@ describe("sendUpload", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
+  it("gives up a request left unanswered past requestTimeoutMs, even one deaf to its signal, and sends it again", async () => {
+    const { ctx, url, id, requests, route } = await open();
+    const given: AbortSignal[] = [];
+    let hung = 0;
+    // The first two PUTs never settle and ignore their signal, as a request a suspended phone page left in flight.
+    const hanging: Fetch = (target, init) => {
+      if (init.method === "PUT" && hung < 2) {
+        hung += 1;
+        requests.push("hung");
+        if (init.signal !== null && init.signal !== undefined) given.push(init.signal);
+        return new Promise<Response>(() => undefined);
+      }
+      return route(target, init);
+    };
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: hanging, requestTimeoutMs: 40, retryDelaysMs: [1, 1] });
+
+    expect(sent).toEqual({ ok: true, value: { sentBytes: 2560, totalBytes: 2560 } });
+    expect(requests).toEqual(["HEAD", "hung", "hung", "PUT bytes 0-1023/2560", "PUT bytes 1024-2047/2560", "PUT bytes 2048-2559/2560"]);
+    expect(given.map((signal) => signal.aborted)).toEqual([true, true]);
+    expect((await getUpload(ctx, id))?.state).toBe("complete");
+  });
+
+  it("answers files.network when every attempt goes unanswered past requestTimeoutMs", async () => {
+    const { url, route } = await open();
+    let puts = 0;
+    const silent: Fetch = (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      puts += 1;
+      return new Promise<Response>(() => undefined);
+    };
+    const started = Date.now();
+
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: silent, requestTimeoutMs: 30, retryDelaysMs: [1] })).toEqual({
+      ok: false,
+      error: "files.network",
+    });
+    expect(puts).toBe(2);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it("answers files.upload_aborted at once when the caller aborts a request deaf to its signal", async () => {
+    const { url, route } = await open();
+    const controller = new AbortController();
+    const deaf: Fetch = (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      setTimeout(() => controller.abort(), 1);
+      return new Promise<Response>(() => undefined);
+    };
+    const started = Date.now();
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: deaf, signal: controller.signal, requestTimeoutMs: 60_000, retryDelaysMs: [60_000] });
+
+    expect(sent).toEqual({ ok: false, error: "files.upload_aborted" });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it.each([
+    ["no requestTimeoutMs", undefined],
+    ["a requestTimeoutMs of 0", 0],
+    ["a requestTimeoutMs longer than the answers", 5_000],
+  ])("waits for a slow answer with %s, and an answered request is never aborted later", async (_name, requestTimeoutMs) => {
+    const { url, route } = await open();
+    const signals: AbortSignal[] = [];
+    const slow: Fetch = async (target, init) => {
+      if (init.signal !== null && init.signal !== undefined) signals.push(init.signal);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return route(target, init);
+    };
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: slow, ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }) });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(sent.ok).toBe(true);
+    expect(signals.length).toBe(4);
+    expect(signals.some((signal) => signal.aborted)).toBe(false);
+  });
+
   it("answers files.upload_aborted when the caller aborts while a chunk is answered", async () => {
     const { url, route } = await open();
     const controller = new AbortController();

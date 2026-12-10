@@ -1,7 +1,8 @@
 // A slow, far-away network link in front of an upload route, for tests: a local HTTP server that adds a round trip
 // to every request, reads each request body no faster than a set rate (TCP back-pressure slows the real sender, as a
 // thin phone link does), answers `502` and closes the connection when a body is not in after the read timeout (as a
-// reverse proxy with a read timeout does), and can cut chosen PUTs halfway through their body (a dropped link).
+// reverse proxy with a read timeout does), can cut chosen PUTs halfway through their body (a dropped link), and can
+// take chosen PUTs whole and never answer them (a request a suspended phone page left in flight, which never settles).
 // Everything that arrives whole is handed to the route as a `Request`, with the origin the route expects.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -17,6 +18,8 @@ export interface SlowLinkOptions {
   readonly readTimeoutMs?: number;
   /** PUTs (counted from 1 in arrival order) whose connection is cut after half their body. */
   readonly dropPuts?: readonly number[];
+  /** PUTs (counted from 1 in arrival order) read whole and never answered: the connection stays open until the sender gives up. */
+  readonly stallPuts?: readonly number[];
 }
 
 export interface SlowLinkStats {
@@ -28,6 +31,8 @@ export interface SlowLinkStats {
   readonly dropped: number;
   /** PUTs the sender gave up on before their body was in (an abort). */
   readonly abandoned: number;
+  /** PUTs the link read whole and left unanswered (`stallPuts`); the route never saw them. */
+  readonly stalled: number;
   /** The most requests the link carried at the same time. */
   readonly mostInFlight: number;
 }
@@ -43,7 +48,8 @@ export interface SlowLink {
 export async function startSlowLink(options: SlowLinkOptions): Promise<SlowLink> {
   const halfTripMs = (options.roundTripMs ?? 0) / 2;
   const drops = new Set(options.dropPuts ?? []);
-  const stats = { puts: 0, timedOut: 0, dropped: 0, abandoned: 0, mostInFlight: 0 };
+  const stalls = new Set(options.stallPuts ?? []);
+  const stats = { puts: 0, timedOut: 0, dropped: 0, abandoned: 0, stalled: 0, mostInFlight: 0 };
   const origins = new Map<string, string>();
   let inFlight = 0;
 
@@ -73,6 +79,12 @@ export async function startSlowLink(options: SlowLinkOptions): Promise<SlowLink>
       if (body.kind === "timed_out") {
         stats.timedOut += 1;
         outgoing.writeHead(502, { connection: "close" }).end(() => socket.destroy());
+        return;
+      }
+      if (stalls.has(putNumber)) {
+        stats.stalled += 1;
+        // No answer ever leaves: the exchange ends only when the sender (or `close`) drops the connection.
+        if (!socket.destroyed) await new Promise((resolve) => socket.once("close", resolve));
         return;
       }
       const response = await options.handle(toRequest(incoming, body.bytes, origins));

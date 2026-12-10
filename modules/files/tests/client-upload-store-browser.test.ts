@@ -103,6 +103,19 @@ describe.skipIf(!hasChromium)("the upload store in a browser", () => {
       },
     ]);
 
+    // What an uploader does with a restored file: open a new session for it, store that, then send the file.
+    const readAfterSession = await page.evaluate(async () => {
+      const api = (window as unknown as { uploadStore: typeof import("../src/client/upload-store.js") }).uploadStore;
+      const store = api.createUploadStore({ database: "browser-uploads" });
+      const [restored] = await store.list();
+      if (restored === undefined) return null;
+      const isSet = await store.setSession(restored.id, { uploadId: "u-2", uploadUrl: "/u/u-2/sig" });
+      const bytes = new Uint8Array(await restored.file.slice(0, 512 * 1024).arrayBuffer());
+      const tail = await restored.file.slice(restored.file.size - 3).text();
+      return { isSet, firstByte: bytes[0], length: bytes.length, tail, session: (await store.list())[0]?.session };
+    });
+    expect(readAfterSession).toEqual({ isSet: true, firstByte: 7, length: 512 * 1024, tail: "end", session: { uploadId: "u-2", uploadUrl: "/u/u-2/sig" } });
+
     const cleared = await page.evaluate(async () => {
       const api = (window as unknown as { uploadStore: typeof import("../src/client/upload-store.js") }).uploadStore;
       const store = api.createUploadStore({ database: "browser-uploads" });

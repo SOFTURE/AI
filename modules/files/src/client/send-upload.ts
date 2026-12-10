@@ -1,6 +1,7 @@
 // Sends a browser `File` (any `Blob`) to an upload session: reads what arrived from the session's `HEAD`, then `PUT`s
 // only the missing chunks with `Content-Range`, `concurrency` at a time (one by default, in order). A request the
-// network cut (a failed fetch, `408`, `429`, `5xx`) is sent again after each of `retryDelaysMs` before the send stops.
+// network cut (a failed fetch, `408`, `429`, `5xx`, or no answer within `requestTimeoutMs`) is sent again after each of
+// `retryDelaysMs` before the send stops.
 // The session decides the chunk size; the route refuses any other alignment. Every expected failure is a value, never
 // a throw.
 //
@@ -37,6 +38,13 @@ export interface SendUploadOptions {
    * none by default, so the first cut answers `files.network`. `[2000, 5000, 10000]` tries four times in about 17 s.
    */
   readonly retryDelaysMs?: readonly number[];
+  /**
+   * Milliseconds one request may go without an answer before it counts as a network cut (and is tried again after
+   * `retryDelaysMs`); none by default. A phone that suspends a page can leave a request in flight that never settles,
+   * neither answered nor failed, and without a limit the send would wait for it forever. Set it above the longest a
+   * chunk may honestly take, e.g. a little over the read timeout of the proxy in front of the route.
+   */
+  readonly requestTimeoutMs?: number;
 }
 
 export type SendUploadResult = Ok<UploadProgress> | Err<SendUploadErrorCode>;
@@ -44,13 +52,14 @@ export type SendUploadResult = Ok<UploadProgress> | Err<SendUploadErrorCode>;
 /**
  * Sends the chunks of `file` the session does not hold yet. Resuming is calling it again: a chunk that arrived is
  * never sent twice. `404` answers `files.upload_expired`, another `4xx` (or a file whose size is not the session's)
- * `files.upload_rejected`, a failed request, `408`, `429` or `5xx` (after the retries) `files.network`. The first
- * failure stops the chunks still in flight; what arrived stays in the session.
+ * `files.upload_rejected`, a failed request, `408`, `429`, `5xx` or a request unanswered past `requestTimeoutMs` (after
+ * the retries) `files.network`. The first failure stops the chunks still in flight; what arrived stays in the session.
  */
 export async function sendUpload(file: Blob, options: SendUploadOptions): Promise<SendUploadResult> {
   const { uploadUrl, signal, onProgress } = options;
   const request = options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
   const retryDelaysMs = options.retryDelaysMs ?? [];
+  const requestTimeoutMs = options.requestTimeoutMs !== undefined && options.requestTimeoutMs > 0 ? options.requestTimeoutMs : null;
   const fail = (error: SendUploadErrorCode): Err<SendUploadErrorCode> => ({ ok: false, error });
   const isPassing = (status: number): boolean => status === 408 || status === 429 || status >= 500;
   const failForStatus = (status: number): Err<SendUploadErrorCode> => {
@@ -79,10 +88,24 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
     for (let attempt = 0; ; attempt += 1) {
       if (isAborted()) return "files.upload_aborted";
       let answer: Response | null = null;
+      // One attempt: stopped with the send, or given up when it goes unanswered past the timeout.
+      const tried = new AbortController();
+      const onAttemptStop = (): void => tried.abort();
+      stop.signal.addEventListener("abort", onAttemptStop, { once: true });
+      const timer = requestTimeoutMs === null ? null : setTimeout(onAttemptStop, requestTimeoutMs);
+      // Settles on the abort even when the fetch itself never does (a request the suspended page left hanging).
+      const given = new Promise<never>((_resolve, reject) => {
+        tried.signal.addEventListener("abort", () => reject(new Error("request given up")), { once: true });
+      });
       try {
-        answer = await request(uploadUrl, { ...init, signal: stop.signal });
+        answer = await Promise.race([request(uploadUrl, { ...init, signal: tried.signal }), given]);
       } catch {
-        // A thrown fetch is the network or an abort; both are expected and answered as a code below.
+        // A thrown fetch is the network, an abort or the timeout; all are expected and answered as a code below.
+      } finally {
+        if (timer !== null) clearTimeout(timer);
+        stop.signal.removeEventListener("abort", onAttemptStop);
+        // The race is over: a later abort has nobody waiting for `given`.
+        given.catch(() => undefined);
       }
       if (isAborted()) return "files.upload_aborted";
       if (answer !== null && !isPassing(answer.status)) return answer;
