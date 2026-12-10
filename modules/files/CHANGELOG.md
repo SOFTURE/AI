@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.0
 
 - `sendUpload` takes `concurrency` (chunks sent at the same time, 1 by default) and `retryDelaysMs` (waits before each
   new attempt at a request the network cut: a failed fetch, `408`, `429`, `5xx`; none by default). On a link with a long
