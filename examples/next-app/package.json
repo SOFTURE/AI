@@ -73,6 +73,9 @@
     "@node-minify/terser": {
       "terser": "^5.51.3"
     },
+    "css-select": {
+      "css-what": "^8.1.0"
+    },
     "glob": "^14.0.2",
     "minimatch": "^11.0.10"
   }
