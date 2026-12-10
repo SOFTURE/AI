@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `startSlowLink` in `@softure-ai/files/testing`: a local HTTP server in front of an upload route that adds a round
+  trip, reads each body no faster than a set rate, answers `502` and closes a body still arriving after a read timeout,
+  and cuts chosen PUTs halfway, with counts of what happened. An app tests its uploads over a phone's network with it.
+  - Migrate: nothing.
+
 ## 0.8.0
 
 - `sendUpload` takes `concurrency` (chunks sent at the same time, 1 by default) and `retryDelaysMs` (waits before each
