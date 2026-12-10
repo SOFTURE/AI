@@ -15,4 +15,7 @@ One phase: the same scoped override as the root (`css-select > css-what ^8.1.0`)
   no longer lists `css-what`; CI's example-app jobs are green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (7ac524a): scoped override `css-select > css-what ^8.1.0` in `examples/next-app/package.json`;
+  lockfile `css-what` 6.2.2 to 8.1.0 (4 lines), unchanged by `npm install --package-lock-only`; `npm ci` and
+  `npm ls css-what` (8.1.0 overridden under `css-select`) clean; `npm audit --package-lock-only` no longer lists
+  `css-what` (its other findings predate this change).
