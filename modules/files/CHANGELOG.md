@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.10.0
+
+- Fix: `createUploadStore`'s `setSession` no longer writes the file's record again. Sessions live in their own object
+  store (database version 2; a version-1 database is upgraded and keeps its uploads and their sessions). In Safari a
+  `File` read from IndexedDB stops being readable once its record is written again, so a restored upload that got a
+  new session had every chunk request cancelled before its body left, and the list stalled on it. `setSession` on a
+  record `list` cannot read now answers `true` (the record is there); `save` resets the session of an id saved again.
+- `sendUpload` takes `requestTimeoutMs` (none by default): a request unanswered past it counts as a network cut and
+  goes again after `retryDelaysMs`, then answers `files.network`. A phone that suspends the page can leave a request in
+  flight that never settles; without a limit the send (and an upload list waiting on it) hung for good. The send gives
+  up such a request even when the `fetch` ignores its abort signal.
+- `startSlowLink` takes `stallPuts`: PUTs read whole and never answered, counted in `stats.stalled`.
+  - Migrate: nothing; without the option a send runs as before. A phone app sets it a little above its proxy's read
+    timeout.
+
 ## 0.9.0
 
 - `startSlowLink` in `@softure-ai/files/testing`: a local HTTP server in front of an upload route that adds a round

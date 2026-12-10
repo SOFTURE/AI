@@ -11,4 +11,4 @@ export {
   type UploadQueueSession,
   type UploadQueueState,
 } from "./upload-queue.js";
-export { createUploadStore, UPLOAD_STORE_NAME, type StoredUpload, type UploadStore, type UploadStoreOptions } from "./upload-store.js";
+export { createUploadStore, UPLOAD_SESSION_STORE_NAME, UPLOAD_STORE_NAME, type StoredUpload, type UploadStore, type UploadStoreOptions } from "./upload-store.js";

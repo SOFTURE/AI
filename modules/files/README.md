@@ -262,6 +262,10 @@ stops reading a slow request (a 60 s read timeout) cuts it. Two options help:
 - `retryDelaysMs` (none by default): waits before each new attempt at a request the network cut (a failed fetch,
   `408`, `429`, `5xx`); `[2000, 5000, 10000]` tries four times in about 17 s before `files.network`. A refusal (another
   `4xx`) is never retried.
+- `requestTimeoutMs` (none by default): how long one request may go unanswered before it counts as a network cut and
+  goes again after `retryDelaysMs`. A phone that suspends the page (the user leaves the installed app) can leave a
+  request in flight that never settles, neither answered nor failed; without a limit the send waits for it forever.
+  Set it a little above the proxy's read timeout (75 s for a 60 s one): a request past it is dead anyway.
 
 Keep the session's chunk small enough to arrive within the proxy's timeout at the slowest link you expect
 (`uploads.chunkBytes`; 512 KiB takes about 25 s at 20 KB/s).
@@ -313,6 +317,9 @@ const left = await store.list(); // on the next start: resume these, oldest firs
 ```
 
 - `list` rebuilds each `File` with its name, type and `lastModified`, and skips records it cannot read.
+- `setSession` never writes the file's record again: sessions live in their own object store (database version 2; a
+  version-1 database is upgraded with what it holds). In Safari a `File` read from IndexedDB stops being readable once
+  its record is written again, so a restored file whose new session was stored over it cancelled every chunk request.
 - Nothing throws: without IndexedDB, on a full quota or a broken database `save`, `setSession`, `remove` and `clear`
   answer `false` and `list` answers `[]`, with a console warning; the upload still runs, only without persistence.
 - A stored file takes its size on the device until it is removed: remove it as soon as the upload is finalized.
@@ -528,7 +535,8 @@ DeleteObject. A wrong signature is `403`, an unknown bucket `404`. `s3.handle(re
 local HTTP server that end-to-end tests point an app at.
 
 Uploads from a phone meet long round trips, a thin rate per request, a reverse proxy that cuts a body still arriving
-after its read timeout, and dropped connections. `startSlowLink` puts all four in front of an upload route, on a real
+after its read timeout, dropped connections, and requests a suspended page left that are never answered.
+`startSlowLink` puts all five in front of an upload route, on a real
 local socket, so `sendUpload` (or an app's own sender around it) is tested over them and the stored file compared byte
 for byte:
 
@@ -544,14 +552,21 @@ const link = await startSlowLink({
   bytesPerSecond: 2_000_000,
   readTimeoutMs: 600,
   dropPuts: [2, 5], // these PUTs lose their connection halfway
+  stallPuts: [7], // this PUT is read whole and never answered
 });
-const result = await sendUpload(file, { uploadUrl: link.through(uploadUrl), concurrency: 6, retryDelaysMs: [20, 20] });
-expect(link.stats).toMatchObject({ timedOut: 0, dropped: 2 }); // also puts, abandoned, mostInFlight
+const result = await sendUpload(file, {
+  uploadUrl: link.through(uploadUrl),
+  concurrency: 6,
+  retryDelaysMs: [20, 20],
+  requestTimeoutMs: 1_200,
+});
+expect(link.stats).toMatchObject({ timedOut: 0, dropped: 2, stalled: 1 }); // also puts, abandoned, mostInFlight
 await link.close();
 ```
 
 The link hands the route a `Request` with the origin of the URL passed to `through`; a body cut by the read timeout
-is answered `502` and its connection closed, one the sender abandons (an abort) never reaches the route.
+is answered `502` and its connection closed, one the sender abandons (an abort) never reaches the route, and a stalled
+PUT keeps its connection open until the sender gives up on it.
 
 ## Build
 

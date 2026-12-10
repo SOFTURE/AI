@@ -1,6 +1,6 @@
 // sendUpload over a real socket through a slow, far-away link (the shape of a phone on a distant mobile network):
 // a long round trip, a thin rate per request, a reverse proxy that cuts a body still arriving after its read timeout,
-// connections dropped halfway, and a page that stops in the middle and resumes. Every case checks that the stored
+// connections dropped halfway, requests never answered, and a page that stops in the middle and resumes. Every case checks that the stored
 // file is byte for byte the one sent.
 import { sendUpload, type UploadProgress } from "@softure-ai/files/client";
 import { createUpload, finalizeUpload, getUpload, openFile, serveUpload, type FilesContext } from "@softure-ai/files/server";
@@ -103,6 +103,38 @@ describe("sendUpload over a slow, far-away link", () => {
     expect(resumed.ok).toBe(true);
     expect(await readStored(ctx, id)).toBe(sha256(content));
     expect(slow.stats.puts).toBe(6);
+  });
+
+  it("waits forever on a chunk the link never answers when there is no requestTimeoutMs (a suspended phone page)", async () => {
+    const { url, content, link: slow } = await open({ chunkBytes: SMALL_CHUNK, size: 2 * SMALL_CHUNK, link: { ...PHONE_LINK, stallPuts: [1] } });
+    const stop = new AbortController();
+
+    const sending = sendUpload(new Blob([content]), { uploadUrl: url, signal: stop.signal, retryDelaysMs: QUICK_RETRIES });
+    const first = await Promise.race([sending, new Promise((resolve) => setTimeout(() => resolve("still waiting"), 3 * PHONE_LINK.readTimeoutMs))]);
+
+    expect(first).toBe("still waiting");
+    expect(slow.stats).toMatchObject({ puts: 1, stalled: 1 });
+    stop.abort();
+    expect(await sending).toEqual({ ok: false, error: "files.upload_aborted" });
+  });
+
+  it("gives up the chunks the link never answers after requestTimeoutMs, sends them again and the file arrives whole", async () => {
+    const { ctx, id, url, content, link: slow } = await open({
+      chunkBytes: SMALL_CHUNK,
+      size: 10 * SMALL_CHUNK + 77,
+      link: { ...PHONE_LINK, stallPuts: [2, 5] },
+    });
+
+    const result = await sendUpload(new Blob([content]), {
+      uploadUrl: url,
+      concurrency: 6,
+      retryDelaysMs: QUICK_RETRIES,
+      requestTimeoutMs: 2 * PHONE_LINK.readTimeoutMs,
+    });
+
+    expect(result).toEqual({ ok: true, value: { sentBytes: content.length, totalBytes: content.length } });
+    expect(await readStored(ctx, id)).toBe(sha256(content));
+    expect(slow.stats).toMatchObject({ puts: 13, stalled: 2, timedOut: 0, dropped: 0 });
   });
 
   it("stops when the page is suspended mid-send and a new send carries only the missing chunks", async () => {

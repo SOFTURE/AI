@@ -1,8 +1,9 @@
 // The upload store on a fake IndexedDB: files and sessions round trip with their name, type and date, the list is
-// oldest first, sessions change in place, and every failure (no IndexedDB, a refused open, a refused write, a record of
+// oldest first, sessions change beside the file without writing its record again (a file being sent stays readable in
+// Safari), a version-1 database is upgraded with what it holds, and every failure (no IndexedDB, a refused open, a refused write, a record of
 // another shape) is answered as a value, never thrown.
-import { createUploadStore, UPLOAD_STORE_NAME, type StoredUpload, type UploadStore } from "@softure-ai/files/client";
-import { IDBDatabase, IDBFactory } from "fake-indexeddb";
+import { createUploadStore, UPLOAD_SESSION_STORE_NAME, UPLOAD_STORE_NAME, type StoredUpload, type UploadStore } from "@softure-ai/files/client";
+import { IDBDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface Session {
@@ -88,6 +89,73 @@ describe("createUploadStore", () => {
     expect(await stored?.file.text()).toBe("kept bytes");
   });
 
+  it("sets a session without reading or writing the file's record again, so a file being sent stays readable", async () => {
+    await store.save(makeUpload("a", 10, makeFile("a.mov", "sent bytes")));
+    const [sending] = await store.list();
+    const touched: string[] = [];
+    for (const method of ["put", "add", "get", "getAll", "openCursor", "delete"] as const) {
+      const real = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, method)?.value as (...args: unknown[]) => unknown;
+      vi.spyOn(IDBObjectStore.prototype, method).mockImplementation(function (this: IDBObjectStore, ...args: unknown[]) {
+        touched.push(`${this.name}.${method}`);
+        return real.apply(this, args);
+      } as never);
+    }
+
+    expect(await store.setSession("a", SESSION)).toBe(true);
+    expect(await store.setSession("a", null)).toBe(true);
+    expect(await store.setSession("missing", SESSION)).toBe(false);
+
+    expect(touched).toEqual([`${UPLOAD_SESSION_STORE_NAME}.put`, `${UPLOAD_SESSION_STORE_NAME}.put`]);
+    vi.restoreAllMocks();
+    expect(await sending?.file.text()).toBe("sent bytes");
+    expect((await store.list())[0]?.session).toBeNull();
+  });
+
+  it("starts a file saved again under the same id without the session the earlier one had", async () => {
+    await store.save(makeUpload("a", 10, makeFile("first.mov", "one")));
+    await store.setSession("a", SESSION);
+
+    await store.save(makeUpload("a", 10, makeFile("second.mov", "two")));
+
+    expect((await store.list()).map((upload) => [upload.file.name, upload.session])).toEqual([["second.mov", null]]);
+  });
+
+  it("drops the session with its upload, on remove and on clear", async () => {
+    await store.save({ ...makeUpload("a", 10), session: SESSION });
+    await store.save({ ...makeUpload("b", 20), session: SESSION });
+
+    await store.remove("a");
+    expect(await countRaw(factory, UPLOAD_SESSION_STORE_NAME)).toBe(1);
+    await store.clear();
+    expect(await countRaw(factory, UPLOAD_SESSION_STORE_NAME)).toBe(0);
+  });
+
+  it("upgrades a version-1 database, keeping its uploads and the sessions stored inside their records", async () => {
+    const old = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const open = old.open("old-uploads", 1);
+      open.onupgradeneeded = () => {
+        const files = open.result.createObjectStore(UPLOAD_STORE_NAME, { keyPath: "id" });
+        files.put({ id: "a", blob: new Blob(["old bytes"]), name: "a.mov", type: "video/quicktime", lastModified: 5, session: SESSION, addedAt: 10 });
+        files.put({ id: "b", blob: new Blob(["b"]), name: "b.mov", type: "video/quicktime", lastModified: 5, session: null, addedAt: 20 });
+      };
+      open.onsuccess = () => {
+        open.result.close();
+        resolve();
+      };
+      open.onerror = () => reject(new Error("setup: opening version 1 failed"));
+    });
+    const upgraded = createUploadStore<Session>({ database: "old-uploads", indexedDB: old });
+
+    const listed = await upgraded.list();
+    expect(listed.map((upload) => [upload.id, upload.session])).toEqual([["a", SESSION], ["b", null]]);
+    expect(await listed[0]?.file.text()).toBe("old bytes");
+
+    expect(await upgraded.setSession("a", null)).toBe(true);
+    expect(await upgraded.setSession("b", SESSION)).toBe(true);
+    expect((await upgraded.list()).map((upload) => [upload.id, upload.session])).toEqual([["a", null], ["b", SESSION]]);
+  });
+
   it("clears a session back to null", async () => {
     await store.save({ ...makeUpload("a", 10), session: SESSION });
 
@@ -142,7 +210,7 @@ describe("createUploadStore", () => {
   it("skips records of another shape instead of failing the whole list", async () => {
     await store.save(makeUpload("a", 10));
     await new Promise<void>((resolve, reject) => {
-      const open = factory.open("test-uploads", 1);
+      const open = factory.open("test-uploads");
       open.onsuccess = () => {
         const transaction = open.result.transaction(UPLOAD_STORE_NAME, "readwrite");
         transaction.objectStore(UPLOAD_STORE_NAME).put({ id: "broken", name: 7 });
@@ -157,7 +225,9 @@ describe("createUploadStore", () => {
     });
 
     expect((await store.list()).map((upload) => upload.id)).toEqual(["a"]);
-    expect(await store.setSession("broken", SESSION)).toBe(false);
+    // The record is there, so its session is kept (its file's record is never read); it still never lists.
+    expect(await store.setSession("broken", SESSION)).toBe(true);
+    expect((await store.list()).map((upload) => upload.id)).toEqual(["a"]);
   });
 
   it("refuses an empty database name", () => {
@@ -221,7 +291,7 @@ describe("createUploadStore", () => {
   it("answers false when a write is refused (a full quota), and keeps what was stored", async () => {
     await store.save(makeUpload("a", 10));
     const database = await new Promise<IDBDatabase>((resolve) => {
-      const open = factory.open("test-uploads", 1);
+      const open = factory.open("test-uploads");
       open.onsuccess = () => resolve(open.result);
     });
     type Transaction = (this: IDBDatabase, names: string | Iterable<string>, mode?: IDBTransactionMode) => IDBTransaction;
@@ -256,3 +326,18 @@ describe("createUploadStore", () => {
     expect((await store.list()).map((upload) => upload.id)).toEqual(["b"]);
   });
 });
+
+function countRaw(factory: IDBFactory, storeName: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const open = factory.open("test-uploads");
+    open.onsuccess = () => {
+      const request = open.result.transaction(storeName, "readonly").objectStore(storeName).count();
+      request.onsuccess = () => {
+        open.result.close();
+        resolve(request.result);
+      };
+      request.onerror = () => reject(new Error("countRaw: count failed"));
+    };
+    open.onerror = () => reject(new Error("countRaw: open failed"));
+  });
+}
