@@ -1,12 +1,13 @@
 ---
 change_id: files-parallel-chunks-on-slow-links
 title: "files: send chunks in parallel and retry cut requests, for phones on links with a long round trip"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/files-parallel-chunks-on-slow-links
 created: 2026-12-10
 updated: 2026-12-10
+archived_at: 2026-12-10
 ---
 
 ## Intent
