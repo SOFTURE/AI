@@ -121,6 +121,146 @@ describe("sendUpload", () => {
     expect((await getUpload(ctx, id))?.receivedBytes).toBe(CONTENT.length);
   });
 
+  it("sends the missing chunks several at a time with concurrency, and the session finalizes", async () => {
+    const { ctx, url, id, requests, route } = await open();
+    let inFlight = 0;
+    let mostInFlight = 0;
+    const slow: Fetch = async (target, init) => {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      try {
+        return await route(target, init);
+      } finally {
+        inFlight -= 1;
+      }
+    };
+    const progress: number[] = [];
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: slow, concurrency: 2, onProgress: (step) => progress.push(step.sentBytes) });
+
+    expect(sent).toEqual({ ok: true, value: { sentBytes: 2560, totalBytes: 2560 } });
+    expect(mostInFlight).toBe(2);
+    expect(requests.slice(0, 3)).toEqual(["HEAD", "PUT bytes 0-1023/2560", "PUT bytes 1024-2047/2560"]);
+    expect([...requests].sort()).toEqual(["HEAD", "PUT bytes 0-1023/2560", "PUT bytes 1024-2047/2560", "PUT bytes 2048-2559/2560"]);
+    expect(progress[0]).toBe(0);
+    expect(progress.at(-1)).toBe(2560);
+    expect(progress).toHaveLength(4);
+    expect((await finalizeUpload(ctx, id)).ok).toBe(true);
+  });
+
+  it.each([
+    ["more lanes than missing chunks", 8],
+    ["zero", 0],
+    ["a fraction below one", 0.5],
+    ["not a number", Number.NaN],
+  ])("sends every chunk once when concurrency is %s", async (_name, concurrency) => {
+    const { url, requests, route } = await open();
+    expect((await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: route, concurrency })).ok).toBe(true);
+    expect([...requests].sort()).toEqual(["HEAD", "PUT bytes 0-1023/2560", "PUT bytes 1024-2047/2560", "PUT bytes 2048-2559/2560"]);
+  });
+
+  it("sends a cut request again after each retry delay and goes on once it gets through", async () => {
+    const { ctx, url, id, requests, route } = await open();
+    const answers = [408, 503, 429];
+    let calls = 0;
+    const flaky: Fetch = (target, init) => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new TypeError("Failed to fetch"));
+      if (init.method === "PUT" && answers.length > 0) {
+        requests.push(`cut ${String(answers[0])}`);
+        return Promise.resolve(new Response(null, { status: answers.shift() }));
+      }
+      return route(target, init);
+    };
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: flaky, retryDelaysMs: [1, 1, 1] });
+
+    expect(sent.ok).toBe(true);
+    expect(requests).toEqual(["HEAD", "cut 408", "cut 503", "cut 429", "PUT bytes 0-1023/2560", "PUT bytes 1024-2047/2560", "PUT bytes 2048-2559/2560"]);
+    expect((await getUpload(ctx, id))?.state).toBe("complete");
+  });
+
+  it("answers files.network once the retries run out, and never retries a refusal", async () => {
+    const { url, route } = await open();
+    let puts = 0;
+    const answering =
+      (status: number): Fetch =>
+      async (target, init) => {
+        if (init.method !== "PUT") return route(target, init);
+        puts += 1;
+        return new Response(null, { status });
+      };
+
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: answering(502), retryDelaysMs: [1, 1] })).toEqual({ ok: false, error: "files.network" });
+    expect(puts).toBe(3);
+    puts = 0;
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: answering(400), retryDelaysMs: [1, 1] })).toEqual({ ok: false, error: "files.upload_rejected" });
+    expect(puts).toBe(1);
+    puts = 0;
+    const throwing: Fetch = (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      puts += 1;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    };
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: throwing, retryDelaysMs: [1] })).toEqual({ ok: false, error: "files.network" });
+    expect(puts).toBe(2);
+  });
+
+  it("answers files.upload_aborted when the caller aborts during a retry wait", async () => {
+    const { url, route } = await open();
+    const controller = new AbortController();
+    const cutting: Fetch = async (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      setTimeout(() => controller.abort(), 1);
+      return new Response(null, { status: 503 });
+    };
+    const started = Date.now();
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: cutting, signal: controller.signal, retryDelaysMs: [60_000] });
+
+    expect(sent).toEqual({ ok: false, error: "files.upload_aborted" });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it("answers files.upload_aborted when the caller aborts while a chunk is answered", async () => {
+    const { url, route } = await open();
+    const controller = new AbortController();
+    const abortingOnAnswer: Fetch = async (target, init) => {
+      const answer = await route(target, init);
+      if (init.method === "PUT") controller.abort();
+      return answer;
+    };
+
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: abortingOnAnswer, signal: controller.signal })).toEqual({
+      ok: false,
+      error: "files.upload_aborted",
+    });
+  });
+
+  it("stops the other chunks in flight at the first failure; a later send resumes from what arrived", async () => {
+    const { ctx, url, id, route } = await open();
+    const signals: AbortSignal[] = [];
+    const failingFirst: Fetch = async (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      const range = new Headers(init.headers).get("content-range") ?? "";
+      if (range.startsWith("bytes 0-")) return new Response(null, { status: 400 });
+      if (init.signal !== null && init.signal !== undefined) signals.push(init.signal);
+      // Held until the failure aborts it, as a slow chunk would be.
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+      });
+    };
+
+    const sent = await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: failingFirst, concurrency: 3, retryDelaysMs: [1] });
+
+    expect(sent).toEqual({ ok: false, error: "files.upload_rejected" });
+    expect(signals.length).toBe(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect((await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: route, concurrency: 3 })).ok).toBe(true);
+    expect((await getUpload(ctx, id))?.state).toBe("complete");
+  });
+
   it("is the loop of the upload page: the page's inlined source runs on its own", async () => {
     const { ctx, url, id, route } = await open();
     const page = await serveUpload(ctx, new Request(url, { headers: { accept: "text/html" } }));

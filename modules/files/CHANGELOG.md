@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.0
+
+- `sendUpload` takes `concurrency` (chunks sent at the same time, 1 by default) and `retryDelaysMs` (waits before each
+  new attempt at a request the network cut: a failed fetch, `408`, `429`, `5xx`; none by default). On a link with a long
+  round trip a few chunks in parallel carry several times more than one, and a cut chunk goes again instead of failing
+  the upload. The first failure stops the chunks still in flight. `408` now answers `files.network` (was
+  `files.upload_rejected`).
+  - Migrate: nothing; without the options a send runs as before, one chunk at a time, in order.
+
 ## 0.7.0
 
 - `createUploadStore({ database })` in `@softure-ai/files/client` keeps the files of an upload list and their sessions
