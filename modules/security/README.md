@@ -471,7 +471,7 @@ else for HTML a `<meta charset>` or `http-equiv` in the first 1024 bytes) or `nu
 An encoding the fetch cannot undo, or a body that does not decode, is `security.outbound_failed`.
 
 **Readable text.** `htmlToReadableText` lives in its own entry point, `@softure-ai/security/readable-text`, so
-`/server` does not load the HTML parser for an app that never uses it; it runs anywhere, not only on Node. It parses the HTML into a static tree (`node-html-parser`): no script runs and
+`/server` does not load the HTML parser for an app that never uses it; it runs anywhere, not only on Node. It parses the HTML into a static tree (`htmlparser2`, queried with `css-select`): no script runs and
 nothing is loaded. The title is `<title>`, else `og:title`, else the first `h1`; the description is the meta
 description, else `og:description` (a video page often has nothing else). The text is `main` (else `body`), narrowed
 to its only `article`, without scripts, styles, navigation, forms, asides, hidden nodes and the page's own header and
