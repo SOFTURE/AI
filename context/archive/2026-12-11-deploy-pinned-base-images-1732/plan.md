@@ -1,6 +1,6 @@
 ---
 change_id: deploy-pinned-base-images-1732
-status: in_progress
+status: archived
 ---
 
 # Plan: init pins its base and database images (issue #1732)
@@ -35,6 +35,6 @@ README (pinned images, the refresh step in the release flow, the app's Dependabo
 
 ## Progress
 
-- [ ] Phase 1: pins and templates
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: pins and templates (8e29d8d)
+- [x] Phase 2: docs (a1e22c5)
+- [x] Implementation review

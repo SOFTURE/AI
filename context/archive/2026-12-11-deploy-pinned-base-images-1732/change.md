@@ -1,7 +1,8 @@
 ---
 change_id: deploy-pinned-base-images-1732
 title: "deploy: init pins its base and database images to a version and digest (issue #1732)"
-status: in_progress
+status: archived
+archived_at: 2026-12-11
 roadmap_item: null
 issue: 1732
 branch: claude/project-thread-kq58oe
@@ -45,3 +46,11 @@ Labels: `pkg: deploy`. Package: `tools/deploy` (`@softure-ai/deploy` 0.7.13 on n
 ## Notes
 
 - Framing: skipped. The issue names the risk and the shape of the fix.
+- Delivered by 8e29d8d (pins, refresh script, templates, tests) and a1e22c5 (docs); merged through the pull request
+  that closes #1732.
+
+## Done
+
+- `@softure-ai/deploy`: the files `init` writes build and run base and database images pinned to a version and the
+  digest of their index (`IMAGE_PINS`, refreshed before each release with `npm run image-pins`); README "Pinned base
+  images" with the app's Dependabot `docker-compose` entry; CHANGELOG `## Unreleased`. Rides the next deploy release.
