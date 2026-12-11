@@ -137,6 +137,36 @@ describe("sendUpload over a slow, far-away link", () => {
     expect(slow.stats).toMatchObject({ puts: 13, stalled: 2, timedOut: 0, dropped: 0 });
   });
 
+  it("lowers the chunks in flight on a thin shared uplink, where a fixed six never get a chunk through", async () => {
+    // 256 KiB/s for the whole link: one 32 KiB chunk crosses in 125 ms, six at once need 750 ms each, past the 400 ms
+    // read timeout (time scaled down from a 60 s timeout), so every one of them is cut.
+    const thin = { roundTripMs: 100, linkBytesPerSecond: 256 * KIB, readTimeoutMs: 400 } as const;
+    const chunk = 32 * KIB;
+    const fixed = await open({ chunkBytes: chunk, size: 12 * chunk + 77, link: thin });
+    const stalled = await sendUpload(new Blob([fixed.content]), { uploadUrl: fixed.url, concurrency: 6, retryDelaysMs: QUICK_RETRIES });
+    expect(stalled).toEqual({ ok: false, error: "files.network" });
+    expect(fixed.link.stats.timedOut).toBeGreaterThanOrEqual(6);
+    await fixed.link.close();
+    link = null;
+    await closeTestFiles();
+
+    const { ctx, id, url, content, link: slow } = await open({ chunkBytes: chunk, size: 12 * chunk + 77, link: thin });
+    const limits: number[] = [];
+    const result = await sendUpload(new Blob([content]), {
+      uploadUrl: url,
+      concurrency: 6,
+      adaptConcurrency: true,
+      retryDelaysMs: QUICK_RETRIES,
+      onConcurrency: (limit) => limits.push(limit),
+    });
+
+    expect(result).toEqual({ ok: true, value: { sentBytes: content.length, totalBytes: content.length } });
+    expect(limits[0]).toBe(3);
+    expect(Math.min(...limits)).toBe(1);
+    expect(slow.stats.timedOut).toBeGreaterThan(0);
+    expect(await readStored(ctx, id)).toBe(sha256(content));
+  });
+
   it("stops when the page is suspended mid-send and a new send carries only the missing chunks", async () => {
     const { ctx, id, url, content, link: slow } = await open({ chunkBytes: SMALL_CHUNK, size: 12 * SMALL_CHUNK, link: PHONE_LINK });
     const stop = new AbortController();

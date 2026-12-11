@@ -1,7 +1,9 @@
 // Sends a browser `File` (any `Blob`) to an upload session: reads what arrived from the session's `HEAD`, then `PUT`s
 // only the missing chunks with `Content-Range`, `concurrency` at a time (one by default, in order). A request the
 // network cut (a failed fetch, `408`, `429`, `5xx`, or no answer within `requestTimeoutMs`) is sent again after each of
-// `retryDelaysMs` before the send stops.
+// `retryDelaysMs` before the send stops. With `adaptConcurrency` the number of chunks in flight follows the link: a cut
+// halves it (down to one), and a run of delivered chunks raises it again by one (up to `concurrency`); a lane over the
+// lowered limit hands its cut chunk back to the queue instead of spending its retries on a link it chokes.
 // The session decides the chunk size; the route refuses any other alignment. Every expected failure is a value, never
 // a throw.
 //
@@ -45,6 +47,17 @@ export interface SendUploadOptions {
    * chunk may honestly take, e.g. a little over the read timeout of the proxy in front of the route.
    */
   readonly requestTimeoutMs?: number;
+  /**
+   * Lets the number of chunks in flight follow the link, between 1 and `concurrency`; off by default (always
+   * `concurrency`). On a thin link many parallel requests share too little bandwidth for any of them to arrive in time,
+   * so all are cut and nothing gets through: each cut halves the limit (once per round of requests), and every
+   * `limit` chunks delivered in a row raise it by one.
+   */
+  readonly adaptConcurrency?: boolean;
+  /** The limit an adaptive send starts at, e.g. what `onConcurrency` reported for the previous send; `concurrency` by default. */
+  readonly startConcurrency?: number;
+  /** Called with the new limit each time an adaptive send changes it. */
+  readonly onConcurrency?: (limit: number) => void;
 }
 
 export type SendUploadResult = Ok<UploadProgress> | Err<SendUploadErrorCode>;
@@ -84,9 +97,33 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
       }
       stop.signal.addEventListener("abort", onStop, { once: true });
     });
-  const call = async (init: RequestInit): Promise<Response | SendUploadErrorCode> => {
+  // The adaptive limit of chunks in flight; `round` counts its cuts, so one congestion halves it once.
+  const wanted = Math.floor(options.concurrency ?? 1);
+  const most = Number.isSafeInteger(wanted) && wanted > 1 ? wanted : 1;
+  const isAdaptive = options.adaptConcurrency === true && most > 1;
+  const startWanted = Math.floor(options.startConcurrency ?? most);
+  const pace = { limit: isAdaptive && Number.isSafeInteger(startWanted) ? Math.min(Math.max(startWanted, 1), most) : most, round: 0, streak: 0 };
+  const setLimit = (limit: number): void => {
+    if (limit === pace.limit) return;
+    pace.limit = limit;
+    pace.streak = 0;
+    options.onConcurrency?.(limit);
+  };
+  const noteCut = (round: number): void => {
+    if (!isAdaptive || round !== pace.round) return;
+    pace.round += 1;
+    setLimit(Math.max(1, Math.floor(pace.limit / 2)));
+  };
+  const noteDelivered = (): void => {
+    if (!isAdaptive) return;
+    pace.streak += 1;
+    if (pace.streak >= pace.limit && pace.limit < most) setLimit(pace.limit + 1);
+  };
+  // `shouldYield` is asked after a cut, before its retry: `true` gives the request up as "yield".
+  const call = async (init: RequestInit, shouldYield: () => boolean = () => false): Promise<Response | SendUploadErrorCode | "yield"> => {
     for (let attempt = 0; ; attempt += 1) {
       if (isAborted()) return "files.upload_aborted";
+      const round = pace.round;
       let answer: Response | null = null;
       // One attempt: stopped with the send, or given up when it goes unanswered past the timeout.
       const tried = new AbortController();
@@ -109,6 +146,9 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
       }
       if (isAborted()) return "files.upload_aborted";
       if (answer !== null && !isPassing(answer.status)) return answer;
+      if (stop.signal.aborted) return answer ?? "files.network";
+      noteCut(round);
+      if (shouldYield()) return "yield";
       const delay = retryDelaysMs[attempt];
       // Out of retries, or another chunk failed meanwhile: the last answer (or the network) is the outcome.
       if (delay === undefined || stop.signal.aborted || !(await wait(delay))) return isAborted() ? "files.upload_aborted" : (answer ?? "files.network");
@@ -117,7 +157,8 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
 
   try {
     const head = await call({ method: "HEAD" });
-    if (typeof head === "string") return fail(head);
+    // A HEAD never gives way (no `shouldYield`), so its string is always a code.
+    if (typeof head === "string") return fail(head as SendUploadErrorCode);
     if (!head.ok) return failForStatus(head.status);
     const totalBytes = Number(head.headers.get("upload-size"));
     const chunkSize = Number(head.headers.get("upload-chunk-size"));
@@ -137,32 +178,62 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
 
     let sentBytes = totalBytes - missing.reduce((sum, chunk) => sum + chunk.end - chunk.start + 1, 0);
     onProgress?.({ sentBytes, totalBytes });
-    let next = 0;
+    // Chunks still to send, in order; a lane over a lowered limit puts its cut chunk back at the front.
+    const queue = missing.slice();
     // An object, so the lanes' writes are seen after they settle.
-    const outcome: { failure: Err<SendUploadErrorCode> | null } = { failure: null };
-    // Each lane takes the next missing chunk until none is left or one of them failed.
+    const outcome: { failure: Err<SendUploadErrorCode> | null; lanes: number } = { failure: null, lanes: 0 };
+    const running: Promise<void>[] = [];
+    // Each lane takes the next chunk until none is left, one of them failed, or the limit no longer has room for it.
     const sendLane = async (): Promise<void> => {
-      while (outcome.failure === null && next < missing.length) {
-        const chunk = missing[next] as { start: number; end: number };
-        next += 1;
-        const answer = await call({
-          method: "PUT",
-          headers: { "content-range": `bytes ${String(chunk.start)}-${String(chunk.end)}/${String(totalBytes)}` },
-          body: file.slice(chunk.start, chunk.end + 1),
-        });
-        if (outcome.failure !== null) return;
-        if (typeof answer === "string" || !answer.ok) {
-          outcome.failure = typeof answer === "string" ? fail(answer) : failForStatus(answer.status);
-          stop.abort();
-          return;
+      // A lane leaves the count the moment it gives way, so two lanes cut together never both give way past the limit.
+      let isCounted = true;
+      const giveWay = (): boolean => {
+        if (outcome.lanes <= pace.limit) return false;
+        outcome.lanes -= 1;
+        isCounted = false;
+        return true;
+      };
+      try {
+        while (outcome.failure === null && queue.length > 0 && outcome.lanes <= pace.limit) {
+          const chunk = queue.shift() as { start: number; end: number };
+          const answer = await call(
+            {
+              method: "PUT",
+              headers: { "content-range": `bytes ${String(chunk.start)}-${String(chunk.end)}/${String(totalBytes)}` },
+              body: file.slice(chunk.start, chunk.end + 1),
+            },
+            giveWay,
+          );
+          if (outcome.failure !== null) return;
+          if (answer === "yield") {
+            queue.unshift(chunk);
+            return;
+          }
+          if (typeof answer === "string" || !answer.ok) {
+            outcome.failure = typeof answer === "string" ? fail(answer) : failForStatus(answer.status);
+            stop.abort();
+            return;
+          }
+          sentBytes += chunk.end - chunk.start + 1;
+          onProgress?.({ sentBytes, totalBytes });
+          noteDelivered();
+          fillLanes();
         }
-        sentBytes += chunk.end - chunk.start + 1;
-        onProgress?.({ sentBytes, totalBytes });
+      } finally {
+        if (isCounted) outcome.lanes -= 1;
       }
     };
-    const wanted = Math.floor(options.concurrency ?? 1);
-    const lanes = Math.min(Number.isSafeInteger(wanted) && wanted > 1 ? wanted : 1, Math.max(missing.length, 1));
-    await Promise.all(Array.from({ length: lanes }, sendLane));
+    // Starts lanes until the limit is full or no chunk waits for one (a new lane takes its chunk before it returns).
+    function fillLanes(): void {
+      while (outcome.failure === null && outcome.lanes < pace.limit && queue.length > 0) {
+        outcome.lanes += 1;
+        running.push(sendLane());
+      }
+    }
+    fillLanes();
+    // A lane started while others ran joins `running`; wait until every one of them settled. No chunk is left behind:
+    // a lane leaves a waiting chunk only while more lanes run than the limit allows, so the last one never does.
+    for (let settled = 0; settled < running.length; settled += 1) await running[settled];
     if (outcome.failure !== null) return isAborted() ? fail("files.upload_aborted") : outcome.failure;
     return { ok: true, value: { sentBytes, totalBytes } };
   } finally {

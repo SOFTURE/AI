@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.11.0
+
+- `sendUpload` takes `adaptConcurrency` (off by default), `startConcurrency` and `onConcurrency`: the chunks in flight
+  follow the link between 1 and `concurrency`. A cut halves the limit once per round of requests, `limit` chunks
+  delivered in a row raise it by one, and a lane over the lowered limit hands its cut chunk back to the queue instead
+  of spending its retries. On a thin phone uplink a fixed six requests shared too little bandwidth for any of them to
+  arrive within the proxy's read timeout, so every one was cut and nothing got through.
+- `startSlowLink` takes `linkBytesPerSecond`: a rate the whole link shares among every body in flight.
+  - Migrate: nothing; without the options a send runs as before. A phone app sets `adaptConcurrency: true` and keeps
+    the last `onConcurrency` limit for the next send.
+
 ## 0.10.0
 
 - Fix: `createUploadStore`'s `setSession` no longer writes the file's record again. Sessions live in their own object

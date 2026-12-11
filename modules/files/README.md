@@ -266,6 +266,12 @@ stops reading a slow request (a 60 s read timeout) cuts it. Two options help:
   goes again after `retryDelaysMs`. A phone that suspends the page (the user leaves the installed app) can leave a
   request in flight that never settles, neither answered nor failed; without a limit the send waits for it forever.
   Set it a little above the proxy's read timeout (75 s for a 60 s one): a request past it is dead anyway.
+- `adaptConcurrency` (off by default): the chunks in flight follow the link, between 1 and `concurrency`. On a thin
+  uplink six requests share too little bandwidth for any of them to arrive within the proxy's timeout, so all are cut
+  and a fixed `concurrency` gets nothing through. A cut halves the limit (once per round of requests, however many it
+  cut), and `limit` chunks delivered in a row raise it by one. A lane over the lowered limit hands its cut chunk back
+  to the queue instead of spending its retries on it. `onConcurrency(limit)` reports each change, and
+  `startConcurrency` starts a send at a limit learned before (the next clip on the same link need not choke it again).
 
 Keep the session's chunk small enough to arrive within the proxy's timeout at the slowest link you expect
 (`uploads.chunkBytes`; 512 KiB takes about 25 s at 20 KB/s).
@@ -550,6 +556,7 @@ const link = await startSlowLink({
   handle: (request) => serveUpload(ctx, request),
   roundTripMs: 600,
   bytesPerSecond: 2_000_000,
+  linkBytesPerSecond: 6_000_000, // shared by every body in flight: a thin uplink (optional)
   readTimeoutMs: 600,
   dropPuts: [2, 5], // these PUTs lose their connection halfway
   stallPuts: [7], // this PUT is read whole and never answered

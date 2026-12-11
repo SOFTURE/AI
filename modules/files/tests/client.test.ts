@@ -339,6 +339,174 @@ describe("sendUpload", () => {
     expect((await getUpload(ctx, id))?.state).toBe("complete");
   });
 
+  describe("with adaptConcurrency", () => {
+    const CHUNKS = 16;
+    const BIG = Array.from({ length: CHUNKS }, (_value, index) => String.fromCharCode(97 + index).repeat(CHUNK)).join("");
+
+    async function openBig(): Promise<{ ctx: FilesContext; url: string; id: string; route: Fetch }> {
+      test = await createTestFiles({ files: { uploads: { chunkBytes: CHUNK } } });
+      const created = await createUpload(test.ctx, { ownerId: ALICE, name: "clip.mp4", contentType: "video/mp4", size: BIG.length });
+      if (!created.ok) throw new Error(`setup: ${created.error}`);
+      const ctx = test.ctx;
+      return { ctx, url: created.value.uploadUrl, id: created.value.uploadId, route: (target, init) => serveUpload(ctx, new Request(target, init)) };
+    }
+
+    /**
+     * A thin link in front of the route: a PUT that shared the link with more than `capacity` PUTs at any moment of its
+     * life is answered 502 (as a proxy whose read timeout cut a body that arrived too slowly); the rest reach the route.
+     */
+    function thinLink(route: Fetch, capacity: number): { fetch: Fetch; puts: string[]; mostInFlight: () => number } {
+      let inFlight = 0;
+      let most = 0;
+      const live = new Set<{ crowd: number }>();
+      const puts: string[] = [];
+      const fetch: Fetch = async (target, init) => {
+        if (init.method !== "PUT") return route(target, init);
+        puts.push(new Headers(init.headers).get("content-range") ?? "");
+        const self = { crowd: 0 };
+        live.add(self);
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        for (const other of live) other.crowd = Math.max(other.crowd, inFlight);
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          if (self.crowd > capacity) return new Response(null, { status: 502 });
+          return await route(target, init);
+        } finally {
+          live.delete(self);
+          inFlight -= 1;
+        }
+      };
+      return { fetch, puts, mostInFlight: () => most };
+    }
+
+    async function readBack(ctx: FilesContext, id: string): Promise<number | false> {
+      const finalized = await finalizeUpload(ctx, id);
+      return finalized.ok && finalized.value.size;
+    }
+
+    it("lowers the chunks in flight to what a thin link carries and the file arrives whole, where a fixed number stalls", async () => {
+      const fixed = await openBig();
+      const fixedLink = thinLink(fixed.route, 2);
+      const stalled = await sendUpload(new Blob([BIG]), { uploadUrl: fixed.url, fetch: fixedLink.fetch, concurrency: 8, retryDelaysMs: [1, 1, 1] });
+      expect(stalled).toEqual({ ok: false, error: "files.network" });
+      await closeTestFiles();
+
+      const { ctx, url, id, route } = await openBig();
+      const link = thinLink(route, 2);
+      const limits: number[] = [];
+      const sent = await sendUpload(new Blob([BIG]), {
+        uploadUrl: url,
+        fetch: link.fetch,
+        concurrency: 8,
+        adaptConcurrency: true,
+        retryDelaysMs: [1, 1, 1],
+        onConcurrency: (limit) => limits.push(limit),
+      });
+
+      expect(sent).toEqual({ ok: true, value: { sentBytes: BIG.length, totalBytes: BIG.length } });
+      // One congestion halves the limit once, not once per cut request.
+      expect(limits.slice(0, 2)).toEqual([4, 2]);
+      expect(Math.min(...limits)).toBeGreaterThanOrEqual(1);
+      expect(Math.max(...limits)).toBeLessThanOrEqual(8);
+      expect(await readBack(ctx, id)).toBe(BIG.length);
+    });
+
+    it("hands a cut chunk back instead of retrying it while more lanes run than the lowered limit, and sends it once it fits", async () => {
+      const { ctx, url, id, route } = await openBig();
+      const link = thinLink(route, 1);
+
+      const limits: number[] = [];
+      const sent = await sendUpload(new Blob([BIG]), {
+        uploadUrl: url,
+        fetch: link.fetch,
+        concurrency: 4,
+        adaptConcurrency: true,
+        retryDelaysMs: [1, 1],
+        onConcurrency: (limit) => limits.push(limit),
+      });
+
+      // Two retries each: a link that carries one request at a time cuts every round of two or more, so only lanes that
+      // give way (without spending a retry) let the file through.
+      expect(sent.ok).toBe(true);
+      expect(limits.slice(0, 2)).toEqual([2, 1]);
+      expect(new Set(link.puts).size).toBe(CHUNKS);
+      expect(await readBack(ctx, id)).toBe(BIG.length);
+    });
+
+    it("raises the limit by one after as many delivered chunks in a row, up to concurrency", async () => {
+      const { ctx, url, id, route } = await openBig();
+      const link = thinLink(route, Number.POSITIVE_INFINITY);
+      const limits: number[] = [];
+
+      const sent = await sendUpload(new Blob([BIG]), {
+        uploadUrl: url,
+        fetch: link.fetch,
+        concurrency: 4,
+        adaptConcurrency: true,
+        startConcurrency: 1,
+        onConcurrency: (limit) => limits.push(limit),
+      });
+
+      expect(sent.ok).toBe(true);
+      expect(limits).toEqual([2, 3, 4]);
+      expect(link.mostInFlight()).toBe(4);
+      expect(link.puts.length).toBe(CHUNKS);
+      expect(await readBack(ctx, id)).toBe(BIG.length);
+    });
+
+    it.each([
+      ["below one starts at one", 0, true, 1],
+      ["above concurrency starts at concurrency", 99, true, 3],
+      ["not a number starts at concurrency", Number.NaN, true, 3],
+      ["is ignored without adaptConcurrency", 1, false, 3],
+    ])("startConcurrency %s", async (_name, startConcurrency, adaptConcurrency, inFlight) => {
+      const { url, route } = await openBig();
+      // Wide enough for any limit, so the limit never moves and the first lanes show where it started.
+      const link = thinLink(route, Number.POSITIVE_INFINITY);
+      const first: number[] = [];
+      let started = false;
+      const watched: Fetch = async (target, init) => {
+        const answer = link.fetch(target, init);
+        if (init.method === "PUT" && !started) {
+          started = true;
+          // Measured before any chunk settles: the lanes the send opened at once.
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          first.push(link.mostInFlight());
+        }
+        return answer;
+      };
+
+      const sent = await sendUpload(new Blob([BIG]), { uploadUrl: url, fetch: watched, concurrency: 3, adaptConcurrency, startConcurrency });
+
+      expect(sent.ok).toBe(true);
+      expect(first).toEqual([inFlight]);
+    });
+
+    it("keeps one lane and the plain retries when concurrency is one", async () => {
+      const { url, route } = await openBig();
+      const link = thinLink(route, 0);
+      const limits: number[] = [];
+
+      const sent = await sendUpload(new Blob([BIG]), { uploadUrl: url, fetch: link.fetch, adaptConcurrency: true, retryDelaysMs: [1], onConcurrency: (limit) => limits.push(limit) });
+
+      expect(sent).toEqual({ ok: false, error: "files.network" });
+      expect(link.puts.length).toBe(2);
+      expect(limits).toEqual([]);
+    });
+
+    it("stops at the cut that outlasts its retries on the last lane", async () => {
+      const { url, route } = await openBig();
+      const link = thinLink(route, 0);
+      const limits: number[] = [];
+
+      const sent = await sendUpload(new Blob([BIG]), { uploadUrl: url, fetch: link.fetch, concurrency: 4, adaptConcurrency: true, retryDelaysMs: [1, 1], onConcurrency: (limit) => limits.push(limit) });
+
+      expect(sent).toEqual({ ok: false, error: "files.network" });
+      expect(limits).toEqual([2, 1]);
+    });
+  });
+
   it("is the loop of the upload page: the page's inlined source runs on its own", async () => {
     const { ctx, url, id, route } = await open();
     const page = await serveUpload(ctx, new Request(url, { headers: { accept: "text/html" } }));
