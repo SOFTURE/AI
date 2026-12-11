@@ -30,6 +30,7 @@ import { buildFilmMixArgs } from "./film-mix.js";
 import { DEFAULT_LOUDNESS, formatDb, getLoudnessVerdict, measureLoudness, normalizeLoudness, type MixLoudnessTarget } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
+import { buildPanelsFilters, countSegmentDecoders } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, writeSplitLayers } from "./split-screen.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame } from "./normalize.js";
 import {
@@ -848,6 +849,17 @@ function buildDraftPictureGraph({ input, plans, draft, threads, first, last }: D
       // ffmpeg 7.1's setpts leaves the frame rate unknown (1/0), which xfade refuses (#1057); fps states it again.
       `fps=${FOOTAGE_FPS}`,
     ];
+    const { panels } = segment;
+    if (panels !== undefined) {
+      // Panels hold still: their clips on their canvas, at the draft's size, as the render's picture draws them.
+      const labels = panels.panels.map((panel) => {
+        inputs.push(...threads.output, "-ss", String(r3(panel.start)), "-t", String(plan.seconds), "-i", getClip(panel.clip));
+        inputCount += 1;
+        return `${String(inputCount - 1)}:v`;
+      });
+      parts.push(...buildPanelsFilters({ inputs: labels, panels, frame: draft, filmFrame: input.frame, fit: ["setpts=PTS-STARTPTS", ...fit], output: `v${index}`, prefix: `pn${String(index)}` }));
+      continue;
+    }
     const { split } = segment;
     if (split !== undefined) {
       // A split screen holds still: its three bands and its layer, at the draft's size, as the render's picture draws them.
@@ -1206,7 +1218,7 @@ const FULL_HD_PIXELS = 1080 * 1920;
 
 export interface FootageDraftMemoryInput {
   /** The cut's segments; only a split screen's bands count (each opens its own decoder). */
-  edl: { segments: readonly { split?: { bands: readonly unknown[] } | undefined }[] };
+  edl: { segments: readonly { split?: { bands: readonly unknown[] } | undefined; panels?: { panels: readonly unknown[] } | undefined }[] };
   /** The normalized clips' frame (the film's): a decoder's memory grows with its pixels. */
   frame: Frame;
   assembly: FootageDraftAssembly;
@@ -1222,9 +1234,9 @@ export interface FootageDraftMemory {
   peakMb: number;
 }
 
-/** The decoders a segment opens: its clip, or a split screen's three bands. */
+/** The decoders a segment opens: its clip, a split screen's three bands, or one per panel. */
 function countDecoders(segment: FootageDraftMemoryInput["edl"]["segments"][number]): number {
-  return segment.split === undefined ? 1 : segment.split.bands.length;
+  return countSegmentDecoders(segment);
 }
 
 /**

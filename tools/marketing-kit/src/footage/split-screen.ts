@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { HAND_FONT, measureHandText } from "./hand-font.js";
 import { FOOTAGE_FPS, type Frame } from "./normalize.js";
+import { getSplitBoxes } from "./panels.js";
 
 /**
  * A split screen: a segment's picture made of three shots stacked in horizontal bands, as reels compare three places.
@@ -114,15 +115,10 @@ export interface SplitBandPlace {
 
 const round = (value: number): number => Math.round(value);
 
-/** An even size of at least 2 px, as yuv420p needs. */
-function toEven(value: number): number {
-  return Math.max(2, 2 * Math.floor(value / 2));
-}
-
-/** The three bands' heights: equal and even, the last one taking what rounding leaves. */
+/** The three bands' heights: equal and even, the last one taking what rounding leaves (the panels' `split` layout). */
 export function getSplitBandHeights(frame: Frame): [number, number, number] {
-  const band = toEven(frame.height / SPLIT_BANDS);
-  return [band, band, frame.height - 2 * band];
+  const [top, middle, bottom] = getSplitBoxes(frame);
+  return [top.height, middle.height, bottom.height];
 }
 
 /**

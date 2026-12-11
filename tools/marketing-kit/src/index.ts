@@ -849,6 +849,29 @@ export {
   type SplitLayout,
   type SplitScreenFiltersInput,
 } from "./footage/split-screen.js";
+export {
+  MAX_PANELS,
+  MIN_PANEL_SIDE,
+  PANEL_COUNTS,
+  PANEL_LAYOUTS,
+  PIP_CORNERS,
+  buildPanelsFilters,
+  countSegmentDecoders,
+  findPanelsShapeProblems,
+  getCoverCropFilters,
+  getLayoutBoxes,
+  getPanelBoxes,
+  getSplitBoxes,
+  panelsSchema,
+  scalePanelBox,
+  type EdlPanel,
+  type EdlPanels,
+  type PanelBox,
+  type PanelCanvas,
+  type PanelLayout,
+  type PanelsFiltersInput,
+  type PipCorner,
+} from "./footage/panels.js";
 export { findRetakes, splitFilmSentences, splitSentences, type RetakeKind, type RetakeSuggestion, type Sentence } from "./footage/sentences.js";
 export {
   CAPTION_SAFE_ZONES,

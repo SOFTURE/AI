@@ -314,6 +314,204 @@
             "additionalProperties": false,
             "description": "A split screen: the segment's picture is three shots stacked in bands, each with a handwritten label and a drawn arrow; the segment's sound stays its own. Still (no camera, Ken Burns, zoom or stutter), not the cut's last segment, and the segment after it starts on a plain cut."
           },
+          "panels": {
+            "type": "object",
+            "properties": {
+              "layout": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "stack",
+                  "side_by_side",
+                  "pip",
+                  "split"
+                ],
+                "description": "single: one 16:9 panel centred; stack: two 16:9 panels top and bottom; side_by_side: two vertical halves; pip: a small 9:16 panel in a corner over a full-frame one (the first panel); split: three equal full-width bands."
+              },
+              "panels": {
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "clip": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The panel's clip id."
+                    },
+                    "start": {
+                      "type": "number",
+                      "minimum": 0,
+                      "description": "Seconds in that trimmed clip where the panel's shot starts; it plays for the segment's length."
+                    },
+                    "focus": {
+                      "description": "The point of the shot the crop keeps in view, as fractions of its width and height (0 left/top, 1 right/foot); without it, the middle.",
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1,
+                          "description": "Across the shot: 0 its left, 1 its right."
+                        },
+                        "y": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1,
+                          "description": "Down the shot: 0 its top, 1 its foot."
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "box": {
+                      "description": "The panel's own rectangle in px of the film's frame (whole px, at least 32 px a side), inside the frame; without it, its slot in the layout.",
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "The panel's left edge, in px from the frame's left."
+                        },
+                        "y": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "The panel's top edge, in px from the frame's top."
+                        },
+                        "width": {
+                          "type": "integer",
+                          "minimum": 32,
+                          "maximum": 9007199254740991,
+                          "description": "The panel's width in px."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 32,
+                          "maximum": 9007199254740991,
+                          "description": "The panel's height in px."
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "clip",
+                    "start"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The panels in the layout's order (top to bottom, left to right; in pip the full-frame one first)."
+              },
+              "canvas": {
+                "description": "What the panels lie on: a colour (#rrggbb, the brand's or the preset's) or a blurred copy of one panel's shot; without it, black.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "color",
+                        "description": "A plain colour."
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "description": "The colour, #rrggbb."
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "color"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "blur",
+                        "description": "A blurred copy of one panel's shot filling the frame."
+                      },
+                      "panel": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2,
+                        "description": "Which panel's shot, counted from 0."
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "panel"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "gap": {
+                "description": "Px between the panels of a stack, side_by_side or split; without it, none.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 120
+              },
+              "radius": {
+                "description": "Each panel's corner radius in px; without it, square corners.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 120
+              },
+              "border": {
+                "description": "A line round each panel (px and #rrggbb); without it, none.",
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24,
+                    "description": "The line's width in px."
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "description": "The line's colour, #rrggbb."
+                  }
+                },
+                "required": [
+                  "width",
+                  "color"
+                ],
+                "additionalProperties": false
+              },
+              "corner": {
+                "description": "The pip panel's corner; without it, top_right. Only in pip.",
+                "type": "string",
+                "enum": [
+                  "top_left",
+                  "top_right",
+                  "bottom_left",
+                  "bottom_right"
+                ]
+              }
+            },
+            "required": [
+              "layout",
+              "panels"
+            ],
+            "additionalProperties": false,
+            "description": "Panels: the segment's picture is one to three clips playing at once, each in its own rectangle on a canvas; the segment's sound stays its own. Still (no camera, Ken Burns, zoom or stutter), not the cut's last segment, and the segment after it starts on a plain cut."
+          },
           "sfx": {
             "anyOf": [
               {

@@ -809,6 +809,24 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   (`resolveEdlOverlays`). With caption bounds, `validateEdl` also asks for the segment's own caption box clear of the
   labels: `getSplitCaption(frame)` puts the captions in the lower half of the middle band. The per-segment composition
   without a picture cannot show one and throws.
+- **Panels (several clips in one frame):** a segment's `panels` plays one to three clips at once, each in its own
+  rectangle on a canvas, to put two shots on one screen (before and after, a view and the face reacting to it, two
+  places): `{ layout, panels: [{ clip, start, focus?: { x, y }, box?: { x, y, width, height } }], canvas?, gap?,
+  radius?, border?, corner? }`. Named layouts place them (`getLayoutBoxes`): `single` (one 16:9 panel centred),
+  `stack` (two 16:9 panels top and bottom, centred as a group), `side_by_side` (two vertical halves), `pip` (a small
+  9:16 panel in a `corner`, default `top_right`, over a full-frame first panel) and `split` (three equal full-width
+  bands, the split screen's own bands without its labels). A panel's `box` (px of the film's frame) replaces its slot.
+  Each clip is scaled to cover its rectangle and cropped at `focus` (fractions of the shot, the middle by default), so a
+  horizontal shot fills a 16:9 panel without bars. The canvas is a colour (`{ kind: "color", color: "#rrggbb" }`, black
+  by default; an app passes its brand's) or a blurred copy of one panel's shot (`{ kind: "blur", panel }`); `gap`,
+  corner `radius` and `border` (`{ width, color }`) are off by default. The segment's sound stays its own (`clip`, or
+  `audio`); the panels' pictures are silent. One filter builder (`buildPanelsFilters`) draws them in the draft (boxes
+  scaled from the film's frame, `scalePanelBox`) and in the render's picture, so both show the same picture. Panels
+  hold still, are not the cut's last segment, the segment after them starts on a plain cut, and a segment is a split or
+  panels, not both (`validateEdl`). Each panel opens a decoder (`countSegmentDecoders`, counted by
+  `estimateFootageDraftMemory`): a 30 s 1080x1920 piece of two panels took 14 s and 344 MB at peak against 10 s and
+  279 MB for one shot (veryfast, two threads); with rounded corners, a border and a blurred canvas 21 s and 388 MB.
+  The per-segment composition without a picture cannot show them and throws.
 - **Smooth cuts on handheld footage:** three options for cuts that do not jump, all off by default.
   - `edit.zoomEaseFrames` (0-15, 3-5 reads naturally) eases a `zoom` cut into its scale over that many frames, from
     the scale on screen before the cut (in and back out), in the render (a `power1.out` tween) and the draft alike.

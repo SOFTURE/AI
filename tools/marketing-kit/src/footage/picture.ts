@@ -4,6 +4,7 @@ import { buildDrawnTransitionFilters, FRAME_TIMING, getDrawnTransitionStyle, get
 import { getSegmentFrames, type Edl, type SegmentFrames } from "./edl.js";
 import { getFootageEdit, type FootageFilm } from "./film.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame, type NormalizeEncoder } from "./normalize.js";
+import { buildPanelsFilters, type EdlPanels } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, type EdlSplit } from "./split-screen.js";
 
 /**
@@ -53,6 +54,8 @@ export interface PicturePiece {
   fade: PictureFadeTail | null;
   /** The segment's split screen: the piece is its three bands under its layer (`split-screen.ts`); absent: `clip`. */
   split?: EdlSplit;
+  /** The segment's panels: the piece is its clips on their canvas (`panels.ts`); absent: `clip`. */
+  panels?: EdlPanels;
 }
 
 /** The picture's pieces, one per segment, covering the cut's frames without a gap. Throws on an EDL without segments. */
@@ -81,7 +84,7 @@ export function planFootagePicture(film: Pick<FootageFilm, "edit">, edl: Edl): P
       const scale = isCamera ? r4(Math.max(1, reached / (scales[index] as number))) : reached;
       fade = { ...(kind === "fade" ? {} : { kind, ...getDrawnTransitionStyle(segment) }), clip: previous.clip, start: r3(previous.end), frames: fadeFrames, scale, origin: getCameraOrigin(previous.camera) };
     }
-    return { clip: segment.clip, start: r3(segment.start), frame, frames, fade, ...(segment.split === undefined ? {} : { split: segment.split }) };
+    return { clip: segment.clip, start: r3(segment.start), frame, frames, fade, ...(segment.split === undefined ? {} : { split: segment.split }), ...(segment.panels === undefined ? {} : { panels: segment.panels }) };
   });
 }
 
@@ -145,7 +148,14 @@ export function buildPicturePieceArgs(input: PicturePieceArgsInput): string[] {
   const inputs: string[] = [];
   const prelude: string[] = [];
   let source = `[0:v]${fitStream(piece.frames).join(",")}`;
-  if (piece.split === undefined) {
+  if (piece.panels !== undefined) {
+    const labels = piece.panels.panels.map((panel, index) => {
+      inputs.push(...threads.output, "-ss", String(r3(panel.start)), "-t", seconds(piece.frames), "-i", getClip(panel.clip));
+      return `${String(index)}:v`;
+    });
+    prelude.push(...buildPanelsFilters({ inputs: labels, panels: piece.panels, frame: input.frame, fit: fitStream(piece.frames), output: "panels", prefix: "pn" }));
+    source = "[panels]null";
+  } else if (piece.split === undefined) {
     inputs.push(...threads.output, "-ss", String(piece.start), "-t", seconds(piece.frames), "-i", getClip(piece.clip));
   } else {
     if (input.splitLayer === undefined) throw new Error("A split piece needs its layer (splitLayer).");
@@ -154,7 +164,7 @@ export function buildPicturePieceArgs(input: PicturePieceArgsInput): string[] {
     prelude.push(...buildSplitScreenFilters({ inputs: ["0:v", "1:v", "2:v"], layer: "3:v", split: piece.split, frame: input.frame, fit: fitStream(piece.frames), output: "split", prefix: "sp" }));
     source = "[split]null";
   }
-  const tailInput = piece.split === undefined ? 1 : 4;
+  const tailInput = piece.panels !== undefined ? piece.panels.panels.length : piece.split === undefined ? 1 : 4;
   let graph = `${source}[picture]`;
   if (piece.fade !== null) {
     const { fade } = piece;

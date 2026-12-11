@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.61.0
+
+- **Panels: several clips in one frame.** A segment's `panels` plays one to three clips at once, each in its own
+  rectangle on a canvas, through named layouts `single`, `stack`, `side_by_side`, `pip` and `split` (the split
+  screen's bands, now one layout of the panels; `split` itself is unchanged) or a panel's own `box`. Each clip covers
+  its rectangle, cropped at a `focus` point; the canvas is a colour (black by default) or a blurred copy of a panel;
+  `gap`, `radius` and `border` are off by default. The segment's sound stays its own. The draft and the render draw the
+  same picture with one filter builder (`buildPanelsFilters`), locked frame by frame for every layout in
+  `footage/panels.test.ts`. `validateEdl` checks the layout's panel count, the clips' spans and boxes, and the same
+  stillness and neighbour rules as a split; `estimateFootageDraftMemory` counts a decoder per panel. Without `panels`
+  every EDL draws as before.
+
 ## 0.60.0
 
 - **Every overlay can be placed on a point of the frame.** `style.center: { x, y }`, in px of the film's frame, centres

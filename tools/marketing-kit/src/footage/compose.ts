@@ -279,6 +279,7 @@ export function composeFootage(input: FootageComposeInput): string {
   const picture = assets.picture;
   // A split screen is drawn only into the cut's picture (`planFootagePicture`); one video per segment cannot show it.
   if (picture === undefined && edl.segments.some((segment) => segment.split !== undefined)) throw new Error("The EDL has a split screen, which needs the cut's picture (assets.picture).");
+  if (picture === undefined && edl.segments.some((segment) => segment.panels !== undefined)) throw new Error("The EDL has panels, which need the cut's picture (assets.picture).");
   const segments =
     picture === undefined
       ? edl.segments.map((segment, index) => {
