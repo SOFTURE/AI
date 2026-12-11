@@ -33,7 +33,13 @@ everything at once, for a fixed price cap.
    secret can reach it.
 3. Allow the workflow to open pull requests: Settings → Actions → General → Workflow permissions → "Allow GitHub
    Actions to create and approve pull requests".
-4. Start a run: Actions → quality-review → Run workflow (or `gh workflow run quality-review.yml`). Pick the branch to
+4. Optional, so the app's `pull_request` checks run on the report pull request: add a repository secret
+   `QUALITY_REVIEW_PR_TOKEN` and pass it as `PULL_REQUEST_TOKEN` (the commented line in the example). GitHub starts no
+   workflow runs for a push or a pull request made with `GITHUB_TOKEN`, so without it the checks show no run or a
+   failed run with zero jobs, and the report pull request says so. Use a fine-grained personal access token limited to
+   the repository with Contents and Pull requests read and write, or a GitHub App installation token minted in the
+   calling workflow (`actions/create-github-app-token`) and passed the same way.
+5. Start a run: Actions → quality-review → Run workflow (or `gh workflow run quality-review.yml`). Pick the branch to
    review; the pull request goes into the default branch (input `base-branch` for another).
 
 The caller grants `contents: write` and `pull-requests: write`. The `review` job uses only `contents: read`; the
@@ -60,7 +66,8 @@ public too: a `security` run shows its findings to everyone until they are fixed
 | `agent-sdk-version` | `0.3.319` | `@anthropic-ai/claude-agent-sdk` version |
 | `node-version` | `"22"` | Node.js version |
 
-Secret: `ANTHROPIC_API_KEY` (required).
+Secrets: `ANTHROPIC_API_KEY` (required); `PULL_REQUEST_TOKEN` (optional: pushes the report branch and opens the pull
+request, so the app's checks run on it; only the `deliver` job sees it).
 
 ## Focus, scope and paths
 
@@ -211,7 +218,9 @@ A session that receives the report's pull request:
    choice becomes a line in `quality-review.ignore` with a comment saying why; related findings (one rule across many
    files) may share one item.
 4. Merges the report's pull request (with the ignore file changes, if any) once every finding is turned into work or
-   accepted. The next run replaces the report entirely; a finding that is fixed simply no longer appears.
+   accepted, and once its checks are green. A pull request opened without `PULL_REQUEST_TOKEN` says that its checks did
+   not run: open each failed check and press "Re-run all jobs" (or close and reopen the pull request) first, so the
+   merged pull request never leaves the main branch red. The next run replaces the report entirely; a finding that is fixed simply no longer appears.
 
 ## How it works
 

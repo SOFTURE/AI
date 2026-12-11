@@ -41,3 +41,5 @@ jobs:
       max-budget-usd: ${{ inputs.max-budget-usd }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Optional: a token whose push and pull request start this repository's pull_request checks (README, Adoption).
+      # PULL_REQUEST_TOKEN: ${{ secrets.QUALITY_REVIEW_PR_TOKEN }}
