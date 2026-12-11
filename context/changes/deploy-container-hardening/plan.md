@@ -32,6 +32,6 @@ rebuild and restore). `SECURITY.md` links it. CHANGELOG `## Unreleased`.
 
 ## Progress
 
-- [ ] Phase 1: hardened services
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: hardened services (55d1a9307)
+- [x] Phase 2: docs (01cf5b720)
+- [x] Implementation review
