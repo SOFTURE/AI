@@ -1,6 +1,6 @@
 ---
 change_id: db-pglite-0-6-peer
-status: open
+status: archived
 ---
 
 # Plan: db's optional PGlite peer admits 0.6

@@ -1,9 +1,10 @@
 ---
 change_id: db-pglite-0-6-peer
 title: "db: optional peer @electric-sql/pglite admits PGlite 0.6 (issue #1754)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1754
+archived_at: 2026-12-11
 branch: claude/project-thread-umrj9u
 created: 2026-12-11
 updated: 2026-12-11
@@ -35,3 +36,11 @@ package on 0.6.3, and tell apps that a `pglite://<dir>` folder created by 0.5 (P
 - The repository's own tests move to 0.6.3 (the issue names 0.6.2's `clone()` and rollback changes, which the
   template and clone path of `createTestDatabase` exercises).
 - Patch release (`0.1.18`): only a peer range widens.
+
+## Done
+
+- `foundation/db/package.json`: optional peer `@electric-sql/pglite` `^0.5.0 || ^0.6.0`; devDependency `^0.6.3`.
+- `package-lock.json`: root PGlite 0.6.1 → 0.6.3, nothing else.
+- `foundation/db/tests/peer-ranges.test.ts`: pins the 0.5 and 0.6 lines, the installed version, and keeps 0.7 out.
+- README (drivers table, PostgreSQL 19 data-directory note) and CHANGELOG `## Unreleased`.
+- Release: `@softure-ai/db` 0.1.18 (patch).
