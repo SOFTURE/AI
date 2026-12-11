@@ -1,6 +1,6 @@
 ---
 change_id: deploy-container-hardening
-status: in_progress
+status: archived
 ---
 
 # Plan: the generated production stack drops capabilities and privilege gain
