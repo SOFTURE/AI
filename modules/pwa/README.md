@@ -117,7 +117,7 @@ interface ServiceWorkerOptions {
   app: string; // the caches' prefix: lowercase letters, digits, dashes
   offlinePath: string; // e.g. "/offline"
   excludedPrefixes?: readonly string[]; // replaces DEFAULT_EXCLUDED_PREFIXES; /sw.js is always excluded
-  staticPrefixes?: readonly string[]; // ["/_next/static/", "/pwa/icons/"]
+  staticPrefixes?: readonly string[]; // ["/_next/static/", "/pwa/icons/"]; never all of /pwa/, or /pwa/version answers from the shell
   assetPrefixes?: readonly string[]; // every path not excluded; else only these same-origin files from the shell
   keepLazyChunks?: boolean; // false; true keeps at install the chunks and worker files the kept scripts load lazily
   openInstalledAppFromKeptPage?: boolean; // false; true opens the installed app at once from its kept page
@@ -181,7 +181,11 @@ that answers after 3 s: first paint 3.1 s → 0.09 s, fresh data in place after 
 
 - Only the installed app: its pages tell the worker so (`{ type: "installed-app" }`, remembered in `<app>-device`
   across builds and sign-outs). A browser tab, which may be opened by address after days, keeps the network first.
-- Only an opening: a reload (the browser's, an app's Refresh, the new-build prompt's) asks the network first.
+- Only an opening: a reload (the browser's, an app's Refresh, the new-build prompt's) asks the network first, and so does
+  a navigation an open page of the app started, told by its referrer of the app's own origin. That covers Next.js' hard
+  navigation when `router.refresh()` meets a new build after a deploy: it gets the new build from the network instead
+  of the old build's kept page, whose Server Actions would answer `409`. An app that sends no referrer
+  (`Referrer-Policy: no-referrer`) has its in-app navigations taken for openings.
 - The kept page carries the `Server-Timing` entry `kept-page` (`KEPT_PAGE_TIMING` from `@softure-ai/pwa`).
 - Offline and silent-network starts are unchanged; a network answer that is a redirect, an error or a failed stream
   never replaces the kept page.

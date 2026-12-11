@@ -238,6 +238,8 @@ describe("planInitFiles", () => {
         DATABASE_URL: "postgresql://softure_app:${SOFTURE_APP_PASSWORD:?}@postgres:5432/acme_app",
         AUTH_SECRET: "${AUTH_SECRET:?}",
       },
+      cap_drop: ["ALL"],
+      security_opt: ["no-new-privileges:true"],
       // `docker compose up --wait` fails on a service whose health check is disabled (#609).
       healthcheck: { test: ["CMD", "node", "-e", "process.kill(1, 0)"], interval: "10s", timeout: "5s", retries: 3, start_period: "10s" },
       stop_grace_period: "30s",
@@ -701,6 +703,40 @@ describe("planInitFiles with tunnel, an app published by a Cloudflare Tunnel (is
       expect(plan({ ...answers, tunnel: false })).toEqual(plan(answers));
       expect(textOf(plan(answers), "docker/prod/docker-compose.yml")).not.toContain("cloudflared");
     }
+  });
+});
+
+describe("the hardening of the production stack (security review QR-a4fdad1a)", () => {
+  interface HardenedService {
+    read_only?: boolean;
+    cap_drop?: string[];
+    cap_add?: string[];
+    security_opt?: string[];
+  }
+  const servicesOf = (files: Map<string, PlannedFile>): Record<string, HardenedService> =>
+    (parse(textOf(files, "docker/prod/docker-compose.yml")) as { services: Record<string, HardenedService> }).services;
+
+  it("drops every capability and privilege gain on every service, with or without Traefik, tunnel or edge", () => {
+    for (const files of [plan({}, { hasJobs: true }), plan({ tunnel: true }), plan({ edge: "proxy" }), plan({}, NO_DATABASE)]) {
+      for (const [name, service] of Object.entries(servicesOf(files))) {
+        expect(service.cap_drop, name).toEqual(["ALL"]);
+        expect(service.security_opt, name).toEqual(["no-new-privileges:true"]);
+      }
+    }
+  });
+
+  it("adds back only what Postgres and Traefik need, and nothing to the image's services", () => {
+    const services = servicesOf(plan({}, { hasJobs: true }));
+    expect(services.postgres?.cap_add).toEqual(["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]);
+    expect(services.traefik?.cap_add).toEqual(["NET_BIND_SERVICE"]);
+    for (const name of ["app", "worker", "migrate"]) expect(services[name]?.cap_add, name).toBeUndefined();
+  });
+
+  it("runs Traefik and migrate read-only, and keeps the app and the worker writable for Next's cache and job tools", () => {
+    const services = servicesOf(plan({}, { hasJobs: true }));
+    expect(services.traefik?.read_only).toBe(true);
+    expect(services.migrate?.read_only).toBe(true);
+    for (const name of ["app", "worker", "postgres"]) expect(services[name]?.read_only, name).toBeUndefined();
   });
 });
 

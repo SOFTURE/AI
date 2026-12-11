@@ -15,6 +15,18 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   - Migrate: optional. Regenerate the files (`softure-deploy init --force` for each, or take the pinned lines from the
     new version's output) and add Dependabot's `docker-compose` entry ([README](README.md#pinned-base-images)).
 
+## 0.7.14
+
+- **The generated production stack runs with least privilege** (security review). Every service of
+  `docker/prod/docker-compose.yml` drops all Linux capabilities and cannot gain privileges through a setuid binary;
+  Postgres adds back only `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` and `SETUID`, Traefik only `NET_BIND_SERVICE`;
+  Traefik and `migrate` run with a read-only root, like `cloudflared` already did. The app and the worker keep a
+  writable root (Next's incremental cache, worker tools).
+  - Migrate: init keeps an app's compose file, so copy the `cap_drop`, `cap_add`, `security_opt` and `read_only`
+    lines from a fresh `init` output into it and deploy.
+- **README: "Compromised host or leaked secret"**, the response to a breached server or a leaked production secret
+  (deploy key, clean or rebuild, every secret to rotate, sessions and tokens), linked from `SECURITY.md`.
+
 ## 0.7.13
 
 - **The helper image builds for every Postgres major again** (#1673). On a host without Node, `deploy.sh` built

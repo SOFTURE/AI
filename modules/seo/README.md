@@ -292,3 +292,7 @@ Nothing: the module stores no personal data.
   it); the page's own caching applies to that render.
 - Pages are told apart by path only: a page whose content depends on the query or on the visitor has a
   single Markdown version, the anonymous one without a query.
+- `htmlToMarkdown` parses with `node-html-parser` (also inside `node-html-markdown`), whose `css-select` 5 still asks
+  for `css-what` 6, which has open advisories fixed only in `css-what` 8.1. The selectors it runs are the package's
+  own and the app's options, never request data, but `npm audit` reports it in the app. Until `node-html-parser`
+  moves, the app adds the same scoped override as this repository: `"overrides": { "css-select": { "css-what": "^8.1.0" } }`.
