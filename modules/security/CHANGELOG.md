@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
-## Unreleased
+## 0.2.15
 
 - **Nonce-based Content-Security-Policy for Next.js apps** (#1726, #1729). New entry `@softure-ai/security/csp`:
   `createCspProxy({ mode, development, reportUri, directives, replace, exclude, includeApi })` for the app's `proxy.ts`
@@ -18,8 +18,6 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   README "Content-Security-Policy for a Next.js app".
   - Migrate: nothing. To adopt: the proxy piece last in `proxy.ts`, a `csp-report` bucket and route, `getCspNonce`
     for `ThemeScript`; switch `mode` to `"enforce"` once the reports are clean.
-## 0.2.15
-
 - **`buildSecurityHeaders(options?)` and `buildSecurityHeaderRoute(options?)`** in the new entry point
   `@softure-ai/security/headers`: one header set for every response (`Content-Security-Policy`, `X-Frame-Options`,
   `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), pure, for
