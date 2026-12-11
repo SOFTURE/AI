@@ -1,14 +1,15 @@
 "use client";
 
 import { CircleCheck, File as FileIcon, FileImage, FileText, LoaderCircle, Minus, Plus, X, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { en } from "../messages/en.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog.js";
 
-import { DOCUMENT_ZOOM_STEPS, getDocumentKind, type DocumentKind } from "./document-kind.js";
+import { getDocumentKind, type DocumentKind } from "./document-kind.js";
+import { clampDocumentZoom, getNextZoomStep, getScrollForFocus, useDocumentGestures, type ZoomFocus } from "./document-gestures.js";
 import { formatFileSize } from "./format-file-size.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
 import { loadPdfjsEngine, type PdfDocumentHandle, type PdfEngine } from "./pdf-engine.js";
@@ -45,7 +46,6 @@ function fill(template: string, values: Readonly<Record<string, string | number>
   return template.replaceAll(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
 }
 
-const FIT_INDEX = 2;
 /** The width a PDF page fits when the viewer cannot measure its area (a page rendered on the server, a test). */
 const FALLBACK_WIDTH = 800;
 /** The widest a page is drawn at 100 %: a printed page's width on a wide screen, so its lines stay readable. */
@@ -90,8 +90,11 @@ export interface DocumentViewerProps {
 export function DocumentViewer({ open, onOpenChange, title, contentType, source, loadPdfEngine = loadPdfjsEngine, fetchFile = fetchDocument, actions, messages, className }: DocumentViewerProps) {
   const words = mergeMessages(messages);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
-  const [zoomIndex, setZoomIndex] = useState(FIT_INDEX);
+  const [zoom, setZoom] = useState(1);
   const kind = getDocumentKind(contentType);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ readonly focus: ZoomFocus; readonly scale: number } | null>(null);
 
   useEffect(() => {
     if (!open || source === null) return undefined;
@@ -102,7 +105,7 @@ export function DocumentViewer({ open, onOpenChange, title, contentType, source,
     let isCurrent = true;
     let release = (): void => undefined;
     setLoaded({ state: "loading" });
-    setZoomIndex(FIT_INDEX);
+    setZoom(1);
     void (async () => {
       try {
         const blob = "blob" in source ? source.blob : await fetchFile(source.url);
@@ -128,9 +131,41 @@ export function DocumentViewer({ open, onOpenChange, title, contentType, source,
     };
   }, [open, source, kind, loadPdfEngine, fetchFile]);
 
-  const zoom = DOCUMENT_ZOOM_STEPS[zoomIndex] ?? 1;
   const pageCount = loaded.state === "pdf" ? loaded.document.pageCount : null;
   const canZoom = loaded.state === "pdf" || loaded.state === "image";
+
+  // Every zoom keeps one point of the document in place: the pinch's or the tap's, the middle of the area for a button.
+  const changeZoom = useCallback(
+    (next: number, focus?: ZoomFocus) => {
+      const target = clampDocumentZoom(next);
+      if (target === zoom) return;
+      const area = areaRef.current;
+      const view = focus?.view ?? { x: (area?.clientWidth ?? 0) / 2, y: (area?.clientHeight ?? 0) / 2 };
+      const content = focus?.content ?? { x: (area?.scrollLeft ?? 0) + view.x, y: (area?.scrollTop ?? 0) + view.y };
+      pendingFocus.current = { focus: { content, view }, scale: target / zoom };
+      setZoom(target);
+    },
+    [zoom],
+  );
+  useDocumentGestures({ areaRef, contentRef, isEnabled: canZoom, zoom, onZoom: changeZoom });
+  // After the content took its new size (the pages set theirs in their own layout effects, which run first): the live
+  // pinch picture goes, and the kept point is scrolled back under the finger.
+  useLayoutEffect(() => {
+    const pending = pendingFocus.current;
+    pendingFocus.current = null;
+    const content = contentRef.current;
+    if (content !== null) {
+      content.style.transform = "";
+      content.style.transformOrigin = "";
+    }
+    const area = areaRef.current;
+    if (pending === null || area === null) return;
+    const scroll = getScrollForFocus(pending.focus, pending.scale);
+    area.scrollLeft = scroll.left;
+    area.scrollTop = scroll.top;
+  }, [zoom]);
+  const zoomOutTo = getNextZoomStep(zoom, "out");
+  const zoomInTo = getNextZoomStep(zoom, "in");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -155,7 +190,7 @@ export function DocumentViewer({ open, onOpenChange, title, contentType, source,
           {actions}
           {canZoom ? (
             <div data-slot="document-viewer-zoom" className="flex shrink-0 items-center gap-1">
-              <Button type="button" variant="ghost" size="icon-touch" className="md:size-7" aria-label={words.zoomOut} title={words.zoomOut} disabled={zoomIndex === 0} onClick={() => setZoomIndex((index) => Math.max(0, index - 1))}>
+              <Button type="button" variant="ghost" size="icon-touch" className="md:size-7" aria-label={words.zoomOut} title={words.zoomOut} disabled={zoomOutTo === null} onClick={() => { if (zoomOutTo !== null) changeZoom(zoomOutTo); }}>
                 <Minus aria-hidden="true" strokeWidth={ICON_STROKE_WIDTH} />
               </Button>
               <span data-slot="document-viewer-zoom-level" aria-live="polite" className="w-12 text-center text-small text-muted-foreground tabular-nums">
@@ -168,8 +203,10 @@ export function DocumentViewer({ open, onOpenChange, title, contentType, source,
                 className="md:size-7"
                 aria-label={words.zoomIn}
                 title={words.zoomIn}
-                disabled={zoomIndex === DOCUMENT_ZOOM_STEPS.length - 1}
-                onClick={() => setZoomIndex((index) => Math.min(DOCUMENT_ZOOM_STEPS.length - 1, index + 1))}
+                disabled={zoomInTo === null}
+                onClick={() => {
+                  if (zoomInTo !== null) changeZoom(zoomInTo);
+                }}
               >
                 <Plus aria-hidden="true" strokeWidth={ICON_STROKE_WIDTH} />
               </Button>
@@ -182,16 +219,32 @@ export function DocumentViewer({ open, onOpenChange, title, contentType, source,
             </Button>
           </DialogClose>
         </div>
-        {/* Focusable, so the pages scroll with the keyboard too. */}
-        <div data-slot="document-viewer-body" role="region" aria-label={title} tabIndex={0} className="min-h-0 flex-1 overflow-auto bg-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-          <DocumentBody loaded={loaded} zoom={zoom} title={title} words={words} />
+        {/* Focusable, so the pages scroll with the keyboard too; touches are the viewer's own gestures (none). */}
+        <div
+          ref={areaRef}
+          data-slot="document-viewer-body"
+          role="region"
+          aria-label={title}
+          tabIndex={0}
+          className={cn("min-h-0 flex-1 overflow-auto overscroll-contain bg-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset", canZoom && "touch-none select-none")}
+        >
+          <DocumentBody loaded={loaded} zoom={zoom} title={title} words={words} areaRef={areaRef} contentRef={contentRef} />
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-function DocumentBody({ loaded, zoom, title, words }: { readonly loaded: Loaded; readonly zoom: number; readonly title: string; readonly words: DocumentMessages }) {
+interface BodyProps {
+  readonly loaded: Loaded;
+  readonly zoom: number;
+  readonly title: string;
+  readonly words: DocumentMessages;
+  readonly areaRef: RefObject<HTMLDivElement | null>;
+  readonly contentRef: RefObject<HTMLDivElement | null>;
+}
+
+function DocumentBody({ loaded, zoom, title, words, areaRef, contentRef }: BodyProps) {
   if (loaded.state === "loading") {
     return (
       <p role="status" data-slot="document-viewer-loading" className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -207,52 +260,70 @@ function DocumentBody({ loaded, zoom, title, words }: { readonly loaded: Loaded;
       </p>
     );
   }
-  if (loaded.state === "image") {
-    return (
-      <div className="flex min-h-full items-start justify-center p-4">
-        {/* An object URL of the bytes at hand: nothing for an image optimizer to fetch. */}
-        <img data-slot="document-viewer-image" src={loaded.url} alt={title} className="h-auto max-w-none" style={{ width: `${String(zoom * 100)}%` }} />
-      </div>
-    );
-  }
-  return <PdfPages document={loaded.document} zoom={zoom} words={words} />;
+  return (
+    <ZoomContent areaRef={areaRef} contentRef={contentRef} maxFitWidth={loaded.state === "pdf" ? MAX_FIT_WIDTH : null}>
+      {(fitWidth) =>
+        loaded.state === "image" ? (
+          // An object URL of the bytes at hand: nothing for an image optimizer to fetch.
+          <img data-slot="document-viewer-image" src={loaded.url} alt={title} draggable={false} className="mx-auto h-auto max-w-none" style={{ width: `${String(Math.round(fitWidth * zoom))}px` }} />
+        ) : (
+          <PdfPages document={loaded.document} width={Math.round(fitWidth * zoom)} words={words} />
+        )
+      }
+    </ZoomContent>
+  );
 }
 
-function PdfPages({ document, zoom, words }: { readonly document: PdfDocumentHandle; readonly zoom: number; readonly words: DocumentMessages }) {
-  const areaRef = useRef<HTMLDivElement>(null);
-  const [areaWidth, setAreaWidth] = useState<number | null>(null);
+/**
+ * The zoomed content: at least as wide as the area and as wide as its widest page, each page centred with auto
+ * margins, so a page wider than the screen scrolls to both of its edges (a centred flex item would overflow to the
+ * left, out of reach). It measures the width a page fits at 100 %: the area's, inside the content's padding.
+ */
+function ZoomContent({ areaRef, contentRef, maxFitWidth, children }: { readonly areaRef: RefObject<HTMLDivElement | null>; readonly contentRef: RefObject<HTMLDivElement | null>; readonly maxFitWidth: number | null; readonly children: (fitWidth: number) => ReactNode }) {
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
 
   useEffect(() => {
     const area = areaRef.current;
-    if (area === null) return undefined;
-    // The width inside the area's padding: at 100 % a page fits the screen with its margin on both sides.
+    const content = contentRef.current;
+    if (area === null || content === null) return undefined;
+    // The area's width, not the content's: the content grows with the zoom.
     const measure = (): void => {
-      const style = globalThis.getComputedStyle(area);
+      const style = globalThis.getComputedStyle(content);
       const inner = area.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
-      setAreaWidth(inner > 0 ? Math.min(inner, MAX_FIT_WIDTH) : FALLBACK_WIDTH);
+      const width = inner > 0 ? inner : FALLBACK_WIDTH;
+      setFitWidth(maxFitWidth === null ? width : Math.min(width, maxFitWidth));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     return () => observer.disconnect();
-  }, []);
+  }, [areaRef, contentRef, maxFitWidth]);
 
-  const pages = Array.from({ length: document.pageCount }, (_, index) => index + 1);
   return (
-    <div ref={areaRef} data-slot="document-viewer-pages-area" className="flex flex-col items-center gap-3 p-4">
-      {areaWidth === null
-        ? null
-        : pages.map((pageNumber) => (
-            <PdfPage key={pageNumber} document={document} pageNumber={pageNumber} width={Math.round(areaWidth * zoom)} label={fill(words.page, { number: pageNumber, count: document.pageCount })} />
-          ))}
+    <div ref={contentRef} data-slot="document-viewer-pages-area" className="flex w-max min-w-full flex-col gap-3 p-4">
+      {fitWidth === null ? null : children(fitWidth)}
     </div>
   );
+}
+
+function PdfPages({ document, width, words }: { readonly document: PdfDocumentHandle; readonly width: number; readonly words: DocumentMessages }) {
+  const pages = Array.from({ length: document.pageCount }, (_, index) => index + 1);
+  return pages.map((pageNumber) => <PdfPage key={pageNumber} document={document} pageNumber={pageNumber} width={width} label={fill(words.page, { number: pageNumber, count: document.pageCount })} />);
 }
 
 function PdfPage({ document, pageNumber, width, label }: { readonly document: PdfDocumentHandle; readonly pageNumber: number; readonly width: number; readonly label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hasFailed, setHasFailed] = useState(false);
+
+  // The new size at once, the drawn page stretched to it, so the viewer can keep a zoom's point in place before the
+  // page is drawn again sharp.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return;
+    canvas.style.width = `${String(width)}px`;
+    if (canvas.width > 0 && canvas.height > 0) canvas.style.height = `${String(Math.round((width * canvas.height) / canvas.width))}px`;
+  }, [width]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -271,7 +342,7 @@ function PdfPage({ document, pageNumber, width, label }: { readonly document: Pd
       data-slot="document-viewer-page"
       data-page={pageNumber}
       data-failed={hasFailed || undefined}
-      className="max-w-none bg-background shadow-dialog"
+      className="mx-auto max-w-none bg-background shadow-dialog"
     />
   );
 }

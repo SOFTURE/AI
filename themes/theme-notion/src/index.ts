@@ -210,6 +210,21 @@ export { Timeline, type TimelineItem, type TimelineItemFold, type TimelineItemSi
 export { TopLoadingBar, type TopLoadingBarProps } from "./notion/TopLoadingBar.js";
 export { DOCUMENT_ZOOM_STEPS, getDocumentKind, type DocumentKind } from "./notion/document-kind.js";
 export {
+  clampDocumentZoom,
+  DOCUMENT_DOUBLE_TAP_ZOOM,
+  DOCUMENT_MAX_ZOOM,
+  DOCUMENT_MIN_ZOOM,
+  getDoubleTapZoom,
+  getNextZoomStep,
+  getPinchTransform,
+  getPinchZoom,
+  getScrollForFocus,
+  useDocumentGestures,
+  type DocumentGesturesOptions,
+  type ViewPoint,
+  type ZoomFocus,
+} from "./notion/document-gestures.js";
+export {
   DocumentList,
   DocumentRow,
   DocumentViewer,

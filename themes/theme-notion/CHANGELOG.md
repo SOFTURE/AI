@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.59.0
+
+- `DocumentViewer` zooms and moves by touch like a phone's photo viewer: one finger drags the document in any
+  direction and glides on after a flick, two fingers pinch it between 50 % and 300 % around the point between them
+  (live, then drawn again sharp), and a double tap zooms to 200 % on the tapped point or back to the fitted width. The
+  scroll area takes every touch itself, so the page under the viewer no longer zooms instead of the document; a mouse
+  and the keyboard scroll as before. The zoom buttons step on from a pinched zoom, and every zoom keeps its point in
+  place (the middle of the screen for a button). A page or an image wider than the screen now scrolls to both of its
+  edges (it overflowed to the left, out of reach). An image is sized in pixels of the fitted width, like a PDF page.
+  New exports: `useDocumentGestures`, `clampDocumentZoom`, `getNextZoomStep`, `getDoubleTapZoom`, `getPinchZoom`,
+  `getScrollForFocus`, `getPinchTransform`, `DOCUMENT_MIN_ZOOM`, `DOCUMENT_MAX_ZOOM`, `DOCUMENT_DOUBLE_TAP_ZOOM`.
+
 ## 0.58.1
 
 - Dependencies (#1692): `lucide-react` ^1.87.0.

@@ -1197,7 +1197,14 @@ browser's parts in tests (`VoiceRecorderMedia`; `createBrowserVoiceMedia()` by d
 **`DocumentViewer`, `DocumentList`, `DocumentRow`.** Documents shown inside the page, never in a new browser window
 (which an installed iOS app cannot come back from offline). `DocumentViewer` is a full-screen `Dialog` with the
 title, the page count, zoom out and in (50 % to 300 % of the fitted width, `DOCUMENT_ZOOM_STEPS`) and a 44 px close
-button. Its `source` is `{ blob }` (a copy kept on the device, e.g. `createKeptFiles(...).find(url)` of
+button. On a touch screen it handles the document like a phone's photo viewer (`useDocumentGestures`): one finger
+drags it in any direction and glides on after a flick, two fingers pinch it between 50 % and 300 % around the point
+between them (scaled live, then drawn again sharp at the new zoom, and the buttons step on from there), and a double
+tap zooms to 200 % on the tapped point or back to the fitted width. The scroll area takes every touch itself
+(`touch-action: none`, Safari's `gesturestart` refused), so the page under the viewer never zooms or scrolls instead;
+a mouse, the wheel and the keyboard keep the browser's own scrolling. A page wider than the screen scrolls to both of
+its edges. The plain parts are exported for an app or a test: `clampDocumentZoom`, `getNextZoomStep`,
+`getDoubleTapZoom`, `getPinchZoom`, `getScrollForFocus`, `getPinchTransform`. Its `source` is `{ blob }` (a copy kept on the device, e.g. `createKeptFiles(...).find(url)` of
 `@softure-ai/pwa`, shown with no network) or `{ url }` (fetched with the page's cookies, or by `fetchFile`). By
 `contentType`, a PDF's pages are drawn one under the other into canvases by pdf.js (`pdfjs-dist`, Apache-2.0),
 loaded only when the first PDF opens and run on the main thread, so there is no worker URL to configure; an image
