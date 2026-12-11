@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## Unreleased
+
+- `createTemplateSetup(modules, options?)` (`@softure-ai/db/testing`) returns a Vitest `globalSetup` function that
+  builds and stores a module set's test template in the main process, before any worker starts, so the first test
+  files no longer migrate it in parallel inside their hooks and run past the 10 s `hookTimeout` (#1756). It gives the
+  run its template folder as `@softure-ai/db/testing/global-setup` does; options as in `createTestDatabase` (`app`,
+  `templateKey`, `extensions`). Nothing changes without it.
+  - Migrate: replace a workaround setup that calls `createTestDatabase` once with
+    `export default createTemplateSetup(modules, { app })` in a setup file listed in `globalSetup`.
+
 ## 0.1.18
 
 - The optional peer `@electric-sql/pglite` admits PGlite 0.6 (`^0.5.0 || ^0.6.0`), so an app can move to 0.6
