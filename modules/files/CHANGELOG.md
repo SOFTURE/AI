@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.12.0
+
+- A Google Photos Picker client in `@softure-ai/files/server`: `createPickerSession`, `getPickerSession`,
+  `listPickedMediaItems` (every page, at most 2000 items) and `deletePickerSession`, and `savePickedMediaItem`, which
+  streams one picked item from its base URL (`=dv` for a video once Google's processing is `READY`, `=d` for a photo)
+  into `saveFile` with the user's bearer token. The token goes only to https hosts under `googleusercontent.com`,
+  redirects included (followed by hand). Every failure is a code: the new `FilesPickerErrorCode` (`files.picker_*`),
+  with its English copy.
+- `createFakePhotosPicker` in `@softure-ai/files/testing`: sessions, the paged listing, the bytes, stale base URLs, a
+  video still processing, injected failures, and a served picker page for a browser.
+  - Migrate: nothing.
+
 ## 0.11.0
 
 - `sendUpload` takes `adaptConcurrency` (off by default), `startConcurrency` and `onConcurrency`: the chunks in flight
