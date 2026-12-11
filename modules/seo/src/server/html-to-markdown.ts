@@ -1,8 +1,13 @@
 // A rendered page as Markdown for agents. The source is the page's own HTML, not a second text kept
 // next to it: copy that lives only in components would drift from a hand-written Markdown at the
 // first edit. The main element is taken, and what serves the page rather than its content is dropped.
-import { NodeHtmlMarkdown } from "node-html-markdown";
-import { HTMLElement, parse } from "node-html-parser";
+import { selectAll, selectOne } from "css-select";
+import { type AnyNode, type Document, type Element, isTag } from "domhandler";
+import { getAttributeValue, removeElement, textContent } from "domutils";
+import { parseDocument } from "htmlparser2";
+import { domToMarkdown } from "./dom-to-markdown.js";
+
+type ParentNode = Document | Element;
 
 /**
  * Elements without content for an agent: navigation, controls, graphics (a chart worth reading has a
@@ -40,7 +45,7 @@ export interface HtmlToMarkdownOptions {
  * inside an article, a section or an aside is content (an article's title and byline), so it stays.
  */
 const PAGE_LANDMARKS = "header, footer";
-const SECTIONING_CONTENT = new Set(["ARTICLE", "SECTION", "ASIDE"]);
+const SECTIONING_CONTENT = new Set(["article", "section", "aside"]);
 
 /**
  * The Markdown of a page's root element (`main` by default), after a frontmatter of `title`,
@@ -49,39 +54,40 @@ const SECTIONING_CONTENT = new Set(["ARTICLE", "SECTION", "ASIDE"]);
  */
 export function htmlToMarkdown(html: string, options: HtmlToMarkdownOptions = {}): string | null {
   const { root: rootSelector = "main", origin, url, remove = [], frontmatter = true } = options;
-  const document = parse(html);
-  const root = rootSelector === null ? document : document.querySelector(rootSelector);
+  const document = parseDocument(html);
+  const root = rootSelector === null ? document : findOne(rootSelector, document);
   if (root === null) {
     return null;
   }
 
-  for (const node of root.querySelectorAll([...NOT_CONTENT, ...remove].join(","))) {
-    node.remove();
+  for (const node of findAll([...NOT_CONTENT, ...remove].join(","), root)) {
+    removeElement(node);
   }
-  for (const node of root.querySelectorAll(PAGE_LANDMARKS)) {
+  for (const node of findAll(PAGE_LANDMARKS, root)) {
     if (!isInSectioningContent(node, root)) {
-      node.remove();
+      removeElement(node);
     }
   }
   if (origin !== undefined) {
     absolutize(root, origin);
   }
 
-  const body = NodeHtmlMarkdown.translate(root.innerHTML).trim();
+  const body = domToMarkdown(root).trim();
   const text = body === "" ? "" : `${body}\n`;
   return frontmatter ? `${buildFrontmatter(document, { origin, url })}\n\n${text}` : text;
 }
 
 /** Whether an article, a section or an aside between `node` and `root` holds the node. */
-function isInSectioningContent(node: HTMLElement, root: HTMLElement): boolean {
-  for (let parent = node.parentNode; parent !== null && parent !== root; parent = parent.parentNode) {
-    if (SECTIONING_CONTENT.has(parent.tagName)) return true;
+function isInSectioningContent(node: Element, root: ParentNode): boolean {
+  for (let parent = node.parent; parent !== null && parent !== root; parent = parent.parent) {
+    if (isTag(parent) && SECTIONING_CONTENT.has(parent.name)) return true;
   }
   return false;
 }
 
-function buildFrontmatter(document: HTMLElement, { origin, url }: { origin: string | undefined; url: string | undefined }): string {
-  const title = document.querySelector("title")?.text.trim() ?? "";
+function buildFrontmatter(document: Document, { origin, url }: { origin: string | undefined; url: string | undefined }): string {
+  const titleElement = findOne("title", document);
+  const title = titleElement === null ? "" : textContent(titleElement).trim();
   const description = readAttribute(document, 'meta[name="description"]', "content");
   const canonical = readAttribute(document, 'link[rel="canonical"]', "href");
   const base = origin ?? url;
@@ -98,8 +104,9 @@ function buildFrontmatter(document: HTMLElement, { origin, url }: { origin: stri
   ].join("\n");
 }
 
-function readAttribute(document: HTMLElement, selector: string, attribute: string): string | null {
-  const value = document.querySelector(selector)?.getAttribute(attribute)?.trim();
+function readAttribute(document: Document, selector: string, attribute: string): string | null {
+  const element = findOne(selector, document);
+  const value = element === null ? undefined : getAttributeValue(element, attribute)?.trim();
   return value === undefined || value === "" ? null : value;
 }
 
@@ -108,13 +115,23 @@ function toFrontmatterLine(key: string, value: string): string {
   return `${key}: ${JSON.stringify(value)}`;
 }
 
-function absolutize(root: HTMLElement, origin: string): void {
+function absolutize(root: ParentNode, origin: string): void {
   for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]] as const) {
-    for (const node of root.querySelectorAll(selector)) {
-      const value = node.getAttribute(attribute) ?? "";
+    for (const node of findAll(selector, root)) {
+      const value = getAttributeValue(node, attribute) ?? "";
       if (value.startsWith("/") && !value.startsWith("//")) {
-        node.setAttribute(attribute, new URL(value, origin).toString());
+        node.attribs[attribute] = new URL(value, origin).toString();
       }
     }
   }
+}
+
+/** Every element under `root` that matches `selector`, in document order. */
+function findAll(selector: string, root: AnyNode): Element[] {
+  return selectAll<AnyNode, Element>(selector, root);
+}
+
+/** The first element under `root` that matches `selector`. */
+function findOne(selector: string, root: AnyNode): Element | null {
+  return selectOne<AnyNode, Element>(selector, root);
 }
