@@ -151,3 +151,72 @@ describe("the global setup", () => {
     expect(existsSync(dir)).toBe(true);
   });
 });
+
+describe("createTemplateSetup", () => {
+  const createApp = (counter: { runs: number }): AppMigrations => ({
+    before: async (handle) => {
+      counter.runs += 1;
+      await execSql(handle, "CREATE TABLE public.app_users (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL)");
+    },
+  });
+
+  it("builds and stores the template before any test file, so the files load it without migrating", async () => {
+    const counter = { runs: 0 };
+    const app = createApp(counter);
+    const setup = (await importFreshTesting()).createTemplateSetup([createLinkedModule()], { app, templateKey: "app-users-1" });
+
+    const teardown = await setup();
+    const storedBySetup = listTemplates();
+    const database = await open(await importFreshTesting(), [createLinkedModule()], { app, templateKey: "app-users-1" });
+    const rows = await database.db.execute<{ count: number }>(sql`select count(*)::int as count from public.app_users`);
+    await teardown();
+
+    expect(storedBySetup).toHaveLength(1);
+    expect(counter.runs).toBe(1);
+    expect(rows.rows).toEqual([{ count: 0 }]);
+  });
+
+  it("does not build a template the folder already holds", async () => {
+    const counter = { runs: 0 };
+    const app = createApp(counter);
+    await open(await importFreshTesting(), [createLinkedModule()], { app, templateKey: "app-users-1" });
+
+    const teardown = await (await importFreshTesting()).createTemplateSetup([createLinkedModule()], { app, templateKey: "app-users-1" })();
+    await teardown();
+
+    expect(counter.runs).toBe(1);
+    expect(listTemplates()).toHaveLength(1);
+  });
+
+  it("gives the run a folder when none is set and removes it at the end", async () => {
+    vi.stubEnv(TEMPLATE_DIR_VARIABLE, undefined);
+
+    const teardown = await (await importFreshTesting()).createTemplateSetup([createNotesModule()])();
+    const created = process.env[TEMPLATE_DIR_VARIABLE] ?? "";
+    const stored = readdirSync(created).filter((file) => file.endsWith(".tar"));
+    await teardown();
+
+    expect(stored).toHaveLength(1);
+    expect(existsSync(created)).toBe(false);
+    expect(process.env[TEMPLATE_DIR_VARIABLE]).toBeUndefined();
+  });
+
+  it("refuses a custom app hook without templateKey", async () => {
+    const setup = (await importFreshTesting()).createTemplateSetup([createLinkedModule()], { app: createApp({ runs: 0 }) });
+
+    await expect(setup()).rejects.toThrow(/createTemplateSetup: .*templateKey/);
+    expect(listTemplates()).toEqual([]);
+  });
+
+  it("rejects on a failed migration and removes the folder it created", async () => {
+    vi.stubEnv(TEMPLATE_DIR_VARIABLE, undefined);
+    const copy = copyFixtureMigrations("notes");
+    cleanups.push(copy.cleanup);
+    writeFileSync(join(copy.path, "0003_broken.sql"), "-- Rollback: nothing.\nSELECT * FROM missing_table;\n");
+
+    const setup = (await importFreshTesting()).createTemplateSetup([createNotesModule(copy.dir)]);
+
+    await expect(setup()).rejects.toThrow(/0003_broken\.sql failed/);
+    expect(process.env[TEMPLATE_DIR_VARIABLE]).toBeUndefined();
+  });
+});

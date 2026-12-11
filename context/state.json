@@ -4,10 +4,27 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-08T14:36:18Z",
+  "updated_at": "2026-12-11T15:22:06Z",
   "active_roadmap": null,
   "queued": [],
-  "open_changes": [],
+  "open_changes": [
+    {
+      "change_id": "loading-counters-take-a-nonce",
+      "title": "ui, theme-notion: the loading state's counter scripts take a CSP nonce",
+      "status": "impl_reviewed",
+      "roadmap_item": null,
+      "updated": "2026-12-11",
+      "stage": null
+    },
+    {
+      "change_id": "security-csp-strict-dynamic-option",
+      "title": "security/csp: an option to leave 'strict-dynamic' out, for scripts an edge injects",
+      "status": "impl_reviewed",
+      "roadmap_item": null,
+      "updated": "2026-12-11",
+      "stage": null
+    }
+  ],
   "owner_queue": [],
   "owner_queue_pending": [],
   "last_release": null

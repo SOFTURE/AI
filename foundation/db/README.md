@@ -523,6 +523,28 @@ export default defineConfig({ test: { globalSetup: ["@softure-ai/db/testing/glob
 - Two workers that need the same template at once may both build it; the file is written under a
   temporary name and renamed, so a reader sees the whole file or none.
 
+**Build the templates before the workers start.** With the setup above, the first test files still build
+the template: they start together, all miss it and migrate it in parallel inside a hook, which on a busy
+machine (a pre-push hook, other gates running) can pass Vitest's 10 s `hookTimeout`. `createTemplateSetup`
+builds it in the main process instead, so every file loads it from the folder. Give it the modules and
+options the tests pass to `createTestDatabase`:
+
+```ts
+// tests/db-templates.ts
+import { createTemplateSetup } from "@softure-ai/db/testing";
+import { appMigrations, modules } from "./db-config.js";
+
+export default createTemplateSetup(modules, { app: appMigrations });
+
+// vitest.config.ts
+export default defineConfig({ test: { globalSetup: ["./tests/db-templates.ts"] } });
+```
+
+- It gives the run its folder as the setup above does, so it replaces that entry. A folder already set is
+  kept: several module sets get one setup file each, listed one after another.
+- It rejects when the migrations fail, and when an app hook other than `drizzleAppMigrations` has no
+  `templateKey` (its template could not be found by the workers).
+
 **Reuse: a reset instead of a new copy.** A copy of the template costs ~0.4-0.6 s per call; most tests
 only need empty tables. With `reuse: true`, `close()` returns the database to a pool, and the next call
 gets it back reset to the template (a few milliseconds):
