@@ -21,6 +21,10 @@ sandbox, a phone behind a proxy with a body limit) uploads through a signed URL 
   `@softure-ai/security`'s guarded download (every redirect checked against private and loopback addresses, `https:`
   only, one time limit for the whole download) and streamed into `saveFile`, so its cap, quota and dedupe apply. See
   "Saving a file from a URL" below.
+- **A Google Photos Picker client**: `createPickerSession`, `getPickerSession`, `listPickedMediaItems`,
+  `deletePickerSession` and `savePickedMediaItem(ctx, { ownerId, item, accessToken, ... })`, which streams one picked
+  item (a video's `=dv` transcode once `READY`, a photo's `=d`) into `saveFile` with the user's bearer token, sent only
+  to Google's media hosts. See "Saving items picked in Google Photos" below.
 - **`findFile`, `openFile` (a byte range or the whole file), `listFiles`, `deleteFile`, `getOwnerUsage`**: live files
   only (neither deleted nor expired); an `ownerId` filter makes another owner's file read as missing.
 - **`setFileExpiry(ctx, fileId, { ownerId?, expiresAt })`**: changes a live file's expiry after it was saved; `null`
@@ -177,6 +181,32 @@ const saved = await saveFileFromUrl(ctx, {
 
 The name defaults to the last part of the final URL's path (`download` when it has none), the media type to the
 answer's (`application/octet-stream` when it sends none); a given `contentType` must itself pass `contentTypes`.
+
+Saving items picked in Google Photos (the [Picker API](https://developers.google.com/photos/picker)): the user picks
+in Google's own page and the app downloads only those items, server to Google, never through the user's device. The
+access token (scope `PHOTOS_PICKER_SCOPE`) is the app's to keep, e.g. with `@softure-ai/connections`:
+
+```ts
+const client = { accessToken }; // apiUrl and fetch only for tests
+const session = await createPickerSession(client, { maxItemCount: 50 });
+// Open `${session.value.pickerUri}/autoclose` in a new tab (never an iframe), then poll every pollIntervalMs:
+const polled = await getPickerSession(client, session.value.id); // until polled.value.mediaItemsSet
+const listed = await listPickedMediaItems(client, session.value.id); // every page, fresh base URLs
+for (const item of listed.value) {
+  const saved = await savePickedMediaItem(ctx, { ownerId: user.id, item, accessToken, kind: "clip" });
+  // files.picker_media_not_ready: a video Google still processes, ask again later; files.picker_url_expired: the
+  // base URL is past its 60 minutes, list the session again; files.picker_unauthorized: refresh the token.
+}
+await deletePickerSession(client, session.value.id);
+```
+
+A video's `=dv` is Google's high-quality transcode, not the original file (it may come at a lower frame rate and
+bitrate); a photo's `=d` keeps its Exif except the location. Refusals of the API calls: `files.picker_unauthorized`
+(401), `files.picker_session_not_found` (404, an expired session), `files.picker_not_picked` (listed before the user
+finished), `files.picker_timeout` (15 s a call by default), `files.picker_failed` (anything else, an answer that does
+not read included). The download adds `files.picker_media_not_ready`, `files.picker_media_failed`,
+`files.picker_url_expired` (403, 404 or 410 from the base URL), `files.picker_url_not_allowed` (the base URL or a
+redirect outside `*.googleusercontent.com` over https: the token is never sent there) and the save's own codes.
 
 ### 4.1 Uploads from clients
 
@@ -517,6 +547,14 @@ expect(readFileLinkExpiry(link.url)).toEqual(expectedExpiry);
 
 `fetchFileLink` runs the same code as the route, at the context's clock, so advancing a test clock past the expiry
 gives the `404`.
+
+`createFakePhotosPicker({ accessToken })` is a Google Photos Picker in memory: hand `fetch` and `apiUrl()` to the
+client (and `isAllowedMediaUrl` that lets its host through to `savePickedMediaItem`), add items with `addItem`, pick
+with `pick(sessionId, ids)`, make base URLs stale with `expireBaseUrls()`, set a video's processing with
+`setProcessing`, and fail any call with `fail(operation, status)`. `serve()` puts it on a loopback HTTP server whose
+`pickerUri` page picks the ticked items, for an end-to-end test in a browser. It accepts only `accessToken` as the
+bearer token unless `isAccessTokenValid` decides, for example the tokens an OAuth fake of `@softure-ai/connections`
+issued and refreshed.
 
 An app that reads or writes an S3-compatible bucket itself (a user's own bucket, an off-site copy) tests against
 `createFakeS3`, a bucket in memory that checks every request's SigV4 signature against one key pair:

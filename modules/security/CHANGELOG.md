@@ -6,6 +6,12 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.2.15
 
+- **`buildSecurityHeaders(options?)` and `buildSecurityHeaderRoute(options?)`** in the new entry point
+  `@softure-ai/security/headers`: one header set for every response (`Content-Security-Policy`, `X-Frame-Options`,
+  `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), pure, for
+  `next.config`'s `headers()` on a VPS and on Workers. README "Security headers".
+  - Migrate: an app that sets these headers itself puts `buildSecurityHeaderRoute()` first in `headers()` and drops its
+    own copies; a page with a stricter policy keeps its own entry after it.
 - Security (#1728): the package no longer pulls `css-what` 6 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
   GHSA-9j36-46c5-8qff) into an app. `htmlToReadableText` parses with `htmlparser2` and selects with `css-select` 7
   (`css-what` 8.1); `node-html-parser` is gone. Output unchanged. An app can drop its `css-what` or `css-select` override.

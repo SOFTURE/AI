@@ -79,7 +79,8 @@ export interface ServiceWorkerConfig {
    * Whether the installed app opens at once from the page kept at its last opening (stale while revalidating): a page
    * that runs as the installed app says so (`{ type: "installed-app" }`), and from then on an opening that is not a
    * reload answers the kept page, marked with the `Server-Timing` entry `kept-page`, while the network's page replaces
-   * the copy behind it. A browser tab and every reload keep the network first.
+   * the copy behind it. A browser tab, every reload and a navigation an open page of the app started (its referrer is
+   * the app's origin) keep the network first.
    */
   readonly openInstalledAppFromKeptPage: boolean;
   /** How long a navigation waits for the network before a kept page is shown, in milliseconds. */
@@ -348,6 +349,19 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     return request.cache === "no-cache" || request.cache === "reload";
   }
 
+  // A navigation an open page of the app started (Next.js' hard navigation when a refresh meets a new build, a plain
+  // link) names that page as its referrer; an opening from the icon, a notification or an address names none, a link
+  // from another site names that site. Only an opening may be answered from the kept page: answering the hard
+  // navigation from it would keep the old build on screen, its Server Actions answering 409.
+  function isFromOpenPage(request: Request): boolean {
+    try {
+      return new URL(request.referrer).origin === origin;
+    } catch {
+      // `""` or `about:client`: no page of the app started it.
+      return false;
+    }
+  }
+
   async function isInstalledAppDevice(): Promise<boolean> {
     // Asked first, so a browser tab never creates the device's cache by reading it.
     if (!(await scope.caches.has(deviceCacheName))) return false;
@@ -381,7 +395,7 @@ export function serviceWorker(scope: WorkerScope, config: ServiceWorkerConfig): 
     if (isKeepingPages) {
       event.waitUntil(networkOrNull.then((response) => (response !== null && isWholeAnswer(response, true) ? keepPage(url, response.clone()) : undefined)));
     }
-    if (isKeepingPages && config.openInstalledAppFromKeptPage && !isReload(event.request) && (await isInstalledAppDevice())) {
+    if (isKeepingPages && config.openInstalledAppFromKeptPage && !isReload(event.request) && !isFromOpenPage(event.request) && (await isInstalledAppDevice())) {
       const pages = await scope.caches.open(pagesCacheName);
       const kept = await pages.match(url);
       // Stale while revalidating: the installed app opens at once on its kept page, and the network's page (kept above)

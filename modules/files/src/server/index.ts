@@ -51,6 +51,32 @@ export {
   type SaveFileFromUrlInput,
   type SaveFileFromUrlResult,
 } from "./save-from-url.js";
+export {
+  createPickerSession,
+  deletePickerSession,
+  getPickerSession,
+  listPickedMediaItems,
+  parseGoogleDuration,
+  PHOTOS_PICKER_API_URL,
+  PHOTOS_PICKER_DEFAULT_TIMEOUT_MS,
+  PHOTOS_PICKER_MAX_ITEMS,
+  PHOTOS_PICKER_SCOPE,
+  type PhotosPickerClient,
+  type PhotosPickerResult,
+  type PickedMediaItem,
+  type PickedVideoStatus,
+  type PickerSession,
+} from "./photos-picker.js";
+export {
+  getPickedItemDownloadUrl,
+  isGoogleMediaUrl,
+  PICKED_ITEM_DEFAULT_NAME,
+  PICKED_ITEM_DEFAULT_TIMEOUT_MS,
+  savePickedMediaItem,
+  type SavePickedMediaItemErrorCode,
+  type SavePickedMediaItemInput,
+  type SavePickedMediaItemResult,
+} from "./photos-picker-save.js";
 export { saveFile, validateFileDescription, type FileDescription, type FileDescriptionInput, type SaveFileInput, type SaveFileResult } from "./save.js";
 export {
   countChunks,

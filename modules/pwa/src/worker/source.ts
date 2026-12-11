@@ -97,8 +97,8 @@ export interface ServiceWorkerOptions {
   /**
    * `true` opens the installed app at once from the page kept at its last opening, and the network's page replaces the
    * copy behind it (stale while revalidating). The page tells the worker it runs installed and refreshes its data in
-   * place (`useKeptPageRefresh` in `@softure-ai/pwa/react`); a browser tab and every reload keep the network first.
-   * Needs kept pages; `false` by default.
+   * place (`useKeptPageRefresh` in `@softure-ai/pwa/react`); a browser tab, every reload and a navigation an open page
+   * of the app started (Next.js' hard navigation after a new build) keep the network first. Needs kept pages; `false` by default.
    */
   readonly openInstalledAppFromKeptPage?: boolean;
   /**

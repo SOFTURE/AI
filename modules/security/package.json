@@ -51,6 +51,11 @@
       "@softure-ai/source": "./src/readable-text.ts",
       "types": "./dist/readable-text.d.ts",
       "default": "./dist/readable-text.js"
+    },
+    "./headers": {
+      "@softure-ai/source": "./src/headers.ts",
+      "types": "./dist/headers.d.ts",
+      "default": "./dist/headers.js"
     }
   },
   "scripts": {
@@ -80,7 +85,8 @@
       "./server",
       "./jobs",
       "./signed-request",
-      "./readable-text"
+      "./readable-text",
+      "./headers"
     ]
   }
 }
