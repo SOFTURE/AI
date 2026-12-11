@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **Third-party actions are pinned to commit SHAs** (#1727). The reusable workflows (`deploy-app.yml`,
+  `deploy-integration.yml`, `deploy-release-checks.yml`, `deploy-release-image.yml`, `deploy-report.yml` and the
+  rest), the `deploy`, `deploy-cloudflare` and `playwright-chromium` actions and the Cloudflare templates `init`
+  writes call `actions/*` and `docker/*` at a full commit SHA with the release in a comment instead of a moving major
+  tag, so an app that pins SOFTURE to a commit pins what runs in its deploy jobs too. Each pin is the commit its major
+  tag pointed to, so nothing runs differently. A repository test keeps every pin in place.
+  - New: `findUnpinnedActions(text, { allowOwners })` in `@softure-ai/deploy/testing` lists an app's own `uses:`
+    lines that are not pinned to a SHA ([Pinned actions](README.md#pinned-actions-in-the-apps-workflows)).
+  - Migrate: an app that generated the Cloudflare workflows can pin them the same way (`softure-deploy init --force`
+    for those files, or edit the `uses:` lines); nothing breaks if it does not.
+
 ## 0.7.13
 
 - **The helper image builds for every Postgres major again** (#1673). On a host without Node, `deploy.sh` built

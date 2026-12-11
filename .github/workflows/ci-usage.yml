@@ -115,7 +115,7 @@ jobs:
           if [ -n "$BILLING" ] && [[ ! "$BILLING" =~ ^(org|user):[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then reject billing "org:<organization>, user:<user> or empty"; fi
           if [[ ! "$CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then reject cli-version "an exact version"; fi
           if (( failures > 0 )); then exit 1; fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
       - name: Install the CLI
@@ -129,7 +129,7 @@ jobs:
           npm install --no-audit --no-fund --save-exact "@softure-ai/ci-usage@$CLI_VERSION"
       # Finished runs never change, so the cache of the last report saves their requests; a lost cache costs requests,
       # never a wrong number. A new key every run, restored from the newest earlier one.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ci-usage-cache
           key: ci-usage-${{ github.run_id }}-${{ github.run_attempt }}
@@ -151,7 +151,7 @@ jobs:
             --max-minutes "$MAX_MINUTES" --prices "$PRICES" --billing "$BILLING" "${premium[@]}" \
             --out-dir "$RUNNER_TEMP/ci-usage-report" --cache "$RUNNER_TEMP/ci-usage-cache/runs.json"
           cat "$RUNNER_TEMP/ci-usage-report/ci-usage.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-usage-report
           path: ${{ runner.temp }}/ci-usage-report

@@ -803,12 +803,12 @@ describe("the end-to-end test path of deploy-app.yml (DF-3)", () => {
       ),
     );
     expect(testOnly.map((step) => step.name ?? step.uses)).toEqual([
-      "actions/checkout@v7",
+      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
       "Build the deploy CLI from the tag (end-to-end test)",
-      "actions/download-artifact@v8",
+      "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
       "Set up this runner as the server (end-to-end test)",
       "./.softure-ai-deploy/.github/actions/deploy",
-      "actions/upload-artifact@v7",
+      "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
       "./.softure-ai-deploy/.github/actions/deploy",
       "Show the server's log and the stack (end-to-end test)",
       "Remove the end-to-end server and image",
@@ -2164,7 +2164,7 @@ describe("deploy-release-checks.yml (issue #406)", () => {
     const cache = steps[cacheIndex];
 
     it("restores and saves the caller's paths before the install, only when it names some", () => {
-      expect(cache?.uses).toBe("actions/cache@v6");
+      expect(cache?.uses).toBe("actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9");
       expect(cache?.if).toBe("inputs.static-cache-paths != ''");
       expect(cache?.with?.path).toBe("${{ inputs.static-cache-paths }}");
       expect(cacheIndex).toBeGreaterThan(steps.findIndex((step) => step.uses?.startsWith("actions/setup-node@") === true));
@@ -3047,7 +3047,7 @@ describe("guard-in-job of deploy-release-checks.yml (issue #1375)", () => {
       expect(steps[1], id).toEqual(guardCheckout);
       expect(steps[2], id).toEqual(resolve);
       expect(names[3], id).toBe("Empty the workspace after the guard");
-      expect(steps[4]?.uses, id).toBe("actions/checkout@v7");
+      expect(steps[4]?.uses, id).toBe("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1");
     }
   });
 
@@ -3124,7 +3124,7 @@ describe("guard-in-job of deploy-app.yml (issue #1375)", () => {
   it("runs the check job's three steps first in the build job, then empties the workspace", () => {
     expect(checkSteps.map((step) => step.name ?? step.uses)).toEqual([
       "Validate inputs",
-      "actions/checkout@v7",
+      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
       "Refuse a tag off the release branch",
     ]);
     for (const step of checkSteps) expect(step.if).toBe("github.job == 'check' || inputs.guard-in-job");

@@ -217,13 +217,13 @@ jobs:
             printf '%s' "$REGISTRY_TOKEN" | docker --config "$config" login "$registry" --username "$REGISTRY_USER" --password-stdin
           fi
           docker --config "$config" pull "$IMAGE"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: ${{ inputs.sparse-checkout }}
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: ${{ inputs.node-cache }}
@@ -252,7 +252,7 @@ jobs:
           echo "The suite exited $code: $result."
       - name: Keep the report
         if: always() && (inputs.results-report != '' || inputs.junit-report != '')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-results
           path: ${{ inputs.results-report || inputs.junit-report }}
@@ -262,7 +262,7 @@ jobs:
       - name: Keep the failure artifacts
         # A red suite does not fail its own step, so its result is checked as well as failure().
         if: inputs.artifact-paths != '' && (failure() || steps.suite.outputs.result == 'red')
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-failure
           path: ${{ inputs.artifact-paths }}
@@ -340,20 +340,20 @@ jobs:
           "$dir/$name/bin/gh" --version
           echo "$dir/$name/bin" >> "$GITHUB_PATH"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.test.result != 'cancelled'
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
           sparse-checkout: ${{ inputs.sparse-checkout }}
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.test.result != 'cancelled' && (inputs.results-report != '' || inputs.junit-report != '')
         continue-on-error: true
         with:
           name: integration-results
           path: ${{ runner.temp }}/integration-results
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.test.result != 'cancelled'
         with:
           node-version: ${{ inputs.node-version }}

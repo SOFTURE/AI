@@ -117,13 +117,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           sparse-checkout: /tools/deploy/e2e/
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: deploy-e2e-received
           path: ${{ runner.temp }}/received
@@ -139,7 +139,7 @@ jobs:
           # The compose file's required names (${NAME:?}), written out here rather than computed by the CLI under test.
           EXPECTED_ENV_NAMES: AUTH_SECRET POSTGRES_PASSWORD SOFTURE_APP_PASSWORD SOFTURE_MIGRATOR_PASSWORD
         run: bash tools/deploy/e2e/check-received.sh
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: deploy-report-body
           path: ${{ runner.temp }}/report
