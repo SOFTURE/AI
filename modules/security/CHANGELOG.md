@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
-## Unreleased
+## 0.2.17
 
 - **Zod's JIT probe no longer reports a blocked `eval` under the nonce policy** (#1751). New entry
   `@softure-ai/security/csp-client`: `CspCompat`, a client component that renders nothing; rendered once in the root
