@@ -99,7 +99,7 @@ describe("Picker sessions", () => {
     const { picker } = createPicker();
     const client: PhotosPickerClient = {
       accessToken: TOKEN,
-      apiUrl: `${picker.apiUrl()}/`,
+      apiUrl: `${picker.apiUrl()}//`,
       fetch: async (input, init) => {
         bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : ""));
         return picker.fetch(input, init);

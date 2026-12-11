@@ -170,9 +170,15 @@ async function readRefusal(response: Response): Promise<FilesPickerErrorCode> {
   return "files.picker_failed";
 }
 
+function trimTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 47) end -= 1;
+  return url.slice(0, end);
+}
+
 async function callApi(client: PhotosPickerClient, method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<CallResult> {
   const fetcher = client.fetch ?? globalThis.fetch;
-  const root = (client.apiUrl ?? PHOTOS_PICKER_API_URL).replace(/\/+$/, "");
+  const root = trimTrailingSlashes(client.apiUrl ?? PHOTOS_PICKER_API_URL);
   const signal = AbortSignal.timeout(client.timeoutMs ?? PHOTOS_PICKER_DEFAULT_TIMEOUT_MS);
   let response: Response;
   try {
