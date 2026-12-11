@@ -109,7 +109,8 @@ or a comment throw.
 - With an explicit choice the browser bar follows it: `ThemeScript` recolours every `meta[name="theme-color"]`, also
   those Next inserts after the document is parsed (streamed metadata), as long as the page lives; after a switch
   to System, metas inserted later keep their own colour.
-- With a strict CSP pass `nonce` to `ThemeScript`.
+- With a strict CSP pass `nonce` to `ThemeScript`: `getCspNonce(await headers())` from `@softure-ai/security/csp` reads the
+  nonce its proxy piece forwards (`createCspProxy`, see that README's "Content-Security-Policy for a Next.js app").
 - `data-theme="light"` or `"dark"` on any element themes that subtree.
 - Slots: `classNames={{ root, legend, options, option, input, label }}`; `unstyled` drops the
   defaults. Copy: `locale` (`en` default) and partial `messages`.
