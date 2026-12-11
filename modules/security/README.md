@@ -475,7 +475,7 @@ else for HTML a `<meta charset>` or `http-equiv` in the first 1024 bytes) or `nu
 An encoding the fetch cannot undo, or a body that does not decode, is `security.outbound_failed`.
 
 **Readable text.** `htmlToReadableText` lives in its own entry point, `@softure-ai/security/readable-text`, so
-`/server` does not load the HTML parser for an app that never uses it; it runs anywhere, not only on Node. It parses the HTML into a static tree (`node-html-parser`): no script runs and
+`/server` does not load the HTML parser for an app that never uses it; it runs anywhere, not only on Node. It parses the HTML into a static tree (`htmlparser2`, queried with `css-select`): no script runs and
 nothing is loaded. The title is `<title>`, else `og:title`, else the first `h1`; the description is the meta
 description, else `og:description` (a video page often has nothing else). The text is `main` (else `body`), narrowed
 to its only `article`, without scripts, styles, navigation, forms, asides, hidden nodes and the page's own header and
@@ -760,10 +760,6 @@ its own cron.
   that must go through one needs its own client.
 - On Cloudflare Workers the guarded requests check the resolved addresses before the request, not inside the socket
   (no DNS pinning; see "Requests to third-party URLs").
-- `htmlToReadableText` parses with `node-html-parser`, whose `css-select` 5 still asks for `css-what` 6, which has
-  open advisories fixed only in `css-what` 8.1. The selectors it runs are the package's own constants, never input,
-  so it is not reachable here, but `npm audit` reports it in the app. Until `node-html-parser` moves, the app adds the
-  same scoped override as this repository: `"overrides": { "css-select": { "css-what": "^8.1.0" } }`.
 - `htmlToReadableText` reads the HTML as served; a page that renders its content with JavaScript has little text
   beyond its title and description.
 

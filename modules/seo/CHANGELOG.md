@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
+## 0.2.6
+
+- Security (#1728): the package no longer pulls `css-what` 6 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+  GHSA-9j36-46c5-8qff) into an app. `htmlToMarkdown` parses with `htmlparser2`, selects with `css-select` 7 (`css-what`
+  8.1) and writes Markdown with its own serializer; `node-html-parser` and `node-html-markdown` are gone. Headings,
+  paragraphs, emphasis, links, images, lists, code, quotes and tables come out as before. An app can drop its
+  `css-what` or `css-select` override.
+
 ## 0.2.5
 
 - `NEXT_DEFAULT_HTML_LIMITED_BOTS` follows Next 16.5's default list (#1692): its first two entries are now
