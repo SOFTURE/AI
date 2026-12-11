@@ -491,5 +491,17 @@ describe("the fake Picker served on loopback", () => {
     expect((await picker.fetch(`https://${FAKE_HOST}/v1/sessions/x`)).status).toBe(401);
     expect((await get("/v1/unknown")).status).toBe(404);
     expect((await picker.fetch(`https://${FAKE_HOST}/media/0/video-1=dv`)).status).toBe(401);
+    expect((await picker.fetch(`https://${FAKE_HOST}/v1/sessions/x`, { headers: { authorization: `Basic ${TOKEN}` } })).status).toBe(401);
+  });
+
+  it("accepts the tokens its check accepts, such as those an OAuth fake issued", async () => {
+    const issued = new Set(["issued-1", "issued-2"]);
+    const picker = createFakePhotosPicker({ accessToken: "unused", isAccessTokenValid: (token) => issued.has(token) });
+    const session = (token: string): Promise<Response> => picker.fetch(`https://${FAKE_HOST}/v1/sessions`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+
+    expect((await session("issued-2")).status).toBe(200);
+    expect((await session("unused")).status).toBe(401);
+    issued.delete("issued-2");
+    expect((await session("issued-2")).status).toBe(401);
   });
 });

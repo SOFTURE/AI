@@ -8,8 +8,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 
 export interface FakePhotosPickerOptions {
-  /** The only access token the fake accepts. */
+  /** The only access token the fake accepts (unless `isAccessTokenValid` decides). */
   readonly accessToken: string;
+  /** Decides which bearer tokens the fake accepts, e.g. those an OAuth fake issued; only `accessToken` by default. */
+  readonly isAccessTokenValid?: (token: string) => boolean;
   /** The origin its URLs name before `serve` gives it one; `https://photos.fake.test` by default. */
   readonly origin?: string;
   /** The `pollInterval` it answers, in seconds; 1 by default. */
@@ -101,7 +103,10 @@ export function createFakePhotosPicker(options: FakePhotosPickerOptions): FakePh
   let counter = 0;
 
   function isAuthorized(request: Request): boolean {
-    return request.headers.get("authorization") === `Bearer ${options.accessToken}`;
+    const header = request.headers.get("authorization") ?? "";
+    if (!header.startsWith("Bearer ")) return false;
+    const token = header.slice("Bearer ".length);
+    return options.isAccessTokenValid === undefined ? token === options.accessToken : options.isAccessTokenValid(token);
   }
 
   function findLiveSession(id: string): FakeSession | null {

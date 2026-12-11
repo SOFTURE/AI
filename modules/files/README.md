@@ -552,7 +552,9 @@ gives the `404`.
 client (and `isAllowedMediaUrl` that lets its host through to `savePickedMediaItem`), add items with `addItem`, pick
 with `pick(sessionId, ids)`, make base URLs stale with `expireBaseUrls()`, set a video's processing with
 `setProcessing`, and fail any call with `fail(operation, status)`. `serve()` puts it on a loopback HTTP server whose
-`pickerUri` page picks the ticked items, for an end-to-end test in a browser.
+`pickerUri` page picks the ticked items, for an end-to-end test in a browser. It accepts only `accessToken` as the
+bearer token unless `isAccessTokenValid` decides, for example the tokens an OAuth fake of `@softure-ai/connections`
+issued and refreshed.
 
 An app that reads or writes an S3-compatible bucket itself (a user's own bucket, an off-site copy) tests against
 `createFakeS3`, a bucket in memory that checks every request's SigV4 signature against one key pair:

@@ -13,7 +13,8 @@ in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](
   redirects included (followed by hand). Every failure is a code: the new `FilesPickerErrorCode` (`files.picker_*`),
   with its English copy.
 - `createFakePhotosPicker` in `@softure-ai/files/testing`: sessions, the paged listing, the bytes, stale base URLs, a
-  video still processing, injected failures, and a served picker page for a browser.
+  video still processing, injected failures, a served picker page for a browser, and `isAccessTokenValid` to accept
+  the tokens an OAuth fake issued.
   - Migrate: nothing.
 
 ## 0.11.0
