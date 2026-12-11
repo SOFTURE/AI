@@ -16,5 +16,5 @@ a taken port retries with a new base (up to 50 tries). Every caller awaits it. E
 
 ## Progress
 
-- [ ] Phase 1: port helper
-- [ ] Implementation review
+- [x] Phase 1: port helper (2cf5473; the file run 10 times with Chromium: 8 of 8 passed each run; eslint and tsc clean)
+- [x] Implementation review
