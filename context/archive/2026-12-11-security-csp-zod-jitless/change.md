@@ -1,12 +1,13 @@
 ---
 change_id: security-csp-zod-jitless
 title: "security/csp: stop zod's JIT probe from reporting a blocked eval (issue #1751)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1751
 branch: claude/project-thread-5pg95n
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -27,3 +28,4 @@ fails on any violation stay clean.
 
 ## Notes
 - frame skipped: the problem and its fix are stated with evidence in the issue.
+- Archived 2026-12-11: `CspCompat` from the new `@softure-ai/security/csp-client` entry sets zod's `jitless` in the browser, so the nonce policy no longer reports zod's JIT probe as a blocked `eval`; released as 0.2.17.
