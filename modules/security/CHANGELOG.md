@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.15
+
+- **`buildSecurityHeaders(options?)` and `buildSecurityHeaderRoute(options?)`** in the new entry point
+  `@softure-ai/security/headers`: one header set for every response (`Content-Security-Policy`, `X-Frame-Options`,
+  `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`), pure, for
+  `next.config`'s `headers()` on a VPS and on Workers. README "Security headers".
+  - Migrate: an app that sets these headers itself puts `buildSecurityHeaderRoute()` first in `headers()` and drops its
+    own copies; a page with a stricter policy keeps its own entry after it.
+- README, Limitations: `npm audit` reports `css-what` through `node-html-parser`; the app adds the scoped override
+  `"css-select": { "css-what": "^8.1.0" }` until `node-html-parser` moves.
+
 ## 0.2.14
 
 - Dependencies (#1692): `node-html-parser` ^9.0.10.
