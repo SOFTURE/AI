@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-dialog-full-size
 title: "theme-notion: DialogContent gets a full-screen size (issue #1758)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1758
 branch: claude/project-thread-1q5ybc
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -31,3 +32,11 @@ the window on a desktop; none covers the window. The app overrides `DialogConten
 
 ## Notes
 - frame skipped: the issue names the problem, the target and a proposal.
+
+## Done
+`DialogContent size="full"` covers the whole window on a phone and on a desktop: `top-0 left-0 w-full h-dvh`, no
+translate, no rounded corners, a column at the top that scrolls inside, the footer at the window's bottom when the
+content is short, and transparent borders as wide as the safe-area insets so the sticky header, footer and close button
+keep their offsets. Unit tests (red first), the `Dialog[size=full]` gallery case and its 4 baselines, upstream deltas,
+parity fixture, README, CHANGELOG, version 0.61.0, the Design System artifact (DialogFull card). An adopting app drops
+its full-screen class override on `DialogContent` for `size="full"`.
