@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## Unreleased
+
+- The optional peer `@electric-sql/pglite` admits PGlite 0.6 (`^0.5.0 || ^0.6.0`), so an app can move to 0.6
+  without `ERESOLVE`. The package is tested on 0.6.3. PGlite 0.6 runs PostgreSQL 19: a `pglite://<dir>` folder created
+  under 0.5 does not open under 0.6; delete it and migrate again (README, "3. Configuration").
+
 ## 0.1.17
 
 - `createTestDatabase(modules, { extensions })` loads PGlite extensions (e.g. `vector` from

@@ -34,7 +34,7 @@ npm install -D @electric-sql/pglite              # a Postgres app's createTestDa
 npm install -D @types/pg                         # only with skipLibCheck: false
 ```
 
-| Needs | `pg` (`^8.11.0`) | `@electric-sql/pglite` (`^0.5.0`) |
+| Needs | `pg` (`^8.11.0`) | `@electric-sql/pglite` (`^0.5.0 \|\| ^0.6.0`) |
 | --- | --- | --- |
 | `postgres://`, `postgresql://` | yes | no |
 | `pglite://` | no | yes |
@@ -72,6 +72,10 @@ The database URL comes from the app config (`database.url` in `defineSoftureConf
 | `postgres://…`, `postgresql://…` | node-postgres pool (production) |
 | `pglite://<dir>` | PGlite, a real Postgres in-process, data in `<dir>` (dev without a server) |
 | `pglite://` | PGlite in memory |
+
+PGlite 0.6 runs PostgreSQL 19 and 0.5 runs PostgreSQL 18: a `pglite://<dir>` folder created under 0.5 does not open
+under 0.6. After moving an app to PGlite 0.6, delete the dev folder and let `softure migrate` (and the app's seed)
+recreate it; in-memory `pglite://` and `createTestDatabase` need nothing.
 
 ```ts
 import { createDatabase, type Queryable } from "@softure-ai/db";
