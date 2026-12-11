@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 `quality-review.yml` workflow. When an app has run a version in production, the version gets a line
 `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md), "Definition of done").
 
-## Unreleased
+## 0.4.0
 
 - The reusable workflow takes an optional secret `PULL_REQUEST_TOKEN` (#1750). With it, the `deliver` job pushes the
   report branch and opens or updates the pull request as that identity, so the app's `pull_request` checks run on the
