@@ -24,10 +24,11 @@ blockquotes, `---`, GitHub tables with padded columns, Markdown characters in te
 - `npm ls css-what --omit=dev` under both packages shows only 8.x.
 
 ## Progress
-- [ ] 1 Red test
-- [ ] 2 security
-- [ ] 3 seo
-- [ ] 4 Lockfile and release prep
+- [x] 1 Red test (6be563b; failed on `node_modules/css-select declares css-what@^6.1.0` for security and seo)
+- [x] 2 security (2175631; readable-text.test.ts 13/13 unchanged)
+- [x] 3 seo (9c1c8ac; html-to-markdown.test.ts unchanged, html-to-markdown-blocks.test.ts 6 new; seo 138/138)
+- [x] 4 Lockfile and release prep (root `css-select` override removed, nothing needs it; `npm ls css-what --all` shows only 8.1.0
+  under css-select 7; security 0.2.15, seo 0.2.6; blog and files suites 1077 passed)
 
 ## Decisions (auto)
 - Swap the parser rather than make it an optional peer dependency (issue comment): with `htmlparser2` the parser's

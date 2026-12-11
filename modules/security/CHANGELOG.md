@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.15
+
+- Security (#1728): the package no longer pulls `css-what` 6 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+  GHSA-9j36-46c5-8qff) into an app. `htmlToReadableText` parses with `htmlparser2` and selects with `css-select` 7
+  (`css-what` 8.1); `node-html-parser` is gone. Output unchanged. An app can drop its `css-what` or `css-select` override.
+
 ## 0.2.14
 
 - Dependencies (#1692): `node-html-parser` ^9.0.10.

@@ -1,12 +1,13 @@
 ---
 change_id: html-parser-css-what
 title: "security, seo: published packages no longer pull css-what 6 (issue #1728)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1728
 branch: claude/project-thread-mb4019
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -35,3 +36,9 @@ published packages. After this change the published packages resolve `css-what` 
 ## Notes
 
 - Frame skipped: the problem and the expected outcome are stated in the issue with evidence from three apps.
+
+## Done
+
+- `@softure-ai/security` 0.2.15 and `@softure-ai/seo` 0.2.6 parse with `htmlparser2` + `css-select` 7 (`css-what` 8.1);
+  `seo` writes Markdown with its own serializer. `node-html-parser` and `node-html-markdown` removed.
+- `tests/repo/published-overrides.test.ts`: no published package may need a root override to be safe.
