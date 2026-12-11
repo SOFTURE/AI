@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.4
 
 - **`examples/backup-verify.yml` pins `actions/checkout` and `actions/setup-node` to commit SHAs** (#1727), with the
   release in a comment, instead of moving major tags. Nothing runs differently; an app that copied the example can
