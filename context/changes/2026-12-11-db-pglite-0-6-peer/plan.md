@@ -21,5 +21,5 @@ language gate), build.
 
 ## Progress
 
-- [ ] Phase 1: peer range, tests on 0.6.3, docs
-- [ ] Implementation review
+- [x] Phase 1: peer range, tests on 0.6.3, docs (ee23d3c; peer-ranges.test.ts 3 of 6 red on `^0.5.0`, green after; db suite on 0.6.3: 262 passed, 5 skipped; typecheck, lint:language, full build green)
+- [x] Implementation review
