@@ -851,9 +851,15 @@ export {
 } from "./footage/split-screen.js";
 export {
   MAX_PANELS,
+  MAX_PANEL_STEPS,
   MIN_PANEL_SIDE,
   PANEL_COUNTS,
+  PANEL_EASINGS,
+  PANEL_EDGES,
+  PANEL_EXIT_KINDS,
   PANEL_LAYOUTS,
+  PANEL_SETTLES,
+  PANEL_STEP_FRAMES,
   PIP_CORNERS,
   buildPanelsFilters,
   countSegmentDecoders,
@@ -865,13 +871,21 @@ export {
   panelsSchema,
   scalePanelBox,
   type EdlPanel,
+  type EdlPanelExit,
+  type EdlPanelStep,
   type EdlPanels,
   type PanelBox,
   type PanelCanvas,
+  type PanelEasing,
+  type PanelEdge,
+  type PanelExitKind,
+  type PanelFollow,
   type PanelLayout,
+  type PanelSettle,
   type PanelsFiltersInput,
   type PipCorner,
 } from "./footage/panels.js";
+export { buildPanelsPicture, findPanelsMotionProblems, getEasedProgress, getPanelsMotion, hasPanelsMotion, type PanelPose, type PanelWindow, type PanelsMotion } from "./footage/panel-motion.js";
 export { findRetakes, splitFilmSentences, splitSentences, type RetakeKind, type RetakeSuggestion, type Sentence } from "./footage/sentences.js";
 export {
   CAPTION_SAFE_ZONES,

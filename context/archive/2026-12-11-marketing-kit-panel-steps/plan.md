@@ -18,4 +18,5 @@
 - Done when: new tests pass, the marketing-kit suite, typecheck and lint pass; cost measured.
 
 ## Progress
-- [ ] Phase 1: steps and exit
+- [x] Phase 1: steps and exit (`npx vitest run tools/marketing-kit/src/footage/` 71 files, 1338 tests green; typecheck and
+  lint clean; measured 30 s 1080x1920 veryfast two threads: still stack 9.2 s / 350 MB, six steps and an exit 17.0 s / 400 MB)

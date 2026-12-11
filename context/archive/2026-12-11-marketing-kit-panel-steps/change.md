@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-panel-steps
 title: "marketing-kit: panels change their layout in short timed steps, and a panel can leave"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-panel-steps
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -32,10 +33,19 @@ picture pinned, its window growing from an edge); and one panel can leave while 
 - `panels.exit`: one panel leaves on a `cut`, a `slide` to an `edge` (default `left`) or a `shrink` to its centre; the
   others `stay` (default), settle to the `center` in the same frames, or cut to `full` frame when the exit ends.
 - A window is an alpha mask moved by `overlay` (`crop` sizes are fixed); each panel has one picture size for the span
-  (its largest rectangle), so nothing zooms during a step; positions are whole even px computed once.
+  (its largest rectangle, or its own `size`), so nothing zooms during a step; positions are whole even px computed
+  once; expressions read the segment's frame as `t` times the rate (`n` counts from 1 in ffmpeg 6.1).
 - `radius` and `border` are refused with steps or an exit for now.
 - Minor release 0.62.0.
 
 ## Notes
 - research and frame skipped here: the adopting app's change (`panel-layout-steps`) carries the research, including
   an ffmpeg probe of the moving mask; this change implements its plan.
+
+## Done
+`EdlPanels.steps` and `EdlPanels.exit` move a panels span: timed steps to a layout or to rectangles (move or reveal,
+`linear_out` or `ease_in_out`, never past the target), hidden panels revealed from an edge, one panel leaving by a
+cut, slide or shrink while the others stay, centre or cut to full frame. One builder draws it for the draft and the
+render's picture (`buildPanelsPicture`), locked by 29 tests in `footage/panel-motion.test.ts` (three fixtures drawn by
+ffmpeg in both paths, every frame of every step compared). Measured: a 30 s 1080x1920 piece with six steps and an
+exit 17 s / 400 MB peak against 9 s / 350 MB still. Released as marketing-kit 0.62.0.

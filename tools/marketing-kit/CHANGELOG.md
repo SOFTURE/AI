@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.62.0
+
+- **Panels that move.** A panels span takes timed `steps` (to a named `layout` or to `boxes`, 3 to 12 frames each,
+  default 5, easing `linear_out` or `ease_in_out`, never past the target), each panel following by `move` or `reveal`
+  (picture pinned, window growing from an `edge`), and an `exit` of one panel (`cut`, `slide`, `shrink`) while the
+  others `stay`, settle to the `center` or cut to the `full` frame. Extra panels beyond the first layout start hidden,
+  so a run of small uneven steps is a stepped reveal. Drawn by one builder for the draft and the render's picture
+  (`buildPanelsPicture`, `getPanelsMotion`), locked on every frame of every step in `footage/panel-motion.test.ts`;
+  `validateEdl` checks order, length, hidden panels and windows. `radius` and `border` are refused with motion for now.
+  Without `steps` or `exit` every EDL draws exactly as before.
+
 ## 0.61.0
 
 - **Panels: several clips in one frame.** A segment's `panels` plays one to three clips at once, each in its own

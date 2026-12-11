@@ -404,6 +404,29 @@
                         "height"
                       ],
                       "additionalProperties": false
+                    },
+                    "size": {
+                      "description": "Only with steps: the panel's picture size in px of the film's frame, when its windows show only part of it (a reveal that stops short); without it, its largest window.",
+                      "type": "object",
+                      "properties": {
+                        "width": {
+                          "type": "integer",
+                          "minimum": 32,
+                          "maximum": 9007199254740991,
+                          "description": "The picture's width in px."
+                        },
+                        "height": {
+                          "type": "integer",
+                          "minimum": 32,
+                          "maximum": 9007199254740991,
+                          "description": "The picture's height in px."
+                        }
+                      },
+                      "required": [
+                        "width",
+                        "height"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -503,6 +526,314 @@
                   "bottom_left",
                   "bottom_right"
                 ]
+              },
+              "motion": {
+                "description": "The span's defaults for its steps and exit.",
+                "type": "object",
+                "properties": {
+                  "frames": {
+                    "description": "A step's length in frames, 3 to 12; without it, 5.",
+                    "type": "integer",
+                    "minimum": 3,
+                    "maximum": 12
+                  },
+                  "easing": {
+                    "description": "Without it, linear_out.",
+                    "type": "string",
+                    "enum": [
+                      "linear_out",
+                      "ease_in_out"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "steps": {
+                "description": "Timed steps, in order, each after the one before ends: the panels go to another layout or to given rectangles. Panels beyond the first layout's count (without a box) start hidden and are shown by a step. Square, unlined panels only (no radius or border).",
+                "minItems": 1,
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Seconds into the segment where the step starts (that frame still shows the panels as they were)."
+                        },
+                        "frames": {
+                          "description": "The step's length in frames, 3 to 12; without it, the span's motion.frames, else 5.",
+                          "type": "integer",
+                          "minimum": 3,
+                          "maximum": 12
+                        },
+                        "easing": {
+                          "description": "linear_out: constant speed with a short ease-out; ease_in_out: smooth start and end. Neither passes the target. Without it, the span's motion.easing, else linear_out.",
+                          "type": "string",
+                          "enum": [
+                            "linear_out",
+                            "ease_in_out"
+                          ]
+                        },
+                        "follow": {
+                          "description": "How each panel follows, in the panels' order; a missing one: move for a shown panel, a reveal from its top edge for a hidden one.",
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "motion": {
+                                    "type": "string",
+                                    "const": "move",
+                                    "description": "The panel's window and picture translate together."
+                                  }
+                                },
+                                "required": [
+                                  "motion"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "motion": {
+                                    "type": "string",
+                                    "const": "reveal",
+                                    "description": "The panel's picture stays pinned and its window grows or shrinks."
+                                  },
+                                  "edge": {
+                                    "description": "A hidden panel's window grows from this edge of its new rectangle; without it, top.",
+                                    "type": "string",
+                                    "enum": [
+                                      "top",
+                                      "bottom",
+                                      "left",
+                                      "right"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "motion"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "layout": {
+                          "type": "string",
+                          "enum": [
+                            "single",
+                            "stack",
+                            "side_by_side",
+                            "pip",
+                            "split"
+                          ],
+                          "description": "The layout the panels go to; its slots in the panels' order (the pip's corner is the span's)."
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "layout"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "number",
+                          "minimum": 0,
+                          "description": "Seconds into the segment where the step starts (that frame still shows the panels as they were)."
+                        },
+                        "frames": {
+                          "description": "The step's length in frames, 3 to 12; without it, the span's motion.frames, else 5.",
+                          "type": "integer",
+                          "minimum": 3,
+                          "maximum": 12
+                        },
+                        "easing": {
+                          "description": "linear_out: constant speed with a short ease-out; ease_in_out: smooth start and end. Neither passes the target. Without it, the span's motion.easing, else linear_out.",
+                          "type": "string",
+                          "enum": [
+                            "linear_out",
+                            "ease_in_out"
+                          ]
+                        },
+                        "follow": {
+                          "description": "How each panel follows, in the panels' order; a missing one: move for a shown panel, a reveal from its top edge for a hidden one.",
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "motion": {
+                                    "type": "string",
+                                    "const": "move",
+                                    "description": "The panel's window and picture translate together."
+                                  }
+                                },
+                                "required": [
+                                  "motion"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "motion": {
+                                    "type": "string",
+                                    "const": "reveal",
+                                    "description": "The panel's picture stays pinned and its window grows or shrinks."
+                                  },
+                                  "edge": {
+                                    "description": "A hidden panel's window grows from this edge of its new rectangle; without it, top.",
+                                    "type": "string",
+                                    "enum": [
+                                      "top",
+                                      "bottom",
+                                      "left",
+                                      "right"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "motion"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "boxes": {
+                          "minItems": 1,
+                          "maxItems": 3,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "The panel's left edge, in px from the frame's left."
+                                  },
+                                  "y": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "The panel's top edge, in px from the frame's top."
+                                  },
+                                  "width": {
+                                    "type": "integer",
+                                    "minimum": 32,
+                                    "maximum": 9007199254740991,
+                                    "description": "The panel's width in px."
+                                  },
+                                  "height": {
+                                    "type": "integer",
+                                    "minimum": 32,
+                                    "maximum": 9007199254740991,
+                                    "description": "The panel's height in px."
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y",
+                                  "width",
+                                  "height"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "description": "Each panel's new rectangle in px of the film's frame, or null for a panel still hidden."
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "boxes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "exit": {
+                "description": "One panel leaving after the steps, and what the others do. Square, unlined panels only.",
+                "type": "object",
+                "properties": {
+                  "panel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2,
+                    "description": "The leaving panel, counted from 0."
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Seconds into the segment where it starts to leave, after the last step."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "cut",
+                      "slide",
+                      "shrink"
+                    ],
+                    "description": "cut: gone at once; slide: out of the frame past an edge; shrink: its window closes to its centre."
+                  },
+                  "edge": {
+                    "description": "A slide's way out; without it, left. Only on a slide.",
+                    "type": "string",
+                    "enum": [
+                      "top",
+                      "bottom",
+                      "left",
+                      "right"
+                    ]
+                  },
+                  "others": {
+                    "description": "stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends. Without it, stay.",
+                    "type": "string",
+                    "enum": [
+                      "stay",
+                      "center",
+                      "full"
+                    ]
+                  },
+                  "frames": {
+                    "description": "A slide's, a shrink's or a centre settle's length in frames, 3 to 12; without it, the span's motion.frames, else 5.",
+                    "type": "integer",
+                    "minimum": 3,
+                    "maximum": 12
+                  },
+                  "easing": {
+                    "description": "Without it, the span's motion.easing, else linear_out.",
+                    "type": "string",
+                    "enum": [
+                      "linear_out",
+                      "ease_in_out"
+                    ]
+                  }
+                },
+                "required": [
+                  "panel",
+                  "at",
+                  "kind"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
