@@ -1511,6 +1511,23 @@ Deltas from stock shadcn:
   </DialogContent>
   ```
 
+  `size="full"` covers the whole window on a phone and on a desktop, for a long edit form opened as one popup: `top-0
+  left-0`, full width, `h-dvh`, no translate, no rounded corners, its content stacked at the top of a column that
+  scrolls inside (as `lg`), and a footer pushed to the window's bottom when the content is short
+  (`[&>[data-slot=dialog-footer]]:mt-auto`). On a phone with `viewport-fit=cover` it keeps clear of the notch and the
+  home indicator with transparent borders as wide as the `env(safe-area-inset-*)` insets, so the content's `p-6`, the
+  sticky header and footer and the close button keep their usual offsets inside the safe area.
+
+  ```tsx
+  <DialogContent size="full">
+    <DialogHeader sticky>…</DialogHeader>
+    <FieldGroup>…</FieldGroup>
+    <DialogFooter sticky showCloseButton closeLabel="Cancel">
+      <Button type="submit">Save</Button>
+    </DialogFooter>
+  </DialogContent>
+  ```
+
   `AlertDialogBody` holds a long confirmation (every item a bulk action sends, a result per item with a Retry): with
   a body inside, `AlertDialogContent` caps its height at the viewport's gutter (`max-h-[calc(100dvh-2rem)]`) and
   becomes a column where the header and the footer keep their height (`shrink-0`) and the body takes the rest and

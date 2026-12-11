@@ -35,5 +35,14 @@ says what it is for. Upstream deltas, parity fixture, README (dialog sizes), CHA
 - Release: a minor (a new size, no change for existing callers, no dependent range broken), bumped in this PR.
 
 ## Progress
-- [ ] Phase 1: full size (TDD)
+- [x] Phase 1: full size (TDD) (red first: the 3 new class tests in `tests/ui/dialog.test.tsx` failed (no `full`
+  size); after: `npx vitest run themes/theme-notion tests/repo` 2849 passed (parity fixture regenerated with
+  `UPDATE_FIXTURES=1`, only the new `Dialog[size=full]` entry added; `deploy-workflows` re-run after installing
+  `openssh-client` in the container, 319 passed), `visual/gallery.spec.ts` 184 passed with only the 4 new
+  `Dialog-size-full-.png` baselines written (axe clean); Chromium on the gallery case after the open animation:
+  1280 x 720 and 390 x 844 the dialog's box equals the viewport, radius 0, scroll height 1453 / 1489, the header's top
+  and the footer's bottom equal the dialog's at scroll top and end, the close button 16 px from the top inside the
+  header; with the fields hidden the footer still ends at the window's bottom; with 47 / 34 px insets forced on the
+  borders the header starts at 47, the close button at 63, the footer ends at 810 (844 - 34), held while scrolling;
+  typecheck, lint (ESLint and the language gate) and the theme-notion build passed)
 - [ ] Phase 2: Design System artifact

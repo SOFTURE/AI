@@ -895,6 +895,33 @@ const UI_CASES: readonly GalleryCase[] = [
     ),
   },
   {
+    name: "Dialog[size=full]",
+    component: "Dialog",
+    root: '[data-slot="dialog-content"]',
+    isIsolated: true,
+    render: () => (
+      <Dialog defaultOpen>
+        <DialogContent size="full">
+          <DialogHeader sticky>
+            <DialogTitle>Edit the order</DialogTitle>
+            <DialogDescription>The changes apply once saved.</DialogDescription>
+          </DialogHeader>
+          <FieldGroup>
+            {["Customer", "Company", "Email", "Phone", "Street", "City", "Postcode", "Country", "Tax ID", "Order number", "Delivery date", "Carrier", "Tracking number", "Discount", "Note"].map((label) => (
+              <Field key={label}>
+                <FieldLabel htmlFor={`order-${label}`}>{label}</FieldLabel>
+                <Input id={`order-${label}`} />
+              </Field>
+            ))}
+          </FieldGroup>
+          <DialogFooter sticky showCloseButton closeLabel="Cancel">
+            <Button>Save the order</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    ),
+  },
+  {
     name: "Dialog[header=sticky]",
     component: "Dialog",
     root: '[data-slot="dialog-content"]',
