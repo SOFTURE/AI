@@ -19,7 +19,16 @@ the manual alternative; the policy is unchanged.
   CI on the pull request green.
 
 ## Progress
+- [x] 1 Client entry, test-first (de5abf3; csp-client.test.ts 4 tests red before the module existed, green after; a
+  control test confirmed zod calls `Function` on the first parse without `jitless`)
+- [x] 2 Docs and exports (84fec53; `./csp-client` export, README step and table row, CHANGELOG under Unreleased)
+- [x] 3 Browser evidence: Chromium 158 headless, page served with `script-src 'self'`, esbuild bundle of zod plus a
+  parse: without `CspCompat` the page reports `eval script-src`; with it, none (a deliberate inline script in both
+  pages reports `inline script-src-elem`, proving the listener works)
+- Gates: typecheck, ESLint, language gate, `npm run build` green; security suite and tests/repo 1823 passed
+  (deploy-workflows needed `ssh-keygen` in the container, installed)
 
 ## Decisions (auto)
 - Option 2 (component + README), not a report filter: a filter cannot tell the probe from a real `eval`.
+- Released right away as a patch, 0.2.17 (security fix; dependents pin `^0.2.x`), bumped in this pull request.
 - Separate entry `./csp-client` rather than adding to `./csp`: `./csp` runs in the proxy (no `"use client"`).
