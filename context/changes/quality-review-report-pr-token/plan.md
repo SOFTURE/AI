@@ -19,5 +19,5 @@ language gate.
 
 ## Progress
 
-- [ ] Phase 1: optional pull request token
-- [ ] Implementation review
+- [x] Phase 1: optional pull request token (27429a7; new tests red before, 16 of 16 after; actionlint clean; tests/repo 1012 passed)
+- [x] Implementation review
