@@ -207,6 +207,28 @@ nothing; one render is refreshed at most once per tab session (`sessionStorage`)
 answer (an expired sign-in, a new build) never loops. Screens that hold client state should follow the refreshed
 props unless the user changed them.
 
+A screen the client router keeps (Next's `experimental.staleTimes.dynamic`, e.g. 300 s) shows at once when the user
+comes back to it, but the router asks nothing while the copy is kept. `useKeptScreenRefresh` re-reads such a screen in
+place once its copy is old: mount it inside each screen (the page segment, so every showing mounts it), with the time
+of the screen's own render:
+
+```tsx
+// rendered by each page (server): <KeptScreenRefresh renderedAt={Date.now()} />
+"use client";
+import { useKeptScreenRefresh } from "@softure-ai/pwa/react";
+import { useRouter } from "next/navigation";
+
+export function KeptScreenRefresh({ renderedAt }: { renderedAt: number }) {
+  const router = useRouter();
+  useKeptScreenRefresh({ renderedAt, refresh: () => router.refresh() });
+  return null;
+}
+```
+
+It refreshes a screen shown from a copy `staleAfterMs` old (30 s), now or when the tab is shown again. The age is the
+device's time since the render minus the smallest device-minus-server gap the tab has seen, so a phone whose clock is
+off by minutes does not refresh fresh screens. Offline or hidden it asks nothing; one render is refreshed at most once.
+
 ### Kept files (documents offline)
 
 Same-origin files the page keeps for offline use, e.g. an entry's documents served under `/api/documents/`:
@@ -538,6 +560,10 @@ refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch sc
   `watchKeptPageRefresh({ renderedAt, isDrawnFromKeptPage, refresh, isOnline, now, storage, document, … })`,
   `takeKeptNavigation(performance)` (once per document; `resetKeptNavigationForTest()`) and
   `announceInstalledApp({ isInstalledApp, container })`: every browser dependency is injectable for tests.
+- `useKeptScreenRefresh({ renderedAt, refresh, staleAfterMs })` and its framework-free parts
+  `watchKeptScreenRefresh({ renderedAt, refresh, clock, isOnline, now, document, staleAfterMs })`,
+  `createKeptScreenClock()`, `noteScreenRender(clock, renderedAt, now)` and `getScreenAgeMs(clock, renderedAt, now)`;
+  the hook shares one clock per tab (`resetKeptScreenClockForTest()`).
 - `registerDeviceData({ caches?, indexedDb?, storageKeys? })`: what the device keeps for the signed-in user. `caches`
   are Cache Storage names (deleted whole), `indexedDb` entries `{ database, store? }` (the whole database, or one store
   emptied), `storageKeys` `localStorage` keys. Call it once per owner, at module load of a client file; it returns

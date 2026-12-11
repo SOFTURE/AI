@@ -1,6 +1,6 @@
 // The page side: the new-build update flow (headless, and as a hook), the online state, the install offer, the pull
-// to refresh and the soft refresh it can call, the refresh of a page the installed app opened from its kept copy, and a
-// screen wake lock held while a long task runs.
+// to refresh and the soft refresh it can call, the refresh of a page the installed app opened from its kept copy and
+// of a screen the client router showed from its kept copy, and a screen wake lock held while a long task runs.
 export { isInstalledApp, isIosDevice, isPhoneDevice, type DeviceNavigator, type DeviceWindow } from "./device.js";
 export { pickInstallOffer, type InstallOffer, type InstallOfferFacts } from "./install-offer.js";
 export { getInstallOfferKey, isInstallOfferClosed, rememberInstallOfferClosed, type InstallOfferStorage } from "./install-offer-storage.js";
@@ -27,6 +27,16 @@ export {
   type WatchKeptPageRefreshOptions,
 } from "./kept-page-refresh.js";
 export { useKeptPageRefresh, type KeptPageRefreshOptions } from "./use-kept-page-refresh.js";
+export {
+  createKeptScreenClock,
+  getScreenAgeMs,
+  KEPT_SCREEN_STALE_MS,
+  noteScreenRender,
+  watchKeptScreenRefresh,
+  type KeptScreenClock,
+  type WatchKeptScreenRefreshOptions,
+} from "./kept-screen-refresh.js";
+export { resetKeptScreenClockForTest, useKeptScreenRefresh, type KeptScreenRefreshOptions } from "./use-kept-screen-refresh.js";
 export {
   getPullDistance,
   getPullPhase,

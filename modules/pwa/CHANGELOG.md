@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.9.0
+
+- `useKeptScreenRefresh({ renderedAt, refresh, staleAfterMs })` in `@softure-ai/pwa/react` re-reads a screen in place
+  when the client router showed it from a kept copy older than 30 s (Next's `experimental.staleTimes.dynamic`), with the
+  device's clock skew removed (the smallest device-minus-server gap the tab has seen). Offline or hidden it asks
+  nothing; one render is refreshed at most once. Framework-free: `watchKeptScreenRefresh`, `createKeptScreenClock`,
+  `noteScreenRender`, `getScreenAgeMs`, `KEPT_SCREEN_STALE_MS`.
+  - Migrate: nothing.
+
 ## 0.8.0
 
 - `useScreenWakeLock(isActive)` in `@softure-ai/pwa/react` keeps the screen on while a long task runs (an upload from a
