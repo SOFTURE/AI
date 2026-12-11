@@ -1,7 +1,7 @@
 // Steering single jobs and the upkeep functions: cancel, retry, prune, stats.
 import { err, ok } from "@softure-ai/core";
 import { defineJobHandler } from "@softure-ai/jobs";
-import { cancelJob, claimJobs, completeJob, enqueueJob, extendJobLease, getJob, getQueueStats, pruneJobs, retryJob } from "@softure-ai/jobs/server";
+import { cancelJob, claimJobs, completeJob, enqueueJob, extendJobLease, getJob, getJobs, getQueueStats, MAX_GET_JOBS, pruneJobs, retryJob } from "@softure-ai/jobs/server";
 import { listJobs, runDueJobs } from "@softure-ai/jobs/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -10,6 +10,22 @@ import { createTestJobs, NOW, SECOND_MS, type TestJobs } from "./support.js";
 const DAY_MS = 24 * 60 * 60 * SECOND_MS;
 const failing = { "mail.send": defineJobHandler({ payload: z.object({}), run: () => Promise.resolve(err("app.bounced")) }) };
 const passing = { "ai.reply": defineJobHandler({ payload: z.object({}), run: () => Promise.resolve(ok()) }) };
+
+/** The context with its `select` calls counted, to lock how many queries a read makes. */
+function countSelects(ctx: TestJobs["ctx"]): TestJobs["ctx"] & { readonly selects: () => number } {
+  let selects = 0;
+  const select = ctx.db.select.bind(ctx.db);
+  const db = new Proxy(ctx.db, {
+    get: (target, key, receiver) =>
+      key === "select"
+        ? (...args: Parameters<typeof select>) => {
+            selects += 1;
+            return select(...args);
+          }
+        : (Reflect.get(target, key, receiver) as unknown),
+  });
+  return { ...ctx, db, selects: () => selects };
+}
 
 describe("job administration", () => {
   let test: TestJobs;
@@ -31,6 +47,31 @@ describe("job administration", () => {
     expect(await cancelJob(test.ctx, "999")).toEqual(err("jobs.not_found"));
     expect(await cancelJob(test.ctx, "not-an-id")).toEqual(err("jobs.not_found"));
     expect(await getJob(test.ctx, "99999999999999999999")).toBeNull();
+  });
+
+  it("reads many jobs in one query, by id, leaving out unknown and invalid ids", async () => {
+    const first = await enqueueJob(test.ctx, { queue: "ai.reply", payload: { n: 1 } });
+    const second = await enqueueJob(test.ctx, { queue: "mail.send", payload: { n: 2 } });
+    await enqueueJob(test.ctx, { queue: "ai.reply", payload: { n: 3 } });
+    const counted = countSelects(test.ctx);
+
+    const found = await getJobs(counted, [second.id, first.id, "999", "not-an-id", first.id]);
+
+    expect(counted.selects()).toBe(1);
+    expect([...found.keys()].sort()).toEqual([first.id, second.id].sort());
+    expect(found.get(first.id)).toEqual(await getJob(test.ctx, first.id));
+    expect(found.get(second.id)).toMatchObject({ queue: "mail.send", payload: { n: 2 }, status: "pending" });
+  });
+
+  it("reads no jobs without a query when no id is a job id, and refuses more than the limit", async () => {
+    const counted = countSelects(test.ctx);
+
+    expect((await getJobs(counted, [])).size).toBe(0);
+    expect((await getJobs(counted, ["x", "-1", "99999999999999999999"])).size).toBe(0);
+    expect(counted.selects()).toBe(0);
+    expect(MAX_GET_JOBS).toBe(500);
+    expect((await getJobs(test.ctx, Array.from({ length: MAX_GET_JOBS }, (_, index) => String(index + 1)))).size).toBe(0);
+    await expect(getJobs(test.ctx, Array.from({ length: MAX_GET_JOBS + 1 }, (_, index) => String(index + 1)))).rejects.toThrow("@softure-ai/jobs: getJobs takes at most 500 ids, got 501");
   });
 
   it("runs a failed job again from scratch", async () => {

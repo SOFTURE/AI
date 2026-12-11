@@ -3,7 +3,9 @@
 export {
   cancelJob,
   getJob,
+  getJobs,
   listRecentJobs,
+  MAX_GET_JOBS,
   requestJobCancel,
   retryJob,
   type CancelJobResult,
