@@ -15,7 +15,9 @@ shared-secret signature with `verifySignedRequest`; the sender signs with `signR
 provider's own format with `verifyWebhookSignature`, and their retries are skipped with `recordDeliveryOnce` (§4,
 "Third-party webhooks"). A request to a URL someone else chose goes through `sendGuardedRequest`, which refuses
 private and other non-public targets (§4, "Requests to third-party URLs"); a page behind such a URL is fetched with
-`fetchGuardedPage` and turned into plain text with `htmlToReadableText` (§4, "Fetching a page").
+`fetchGuardedPage` and turned into plain text with `htmlToReadableText` (§4, "Fetching a page"). Every response gets
+the same security headers (frame denial, `nosniff`, a referrer policy, HSTS and a Content Security Policy) from
+`buildSecurityHeaderRoute` (§4, "Security headers").
 
 ## 2. Installation
 
@@ -539,6 +541,38 @@ The fetch sets no time limit of its own: pass `init.signal` (`AbortSignal.timeou
 `requestBytes` of `@softure-ai/core` do. `knownPublicHosts` saves the resolution on Workers only; on Node the lookup
 checks each new connection anyway.
 
+### Security headers
+
+`@softure-ai/security/headers` builds one header set for every response, pure and runtime-free, so it holds on a VPS
+and on Cloudflare Workers alike:
+
+```ts
+// next.config.ts
+import { buildSecurityHeaderRoute } from "@softure-ai/security/headers";
+
+const nextConfig = {
+  // First: a later entry for a narrower path (a page's own stricter policy) wins for that path.
+  headers: () => Promise.resolve([buildSecurityHeaderRoute({ contentSecurityPolicy: { development: process.env.NODE_ENV === "development" } })]),
+};
+```
+
+| Header | Default |
+| --- | --- |
+| `Content-Security-Policy` | `default-src 'self'`; scripts and styles from `'self'` plus inline; images from `'self'`, `data:`, `blob:`, `https:`; fonts `'self' data:`; `connect-src`/`frame-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+| `Strict-Transport-Security` | `max-age=63072000` (browsers ignore it over plain HTTP) |
+
+Options: `contentSecurityPolicy` (`false`, or extra sources per directive: `scriptSrc`, `styleSrc`, `imgSrc`,
+`fontSrc`, `connectSrc`, `frameSrc`, and `development: true` for `'unsafe-eval'` under `next dev`),
+`strictTransportSecurity` (`false`, or `maxAgeSeconds`, `includeSubDomains`, `preload`), `framing`
+(`"deny"` or `"sameorigin"`), `referrerPolicy`, `permissionsPolicy`. A source holding `;`, `,` or whitespace throws.
+There is no `form-action`: Chrome checks it against the redirect after a form post, which would break an OAuth consent
+that sends the browser on to the client. Inline scripts stay allowed because a framework's hydration data and a theme
+script are inline; an app that wants nonces passes `contentSecurityPolicy: false` and sets its own policy.
+
 ## 5. Migrations and tables
 
 Schema `security`, two migrations:
@@ -626,6 +660,10 @@ its own cron.
   that must go through one needs its own client.
 - On Cloudflare Workers the guarded requests check the resolved addresses before the request, not inside the socket
   (no DNS pinning; see "Requests to third-party URLs").
+- `htmlToReadableText` parses with `node-html-parser`, whose `css-select` 5 still asks for `css-what` 6, which has
+  open advisories fixed only in `css-what` 8.1. The selectors it runs are the package's own constants, never input,
+  so it is not reachable here, but `npm audit` reports it in the app. Until `node-html-parser` moves, the app adds the
+  same scoped override as this repository: `"overrides": { "css-select": { "css-what": "^8.1.0" } }`.
 - `htmlToReadableText` reads the HTML as served; a page that renders its content with JavaScript has little text
   beyond its title and description.
 
