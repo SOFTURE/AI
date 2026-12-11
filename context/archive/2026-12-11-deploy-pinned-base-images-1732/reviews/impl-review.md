@@ -22,5 +22,8 @@ Reviewed the branch against plan.md (master 95043b2).
   README's container recipe.
 - Gates: `vitest tools/deploy tests/repo` 2293 passed, 99 skipped; typecheck, ESLint and the language gate clean
   (pre-commit).
+- Follow-up found by the pull request's deploy e2e: `e2e/start-server.sh` tagged mirror copies onto the compose
+  file's Docker Hub images, and Docker refuses a tag with a digest; a pinned image is now pulled from Docker Hub
+  itself, the digest proving it is the pinned one.
 
 Verdict: approved.
