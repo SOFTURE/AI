@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **Pinned base and database images** (#1732). The files `init` writes no longer build or run floating major tags: the
+  `Dockerfile`'s `ARG NODE_IMAGE`, the worker Dockerfile's builder and `WORKER_BASE_IMAGE`, the compose file's
+  `postgres` and `deploy.sh`'s helper image name an exact version with the digest of its index
+  (`node:22.24.0-alpine@sha256:…`, `postgres:16.16@sha256:…`), so a release cannot pull an untested upstream image
+  into the containers that hold the app's secrets. The pins (`IMAGE_PINS`, Postgres 13 to 18) are refreshed before
+  each release (`npm run image-pins -w @softure-ai/deploy`), so the package bump carries a reviewed image bump.
+  - Migrate: optional. Regenerate the files (`softure-deploy init --force` for each, or take the pinned lines from the
+    new version's output) and add Dependabot's `docker-compose` entry ([README](README.md#pinned-base-images)).
+
 ## 0.7.13
 
 - **The helper image builds for every Postgres major again** (#1673). On a host without Node, `deploy.sh` built

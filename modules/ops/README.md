@@ -264,6 +264,9 @@ process.exitCode = await runMigrateCli({ config, argv: process.argv.slice(2) });
 ```
 
 **2. The image** (`next.config.ts` has `output: "standalone"` and `serverExternalPackages: ["@softure-ai/db", "pg"]`):
+In production, name the base image by version and digest (`node:22.x.y-alpine@sha256:…`) instead of the floating tag
+below: `softure-deploy init` writes the pins of `@softure-ai/deploy` and refreshes them with each release
+([Pinned base images](../../tools/deploy/README.md#pinned-base-images)).
 
 ```dockerfile
 FROM node:22-alpine AS builder
