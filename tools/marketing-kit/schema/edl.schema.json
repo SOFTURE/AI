@@ -1391,6 +1391,13 @@
                 "type": "number",
                 "minimum": -4,
                 "maximum": 4
+              },
+              "fit": {
+                "description": "A keyword or a place_card only, in place of size: width sets its text on one line across its room (the panel's width with panel, else the safe zone's), the type size worked out from the text; refused when the text is too long to read that way.",
+                "type": "string",
+                "enum": [
+                  "width"
+                ]
               }
             },
             "additionalProperties": false
@@ -1433,6 +1440,12 @@
           "captions_yield": {
             "description": "true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in or a shrink.",
             "type": "boolean"
+          },
+          "panel": {
+            "description": "A keyword, lower_third, list, place_card, counter or note only: the panel it sits on, counted from 0, in the panels segment it starts in; its position, side and center read inside that panel's rectangle. The panel must show and hold still while it does.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
           }
         },
         "required": [
