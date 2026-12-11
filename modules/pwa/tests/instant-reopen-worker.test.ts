@@ -24,6 +24,13 @@ function opening(path: string, cache: RequestCache = "default"): Request {
   return request;
 }
 
+/** A navigation that a document started (Next.js' hard navigation, a plain link), with that document as its referrer. */
+function navigationFrom(path: string, referrer: string): Request {
+  const request = opening(path);
+  Object.defineProperty(request, "referrer", { value: referrer });
+  return request;
+}
+
 function silence(): Promise<Response> {
   return new Promise(() => undefined);
 }
@@ -87,6 +94,42 @@ describe("the installed app opened at once from its kept page (openInstalledAppF
     scope.route("/today", answer("<p>fresh</p>"));
 
     expect(await readBody(scope.dispatchFetch(opening("/today", cache)).response)).toBe("<p>fresh</p>");
+  });
+
+  it("asks the network first for a navigation an open page of the app started, so a new build replaces the kept one", async () => {
+    const scope = startWorker(INSTANT);
+    await keepAndInstall(scope, "<p>old build</p>");
+    scope.route("/today", answer("<p>new build</p>"));
+
+    const response = await scope.dispatchFetch(navigationFrom("/today", `${ORIGIN}/today`)).response;
+
+    expect(await response?.text()).toBe("<p>new build</p>");
+    expect(response?.headers.get("server-timing")).toBeNull();
+  });
+
+  it("falls back to the kept page, unmarked, when the network stays silent for a navigation from an open page", async () => {
+    const scope = startWorker(INSTANT);
+    await keepAndInstall(scope);
+    scope.route("/today", silence);
+
+    const response = await scope.dispatchFetch(navigationFrom("/today", `${ORIGIN}/stays`)).response;
+
+    expect(await response?.text()).toBe("<p>kept</p>");
+    expect(response?.headers.get("server-timing")).toBeNull();
+  });
+
+  it.each([
+    ["no referrer (the home-screen icon, a notification)", ""],
+    ["a link from another site", "https://mail.example.com/inbox"],
+  ])("still opens at once from the kept page with %s", async (_label, referrer) => {
+    const scope = startWorker(INSTANT);
+    await keepAndInstall(scope);
+    scope.route("/today", silence);
+
+    const response = await scope.dispatchFetch(navigationFrom("/today", referrer)).response;
+
+    expect(await response?.text()).toBe("<p>kept</p>");
+    expect(response?.headers.get("server-timing")).toBe(KEPT_PAGE_TIMING);
   });
 
   it("keeps the network first in a browser tab, which never said it runs installed", async () => {
