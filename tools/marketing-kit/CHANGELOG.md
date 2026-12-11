@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.63.0
+
+- **Overlays on a panel, and one line across the room.** An overlay's `panel` (keyword, lower third, list, place card,
+  counter, note) is placed inside that panel's rectangle of the panels segment it starts in, its position, side and
+  centre read there, its type sized by the film's frame; refused when the panel is hidden, moves or leaves while it
+  shows, or the overlay leaves the segment (`findOverlayPanelBox`). `style.fit: "width"` sets a keyword's or a place
+  card's text on one line across its room (the panel's, else the safe zone's), the type size from the text
+  (`getFittedFontSize`). Off unless set: every other overlay is placed exactly as before.
+
 ## 0.62.0
 
 - **Panels that move.** A panels span takes timed `steps` (to a named `layout` or to `boxes`, 3 to 12 frames each,

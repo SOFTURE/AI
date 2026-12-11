@@ -846,6 +846,14 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   entering by a move, a window that leaves its picture, the last panel leaving, `full` with more than one panel left,
   and `radius` or `border` with motion (square, unlined panels only for now). A 30 s 1080x1920 piece with six steps and
   an exit took 17 s and 400 MB at peak against 9 s and 350 MB for still panels (veryfast, two threads).
+- **Overlays on a panel, one line across the room:** an overlay's `panel` (a keyword, lower third, list, place card,
+  counter or note) sits in that panel's rectangle of the panels segment it starts in: the rectangle is its room (its
+  `position`, `side` and `style.center` read inside it, the platform safe zone and the caption band cut to it), its
+  type still sized by the film's frame (`findOverlayPanelBox`). The panel must show and hold still from the overlay's
+  start to its end, inside the segment. `style.fit: "width"` (a keyword or a place card, in place of `size`) sets the
+  text on one line across its room, the type size worked out from the text (`getFittedFontSize`, at most 1.5 times
+  the kind's `l`, refused below 0.75 times its `s`). Both are off unless set; the draft and the render draw the
+  resolved overlay alike.
 - **Smooth cuts on handheld footage:** three options for cuts that do not jump, all off by default.
   - `edit.zoomEaseFrames` (0-15, 3-5 reads naturally) eases a `zoom` cut into its scale over that many frames, from
     the scale on screen before the cut (in and back out), in the render (a `power1.out` tween) and the draft alike.

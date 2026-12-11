@@ -31,6 +31,7 @@ import { normalizeWord } from "./words.js";
 import { NOTE_FIRST_WORD_LEAD, NOTE_TICK_DELAY, OVERLAY_TYPING_DELAY, getListItemStarts, getTypingStep } from "./overlay-motion.js";
 import { CORNER_RADIUS_PX, STYLE_PADDING_SCALES, type BrandStyle, type CornerRadius } from "./brand-style.js";
 import { measureHandText } from "./hand-font.js";
+import { getPanelsMotion, toSegmentFrame, type PanelWindow } from "./panel-motion.js";
 
 /**
  * An EDL's overlays resolved for the render and the draft (issue #1200): each one's film time (from its word through
@@ -476,6 +477,26 @@ export function wrapOverlayText(text: string, fontSize: number, width: number): 
   return lines;
 }
 
+/** The largest a fitted overlay's type gets (`style.fit`), in its kind's `l` sizes: a short word stays a title, not a wall. */
+export const OVERLAY_FIT_MAX_SCALE = 1.5;
+/** The smallest a fitted overlay's type gets, in its kind's `s` sizes: below it the text is too long for one line. */
+export const OVERLAY_FIT_MIN_SCALE = 0.75;
+
+/**
+ * The type size that sets `text` on one line across `room` px, its card's padding inside (`style.fit` width), at most
+ * the kind's `l` by `OVERLAY_FIT_MAX_SCALE`; null when it would be smaller than its `s` by `OVERLAY_FIT_MIN_SCALE`.
+ */
+export function getFittedFontSize(input: { kind: "keyword" | "place_card"; text: string; room: number; padScale: number; typeScale: number }): number | null {
+  const sizes = OVERLAY_FONT_SIZES[input.kind];
+  const largest = Math.round(sizes.l * OVERLAY_FIT_MAX_SCALE * input.typeScale);
+  const smallest = Math.round(sizes.s * OVERLAY_FIT_MIN_SCALE * input.typeScale);
+  const perPx = [...input.text].length * OVERLAY_CHAR_EM + 2 * OVERLAY_PADDING_EM.x * input.padScale;
+  let size = Math.min(largest, Math.floor(input.room / perPx));
+  // The rounding of the padding and the width may push the first guess a px over: step down until it fits.
+  while (size >= smallest && estimateTextWidth(input.text, size) + 2 * getOverlayPadding({ fontSize: size, padScale: input.padScale }).x > input.room) size--;
+  return size >= smallest ? size : null;
+}
+
 /** The decimals a number is written with: 0, 1 or 2. */
 function countDecimals(number: number): number {
   if (Number.isInteger(number)) return 0;
@@ -821,7 +842,8 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
     const base = { index, start, end, segment, ...(overlay.captions_yield === true ? { captionsYield: true as const } : {}) };
     // An overlay the captions give way to is placed as if there were none: they are hidden while it shows.
     const band = overlay.captions_yield === true ? null : getCaptionBand(input, base);
-    const placed = placeOverlay(overlay, base, { zone, frame, band, padScale: STYLE_PADDING_SCALES[input.style?.padding ?? "m"] });
+    const place = { zone, frame, band, padScale: STYLE_PADDING_SCALES[input.style?.padding ?? "m"], typeScale: frame.width / 1080 };
+    const placed = overlay.panel === undefined ? placeOverlay(overlay, base, place) : placeOnPanel(overlay, base, { place, edl, segmentStart, panel: overlay.panel });
     if (!placed.ok) {
       problems.push(`${at}: ${placed.error}`);
       return;
@@ -993,6 +1015,11 @@ interface Placement {
   band: { top: number; bottom: number } | null;
   /** Every card's padding scale (`STYLE_PADDING_SCALES` of the brand's `padding`). */
   padScale: number;
+  /**
+   * The type's scale: the film's frame width / 1080. A panel's overlay is placed in the panel's rectangle as its
+   * `frame`, its type still sized by the film's frame.
+   */
+  typeScale: number;
 }
 
 type Placed = { ok: true; overlay: ResolvedOverlay } | { ok: false; error: string };
@@ -1130,6 +1157,76 @@ function placeShrink(overlay: EdlOverlay, base: OverlayBase, frame: { width: num
   };
 }
 
+/**
+ * The rectangle of panel `panel` an overlay sits on (`EdlOverlay.panel`), in px of the film's frame: the segment it
+ * starts in must be a panels span, and the panel must show and hold still (no step or exit moves it) from the overlay's
+ * start to its end, which stays inside the segment.
+ */
+export function findOverlayPanelBox(input: { edl: Edl; segment: number; segmentStart: number; start: number; end: number; panel: number; frame: { width: number; height: number } }): { ok: true; box: OverlayBox } | { ok: false; error: string } {
+  const segment = input.edl.segments[input.segment];
+  const id = segment?.id ?? "";
+  const panels = segment?.panels;
+  if (segment === undefined || panels === undefined) return { ok: false, error: `segment "${id}" it starts in has no panels; leave panel out, or start it in a panels segment` };
+  const count = panels.panels.length;
+  if (input.panel >= count) return { ok: false, error: `segment "${id}" has ${count} panel${count === 1 ? "" : "s"} (0 to ${count - 1}), not panel ${input.panel}` };
+  const segmentEnd = r3(input.segmentStart + segment.end - segment.start);
+  if (input.end > segmentEnd + 0.001) return { ok: false, error: `a panel's overlay stays inside its segment "${id}" (${input.segmentStart}-${segmentEnd} s); it ends at ${input.end} s` };
+  const motion = getPanelsMotion(panels, input.frame);
+  const poseAt = (frame: number): PanelWindow | null => {
+    const poses = motion.frames[Math.min(frame, motion.frames.length - 1)];
+    return poses?.[input.panel]?.window ?? null;
+  };
+  const first = toSegmentFrame(input.start - input.segmentStart);
+  const last = Math.max(first, toSegmentFrame(input.end - input.segmentStart) - 1);
+  const window = poseAt(first);
+  if (window === null) return { ok: false, error: `panel ${input.panel} of segment "${id}" is hidden at ${input.start} s; start it once a step shows the panel` };
+  for (let frame = first + 1; frame <= last; frame++) {
+    const other = poseAt(frame);
+    if (other === null || other.x0 !== window.x0 || other.y0 !== window.y0 || other.x1 !== window.x1 || other.y1 !== window.y1) {
+      const at = r3(input.segmentStart + frame / FOOTAGE_FPS);
+      return { ok: false, error: `panel ${input.panel} of segment "${id}" moves or leaves at ${at} s, while it shows; start it after the step or end it before` };
+    }
+  }
+  return { ok: true, box: { left: window.x0, top: window.y0, width: window.x1 - window.x0, height: window.y1 - window.y0 } };
+}
+
+/**
+ * An overlay placed on a panel: the panel's rectangle is its room (the frame it is placed in, the platform safe zone and
+ * the caption band cut to it), its type still sized by the film's frame, then moved into the film's frame.
+ */
+function placeOnPanel(overlay: EdlOverlay, base: OverlayBase, input: { place: Placement; edl: Edl; segmentStart: number; panel: number }): Placed {
+  const { place } = input;
+  const found = findOverlayPanelBox({ edl: input.edl, segment: base.segment, segmentStart: input.segmentStart, start: base.start, end: base.end, panel: input.panel, frame: place.frame });
+  if (!found.ok) return found;
+  const { box } = found;
+  const { zone, frame, band } = place;
+  const inPanel: Placement = {
+    ...place,
+    frame: { width: box.width, height: box.height },
+    zone: {
+      top: Math.max(0, zone.top - box.top),
+      bottom: Math.max(0, zone.bottom - (frame.height - box.top - box.height)),
+      left: Math.max(0, zone.left - box.left),
+      right: Math.max(0, zone.right - (frame.width - box.left - box.width)),
+    },
+    band: band === null ? null : { top: band.top - box.top, bottom: band.bottom - box.top },
+  };
+  const placed = placeOverlay(overlay, base, inPanel);
+  return placed.ok ? { ok: true, overlay: shiftOverlay(placed.overlay, box.left, box.top) } : { ok: false, error: `${placed.error} (on panel ${input.panel}, ${box.width} x ${box.height} px)` };
+}
+
+/** A drawn card's overlay moved by `dx`, `dy` px, every part of it (its box, a list's chips and their axis). */
+function shiftOverlay(overlay: ResolvedOverlay, dx: number, dy: number): ResolvedOverlay {
+  // Only the kinds that sit on a panel reach here (OVERLAY_PANEL_KINDS), and each has a box.
+  if (!("box" in overlay)) return overlay;
+  const moved = { ...overlay, box: shiftBox(overlay.box, dx, dy) } as ResolvedOverlay;
+  if (moved.kind === "list" && moved.chips !== undefined) {
+    moved.chips = moved.chips.map((chip) => shiftBox(chip, dx, dy));
+    if (moved.chipAxis !== undefined) moved.chipAxis += dx;
+  }
+  return moved;
+}
+
 function placeOverlay(overlay: EdlOverlay, base: OverlayBase, place: Placement): Placed {
   const placed = placeOverlayAtItsPlace(overlay, base, place);
   const center = overlay.style?.center;
@@ -1159,14 +1256,7 @@ export function moveOverlayTo(overlay: ResolvedOverlay, center: OverlayPoint, pl
   if (isOnCaptions(place, top, top + card.height)) {
     return { ok: false, error: `its card centred on (${center.x}, ${center.y}) would sit on the captions (rows ${top}-${top + card.height} px, captions ${place.band?.top ?? 0}-${place.band?.bottom ?? 0} px); move it above or below them, or set captions_yield` };
   }
-  const dx = left - card.left;
-  const dy = top - card.top;
-  const moved = { ...overlay, box: shiftBox(overlay.box, dx, dy) } as ResolvedOverlay;
-  if (moved.kind === "list" && moved.chips !== undefined) {
-    moved.chips = moved.chips.map((chip) => shiftBox(chip, dx, dy));
-    if (moved.chipAxis !== undefined) moved.chipAxis += dx;
-  }
-  return { ok: true, overlay: moved };
+  return { ok: true, overlay: shiftOverlay(overlay, left - card.left, top - card.top) };
 }
 
 /** `value` kept from `lowest` to `highest`; `lowest` when the room is too small. */
@@ -1241,7 +1331,7 @@ export function getNoteTextBox(note: Pick<Extract<ResolvedOverlay, { kind: "note
  */
 function placeNote(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const noteStyle = overlay.style?.note_style ?? "card";
   const size = overlay.style?.size ?? "m";
   const fontSize = Math.round((noteStyle === "strip" ? NOTE_STRIP_FONT_SIZES : OVERLAY_FONT_SIZES.note)[size] * scale);
@@ -1317,7 +1407,7 @@ export function timeNote(note: Extract<ResolvedOverlay, { kind: "note" }>, words
 /** An end word: one big handwritten line at the top of the room, no card, shrunk to fit the width or refused. */
 function placeEndWord(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const margin = Math.round(OVERLAY_MARGIN * scale);
   const text = (overlay.text ?? "").replace(/\s+/g, " ").trim();
   const own = Math.round(OVERLAY_FONT_SIZES.end_word[overlay.style?.size ?? "m"] * scale);
@@ -1347,7 +1437,7 @@ function placeEndWord(overlay: EdlOverlay, drawn: Drawn, place: Placement): Plac
 /** An arrow's tail and point, or a highlight's rectangle. */
 function placeMark(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const anchor = overlay.anchor as NonNullable<EdlOverlay["anchor"]>;
   if (overlay.kind === "arrow") {
     const to = { x: anchor.x, y: anchor.y };
@@ -1373,7 +1463,7 @@ function placeMark(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed 
 /** A keyword, a lower third or a list: a card on one side, its box the whole width it may take. */
 function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" | "list" }, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const align = overlay.kind === "keyword" ? overlay.style?.align : undefined;
   // A keyword's align left or right is its side; center puts its card in the middle (`isCentred`).
   const side = align === "left" || align === "right" ? align : (overlay.style?.side ?? (overlay.kind === "keyword" ? "right" : "left"));
@@ -1381,7 +1471,9 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
   const margin = Math.round(OVERLAY_MARGIN * scale);
   const room = frame.width - zone.left - zone.right - 2 * margin;
   if (overlay.kind === "keyword" && overlay.style?.position === "side") return placeSideKeyword({ ...overlay, kind: "keyword" }, drawn, { place, side, fontSize: ownFontSize, room, margin });
-  const fontSize = ownFontSize;
+  const fitted = overlay.kind === "keyword" && overlay.style?.fit === "width" ? getFittedFontSize({ kind: "keyword", text: overlay.text ?? "", room, padScale: place.padScale, typeScale: place.typeScale }) : undefined;
+  if (fitted === null) return { ok: false, error: `the keyword is too long for one readable line across its room (${room} px); shorten it or leave fit out` };
+  const fontSize = fitted ?? ownFontSize;
   const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
   const isChecklist = overlay.kind === "list" && overlay.style?.list_layout === "checklist";
   const chips = overlay.kind === "list" && !isChecklist ? measureCentred({
@@ -1442,7 +1534,7 @@ function placeSideText(overlay: EdlOverlay & { kind: "keyword" | "lower_third" |
 /** A keyword at the `side` (`fitSideKeyword`): a column on its side at the text region's middle row. */
 function placeSideKeyword(overlay: EdlOverlay & { kind: "keyword" }, drawn: Drawn, input: { place: Placement; side: OverlaySide; fontSize: number; room: number; margin: number }): Placed {
   const { place, side, room, margin } = input;
-  const minFontSize = Math.round(OVERLAY_FONT_SIZES.keyword.s * (place.frame.width / 1080) * SIDE_KEYWORD_MIN_SCALE);
+  const minFontSize = Math.round(OVERLAY_FONT_SIZES.keyword.s * place.typeScale * SIDE_KEYWORD_MIN_SCALE);
   const fitted = fitSideKeyword({ text: overlay.text ?? "", fontSize: input.fontSize, minFontSize: Math.min(minFontSize, input.fontSize), room, padScale: place.padScale });
   if (!fitted.ok) return fitted;
   const { fontSize, width } = fitted;
@@ -1842,10 +1934,13 @@ function measureDateStamp(overlay: EdlOverlay, metrics: CardMetrics): CardResult
 /** A hook title, a search bar, a place card, a counter or a date stamp: a card sized to its estimated content. */
 function placeCard(overlay: EdlOverlay & { kind: CardKind }, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const margin = Math.round(OVERLAY_MARGIN * scale);
   const outer = frame.width - zone.left - zone.right - 2 * margin;
-  const fontSize = Math.round(OVERLAY_FONT_SIZES[overlay.kind][overlay.style?.size ?? "m"] * scale);
+  const isFitted = overlay.kind === "place_card" && overlay.style?.fit === "width";
+  const fitted = isFitted ? getFittedFontSize({ kind: "place_card", text: overlay.text ?? "", room: outer, padScale: place.padScale, typeScale: scale }) : undefined;
+  if (fitted === null) return { ok: false, error: `the place card's title is too long for one readable line across its room (${outer} px); shorten it or leave fit out` };
+  const fontSize = fitted ?? Math.round(OVERLAY_FONT_SIZES[overlay.kind][overlay.style?.size ?? "m"] * scale);
   const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
   const measure = (room: number, isCentred = false): CardResult => {
     const metrics = { fontSize, pad, room: room - 2 * pad.x, label: overlay.kind.replace("_", " "), scale };
@@ -1858,8 +1953,9 @@ function placeCard(overlay: EdlOverlay & { kind: CardKind }, drawn: Drawn, place
           : measureDateStamp(overlay, metrics);
   };
   // A date stamp sits on its side of the whole zone; every other card on the frame's axis.
+  // A fitted title is one line across the whole room: never measured again in the narrower centred span.
   const measured =
-    overlay.kind === "date_stamp"
+    overlay.kind === "date_stamp" || isFitted
       ? measure(outer)
       : measureCentred({
           whole: outer,
@@ -2119,7 +2215,7 @@ export function getStickerIconPolygons(sticker: Pick<Extract<ResolvedOverlay, { 
 /** A sticker: its round badge centred on its anchor, inside the platform safe zone and off the captions. */
 function placeSticker(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
   const anchor = overlay.anchor as NonNullable<EdlOverlay["anchor"]>;
-  const size = Math.round(STICKER_SIZES[overlay.style?.size ?? "m"] * (place.frame.width / 1080));
+  const size = Math.round(STICKER_SIZES[overlay.style?.size ?? "m"] * place.typeScale);
   const box = { left: Math.round(anchor.x - size / 2), top: Math.round(anchor.y - size / 2), width: size, height: size };
   const corner = { x: box.left + size, y: box.top + size };
   if (!isInsideZone(place, { x: box.left, y: box.top }) || !isInsideZone(place, corner)) {
@@ -2163,7 +2259,7 @@ export function getProgressParts(progress: Pick<Extract<ResolvedOverlay, { kind:
 /** A progress mark: a small card in a corner of the room above (or below) the captions, on its side (right by default). */
 function placeProgress(overlay: EdlOverlay, drawn: Drawn, place: Placement): Placed {
   const { zone, frame } = place;
-  const scale = frame.width / 1080;
+  const scale = place.typeScale;
   const fontSize = Math.round(OVERLAY_FONT_SIZES.progress[overlay.style?.size ?? "m"] * scale);
   const pad = getOverlayPadding({ fontSize, padScale: place.padScale });
   const value = overlay.value as number;

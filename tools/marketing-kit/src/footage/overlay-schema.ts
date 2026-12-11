@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CORNER_RADII, type CornerRadius } from "./brand-style.js";
+import { MAX_PANELS } from "./panels.js";
 import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 
 /**
@@ -150,6 +151,23 @@ export const OVERLAY_SHRINK_FILLS = ["black", "blur", "brand"] as const;
 
 export type OverlayShrinkFill = (typeof OVERLAY_SHRINK_FILLS)[number];
 
+/**
+ * How a text overlay's size follows its room (`style.fit`): `width` sets one line across the room it sits in (a panel's
+ * width with `panel`, else the safe zone's), its type size worked out from the text; a keyword or a place card only.
+ */
+export const OVERLAY_FITS = ["width"] as const;
+
+export type OverlayFit = (typeof OVERLAY_FITS)[number];
+
+/** The kinds that take `style.fit`: one line of text across the room. */
+export const OVERLAY_FIT_KINDS: readonly OverlayKind[] = ["keyword", "place_card"];
+
+/**
+ * The kinds that may sit on a panel (`EdlOverlay.panel`): the text cards placed in a room (keyword, lower third, list,
+ * place card, counter, note). The others sit on an anchor, the frame's top band or the whole picture.
+ */
+export const OVERLAY_PANEL_KINDS: readonly OverlayKind[] = ["keyword", "lower_third", "list", "place_card", "counter", "note"];
+
 /** The most a punch-in's picture is turned at its peak, in degrees either way (`style.tilt`). */
 export const MAX_PUNCH_IN_TILT = 4;
 /** The largest `total` of a progress mark, and the least. */
@@ -283,6 +301,8 @@ export interface EdlOverlayStyle {
   tilt?: number;
   /** What shows round a shrink's window (`black` without it). */
   fill?: OverlayShrinkFill;
+  /** A keyword's or a place card's size from its room (`OVERLAY_FITS`); absent: its `size`. */
+  fit?: OverlayFit;
 }
 
 export interface EdlOverlay {
@@ -333,6 +353,12 @@ export interface EdlOverlay {
    * start to its end (every kind but a `punch_in`).
    */
   captions_yield?: boolean;
+  /**
+   * The panel it sits on, counted from 0 (`OVERLAY_PANEL_KINDS`): it is placed in that panel's rectangle of the segment
+   * it starts in (its position, side and centre read in the rectangle), which must show and hold still while it does;
+   * absent: the frame.
+   */
+  panel?: number;
 }
 
 type FieldRule = "required" | "optional" | "none";
@@ -521,6 +547,11 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
       if (style.side !== undefined) issue(["style", "align"], "give a keyword align or side, not both");
     } else if (!OVERLAY_ALIGNED_KINDS.includes(kind)) issue(["style", "align"], "only a hook_title, a place_card or a keyword takes align; leave it out");
     else if (!(OVERLAY_ALIGNS as readonly string[]).includes(style.align)) issue(["style", "align"], `${article(kind)} aligns its lines ${OVERLAY_ALIGNS.join(" or ")}`);
+  }
+  if (style.fit !== undefined) {
+    if (!OVERLAY_FIT_KINDS.includes(kind)) issue(["style", "fit"], "only a keyword or a place_card fits its room; leave fit out");
+    else if (style.size !== undefined) issue(["style", "fit"], "give size or fit, not both: fit sets the size");
+    else if (style.position === "side") issue(["style", "fit"], "a keyword at the side wraps in a narrow column; leave fit out or use another position");
   }
   if (style.position === "side" && style.align === "center") issue(["style", "align"], "a keyword at the side sits on its side (left or right); leave align center out");
   if (style.subtitle_size !== undefined && kind !== "place_card") issue(["style", "subtitle_size"], "only a place_card has a subtitle; leave subtitle_size out");
@@ -722,6 +753,10 @@ export const overlaySchema = z
           .max(MAX_PUNCH_IN_TILT)
           .optional()
           .describe(`A punch_in: the picture's turn at the zoom's peak in degrees (-${MAX_PUNCH_IN_TILT} to ${MAX_PUNCH_IN_TILT}, positive clockwise), eased in and out with the zoom; lowered to what the zoom covers so no edge shows. A shrink: its window's turn about its middle.`),
+        fit: z
+          .enum(OVERLAY_FITS)
+          .optional()
+          .describe("A keyword or a place_card only, in place of size: width sets its text on one line across its room (the panel's width with panel, else the safe zone's), the type size worked out from the text; refused when the text is too long to read that way."),
       })
       .optional()
       .describe("The overlay's look: size, side, position, entrance, typing speed and colours; fonts are the brand's."),
@@ -730,11 +765,21 @@ export const overlaySchema = z
       .boolean()
       .optional()
       .describe("true: the captions give way while it shows: it may sit on the caption rows, and the captions are hidden from its start to its end. Not on a punch_in or a shrink."),
+    panel: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_PANELS - 1)
+      .optional()
+      .describe(
+        "A keyword, lower_third, list, place_card, counter or note only: the panel it sits on, counted from 0, in the panels segment it starts in; its position, side and center read inside that panel's rectangle. The panel must show and hold still while it does.",
+      ),
   })
   .superRefine((overlay, context) => {
     const issue = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });
     if (overlay.captions_yield !== undefined && overlay.kind === "punch_in") issue(["captions_yield"], "a punch_in draws nothing on the captions; leave captions_yield out");
     if (overlay.captions_yield !== undefined && overlay.kind === "shrink") issue(["captions_yield"], "a shrink takes its captions into its window; leave captions_yield out");
+    if (overlay.panel !== undefined && !OVERLAY_PANEL_KINDS.includes(overlay.kind)) issue(["panel"], `${article(overlay.kind)} does not sit on a panel; leave panel out (${OVERLAY_PANEL_KINDS.join(", ")} do)`);
     checkOverlayFields(overlay, issue);
     checkOverlayStyle(overlay, issue);
   });
