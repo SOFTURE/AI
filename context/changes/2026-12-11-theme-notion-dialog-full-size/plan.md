@@ -1,0 +1,39 @@
+---
+change_id: theme-notion-dialog-full-size
+---
+
+# Plan: theme-notion-dialog-full-size
+
+## Approach
+In `src/ui/dialog.tsx`, `DialogContent` `size` gains `"full"`:
+`top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none
+sm:max-w-none` plus transparent borders as wide as the safe-area insets
+(`border-t-[length:env(safe-area-inset-top)]` and the other three sides, `border-transparent`) and
+`[&>[data-slot=dialog-footer]]:mt-auto` so a footer sits at the window's bottom when the content is short. A comment
+says what it is for. Upstream deltas, parity fixture, README (dialog sizes), CHANGELOG and the version (minor).
+
+## Phases
+### Phase 1: full size (TDD)
+- Tests first (red): `tests/ui/dialog.test.tsx` asserts `size="full"`'s classes (position, full width and `h-dvh`,
+  no translate, no rounding, no `sm:max-w-lg` or phone gutter, the column that scrolls, the safe-area borders, the
+  footer's `mt-auto`), and that the sticky header and footer keep their classes inside it. Gallery case
+  `Dialog[size=full]` with a sticky header, fifteen fields and a sticky footer.
+- Code, deltas, parity fixture (`UPDATE_FIXTURES=1`), gallery baselines, README, CHANGELOG, version 0.61.0.
+- Evidence: in Chromium at 1280 x 720 and 390 x 844, the dialog's box equals the viewport, it scrolls, the header's top
+  equals the dialog's at scroll top and end, the footer's bottom equals the dialog's at both, the close button sits
+  inside the header.
+- Done when: `npx vitest run themes/theme-notion` passes, the gallery spec passes, typecheck, lint and build pass.
+
+### Phase 2: Design System artifact
+- Patch `DialogContent` in the artifact's `bundle.js` with the `full` class string, add missing rules to `bundle.css`,
+  `full` in `index.d.ts`, describe it on the Dialog card, publish, render-check.
+
+## Decisions (auto)
+- A column layout (as `lg`) instead of the issue's `content-start` grid: the footer can sit at the window's bottom
+  with short content, and the close button's column path is already tested.
+- Safe area through transparent borders, not padding: the sticky offsets and the close button stay untouched.
+- Release: a minor (a new size, no change for existing callers, no dependent range broken), bumped in this PR.
+
+## Progress
+- [ ] Phase 1: full size (TDD)
+- [ ] Phase 2: Design System artifact
