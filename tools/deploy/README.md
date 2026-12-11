@@ -1791,6 +1791,29 @@ try {
 - `restore()` puts `PATH` back and removes the fake's folder. The fake reads stdin to its end, so give the command
   under test a stdin that ends (`input: ""`, or `/dev/null`). It is a bash script: POSIX systems only.
 
+## Pinned actions in the app's workflows
+
+SOFTURE's reusable workflows, composite actions and the templates `init` writes call every third-party action at a full
+commit SHA with its release in a comment (`actions/checkout@<sha> # v7.0.1`, issue #1727), so pinning SOFTURE to a
+commit pins everything that runs in the app's deploy jobs. `findUnpinnedActions` from `@softure-ai/deploy/testing`
+checks the app's own files the same way: it lists every `uses:` of a remote action or reusable workflow whose ref is
+not a 40-character SHA, with its line. Local actions (`./...`), `docker://` images and `{{…}}` template placeholders
+are skipped; `allowOwners` exempts owners such as the app's own organization.
+
+```ts
+import { readdirSync, readFileSync } from "node:fs";
+import { findUnpinnedActions } from "@softure-ai/deploy/testing";
+
+it("pins every action to a commit SHA", () => {
+  const unpinned = readdirSync(".github/workflows").flatMap((name) =>
+    findUnpinnedActions(readFileSync(`.github/workflows/${name}`, "utf8")).map((found) => `${name}:${found.line} ${found.uses}`),
+  );
+  expect(unpinned).toEqual([]);
+});
+```
+
+Dependabot's `github-actions` updates keep SHA pins and their version comments current.
+
 ## Library
 
 The same steps as functions, for scripts that need them without the CLI:
