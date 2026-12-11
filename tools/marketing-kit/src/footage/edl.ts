@@ -5,6 +5,7 @@ import { cameraSchema, describeCamera, isSameCamera, type EdlCamera } from "./ca
 import { overlaySchema, type EdlOverlay } from "./overlay-schema.js";
 import { DIRECTED_TRANSITIONS, DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTTER_FRAMES, TRANSITION_DIRECTIONS, type TransitionDirection, type TransitionMatch } from "./drawn-transitions.js";
 import { FOOTAGE_FPS } from "./normalize.js";
+import { findPanelsMotionProblems } from "./panel-motion.js";
 import { findPanelsShapeProblems, panelsSchema, type EdlPanels } from "./panels.js";
 import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
@@ -530,6 +531,7 @@ function findPanelsProblems(input: { edl: Edl; index: number; panels: EdlPanels;
   panels.panels.forEach((panel, panelIndex) => input.checkSpan(`${at}.panels[${String(panelIndex)}]`, { clip: panel.clip, start: panel.start, end: r3(panel.start + length) }));
   const frame = captionBounds === undefined ? SPLIT_CHECK_FRAME : { width: captionBounds.frameWidth ?? Math.round((captionBounds.frameHeight * 9) / 16), height: captionBounds.frameHeight };
   problems.push(...findPanelsShapeProblems(panels, frame, at));
+  problems.push(...findPanelsMotionProblems(panels, frame, Math.round(length * FOOTAGE_FPS), at));
   if (segment.camera !== undefined) problems.push(`${at}: panels hold still; drop the segment's camera`);
   if (segment.motion === "kenburns") problems.push(`${at}: panels hold still; set motion to none`);
   if (segment.transition === "zoom" || segment.transition === "stutter") problems.push(`${at}: panels hold still; start them on a cut or a fade, not a ${segment.transition}`);
@@ -541,7 +543,9 @@ function findPanelsProblems(input: { edl: Edl; index: number; panels: EdlPanels;
 
 /** How a segment's panels read in an edit's summary: the layout and its clips. */
 function describePanels(panels: EdlPanels): string {
-  return `panels ${panels.layout} ${panels.panels.map((panel) => panel.clip).join(", ")}`;
+  const steps = panels.steps === undefined ? "" : `, ${String(panels.steps.length)} step${panels.steps.length === 1 ? "" : "s"}`;
+  const exit = panels.exit === undefined ? "" : `, panel ${String(panels.exit.panel)} leaves on a ${panels.exit.kind}`;
+  return `panels ${panels.layout} ${panels.panels.map((panel) => panel.clip).join(", ")}${steps}${exit}`;
 }
 
 /** What an edit changed, from `before` to `after`, as short lines ("dropped s3", "moved s7 to the start", "r1 over s4"). */

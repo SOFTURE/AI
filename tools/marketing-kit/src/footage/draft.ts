@@ -30,7 +30,8 @@ import { buildFilmMixArgs } from "./film-mix.js";
 import { DEFAULT_LOUDNESS, formatDb, getLoudnessVerdict, measureLoudness, normalizeLoudness, type MixLoudnessTarget } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
-import { buildPanelsFilters, countSegmentDecoders } from "./panels.js";
+import { buildPanelsPicture } from "./panel-motion.js";
+import { countSegmentDecoders } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, writeSplitLayers } from "./split-screen.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame } from "./normalize.js";
 import {
@@ -851,13 +852,13 @@ function buildDraftPictureGraph({ input, plans, draft, threads, first, last }: D
     ];
     const { panels } = segment;
     if (panels !== undefined) {
-      // Panels hold still: their clips on their canvas, at the draft's size, as the render's picture draws them.
+      // Panels on their canvas, still or moving, at the draft's size, as the render's picture draws them.
       const labels = panels.panels.map((panel) => {
         inputs.push(...threads.output, "-ss", String(r3(panel.start)), "-t", String(plan.seconds), "-i", getClip(panel.clip));
         inputCount += 1;
         return `${String(inputCount - 1)}:v`;
       });
-      parts.push(...buildPanelsFilters({ inputs: labels, panels, frame: draft, filmFrame: input.frame, fit: ["setpts=PTS-STARTPTS", ...fit], output: `v${index}`, prefix: `pn${String(index)}` }));
+      parts.push(...buildPanelsPicture({ inputs: labels, panels, frame: draft, filmFrame: input.frame, fit: ["setpts=PTS-STARTPTS", ...fit], output: `v${index}`, prefix: `pn${String(index)}` }));
       continue;
     }
     const { split } = segment;

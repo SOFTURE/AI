@@ -35,6 +35,32 @@ export type PipCorner = (typeof PIP_CORNERS)[number];
 /** The smallest side of a panel, in px of the film's frame. */
 export const MIN_PANEL_SIDE = 32;
 
+/** How a step's motion runs: `linear_out` (constant speed, a short ease-out at the end) or `ease_in_out`. Neither passes its target. */
+export const PANEL_EASINGS = ["linear_out", "ease_in_out"] as const;
+
+export type PanelEasing = (typeof PANEL_EASINGS)[number];
+
+/** A panel's edge: where a revealed window grows from, or where a sliding panel leaves. */
+export const PANEL_EDGES = ["top", "bottom", "left", "right"] as const;
+
+export type PanelEdge = (typeof PANEL_EDGES)[number];
+
+/** How a panel leaves: at once (`cut`), out of the frame past an edge (`slide`), or its window closing to its centre (`shrink`). */
+export const PANEL_EXIT_KINDS = ["cut", "slide", "shrink"] as const;
+
+export type PanelExitKind = (typeof PANEL_EXIT_KINDS)[number];
+
+/** What the panels left do when one leaves: `stay` put, move as a group to the frame's `center`, or cut to `full` frame (one panel left). */
+export const PANEL_SETTLES = ["stay", "center", "full"] as const;
+
+export type PanelSettle = (typeof PANEL_SETTLES)[number];
+
+/** A step's length in frames: the default, and the shortest and longest allowed. */
+export const PANEL_STEP_FRAMES = { default: 5, min: 3, max: 12 } as const;
+
+/** The most steps a panels span holds. */
+export const MAX_PANEL_STEPS = 12;
+
 /** A pip panel's width as a share of the frame's, and its side margin, in px of a 1080 px wide frame. */
 const PIP_WIDTH_SHARE = 0.36;
 const PIP_MARGIN = 48;
@@ -62,6 +88,47 @@ export interface EdlPanel {
   focus?: { x: number; y: number };
   /** The panel's rectangle in px of the film's frame; absent: its slot in the layout. */
   box?: PanelBox;
+  /**
+   * Only with steps: the size of the panel's picture in px of the film's frame, when its windows show only part of it
+   * (a reveal that stops short); absent: its largest window.
+   */
+  size?: { width: number; height: number };
+}
+
+/**
+ * How a panel follows a step: `move` (its window and picture translate together), or `reveal` (its picture stays
+ * pinned and its window grows or shrinks; a hidden panel is revealed from `edge` of its new rectangle, default `top`).
+ */
+export type PanelFollow = { motion: "move" } | { motion: "reveal"; edge?: PanelEdge };
+
+interface PanelStepTiming {
+  /** Seconds into the segment where the step starts; that frame still shows the panels as they were. */
+  at: number;
+  /** The step's length in frames (3 to 12); absent: the span's `motion.frames`, else 5. */
+  frames?: number;
+  /** Absent: the span's `motion.easing`, else `linear_out`. */
+  easing?: PanelEasing;
+  /** How each panel follows, in the panels' order; a missing one: `move` for a shown panel, a reveal from its top edge for a hidden one. */
+  follow?: PanelFollow[];
+}
+
+/** A timed step of the panels to a named layout (its slots, in the panels' order) or to a rectangle (or `null`: hidden) per panel. */
+export type EdlPanelStep = PanelStepTiming & ({ layout: PanelLayout } | { boxes: (PanelBox | null)[] });
+
+/** One panel leaving the span, and what the others do then. */
+export interface EdlPanelExit {
+  /** The leaving panel, counted from 0. */
+  panel: number;
+  /** Seconds into the segment where it starts to leave. */
+  at: number;
+  kind: PanelExitKind;
+  /** A slide's way out; absent: `left`. Only on a slide. */
+  edge?: PanelEdge;
+  /** Absent: `stay`. */
+  others?: PanelSettle;
+  /** A slide's, a shrink's or a centre settle's length in frames (3 to 12); absent: the span's `motion.frames`, else 5. */
+  frames?: number;
+  easing?: PanelEasing;
 }
 
 /** What the panels lie on: a plain colour, or a blurred copy of one panel's shot filling the frame. */
@@ -81,6 +148,15 @@ export interface EdlPanels {
   border?: { width: number; color: string };
   /** The `pip` panel's corner; absent: `top_right`. */
   corner?: PipCorner;
+  /** The span's defaults for its steps and exit; absent: 5 frames, `linear_out`. */
+  motion?: { frames?: number; easing?: PanelEasing };
+  /**
+   * Timed steps, in order, each starting after the one before ends: the layout changes over the span. Panels beyond
+   * the first layout's count (without a `box`) start hidden; a step shows them, never hides them (that is `exit`).
+   */
+  steps?: EdlPanelStep[];
+  /** One panel leaving after the steps. */
+  exit?: EdlPanelExit;
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -105,6 +181,54 @@ const panelSchema = z.strictObject({
     .optional()
     .describe("The point of the shot the crop keeps in view, as fractions of its width and height (0 left/top, 1 right/foot); without it, the middle."),
   box: boxSchema.optional().describe("The panel's own rectangle in px of the film's frame (whole px, at least 32 px a side), inside the frame; without it, its slot in the layout."),
+  size: z
+    .strictObject({
+      width: z.number().int().min(MIN_PANEL_SIDE).describe("The picture's width in px."),
+      height: z.number().int().min(MIN_PANEL_SIDE).describe("The picture's height in px."),
+    })
+    .optional()
+    .describe("Only with steps: the panel's picture size in px of the film's frame, when its windows show only part of it (a reveal that stops short); without it, its largest window."),
+});
+
+const stepFramesSchema = z.number().int().min(PANEL_STEP_FRAMES.min).max(PANEL_STEP_FRAMES.max);
+const easingSchema = z.enum(PANEL_EASINGS);
+const edgeSchema = z.enum(PANEL_EDGES);
+
+const followSchema = z.discriminatedUnion("motion", [
+  z.strictObject({ motion: z.literal("move").describe("The panel's window and picture translate together.") }),
+  z.strictObject({
+    motion: z.literal("reveal").describe("The panel's picture stays pinned and its window grows or shrinks."),
+    edge: edgeSchema.optional().describe("A hidden panel's window grows from this edge of its new rectangle; without it, top."),
+  }),
+]);
+
+const stepTiming = {
+  at: z.number().min(0).describe("Seconds into the segment where the step starts (that frame still shows the panels as they were)."),
+  frames: stepFramesSchema.optional().describe("The step's length in frames, 3 to 12; without it, the span's motion.frames, else 5."),
+  easing: easingSchema.optional().describe("linear_out: constant speed with a short ease-out; ease_in_out: smooth start and end. Neither passes the target. Without it, the span's motion.easing, else linear_out."),
+  follow: z
+    .array(followSchema)
+    .max(MAX_PANELS)
+    .optional()
+    .describe("How each panel follows, in the panels' order; a missing one: move for a shown panel, a reveal from its top edge for a hidden one."),
+};
+
+const stepSchema = z.union([
+  z.strictObject({ ...stepTiming, layout: z.enum(PANEL_LAYOUTS).describe("The layout the panels go to; its slots in the panels' order (the pip's corner is the span's).") }),
+  z.strictObject({
+    ...stepTiming,
+    boxes: z.array(boxSchema.nullable()).min(1).max(MAX_PANELS).describe("Each panel's new rectangle in px of the film's frame, or null for a panel still hidden."),
+  }),
+]);
+
+const exitSchema = z.strictObject({
+  panel: z.number().int().min(0).max(MAX_PANELS - 1).describe("The leaving panel, counted from 0."),
+  at: z.number().min(0).describe("Seconds into the segment where it starts to leave, after the last step."),
+  kind: z.enum(PANEL_EXIT_KINDS).describe("cut: gone at once; slide: out of the frame past an edge; shrink: its window closes to its centre."),
+  edge: edgeSchema.optional().describe("A slide's way out; without it, left. Only on a slide."),
+  others: z.enum(PANEL_SETTLES).optional().describe("stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends. Without it, stay."),
+  frames: stepFramesSchema.optional().describe("A slide's, a shrink's or a centre settle's length in frames, 3 to 12; without it, the span's motion.frames, else 5."),
+  easing: easingSchema.optional().describe("Without it, the span's motion.easing, else linear_out."),
 });
 
 export const panelsSchema = z
@@ -127,13 +251,24 @@ export const panelsSchema = z
       .optional()
       .describe("A line round each panel (px and #rrggbb); without it, none."),
     corner: z.enum(PIP_CORNERS).optional().describe("The pip panel's corner; without it, top_right. Only in pip."),
+    motion: z
+      .strictObject({ frames: stepFramesSchema.optional().describe("A step's length in frames, 3 to 12; without it, 5."), easing: easingSchema.optional().describe("Without it, linear_out.") })
+      .optional()
+      .describe("The span's defaults for its steps and exit."),
+    steps: z
+      .array(stepSchema)
+      .min(1)
+      .max(MAX_PANEL_STEPS)
+      .optional()
+      .describe("Timed steps, in order, each after the one before ends: the panels go to another layout or to given rectangles. Panels beyond the first layout's count (without a box) start hidden and are shown by a step. Square, unlined panels only (no radius or border)."),
+    exit: exitSchema.optional().describe("One panel leaving after the steps, and what the others do. Square, unlined panels only."),
   })
   .describe(
     "Panels: the segment's picture is one to three clips playing at once, each in its own rectangle on a canvas; the segment's sound stays its own. Still (no camera, Ken Burns, zoom or stutter), not the cut's last segment, and the segment after it starts on a plain cut.",
   );
 
 /** An even size of at least 2 px, as yuv420p needs. */
-function toEven(value: number): number {
+export function toEven(value: number): number {
   return Math.max(2, 2 * Math.floor(value / 2));
 }
 
@@ -212,8 +347,15 @@ export function scalePanelBox(box: PanelBox, from: Frame, to: Frame): PanelBox {
 export function findPanelsShapeProblems(panels: EdlPanels, frame: Frame, at: string): string[] {
   const problems: string[] = [];
   const count = PANEL_COUNTS[panels.layout];
-  if (panels.panels.length !== count) problems.push(`${at}.panels: ${panels.layout} holds ${String(count)} panel${count === 1 ? "" : "s"}, not ${String(panels.panels.length)}`);
+  // A span with steps may hold more panels than its first layout: the extra ones start hidden.
+  const isMoving = panels.steps !== undefined || panels.exit !== undefined;
+  if (isMoving ? panels.panels.length < count : panels.panels.length !== count) problems.push(`${at}.panels: ${panels.layout} holds ${String(count)} panel${count === 1 ? "" : "s"}, not ${String(panels.panels.length)}`);
   if (panels.corner !== undefined && panels.layout !== "pip") problems.push(`${at}.corner: only a pip has a corner`);
+  if (!isMoving) {
+    panels.panels.forEach((panel, index) => {
+      if (panel.size !== undefined) problems.push(`${at}.panels[${String(index)}].size: only panels with steps or an exit size a picture`);
+    });
+  }
   if (panels.canvas?.kind === "blur" && panels.canvas.panel >= panels.panels.length) problems.push(`${at}.canvas.panel: there is no panel ${String(panels.canvas.panel)}`);
   panels.panels.forEach((panel, index) => {
     const { box } = panel;
@@ -223,6 +365,18 @@ export function findPanelsShapeProblems(panels: EdlPanels, frame: Frame, at: str
     }
   });
   return problems;
+}
+
+/** The canvas of a colour (black when none is given), endless at the film's rate. */
+export function buildColorCanvas(panels: Pick<EdlPanels, "canvas">, frame: Frame, output: string): string {
+  const color = panels.canvas?.kind === "color" ? toFfmpegColor(panels.canvas.color) : "0x000000";
+  return `color=c=${color}:s=${String(frame.width)}x${String(frame.height)}:r=${String(FOOTAGE_FPS)},format=yuv420p,setsar=1[${output}]`;
+}
+
+/** A shot filling the frame as a canvas: shrunk, blurred and grown back (cheap and soft). */
+export function buildBlurCanvas(source: string, frame: Frame, fit: readonly string[], output: string): string {
+  const small = { width: toEven(frame.width / BLUR_SHRINK), height: toEven(frame.height / BLUR_SHRINK) };
+  return `[${source}]${[...getCoverCropFilters(small, { x: 0.5, y: 0.5 }), `boxblur=${String(BLUR_RADIUS)}:2`, `scale=${String(frame.width)}:${String(frame.height)}`, "setsar=1", ...fit].join(",")}[${output}]`;
 }
 
 /** `#rrggbb` as ffmpeg's `0xrrggbb`. */
@@ -273,7 +427,6 @@ export function buildPanelsFilters(input: PanelsFiltersInput): string[] {
   const border = panels.border === undefined ? 0 : Math.max(1, Math.round(panels.border.width * scale));
   const blurOf = panels.canvas?.kind === "blur" ? panels.canvas.panel : -1;
   const chains: string[] = [];
-  const size = `${String(frame.width)}x${String(frame.height)}`;
   boxes.forEach((box, index) => {
     const panel = panels.panels[index] as EdlPanel;
     const source = input.inputs[index] as string;
@@ -281,17 +434,13 @@ export function buildPanelsFilters(input: PanelsFiltersInput): string[] {
     if (index === blurOf) {
       // The canvas is the same shot, filling the frame: shrunk, blurred and grown back.
       chains.push(`[${source}]split=2[${p}s${String(index)}][${p}c]`);
-      const small = { width: toEven(frame.width / BLUR_SHRINK), height: toEven(frame.height / BLUR_SHRINK) };
-      chains.push(`[${p}c]${[...getCoverCropFilters(small, { x: 0.5, y: 0.5 }), `boxblur=${String(BLUR_RADIUS)}:2`, `scale=${String(frame.width)}:${String(frame.height)}`, "setsar=1", ...input.fit].join(",")}[${p}canvas]`);
+      chains.push(buildBlurCanvas(`${p}c`, frame, input.fit, `${p}canvas`));
       chains.push(`[${p}s${String(index)}]${chain.join(",")}[${p}p${String(index)}]`);
       return;
     }
     chains.push(`[${source}]${chain.join(",")}[${p}p${String(index)}]`);
   });
-  if (blurOf === -1) {
-    const color = panels.canvas?.kind === "color" ? toFfmpegColor(panels.canvas.color) : "0x000000";
-    chains.push(`color=c=${color}:s=${size}:r=${String(FOOTAGE_FPS)},format=yuv420p,setsar=1[${p}canvas]`);
-  }
+  if (blurOf === -1) chains.push(buildColorCanvas(panels, frame, `${p}canvas`));
   let under = `${p}canvas`;
   boxes.forEach((box, index) => {
     let picture = `${p}p${String(index)}`;

@@ -4,7 +4,8 @@ import { buildDrawnTransitionFilters, FRAME_TIMING, getDrawnTransitionStyle, get
 import { getSegmentFrames, type Edl, type SegmentFrames } from "./edl.js";
 import { getFootageEdit, type FootageFilm } from "./film.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame, type NormalizeEncoder } from "./normalize.js";
-import { buildPanelsFilters, type EdlPanels } from "./panels.js";
+import { buildPanelsPicture } from "./panel-motion.js";
+import { type EdlPanels } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, type EdlSplit } from "./split-screen.js";
 
 /**
@@ -153,7 +154,7 @@ export function buildPicturePieceArgs(input: PicturePieceArgsInput): string[] {
       inputs.push(...threads.output, "-ss", String(r3(panel.start)), "-t", seconds(piece.frames), "-i", getClip(panel.clip));
       return `${String(index)}:v`;
     });
-    prelude.push(...buildPanelsFilters({ inputs: labels, panels: piece.panels, frame: input.frame, fit: fitStream(piece.frames), output: "panels", prefix: "pn" }));
+    prelude.push(...buildPanelsPicture({ inputs: labels, panels: piece.panels, frame: input.frame, fit: fitStream(piece.frames), output: "panels", prefix: "pn" }));
     source = "[panels]null";
   } else if (piece.split === undefined) {
     inputs.push(...threads.output, "-ss", String(piece.start), "-t", seconds(piece.frames), "-i", getClip(piece.clip));

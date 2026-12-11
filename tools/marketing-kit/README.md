@@ -827,6 +827,25 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   `estimateFootageDraftMemory`): a 30 s 1080x1920 piece of two panels took 14 s and 344 MB at peak against 10 s and
   279 MB for one shot (veryfast, two threads); with rounded corners, a border and a blurred canvas 21 s and 388 MB.
   The per-segment composition without a picture cannot show them and throws.
+- **Panels that move (layout steps and an exit):** a panels span can change its layout over time, off unless set.
+  `steps` (at most 12, in order, each after the one before ends) go at `at` (seconds into the segment) to a named
+  `layout` or to `boxes` (a rectangle per panel, or `null` for one still hidden), over `frames` (3 to 12, default 5)
+  with `easing` `linear_out` (constant speed, a short ease-out; default) or `ease_in_out`; neither passes its target.
+  Each panel `follow`s by `move` (its window and picture translate together) or `reveal` (its picture stays pinned and
+  its window grows or shrinks; a hidden panel grows from an `edge` of its new rectangle, `top` by default). A span may
+  hold more panels than its first layout: the extra ones start hidden and a step reveals them, so an uneven run of
+  small steps that ends on a full layout is a stepped reveal, and one step a plain layout change. `exit` makes one
+  panel leave after the steps (`cut`; `slide` past an `edge`, `left` by default; `shrink` to its centre) while the
+  others `stay` (default), move to the frame's `center` over the same frames, or cut to the `full` frame when the exit
+  ends (one panel left). `motion: { frames, easing }` sets the span's defaults. A panel's picture is cropped once at
+  its largest window (or its own `size`, for a reveal that stops short), so nothing zooms during a step; every window
+  and picture position is worked out per frame in even px of the film's frame (`getPanelsMotion`) and drawn as an
+  alpha mask moved by `overlay` expressions on the segment's frame, by one builder for the draft (scaled) and the
+  render's picture (`buildPanelsPicture`), locked on every frame of every step in `footage/panel-motion.test.ts`.
+  `validateEdl` refuses steps out of order or past the segment, a step that hides a shown panel, a hidden panel
+  entering by a move, a window that leaves its picture, the last panel leaving, `full` with more than one panel left,
+  and `radius` or `border` with motion (square, unlined panels only for now). A 30 s 1080x1920 piece with six steps and
+  an exit took 17 s and 400 MB at peak against 9 s and 350 MB for still panels (veryfast, two threads).
 - **Smooth cuts on handheld footage:** three options for cuts that do not jump, all off by default.
   - `edit.zoomEaseFrames` (0-15, 3-5 reads naturally) eases a `zoom` cut into its scale over that many frames, from
     the scale on screen before the cut (in and back out), in the render (a `power1.out` tween) and the draft alike.
