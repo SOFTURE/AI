@@ -16,6 +16,13 @@ export interface NonceContentSecurityPolicyOptions {
   readonly nonce: string;
   /** Development server: adds `'unsafe-eval'` to `script-src` (React refresh and the error overlay need it). */
   readonly development?: boolean;
+  /**
+   * `false` leaves `'strict-dynamic'` out of `script-src` (default `true`). Under `'strict-dynamic'` a browser ignores
+   * `'self'` and host sources, so a script the edge injects into the HTML without the nonce (Cloudflare's Web
+   * Analytics beacon) is blocked whatever `directives` allow. Without it, the nonce still covers Next's inline
+   * scripts, `'self'` its chunks, and a host added to `script-src` is honoured.
+   */
+  readonly strictDynamic?: boolean;
   /** Where browsers send violation reports (`/api/csp-report`): adds `report-uri` and `report-to`. */
   readonly reportUri?: string;
   /**
@@ -44,10 +51,13 @@ const NONCE_BYTES = 16;
  * redirects to the client's own origin. `frame-ancestors 'none'` stays, because this header takes the place of the
  * consent page's own anti-framing policy on the same path.
  */
-function getDefaultDirectives(nonce: string, development: boolean): Map<CspDirective, string[]> {
+function getDefaultDirectives(nonce: string, development: boolean, strictDynamic: boolean): Map<CspDirective, string[]> {
   return new Map<CspDirective, string[]>([
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(development ? ["'unsafe-eval'"] : [])]],
+    [
+      "script-src",
+      ["'self'", `'nonce-${nonce}'`, ...(strictDynamic ? ["'strict-dynamic'"] : []), ...(development ? ["'unsafe-eval'"] : [])],
+    ],
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "blob:", "data:"]],
     ["font-src", ["'self'", "data:"]],
@@ -70,7 +80,7 @@ export function createCspNonce(): string {
  */
 export function buildContentSecurityPolicy(options: NonceContentSecurityPolicyOptions): string {
   assertNonce(options.nonce, "buildContentSecurityPolicy");
-  const directives = getDefaultDirectives(options.nonce, options.development === true);
+  const directives = getDefaultDirectives(options.nonce, options.development === true, options.strictDynamic !== false);
   for (const name of options.replace ?? []) {
     assertDirectiveName(name);
     directives.set(name, []);

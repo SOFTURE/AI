@@ -56,6 +56,30 @@ describe("buildContentSecurityPolicy", () => {
     expect(buildContentSecurityPolicy({ nonce: NONCE, development: false })).not.toContain("unsafe-eval");
   });
 
+  it("leaves 'strict-dynamic' out when strictDynamic is false, so script-src host sources apply", () => {
+    const directives = directivesOf(
+      buildContentSecurityPolicy({
+        nonce: NONCE,
+        strictDynamic: false,
+        directives: { "script-src": ["https://static.cloudflareinsights.com"] },
+      }),
+    );
+    expect(directives.get("script-src")).toBe(`'self' 'nonce-${NONCE}' https://static.cloudflareinsights.com`);
+    expect(directivesOf(buildContentSecurityPolicy({ nonce: NONCE, strictDynamic: false, development: true })).get("script-src")).toBe(
+      `'self' 'nonce-${NONCE}' 'unsafe-eval'`,
+    );
+    expect(directivesOf(buildContentSecurityPolicy({ nonce: NONCE, strictDynamic: true })).get("script-src")).toBe(
+      `'self' 'nonce-${NONCE}' 'strict-dynamic'`,
+    );
+  });
+
+  it("keeps the nonce when a proxy built with strictDynamic false answers", () => {
+    const csp = createCspProxy({ mode: "enforce", strictDynamic: false });
+    const policy = csp.apply(page("/account"), NextResponse.next()).headers.get("content-security-policy") ?? "";
+    const scriptSrc = directivesOf(policy).get("script-src") ?? "";
+    expect(scriptSrc).toMatch(/^'self' 'nonce-[A-Za-z0-9+/]{22}==' *$/);
+  });
+
   it("adds sources, replaces a directive's defaults, drops one and adds a new one", () => {
     const directives = directivesOf(
       buildContentSecurityPolicy({

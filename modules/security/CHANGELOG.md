@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.18
+
+- **`strictDynamic: false` for an app whose edge injects a script** (`createCspProxy`, `buildContentSecurityPolicy`).
+  Under `'strict-dynamic'` a browser ignores `'self'` and host sources in `script-src`, so a script the edge adds to
+  the HTML without the nonce (Cloudflare's Web Analytics beacon, `https://static.cloudflareinsights.com`) is blocked
+  whatever `directives` allow. With `strictDynamic: false` the policy keeps `'self'` and the nonce and honours the
+  hosts added to `script-src`. Default unchanged (`true`). README "Content-Security-Policy for a Next.js app".
+  - Migrate: nothing.
+
 ## 0.2.17
 
 - **Zod's JIT probe no longer reports a blocked `eval` under the nonce policy** (#1751). New entry

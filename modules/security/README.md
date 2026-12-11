@@ -654,7 +654,11 @@ layout. Zod keeps the setting on `globalThis`, so it covers the app's own zod; t
 renders no shared layout calls `config({ jitless: true })` from `zod` in a client module that loads before any parse.
 
 `directives` adds sources to a directive (or a new directive), `replace` drops a directive's defaults first, and
-`null` drops a directive. The other headers (`X-Frame-Options`, `Permissions-Policy`, HSTS, …) still come from
+`null` drops a directive. `strictDynamic: false` leaves `'strict-dynamic'` out of `script-src`: a browser ignores
+`'self'` and host sources under it, so a script the edge injects without the nonce (Cloudflare's Web Analytics beacon)
+is blocked whatever `directives` add. An app behind such an edge passes `strictDynamic: false` and adds the host:
+`directives: { "script-src": ["https://static.cloudflareinsights.com"] }`. Next's chunks stay covered by `'self'` and
+its inline scripts by the nonce. The other headers (`X-Frame-Options`, `Permissions-Policy`, HSTS, …) still come from
 `buildSecurityHeaderRoute({ contentSecurityPolicy: false })` in `next.config` ("Security headers" above): without
 `false` the browser gets that static policy as well, and its `'unsafe-inline'` would hide what the reports show.
 
@@ -666,8 +670,8 @@ other response gets only the response header.
 
 | Function | Returns |
 | --- | --- |
-| `createCspProxy({ mode?, development?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
-| `buildContentSecurityPolicy({ nonce, development?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
+| `createCspProxy({ mode?, development?, strictDynamic?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
+| `buildContentSecurityPolicy({ nonce, development?, strictDynamic?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
 | `createCspNonce()` (`/csp`) | 16 random bytes, base64 |
 | `getCspNonce(headers)` (`/csp`) | the forwarded nonce, or `undefined` |
 | `CspCompat` (`/csp-client`) | a client component that renders nothing; loading it in the browser sets zod's `jitless` |
