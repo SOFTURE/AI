@@ -20,3 +20,9 @@ QR-cc3a4799
 # (auth, files, waitlist, billing, privacy), none of which has a context where it calls subjectKey. Rate limit rows
 # live two windows, and README §11 states the keys are pseudonymous, not anonymous.
 QR-bcbad772
+
+# deploy init writes floating image tags (traefik:v3.5, postgres:<major>, node:22-alpine): init writes the compose
+# file and Dockerfile once and the app owns them, so a pinned digest would freeze the image until the app bumps it by
+# hand. The floating minor tags pull upstream security patches on every build and deploy (cloudflared is pinned: it
+# has no stable minor tag).
+QR-15290dbb
