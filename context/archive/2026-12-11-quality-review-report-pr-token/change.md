@@ -1,9 +1,10 @@
 ---
 change_id: quality-review-report-pr-token
 title: "quality-review: the report pull request runs the app's checks (#1750)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1750
+archived_at: 2026-12-11
 branch: claude/project-thread-yihaph
 created: 2026-12-11
 updated: 2026-12-11
@@ -43,3 +44,10 @@ it does not.
   review job never sees it.
 - SOFTURE/AI's own caller is unchanged: the repository has no such secret, so it keeps the fallback note.
 - Release: `@softure-ai/quality-review` minor (new optional secret, nothing depends on the package).
+
+## Done
+
+- `.github/workflows/quality-review.yml`: optional secret `PULL_REQUEST_TOKEN`; the `deliver` job pushes and opens
+  the report pull request with it, so the app's `pull_request` checks run; without it the pull request body and the
+  run log say how to run the checks before merging. README (Adoption step 4, secrets, Triage), both examples and the
+  CHANGELOG document it. Closes #1750. Released in `@softure-ai/quality-review` 0.4.0.

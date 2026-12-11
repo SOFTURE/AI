@@ -1,6 +1,6 @@
 ---
 change_id: quality-review-report-pr-token
-status: in_progress
+status: archived
 ---
 
 # Plan: the report pull request runs the app's checks
