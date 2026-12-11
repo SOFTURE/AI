@@ -11,11 +11,11 @@ export type CspDirective = string;
 /** Sources per directive; `null` drops a default directive. */
 export type CspDirectives = Readonly<Record<CspDirective, readonly string[] | null>>;
 
-export interface ContentSecurityPolicyOptions {
+export interface NonceContentSecurityPolicyOptions {
   /** The request's nonce, from `createCspNonce()`. */
   readonly nonce: string;
   /** Development server: adds `'unsafe-eval'` to `script-src` (React refresh and the error overlay need it). */
-  readonly isDev?: boolean;
+  readonly development?: boolean;
   /** Where browsers send violation reports (`/api/csp-report`): adds `report-uri` and `report-to`. */
   readonly reportUri?: string;
   /**
@@ -44,10 +44,10 @@ const NONCE_BYTES = 16;
  * redirects to the client's own origin. `frame-ancestors 'none'` stays, because this header takes the place of the
  * consent page's own anti-framing policy on the same path.
  */
-function getDefaultDirectives(nonce: string, isDev: boolean): Map<CspDirective, string[]> {
+function getDefaultDirectives(nonce: string, development: boolean): Map<CspDirective, string[]> {
   return new Map<CspDirective, string[]>([
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(isDev ? ["'unsafe-eval'"] : [])]],
+    ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(development ? ["'unsafe-eval'"] : [])]],
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "blob:", "data:"]],
     ["font-src", ["'self'", "data:"]],
@@ -68,9 +68,9 @@ export function createCspNonce(): string {
  * The policy as a header value. Throws on a nonce, directive name or source that could break out of its place in
  * the header (whitespace, `;`, `,`): those come from code, so a bad one is a bug.
  */
-export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions): string {
+export function buildContentSecurityPolicy(options: NonceContentSecurityPolicyOptions): string {
   assertNonce(options.nonce, "buildContentSecurityPolicy");
-  const directives = getDefaultDirectives(options.nonce, options.isDev === true);
+  const directives = getDefaultDirectives(options.nonce, options.development === true);
   for (const name of options.replace ?? []) {
     assertDirectiveName(name);
     directives.set(name, []);
@@ -114,7 +114,7 @@ export function getCspNonce(headers: Pick<Headers, "get">): string | undefined {
 
 export type CspMode = "report-only" | "enforce";
 
-export interface CspProxyOptions extends Omit<ContentSecurityPolicyOptions, "nonce"> {
+export interface CspProxyOptions extends Omit<NonceContentSecurityPolicyOptions, "nonce"> {
   /** `"report-only"` (default) reports violations without blocking; `"enforce"` blocks them. */
   readonly mode?: CspMode;
   /**

@@ -1,7 +1,7 @@
 {
   "name": "@softure-ai/security",
-  "version": "0.2.14",
-  "description": "SOFTURE AI security module: fixed-window rate limits in Postgres with buckets from configuration, client-IP resolvers, size-capped request body readers, HMAC-signed request helpers and SSRF-guarded outbound requests, page fetches and streamed file downloads, and a nonce-based Content-Security-Policy for Next.js apps with its report route.",
+  "version": "0.2.15",
+  "description": "SOFTURE AI security module: fixed-window rate limits in Postgres with buckets from configuration, client-IP resolvers, size-capped request body readers, HMAC-signed request helpers and SSRF-guarded outbound requests, page fetches and streamed file downloads, security headers, and a nonce-based Content-Security-Policy for Next.js apps with its report route.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -57,6 +57,11 @@
       "types": "./dist/readable-text.d.ts",
       "default": "./dist/readable-text.js"
     },
+    "./headers": {
+      "@softure-ai/source": "./src/headers.ts",
+      "types": "./dist/headers.d.ts",
+      "default": "./dist/headers.js"
+    },
     "./testing": {
       "@softure-ai/source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
@@ -88,7 +93,8 @@
       "./jobs",
       "./signed-request",
       "./csp",
-      "./readable-text"
+      "./readable-text",
+      "./headers"
     ]
   }
 }

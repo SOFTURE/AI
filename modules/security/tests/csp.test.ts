@@ -50,10 +50,10 @@ describe("buildContentSecurityPolicy", () => {
   });
 
   it("adds 'unsafe-eval' to script-src only in development", () => {
-    expect(directivesOf(buildContentSecurityPolicy({ nonce: NONCE, isDev: true })).get("script-src")).toBe(
+    expect(directivesOf(buildContentSecurityPolicy({ nonce: NONCE, development: true })).get("script-src")).toBe(
       `'self' 'nonce-${NONCE}' 'strict-dynamic' 'unsafe-eval'`,
     );
-    expect(buildContentSecurityPolicy({ nonce: NONCE, isDev: false })).not.toContain("unsafe-eval");
+    expect(buildContentSecurityPolicy({ nonce: NONCE, development: false })).not.toContain("unsafe-eval");
   });
 
   it("adds sources, replaces a directive's defaults, drops one and adds a new one", () => {
@@ -97,7 +97,7 @@ describe("buildContentSecurityPolicy", () => {
 
   it("gives Next the nonce from script-src, as its renderer reads it", () => {
     expect(getScriptNonceFromHeader(buildContentSecurityPolicy({ nonce: NONCE }))).toBe(NONCE);
-    expect(getScriptNonceFromHeader(buildContentSecurityPolicy({ nonce: NONCE, isDev: true }))).toBe(NONCE);
+    expect(getScriptNonceFromHeader(buildContentSecurityPolicy({ nonce: NONCE, development: true }))).toBe(NONCE);
   });
 });
 

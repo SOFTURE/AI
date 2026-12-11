@@ -40,6 +40,9 @@ New subpath `@softure-ai/security/csp` (Web APIs only, `node` and `workers`):
 - Gates: typecheck, ESLint, language gate, `npm run build` green; security suite and tests/repo 1444 passed (deploy-workflows needed `ssh-keygen` in the container, installed)
 
 ## Decisions (auto)
+- After master brought `@softure-ai/security/headers` (#1737): the option is `development` (not `isDev`) and the
+  options type `NonceContentSecurityPolicyOptions`, so the two entries read alike without one name meaning two things;
+  the README sends a nonce app to `buildSecurityHeaderRoute({ contentSecurityPolicy: false })` for the other headers.
 - One change for #1726 and #1729 (same gap).
 - Subpath `./csp` rather than `./next`: it imports nothing from Next, like `auth/proxy`.
 - No version bump in this change: #1728 changes the same package and is in flight; the last of the two releases.

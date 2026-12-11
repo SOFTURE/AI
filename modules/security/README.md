@@ -15,8 +15,11 @@ shared-secret signature with `verifySignedRequest`; the sender signs with `signR
 provider's own format with `verifyWebhookSignature`, and their retries are skipped with `recordDeliveryOnce` (§4,
 "Third-party webhooks"). A request to a URL someone else chose goes through `sendGuardedRequest`, which refuses
 private and other non-public targets (§4, "Requests to third-party URLs"); a page behind such a URL is fetched with
-`fetchGuardedPage` and turned into plain text with `htmlToReadableText` (§4, "Fetching a page"). A Next.js app gets a
-nonce-based Content-Security-Policy, its report route and a test helper (§4, "Content-Security-Policy for a Next.js app").
+`fetchGuardedPage` and turned into plain text with `htmlToReadableText` (§4, "Fetching a page"). Every response gets
+the same security headers (frame denial, `nosniff`, a referrer policy, HSTS and a Content Security Policy) from
+`buildSecurityHeaderRoute` (§4, "Security headers").
+A Next.js app that wants a nonce-based policy instead gets one from its proxy, with a report route and a test
+helper (§4, "Content-Security-Policy for a Next.js app").
 
 ## 2. Installation
 
@@ -540,6 +543,39 @@ The fetch sets no time limit of its own: pass `init.signal` (`AbortSignal.timeou
 `requestBytes` of `@softure-ai/core` do. `knownPublicHosts` saves the resolution on Workers only; on Node the lookup
 checks each new connection anyway.
 
+### Security headers
+
+`@softure-ai/security/headers` builds one header set for every response, pure and runtime-free, so it holds on a VPS
+and on Cloudflare Workers alike:
+
+```ts
+// next.config.ts
+import { buildSecurityHeaderRoute } from "@softure-ai/security/headers";
+
+const nextConfig = {
+  // First: a later entry for a narrower path (a page's own stricter policy) wins for that path.
+  headers: () => Promise.resolve([buildSecurityHeaderRoute({ contentSecurityPolicy: { development: process.env.NODE_ENV === "development" } })]),
+};
+```
+
+| Header | Default |
+| --- | --- |
+| `Content-Security-Policy` | `default-src 'self'`; scripts and styles from `'self'` plus inline; images from `'self'`, `data:`, `blob:`, `https:`; fonts `'self' data:`; `connect-src`/`frame-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=()` |
+| `Strict-Transport-Security` | `max-age=63072000` (browsers ignore it over plain HTTP) |
+
+Options: `contentSecurityPolicy` (`false`, or extra sources per directive: `scriptSrc`, `styleSrc`, `imgSrc`,
+`fontSrc`, `connectSrc`, `frameSrc`, and `development: true` for `'unsafe-eval'` under `next dev`),
+`strictTransportSecurity` (`false`, or `maxAgeSeconds`, `includeSubDomains`, `preload`), `framing`
+(`"deny"` or `"sameorigin"`), `referrerPolicy`, `permissionsPolicy`. A source holding `;`, `,` or whitespace throws.
+There is no `form-action`: Chrome checks it against the redirect after a form post, which would break an OAuth consent
+that sends the browser on to the client. Inline scripts stay allowed because a framework's hydration data and a theme
+script are inline; an app that wants nonces passes `contentSecurityPolicy: false` and sets its policy with `createCspProxy` (next
+section).
+
 ### Content-Security-Policy for a Next.js app
 
 A `script-src` without `'unsafe-inline'` needs a nonce per request: Next's inline scripts (bootstrap, flight data,
@@ -554,7 +590,7 @@ import { createCspProxy } from "@softure-ai/security/csp";
 
 const csp = createCspProxy({
   mode: "report-only", // "enforce" once the reports are clean
-  isDev: process.env.NODE_ENV === "development",
+  development: process.env.NODE_ENV === "development",
   reportUri: "/api/csp-report",
   directives: { "connect-src": ["https://plausible.io"] },
 });
@@ -594,7 +630,7 @@ export const POST = createCspReportHandler(getSecurityContext, {
 
 The default policy is `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self'
 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri
-'self'; frame-ancestors 'none'`. `isDev` adds `'unsafe-eval'` to `script-src` (React refresh and the error overlay
+'self'; frame-ancestors 'none'`. `development` adds `'unsafe-eval'` to `script-src` (React refresh and the error overlay
 need it), and `reportUri` adds `report-uri` and `report-to` (with the `Reporting-Endpoints` header). Three choices are
 deliberate:
 
@@ -606,8 +642,9 @@ deliberate:
   policy (`buildOAuthConsentHeaders`) on the same path.
 
 `directives` adds sources to a directive (or a new directive), `replace` drops a directive's defaults first, and
-`null` drops a directive. The static, script-independent headers (`Permissions-Policy`, `X-Content-Type-Options`)
-stay in `next.config`'s `headers()`.
+`null` drops a directive. The other headers (`X-Frame-Options`, `Permissions-Policy`, HSTS, …) still come from
+`buildSecurityHeaderRoute({ contentSecurityPolicy: false })` in `next.config` ("Security headers" above): without
+`false` the browser gets that static policy as well, and its `'unsafe-inline'` would hide what the reports show.
 
 `apply` leaves a redirect, a prefetch (`next-router-prefetch`, `purpose: prefetch`), `/_next/static/`,
 `/_next/image`, `/favicon.ico` and `/api/` unchanged (`exclude` adds prefixes, `includeApi: true` keeps `/api/`). On
@@ -617,8 +654,8 @@ other response gets only the response header.
 
 | Function | Returns |
 | --- | --- |
-| `createCspProxy({ mode?, isDev?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
-| `buildContentSecurityPolicy({ nonce, isDev?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
+| `createCspProxy({ mode?, development?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
+| `buildContentSecurityPolicy({ nonce, development?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
 | `createCspNonce()` (`/csp`) | 16 random bytes, base64 |
 | `getCspNonce(headers)` (`/csp`) | the forwarded nonce, or `undefined` |
 | `createCspReportHandler(getContext, { bucket, onViolation, maxBytes? })` (`/server`) | a `POST` handler: 204, 400 (`security.client_unidentified`, `security.csp_report_invalid`), 413 (`security.body_too_large`, over 16 KiB by default), 429 with `Retry-After` |
@@ -723,6 +760,10 @@ its own cron.
   that must go through one needs its own client.
 - On Cloudflare Workers the guarded requests check the resolved addresses before the request, not inside the socket
   (no DNS pinning; see "Requests to third-party URLs").
+- `htmlToReadableText` parses with `node-html-parser`, whose `css-select` 5 still asks for `css-what` 6, which has
+  open advisories fixed only in `css-what` 8.1. The selectors it runs are the package's own constants, never input,
+  so it is not reachable here, but `npm audit` reports it in the app. Until `node-html-parser` moves, the app adds the
+  same scoped override as this repository: `"overrides": { "css-select": { "css-what": "^8.1.0" } }`.
 - `htmlToReadableText` reads the HTML as served; a page that renders its content with JavaScript has little text
   beyond its title and description.
 

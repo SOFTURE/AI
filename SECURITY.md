@@ -70,6 +70,13 @@ the fix is out.
   issue is closed automatically when its alert is fixed or dismissed. A secret's value never appears in an issue.
 - Private vulnerability reports are never turned into issues: they stay in the private advisory until disclosure.
 
+## A compromised server or a leaked secret
+
+An app deployed with `@softure-ai/deploy` follows the response in the deploy README,
+["Compromised host or leaked secret"](tools/deploy/README.md#compromised-host-or-leaked-secret): cut the deploy key,
+decide between cleaning and rebuilding the server, rotate every production secret, deploy, and end the sessions and
+tokens the old secrets issued.
+
 ## Out of scope
 
 - Vulnerabilities in an application that uses these packages, unless the package itself causes them.
