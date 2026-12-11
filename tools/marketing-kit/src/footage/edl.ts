@@ -5,6 +5,7 @@ import { cameraSchema, describeCamera, isSameCamera, type EdlCamera } from "./ca
 import { overlaySchema, type EdlOverlay } from "./overlay-schema.js";
 import { DIRECTED_TRANSITIONS, DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTTER_FRAMES, TRANSITION_DIRECTIONS, type TransitionDirection, type TransitionMatch } from "./drawn-transitions.js";
 import { FOOTAGE_FPS } from "./normalize.js";
+import { findPanelsShapeProblems, panelsSchema, type EdlPanels } from "./panels.js";
 import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
 import { CUT_TRANSITIONS, type ClipRole, type CutOptions, type CutTransition, type FootageTransitions } from "./film.js";
@@ -73,6 +74,8 @@ export interface EdlSegment {
   caption?: EdlCaption;
   /** A split screen (`split-screen.ts`): the picture is three shots stacked in bands; absent: the segment's own clip. */
   split?: EdlSplit;
+  /** Panels (`panels.ts`): the picture is one to three clips at once on a canvas; absent: the segment's own clip. */
+  panels?: EdlPanels;
   /** The sound under the segment's transition (`sound-effects.ts`); `none` keeps it silent; absent: the film's default. */
   sfx?: EdlSfx;
   /** Where a `slide` or a `push` moves (`drawn-transitions.ts`); absent: `left`. Only on those two. */
@@ -142,6 +145,7 @@ export const edlSchema = z
             .optional()
             .describe("Moves the caption box for the captions that start in this segment (px of the film's frame). Without it, the film's caption box."),
           split: splitSchema.optional(),
+          panels: panelsSchema.optional(),
           sfx: sfxSchema.optional(),
           direction: z.enum(TRANSITION_DIRECTIONS).optional().describe("Where a slide or a push moves: left (the shot comes in from the right edge, the default), right, up or down. Only on a slide or a push."),
           match: z
@@ -348,6 +352,7 @@ export function validateEdl(edl: Edl, clips: Pick<EdlClip, "id" | "duration">[],
     if (captionBounds !== undefined) problems.push(...findCaptionProblems(`${at}.caption`, segment.caption, captionBounds));
     problems.push(...findCameraProblems(at, segment));
     if (segment.split !== undefined) problems.push(...findSplitProblems({ edl, index, split: segment.split, checkSpan, captionBounds }));
+    if (segment.panels !== undefined) problems.push(...findPanelsProblems({ edl, index, panels: segment.panels, checkSpan, captionBounds }));
     const { audio } = segment;
     if (audio === undefined) return;
     checkSpan(`${at}.audio`, audio);
@@ -509,13 +514,43 @@ function findSpeaker(edl: Edl, span: { clip: string; start: number; end: number 
   return match?.id ?? null;
 }
 
+/**
+ * What makes a segment's panels unusable: a split on the same segment, a panel's clip missing or too short for the
+ * segment, a layout that does not hold that many panels or a box past the frame (`findPanelsShapeProblems`), a zoom of
+ * its own (the panels hold still), the cut's last segment, or the segment after it starting on a fade or a drawn
+ * transition (its outgoing tail is one shot).
+ */
+function findPanelsProblems(input: { edl: Edl; index: number; panels: EdlPanels; checkSpan: (at: string, span: { clip: string; start: number; end: number }) => void; captionBounds: EdlCaptionBounds | undefined }): string[] {
+  const { edl, index, panels, captionBounds } = input;
+  const segment = edl.segments[index] as EdlSegment;
+  const at = `segments[${String(index)}].panels`;
+  const length = segment.end - segment.start;
+  const problems: string[] = [];
+  if (segment.split !== undefined) problems.push(`${at}: a segment is a split screen or panels, not both; drop one`);
+  panels.panels.forEach((panel, panelIndex) => input.checkSpan(`${at}.panels[${String(panelIndex)}]`, { clip: panel.clip, start: panel.start, end: r3(panel.start + length) }));
+  const frame = captionBounds === undefined ? SPLIT_CHECK_FRAME : { width: captionBounds.frameWidth ?? Math.round((captionBounds.frameHeight * 9) / 16), height: captionBounds.frameHeight };
+  problems.push(...findPanelsShapeProblems(panels, frame, at));
+  if (segment.camera !== undefined) problems.push(`${at}: panels hold still; drop the segment's camera`);
+  if (segment.motion === "kenburns") problems.push(`${at}: panels hold still; set motion to none`);
+  if (segment.transition === "zoom" || segment.transition === "stutter") problems.push(`${at}: panels hold still; start them on a cut or a fade, not a ${segment.transition}`);
+  const next = edl.segments[index + 1];
+  if (next === undefined) problems.push(`${at}: panels cannot end the cut (the end card's backdrop is one shot); put a full shot after them`);
+  else if (next.transition === "fade" || isDrawnTransition(next.transition)) problems.push(`${at}: the segment after panels starts on a ${next.transition}; start "${next.id}" on a cut`);
+  return problems;
+}
+
+/** How a segment's panels read in an edit's summary: the layout and its clips. */
+function describePanels(panels: EdlPanels): string {
+  return `panels ${panels.layout} ${panels.panels.map((panel) => panel.clip).join(", ")}`;
+}
+
 /** What an edit changed, from `before` to `after`, as short lines ("dropped s3", "moved s7 to the start", "r1 over s4"). */
 export function diffEdl(before: Edl, after: Edl): string[] {
   const lines: string[] = [];
   const old = new Map(before.segments.map((segment) => [segment.id, segment]));
   const next = new Map(after.segments.map((segment) => [segment.id, segment]));
   for (const segment of before.segments) if (!next.has(segment.id)) lines.push(`dropped ${segment.id}`);
-  for (const segment of after.segments) if (!old.has(segment.id)) lines.push(`added ${segment.id} (${segment.clip} ${formatSpan(segment)}${segment.split === undefined ? "" : `, split screen ${segment.split.bands.map((band) => band.clip).join(", ")}`})`);
+  for (const segment of after.segments) if (!old.has(segment.id)) lines.push(`added ${segment.id} (${segment.clip} ${formatSpan(segment)}${segment.split === undefined ? "" : `, split screen ${segment.split.bands.map((band) => band.clip).join(", ")}`}${segment.panels === undefined ? "" : `, ${describePanels(segment.panels)}`})`);
   const common = after.segments.filter((segment) => old.has(segment.id)).map((segment) => segment.id);
   const places = new Map(before.segments.filter((segment) => next.has(segment.id)).map((segment, index) => [segment.id, index]));
   const staying = findStayingIds(common, places);
@@ -533,6 +568,7 @@ export function diffEdl(before: Edl, after: Edl): string[] {
     if (a.motion !== b.motion) lines.push(`${id}: motion ${a.motion} → ${b.motion}`);
     if (!isSameCamera(a.camera, b.camera)) lines.push(`${id}: camera ${describeCamera(a.camera)} → ${describeCamera(b.camera)}`);
     if (JSON.stringify(a.split) !== JSON.stringify(b.split)) lines.push(b.split === undefined ? `${id}: one shot again` : `${id}: split screen ${b.split.bands.map((band) => `${band.clip} "${band.label}"`).join(", ")}`);
+    if (JSON.stringify(a.panels) !== JSON.stringify(b.panels)) lines.push(b.panels === undefined ? `${id}: one shot again` : `${id}: ${describePanels(b.panels)}`);
     if (a.fadeFrames !== b.fadeFrames) lines.push(`${id}: fade ${a.fadeFrames === undefined ? "default" : `${String(a.fadeFrames)} frames`} → ${b.fadeFrames === undefined ? "default" : `${String(b.fadeFrames)} frames`}`);
   }
   for (const segment of after.segments) {
