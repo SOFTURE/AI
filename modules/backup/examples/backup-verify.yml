@@ -108,7 +108,7 @@ jobs:
         # The key goes in on stdin, never as an argument.
         run: |
           printf '%s\n' "$BACKUP_AGE_IDENTITY" \
-            | npx --yes --package=@softure-ai/backup@0.1.3 softure-backup verify --identity=- --config=deploy.json --migrations-dir=softure-migrations
+            | npx --yes --package=@softure-ai/backup@0.1.4 softure-backup verify --identity=- --config=deploy.json --migrations-dir=softure-migrations
       # A red run becomes an issue: one open issue per failure streak, assigned to the owner (an organisation cannot be
       # assigned, then it is opened without), so it reaches notifications and the issue count.
       - name: Report the failed check
