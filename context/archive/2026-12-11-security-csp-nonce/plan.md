@@ -34,11 +34,13 @@ New subpath `@softure-ai/security/csp` (Web APIs only, `node` and `workers`):
 - New tests pass; security suite, typecheck, ESLint, language gate and build green; CI on the pull request green.
 
 ## Progress
-- [ ] 1 Policy, nonce and proxy piece
-- [ ] 2 Report route and testing helper
-- [ ] 3 Docs and version
+- [x] 1 Policy, nonce and proxy piece (e62bef1; csp.test.ts 21 green, incl. Next's own nonce reader and `NextResponse.next` fields)
+- [x] 2 Report route and testing helper (90cb6f9; csp-report.test.ts 7, csp-testing.test.ts 4 green)
+- [x] 3 Docs and version (953ae98; README section 4, ui README, CHANGELOG under Unreleased: the version is cut with #1728, which also changes the package)
+- Gates: typecheck, ESLint, language gate, `npm run build` green; security suite and tests/repo 1444 passed (deploy-workflows needed `ssh-keygen` in the container, installed)
 
 ## Decisions (auto)
 - One change for #1726 and #1729 (same gap).
 - Subpath `./csp` rather than `./next`: it imports nothing from Next, like `auth/proxy`.
+- No version bump in this change: #1728 changes the same package and is in flight; the last of the two releases.
 - `/api/` skipped by default: route handlers answer data, not documents; an app that renders HTML there passes `exclude: []`.

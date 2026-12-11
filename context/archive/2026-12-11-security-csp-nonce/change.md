@@ -1,12 +1,13 @@
 ---
 change_id: security-csp-nonce
 title: "security: nonce-based Content-Security-Policy for Next.js apps (issues #1726, #1729)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1726
 branch: claude/project-thread-w9r6as
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -28,3 +29,6 @@ come from `@softure-ai/security`, so no app writes them again.
 - Static, script-independent headers (`Permissions-Policy`, `X-Content-Type-Options`) stay app config.
 - Without the new code nothing changes for an app.
 - Public text neutral (SOFTURE/AI is public).
+
+## Notes
+- Also closes #1729 (the same gap).
