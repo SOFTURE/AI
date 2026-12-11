@@ -1,9 +1,10 @@
 ---
 change_id: testing-isolated-server-port-range
 title: "testing: isolated-server tests pick free ports outside the ephemeral range (#1744)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1744
+archived_at: 2026-12-11
 branch: claude/project-thread-l6x7sg
 created: 2026-12-11
 updated: 2026-12-11
@@ -33,3 +34,8 @@ suite cannot take, and check they are free before the test uses them.
   test files that pick overlapping blocks cannot collide either.
 - No release: the change touches only a test, the published package is byte-identical. It rides the next
   `@softure-ai/testing` release.
+
+## Done
+
+- `foundation/testing/tests/playwright-isolated-server.test.ts`: `freePortBase()` picks a probed free block in
+  20000-32000, outside every common ephemeral range. Closes #1744. No release (test-only change).

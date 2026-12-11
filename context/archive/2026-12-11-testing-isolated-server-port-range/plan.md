@@ -1,6 +1,6 @@
 ---
 change_id: testing-isolated-server-port-range
-status: in_progress
+status: archived
 ---
 
 # Plan: isolated-server tests pick free ports outside the ephemeral range
