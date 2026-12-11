@@ -603,6 +603,7 @@ export async function proxy(request: NextRequest): Promise<Response> {
 ```tsx
 // app/layout.tsx: an inline script of the app's own takes the forwarded nonce
 import { getCspNonce } from "@softure-ai/security/csp";
+import { CspCompat } from "@softure-ai/security/csp-client";
 import { headers } from "next/headers";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -612,7 +613,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <ThemeScript theme={theme} nonce={nonce} /> {/* @softure-ai/ui */}
       </head>
-      <body>{children}</body>
+      <body>
+        <CspCompat /> {/* zod in the browser without its eval probe, below */}
+        {children}
+      </body>
     </html>
   );
 }
@@ -641,6 +645,14 @@ deliberate:
 - **`frame-ancestors 'none'` stays.** The proxy's header takes the place of the consent page's own anti-framing
   policy (`buildOAuthConsentHeaders`) on the same path.
 
+**Zod in the browser.** Zod 4 probes `Function("")` on its first object parse to see whether it may compile parsers.
+The policy blocks it, zod falls back to its interpreter and nothing breaks, but the browser reports a `script-src`
+violation with `blockedURL: "eval"` on every page that parses a form, which floods the report route and fails an e2e
+that fails on any violation. `CspCompat` from `@softure-ai/security/csp-client` (a client component that renders
+nothing) sets zod's `jitless` when it loads in the browser, so the probe never runs; render it once in the root
+layout. Zod keeps the setting on `globalThis`, so it covers the app's own zod; the server keeps the JIT. An app that
+renders no shared layout calls `config({ jitless: true })` from `zod` in a client module that loads before any parse.
+
 `directives` adds sources to a directive (or a new directive), `replace` drops a directive's defaults first, and
 `null` drops a directive. The other headers (`X-Frame-Options`, `Permissions-Policy`, HSTS, …) still come from
 `buildSecurityHeaderRoute({ contentSecurityPolicy: false })` in `next.config` ("Security headers" above): without
@@ -658,6 +670,7 @@ other response gets only the response header.
 | `buildContentSecurityPolicy({ nonce, development?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
 | `createCspNonce()` (`/csp`) | 16 random bytes, base64 |
 | `getCspNonce(headers)` (`/csp`) | the forwarded nonce, or `undefined` |
+| `CspCompat` (`/csp-client`) | a client component that renders nothing; loading it in the browser sets zod's `jitless` |
 | `createCspReportHandler(getContext, { bucket, onViolation, maxBytes? })` (`/server`) | a `POST` handler: 204, 400 (`security.client_unidentified`, `security.csp_report_invalid`), 413 (`security.body_too_large`, over 16 KiB by default), 429 with `Retry-After` |
 | `parseCspReports(text)` (`/server`) | `CspViolation[]` from an `application/csp-report` or `application/reports+json` body (at most 20, fields cut to 512 characters), or null |
 | `findScriptsWithoutNonce(html, nonce)` (`/testing`) | the inline `<script>` tags without the nonce (scripts with `src` and JSON data blocks left out) |
