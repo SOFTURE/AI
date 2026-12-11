@@ -19,8 +19,8 @@ navigation takes the network-first path with its timeout and fallbacks. README (
   build are green; CI on the pull request is green.
 
 ## Progress
-- [ ] 1 Worker, test-first
-- [ ] 2 Docs and version
+- [x] 1 Worker, test-first (5a5b43e): 2 of the 4 new tests failed before the change (a same-origin referrer got the kept page); pwa suite 452 green after; typecheck, ESLint, language gate green
+- [x] 2 Docs and version (1b76c24): README, CHANGELOG `## 0.10.0`, version in package.json, module.json, src/index.ts and the lockfile; `npm run build -w @softure-ai/pwa` green
 
 ## Decisions (auto)
 - Option 2 (worker) over option 1 (page-side version check): it removes the cause for every page and costs no request.

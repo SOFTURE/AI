@@ -1,12 +1,13 @@
 ---
 change_id: pwa-kept-page-open-client
 title: "pwa: a navigation from an open page of the app skips the kept page, so a new build replaces the old one (issue #1725)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1725
 branch: claude/project-thread-1z1efm
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -32,3 +33,7 @@ should be answered from the kept page; a navigation an open page of the app star
 - The instant opening from the icon stays as it is (first paint from the kept page).
 - The worker function imports nothing and runs in Node tests with a fake scope.
 - Offline and silent-network navigations keep their fallbacks (kept page after `navigationTimeoutMs`, offline page).
+
+## Notes
+
+- Archived 2026-12-11: the worker answers only an opening of the installed app from the kept page; a navigation an open page of the app started goes to the network first, so a new build replaces the old one after a deploy.
