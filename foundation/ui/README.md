@@ -465,6 +465,8 @@ one, plus `classNames` and `unstyled`:
   `steps`, `step`, `close`): a polite status floating at the bottom inside the safe-area insets, the action a
   `primary` button at least 44 px tall below `md`, the close button a 44 px `IconButton`. The iOS offer shows the
   Share and Add to Home Screen steps instead of the button.
+- `LaunchScreen`, `TopLoadingBar`, `RouteLoading` take `nonce` (the request's, `getCspNonce` from
+  `@softure-ai/security/csp`) for an app that enforces a nonce-based Content-Security-Policy.
 
 The counter of `@softure-ai/pwa` drives them through their `data-slot`s (`launch-screen`, `top-loading-bar`,
 `progress`, `progress-indicator`, `launch-screen-percent`); a repository test runs it on this markup.

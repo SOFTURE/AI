@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.60.0
+
+- **The loading state's counters under a nonce policy.** `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take
+  `nonce` and stamp their inline counter script with it, so an app that enforces a nonce-based Content-Security-Policy
+  (`@softure-ai/security/csp`) no longer has the counters blocked. The script keeps its nonce through hydration (a
+  browser hides a parsed script's nonce, so the attribute is not compared). README "`RouteLoading`".
+  - Migrate: nothing. To adopt: `nonce={getCspNonce(await headers())}` in `app/loading.tsx`.
+
 ## 0.59.0
 
 - `DocumentViewer` zooms and moves by touch like a phone's photo viewer: one finger drags the document in any

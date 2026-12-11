@@ -5,6 +5,8 @@ import { useSyncExternalStore } from "react";
 export interface StreamedScriptProps {
   /** The inline script's text, e.g. a launch counter from `@softure-ai/pwa`. */
   readonly script: string;
+  /** The Content-Security-Policy nonce the script carries, when the app enforces a nonce policy. */
+  readonly nonce?: string;
 }
 
 function subscribe(): () => void {
@@ -25,7 +27,8 @@ function isServerRender(): boolean {
  * (a loading state shown by a client-side navigation) draws no script at all: React never runs a script it creates and
  * warns about one in development ("Encountered a script tag while rendering React component").
  */
-export function StreamedScript({ script }: StreamedScriptProps) {
+export function StreamedScript({ script, nonce }: StreamedScriptProps) {
   const isServerHtml = useSyncExternalStore(subscribe, isClientRender, isServerRender);
-  return isServerHtml ? <script dangerouslySetInnerHTML={{ __html: script }} /> : null;
+  // A browser hides a parsed script's nonce attribute (it reads ""), so hydration would see a different value.
+  return isServerHtml ? <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: script }} /> : null;
 }
