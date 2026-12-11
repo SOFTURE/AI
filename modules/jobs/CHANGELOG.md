@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.17
+
+- **Many jobs in one query:** `getJobs(ctx, ids)` from `@softure-ai/jobs/server` answers the jobs with these ids as a
+  `Map` by id, in one query; an unknown or invalid id is left out and a repeated one is read once. A list page that
+  shows a job per row (an app's reels list read two `getJob` per row, up to 100 queries a load) reads them at once.
+  At most 500 ids (`MAX_GET_JOBS`); more throw a `RangeError`.
+  - Migrate: nothing.
+
 ## 0.1.16
 
 - **A schedule that runs only on demand:** `schedules.<queue>: { manual: true }` (with an optional `payload`) never

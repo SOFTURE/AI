@@ -740,6 +740,7 @@ From `@softure-ai/jobs/server`, each on `ctx = { db, clock, config }`:
 | Function | Result |
 | --- | --- |
 | `getJob(ctx, id)` | the `Job` or `null` |
+| `getJobs(ctx, ids)` | the jobs with these ids in one query, as a `Map` by id; unknown or invalid ids are left out, repeated ones read once; at most 500 ids (`MAX_GET_JOBS`), more throw `RangeError` |
 | `cancelJob(ctx, id)` | a pending job becomes `cancelled`; `jobs.not_cancellable` for a running or finished one, `jobs.not_found` |
 | `requestJobCancel(ctx, id)` | a pending job becomes `cancelled`; a running one is asked to stop and ends `cancelled` (§3, "Progress and cancelling"); `jobs.not_cancellable` for a finished one, `jobs.not_found` |
 | `getOwnJob(ctx, { id, ownerId })` | the `OwnJob` its owner sees; `jobs.not_found` for anyone else (§3, "A user follows their own job") |

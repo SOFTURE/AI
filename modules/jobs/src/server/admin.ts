@@ -33,6 +33,22 @@ export async function getJob(ctx: JobsContext, id: string): Promise<Job | null> 
   return row === undefined ? null : toJob(row);
 }
 
+/** At most this many ids in one `getJobs` call: a page of jobs, never a table scan. */
+export const MAX_GET_JOBS = 500;
+
+/**
+ * The jobs with these ids in one query, by id; an id that names no job (or is not a job id) is left out, and a repeated
+ * id is read once. A page that shows many jobs at once reads them with this instead of one `getJob` per row. Throws on
+ * more than 500 ids.
+ */
+export async function getJobs(ctx: JobsContext, ids: readonly string[]): Promise<ReadonlyMap<string, Job>> {
+  if (ids.length > MAX_GET_JOBS) throw new RangeError(`@softure-ai/jobs: getJobs takes at most ${String(MAX_GET_JOBS)} ids, got ${String(ids.length)}`);
+  const jobIds = [...new Set(ids.map(parseJobId).filter((id): id is bigint => id !== null))];
+  if (jobIds.length === 0) return new Map();
+  const rows = await ctx.db.select().from(jobs).where(inArray(jobs.id, jobIds));
+  return new Map(rows.map((row) => { const job = toJob(row); return [job.id, job] as const; }));
+}
+
 /**
  * Jobs in any of `statuses`, most recently changed first: for an overview page. The payload is in each `Job`; a page
  * that shows them leaves it out. Throws on an invalid limit.
