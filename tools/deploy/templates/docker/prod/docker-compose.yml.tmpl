@@ -26,6 +26,11 @@
 # remotely managed: its public hostname {{domain}} points at http://app:3000, and the secret CLOUDFLARE_TUNNEL_TOKEN
 # is its token. Without Traefik the app sends its own security headers (HSTS, nosniff, frame and referrer policy).
 {{/tunnel}}
+#
+# Every service drops all Linux capabilities and cannot gain privileges (setuid binaries); Postgres and Traefik add back
+# only what they need. Traefik and migrate also run read-only. The app and the worker keep a writable root: Next's
+# standalone server writes its incremental cache under .next, and a worker image may run tools (ffmpeg, a browser) that
+# write to their home and cache folders.
 name: {{name}}
 {{#database}}
 
@@ -60,6 +65,13 @@ services:
       - --entrypoints.websecure.forwardedHeaders.trustedIPs={{cloudflareRanges}}
 {{/cloudflare}}
       - --log.level=WARN
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "80:80"
       - "443:443"
@@ -85,6 +97,10 @@ services:
 {{#hasAppEnv}}
 {{appEnvLines}}
 {{/hasAppEnv}}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 {{#dataVolume}}
     # The data volume (init --data-volume): the same named volume in the app and the worker, owned by the image's
     # non-root user, e.g. the root of @softure-ai/files' createLocalStorage.
@@ -186,6 +202,10 @@ services:
 {{#hasAppEnv}}
 {{appEnvLines}}
 {{/hasAppEnv}}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 {{#dataVolume}}
     volumes:
       - app-data:{{dataPath}}
@@ -219,6 +239,11 @@ services:
     command: ["node", "migrate.mjs", "--migrations-dir", "./softure-migrations"]
     environment:
       DATABASE_URL: postgresql://softure_migrator:${SOFTURE_MIGRATOR_PASSWORD:?}@postgres:5432/{{databaseName}}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -234,6 +259,17 @@ services:
       POSTGRES_DB: {{databaseName}}
       SOFTURE_MIGRATOR_PASSWORD: ${SOFTURE_MIGRATOR_PASSWORD:?}
       SOFTURE_APP_PASSWORD: ${SOFTURE_APP_PASSWORD:?}
+    # The entrypoint owns the data folder and switches to the postgres user; nothing more.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

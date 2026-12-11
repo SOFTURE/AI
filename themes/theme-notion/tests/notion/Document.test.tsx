@@ -145,10 +145,10 @@ describe("DocumentViewer (MR-344)", () => {
 
     await waitFor(() => expect(document.querySelector('[data-slot="document-viewer-image"]')).not.toBeNull());
     const image = document.querySelector<HTMLImageElement>('[data-slot="document-viewer-image"]');
-    expect([image?.getAttribute("src"), image?.getAttribute("alt"), image?.style.width]).toEqual(["blob:fictional-image", "Boarding pass.png", "100%"]);
+    expect([image?.getAttribute("src"), image?.getAttribute("alt"), image?.style.width]).toEqual(["blob:fictional-image", "Boarding pass.png", "800px"]);
     expect(document.querySelector('[data-slot="document-viewer-pages"]')?.textContent).toBe("");
     fireEvent.click(screen.getByRole("button", { name: words.zoomIn }));
-    expect(image?.style.width).toBe("125%");
+    expect(image?.style.width).toBe("1000px");
 
     view.rerender(<DocumentViewer open={false} onOpenChange={() => undefined} title="Boarding pass.png" contentType="image/png" source={null} />);
     expect(revoked).toHaveBeenCalledWith("blob:fictional-image");

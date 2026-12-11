@@ -1056,6 +1056,13 @@ softure-deploy init --domain=example.com --image=ghcr.io/acme/app [--dir=.] [--n
   each by name (an `env:` line and its name in `secret-names`), never the whole secrets context; a name added to the
   compose file later gets a line in both. Set them in the repository or the `production` environment. Use URL-safe passwords
   (`openssl rand -hex 32`): they go into connection URLs as they are.
+- **Least privilege:** every service drops all Linux capabilities (`cap_drop: [ALL]`) and cannot gain privileges
+  through a setuid binary (`no-new-privileges`). Postgres adds back only what its entrypoint needs to own the data
+  folder and switch to the `postgres` user (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID`), Traefik only
+  `NET_BIND_SERVICE`; Traefik, `cloudflared` and the one-off `migrate` run with a read-only root. The app and the worker
+  keep a writable root: Next's standalone server writes its incremental cache under `.next`, and a worker image may
+  run tools (ffmpeg, a browser) that write to their home and cache folders. A compose file generated before 0.7.14 is
+  kept as it is: copy these lines from a fresh `init` output into it and deploy.
 
 **Job worker** (`@softure-ai/jobs`). The `worker` service runs the same image as the app with `node worker.mjs` and the
 app's environment (`APP_ORIGIN`, `DATABASE_URL` as the app role, `--env`), so it needs no secret of its own. The image's
@@ -1876,6 +1883,37 @@ token. The app's own suite, image build included, stays its `test-command`.
 secrets' shape beyond a minimum length, a workflow that rewrites the text above the report (which `--body` keeps) and its IndexNow key. Its
 markers inside `<head>` and a 404 that only warns are `verify` keys since 0.1.8 (`within`, `severity`). Its dry
 runs, content sync and cron jobs become hooks.
+
+## Compromised host or leaked secret
+
+When a production server may be compromised, or one of its secrets has leaked (a `.env.prod`, a backup of it, a
+GitHub secret, a log), assume every secret that server held is known. In this order:
+
+1. **Cut the deploy path.** Issue a new deploy key: `softure-host app add --inventory=<file> --app=<slug>
+   --rotate-key` replaces the key's line on the server and the `DEPLOY_SSH_KEY` secret. Check the admin user's
+   `~/.ssh/authorized_keys` for lines you did not add.
+2. **Decide: clean or rebuild.** A leaked secret on an intact server is rotated in place (steps 3 to 5). A server
+   where someone may have run code (an unknown process, a changed file under `/srv/<app>`, an image you did not
+   build) is rebuilt: provision a new one with the host playbook and restore the newest verified off-site backup
+   ([@softure-ai/backup, "After losing the server"](../../modules/backup/README.md#after-losing-the-server)), then
+   rotate everything below before its first deploy. Keep the old server off the network for analysis, not running.
+3. **Rotate the database roles.** For each of `softure_app`, `softure_migrator` and `postgres`: set a new password in
+   the database (`docker compose --env-file .env.prod exec postgres psql -U postgres`, then
+   `\password <role>`; the image's `POSTGRES_PASSWORD` is read only when the data folder is first created), then the
+   same value in the `production` secret (`SOFTURE_APP_PASSWORD`, `SOFTURE_MIGRATOR_PASSWORD`, `POSTGRES_PASSWORD`).
+4. **Rotate every other secret the compose file requires** (the release renders exactly that list into `.env.prod`):
+   the app's own (`AUTH_SECRET` and every `--env` name: mail, Stripe, model provider keys, revoked at the provider
+   first), `EDGE_PROOF_SECRET` (`--edge`), `CLOUDFLARE_TUNNEL_TOKEN` (`--tunnel`: refresh the tunnel's token in
+   Cloudflare), and the off-site backup's write token (`BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`). The
+   age private key never reaches the server, so the backups stay sealed; replace it only if it leaked elsewhere.
+5. **Deploy, then end what the old secrets issued.** Run the release workflow for the live tag, so `.env.prod` and the
+   containers carry the new values (`.env.prod.prev` still holds the old ones: delete it on the server). Then end the
+   users' sessions and tokens: `revokeUserSessions` (@softure-ai/auth) per affected account, or a password reset,
+   which also cuts every MCP and API token and OAuth grant issued before it; the token manager's revoke actions and
+   `revokeAccessToken` (@softure-ai/mcp-access) for tokens and connected apps. A new `AUTH_SECRET` invalidates what
+   the app signed with the old one.
+6. **Record it.** Note what leaked, when, and what was rotated, and report a flaw in a package privately
+   ([SECURITY.md](../../SECURITY.md)).
 
 ## Exit codes
 

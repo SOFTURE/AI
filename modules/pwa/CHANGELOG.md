@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.10.0
+
+- The installed app's instant opening (`openInstalledAppFromKeptPage`) answers only an opening from the kept page: a
+  navigation an open page of the app started (its referrer is the app's origin) asks the network first, like a reload.
+  After a deploy, the hard navigation Next.js makes when `router.refresh()` meets a new build now loads the new build
+  instead of the old build's kept page again, so the page's Server Actions no longer answer `409` until the new-build
+  prompt is tapped. With a silent network it still falls back to the kept page.
+  - Migrate: nothing. An app that worked around it by reloading after a build check can drop that. Keep `/pwa/version`
+    out of `staticPrefixes` (do not widen `/pwa/icons/` to `/pwa/`).
+
 ## 0.9.0
 
 - `useKeptScreenRefresh({ renderedAt, refresh, staleAfterMs })` in `@softure-ai/pwa/react` re-reads a screen in place
