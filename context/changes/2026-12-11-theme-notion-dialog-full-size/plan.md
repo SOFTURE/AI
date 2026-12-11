@@ -45,4 +45,9 @@ says what it is for. Upstream deltas, parity fixture, README (dialog sizes), CHA
   header; with the fields hidden the footer still ends at the window's bottom; with 47 / 34 px insets forced on the
   borders the header starts at 47, the close button at 63, the footer ends at 810 (844 - 34), held while scrolling;
   typecheck, lint (ESLint and the language gate) and the theme-notion build passed)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (version 1797002523-530b: `DialogContent` gains the `full` class string in the
+  minified `bundle.js` (checked with `node vm.Script`); 9 rules (`max-h-dvh`, `max-w-none`, `translate-x-0`,
+  `translate-y-0`, the four safe-area borders, the footer's `mt-auto`) appended to `bundle.css` as a trailing
+  `@layer utilities{}`, copied from the gallery's compiled css; `full` in `index.d.ts`; the Dialog card lists the size,
+  a new DialogFull card shows it; rendered in Chromium at 1280 x 720 and 390 x 844: the dialog equals the viewport,
+  radius 0, it scrolls, header and footer held at the edges at scroll top and end, no page error)
