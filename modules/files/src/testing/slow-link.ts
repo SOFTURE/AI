@@ -14,6 +14,11 @@ export interface SlowLinkOptions {
   readonly roundTripMs?: number;
   /** Bytes per second each request body is read at; unlimited by default. */
   readonly bytesPerSecond?: number;
+  /**
+   * Bytes per second the whole link carries, shared by every body in flight (a thin uplink: two requests at once each
+   * get half); unlimited by default.
+   */
+  readonly linkBytesPerSecond?: number;
   /** Milliseconds a request body may take to arrive; past that it is answered `502` and its connection closed. None by default. */
   readonly readTimeoutMs?: number;
   /** PUTs (counted from 1 in arrival order) whose connection is cut after half their body. */
@@ -52,6 +57,13 @@ export async function startSlowLink(options: SlowLinkOptions): Promise<SlowLink>
   const stats = { puts: 0, timedOut: 0, dropped: 0, abandoned: 0, stalled: 0, mostInFlight: 0 };
   const origins = new Map<string, string>();
   let inFlight = 0;
+  // When the shared link is free again: each piece read takes its turn on it.
+  let linkFreeAt = 0;
+  const linkRate = options.linkBytesPerSecond ?? Number.POSITIVE_INFINITY;
+  const takeLink = (bytes: number): number => {
+    linkFreeAt = Math.max(linkFreeAt, Date.now()) + (bytes / linkRate) * 1000;
+    return linkFreeAt;
+  };
 
   async function serve(incoming: IncomingMessage, outgoing: ServerResponse): Promise<void> {
     // Kept here: node detaches `incoming.socket` once the exchange ends.
@@ -65,6 +77,7 @@ export async function startSlowLink(options: SlowLinkOptions): Promise<SlowLink>
       const body = await readBody(incoming, {
         bytesPerSecond: options.bytesPerSecond ?? Number.POSITIVE_INFINITY,
         readTimeoutMs: options.readTimeoutMs ?? Number.POSITIVE_INFINITY,
+        takeLink,
         dropAt: drops.has(putNumber) ? Number(incoming.headers["content-length"] ?? 0) / 2 : null,
       });
       if (body.kind === "dropped") {
@@ -129,6 +142,8 @@ type BodyResult =
 interface ReadBodyOptions {
   readonly bytesPerSecond: number;
   readonly readTimeoutMs: number;
+  /** Books `bytes` on the shared link and answers when they have crossed it. */
+  readonly takeLink: (bytes: number) => number;
   readonly dropAt: number | null;
 }
 
@@ -143,8 +158,8 @@ async function readBody(incoming: IncomingMessage, options: ReadBodyOptions): Pr
       parts.push(piece);
       received += piece.length;
       if (options.dropAt !== null && received >= options.dropAt) return { kind: "dropped" };
-      // Hold the next read until the rate allows it: the unread bytes push back on the sender.
-      const dueAt = startedAt + (received / options.bytesPerSecond) * 1000;
+      // Hold the next read until the rate (and the shared link) allows it: the unread bytes push back on the sender.
+      const dueAt = Math.max(startedAt + (received / options.bytesPerSecond) * 1000, options.takeLink(piece.length));
       if (dueAt > deadline) {
         await sleep(deadline - Date.now());
         return { kind: "timed_out" };
