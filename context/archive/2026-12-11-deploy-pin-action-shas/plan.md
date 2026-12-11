@@ -18,6 +18,9 @@ pin carries a `# vX.Y.Z` comment. Then every third-party ref is rewritten to `<s
 - The new tests pass and the repository guard is green; deploy tests, typecheck, ESLint and the language gate green.
 
 ## Progress
+- [x] 1 Check and its tests (pinned-actions.test.ts 6/6) — be5a0a9
+- [x] 2 Pin every ref and guard the repository (23 files; pinned-actions, deploy-workflows 319/319,
+  deploy-cloudflare-action, tools/deploy and modules/backup suites green; typecheck, lint, build green) — bd4f3a3
 
 ## Decisions (auto)
 - Pin to the commit the major tag points to today (the newest release of that major): no behaviour change.

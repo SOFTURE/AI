@@ -1,12 +1,13 @@
 ---
 change_id: deploy-pin-action-shas
 title: "deploy and other workflows: pin third-party actions to commit SHAs (issue #1727)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1727
 branch: claude/project-thread-dil0fg
 created: 2026-12-11
 updated: 2026-12-11
+archived_at: 2026-12-11
 ---
 
 ## Intent
@@ -19,7 +20,7 @@ examples is pinned to a full commit SHA with its version in a trailing comment, 
 
 ## Context
 
-- Issue #1727 (labels: `security`-adjacent hardening, `pkg: deploy`), filed after a quality review of an adopting app.
+- Issue #1727 (labels: `enhancement`, `pkg: deploy`, `pkg: backup`), filed after a quality review of an adopting app.
 - Third-party actions in use: `actions/checkout`, `actions/setup-node`, `actions/cache`, `actions/upload-artifact`,
   `actions/download-artifact`, `docker/build-push-action`, `docker/login-action`, `docker/setup-buildx-action`.
 - Dependabot's `github-actions` ecosystem already updates the actions weekly; it understands SHA pins with a version
@@ -37,3 +38,7 @@ examples is pinned to a full commit SHA with its version in a trailing comment, 
 
 ## Done
 
+- 113 third-party `uses:` lines in 23 files pinned to the commit of their current major tag, with `# vX.Y.Z`.
+- `findUnpinnedActions` in `@softure-ai/deploy/testing`; `tests/repo/pinned-actions.test.ts` guards the repository.
+- deploy README section "Pinned actions in the app's workflows"; deploy and backup CHANGELOG `Unreleased` entries
+  (released with the next deploy and backup versions).
