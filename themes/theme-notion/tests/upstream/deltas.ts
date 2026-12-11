@@ -461,6 +461,16 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "function DialogHeader({ className, ...props }: React.ComponentProps<\"div\">) {\n  return (\n    <div\n      data-slot=\"dialog-header\"\n      className={cn(\"flex flex-col gap-2 text-center sm:text-left\", className)}\n      {...props}\n    />\n  )\n}",
       ours: "function DialogHeader({\n  className,\n  sticky = false,\n  ...props\n}: React.ComponentProps<\"div\"> & {\n  // Keeps the header at the top edge of a scrolling dialog, over the content's `p-6`, the close button above it.\n  sticky?: boolean\n}) {\n  return (\n    <div\n      data-slot=\"dialog-header\"\n      data-sticky={sticky ? \"true\" : undefined}\n      className={cn(\n        \"flex flex-col gap-2 text-center sm:text-left\",\n        sticky &&\n          \"peer/dialog-header sticky -top-6 z-10 col-start-1 row-start-1 -mx-6 -mt-6 border-b border-border bg-popover px-6 py-4 pr-12\",\n        className\n      )}\n      {...props}\n    />\n  )\n}",
     },
+    {
+      reason: "dialog: the `full` size, the whole window as a column that scrolls inside, its footer at the bottom and the safe-area insets kept clear (#1758)",
+      upstream: "  // `form` is a create or edit form: `max-w-2xl` from `md`, its height by content, scrolling inside on a short screen.\n  size?: \"sm\" | \"default\" | \"wide\" | \"lg\" | \"form\"",
+      ours: "  // `form` is a create or edit form: `max-w-2xl` from `md`, its height by content, scrolling inside on a short screen.\n  // `full` covers the whole window: a column at the top that scrolls inside, its footer at the bottom, the safe-area\n  // insets kept clear by transparent borders so the sticky header, footer and close button keep their offsets.\n  size?: \"sm\" | \"default\" | \"wide\" | \"lg\" | \"form\" | \"full\"",
+    },
+    {
+      reason: "dialog: the `full` size, the whole window as a column that scrolls inside, its footer at the bottom and the safe-area insets kept clear (#1758)",
+      upstream: "          size === \"form\" && \"max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-2xl\",\n",
+      ours: "          size === \"form\" && \"max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-2xl\",\n          size === \"full\" &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n",
+    },
   ],
   "dropdown-menu": [
     {

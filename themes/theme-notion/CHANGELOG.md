@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.61.0
+
+- **A full-screen dialog.** `DialogContent size="full"` covers the whole window on a phone and on a desktop (`h-dvh`,
+  full width, no translate, no rounded corners): its content sits at the top of a column that scrolls inside, the
+  sticky `DialogHeader` and `DialogFooter` and the close button work as for `lg`, a footer stays at the window's
+  bottom when the content is short, and transparent borders as wide as the safe-area insets keep it clear of a
+  phone's notch and home indicator. README "dialog".
+  - Migrate: nothing. To adopt: replace a full-screen class override on `DialogContent` with `size="full"`.
+
 ## 0.60.0
 
 - **The loading state's counters under a nonce policy.** `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take

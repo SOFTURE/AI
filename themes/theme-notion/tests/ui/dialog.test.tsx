@@ -41,7 +41,7 @@ describe("DialogContent", () => {
   });
 });
 
-function renderSizedDialog(size?: "sm" | "default" | "wide" | "lg" | "form") {
+function renderSizedDialog(size?: "sm" | "default" | "wide" | "lg" | "form" | "full") {
   render(
     <Dialog open>
       <DialogContent {...(size === undefined ? {} : { size })}>
@@ -119,6 +119,39 @@ describe("DialogContent size", () => {
 
     expect(classes).toEqual(expect.arrayContaining(["grid", "max-h-[calc(100dvh-2rem)]", "overflow-y-auto"]));
     expect(classes.filter((name) => /(^|:)(min-)?h-/.test(name))).toEqual([]);
+  });
+
+  it("covers the whole window at the full size, with no translate, no rounding and no width cap", () => {
+    const classes = renderSizedDialog("full");
+
+    expect(classes).toEqual(
+      expect.arrayContaining(["top-0", "left-0", "w-full", "h-dvh", "max-h-dvh", "max-w-none", "sm:max-w-none", "translate-x-0", "translate-y-0", "rounded-none"]),
+    );
+    for (const name of ["top-[50%]", "left-[50%]", "translate-x-[-50%]", "translate-y-[-50%]", "rounded-xl", "max-w-[calc(100%-2rem)]", "sm:max-w-lg", "lg:max-w-1/2"]) {
+      expect(classes).not.toContain(name);
+    }
+  });
+
+  it("stacks a full-size dialog's content at the top of a column that scrolls, its footer at the bottom", () => {
+    const classes = renderSizedDialog("full");
+
+    expect(classes).toEqual(expect.arrayContaining(["flex", "flex-col", "overflow-y-auto", "[&>[data-slot=dialog-footer]]:mt-auto"]));
+    expect(classes).not.toContain("grid");
+  });
+
+  it("keeps a full-size dialog's padding box clear of the phone's safe-area insets with transparent borders", () => {
+    const classes = renderSizedDialog("full");
+
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "border-transparent",
+        "border-t-[length:env(safe-area-inset-top)]",
+        "border-r-[length:env(safe-area-inset-right)]",
+        "border-b-[length:env(safe-area-inset-bottom)]",
+        "border-l-[length:env(safe-area-inset-left)]",
+        "p-6",
+      ]),
+    );
   });
 
   it("lets the app's className override a size's class", () => {
