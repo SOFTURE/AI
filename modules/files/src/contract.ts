@@ -46,7 +46,28 @@ export type FilesDownloadErrorCode =
   /** The download, every redirect and the body included, took longer than its time limit. */
   | "files.download_timeout";
 
-export type FilesErrorCode = FilesKeyErrorCode | FilesSaveErrorCode | FilesLookupErrorCode | FilesUploadErrorCode | FilesDownloadErrorCode;
+/** Why a Google Photos Picker call or a picked item's download failed (`@softure-ai/files/server`, photos-picker.ts). */
+export type FilesPickerErrorCode =
+  /** The token was refused (expired or revoked): refresh it, or ask the user to connect again. */
+  | "files.picker_unauthorized"
+  /** The session is gone (expired, deleted, or another user's). */
+  | "files.picker_session_not_found"
+  /** The items were listed before the user finished picking. */
+  | "files.picker_not_picked"
+  /** A picked video is still being processed by Google: ask again later. */
+  | "files.picker_media_not_ready"
+  /** Google could not process a picked video: it cannot be downloaded. */
+  | "files.picker_media_failed"
+  /** A base URL is past its 60 minutes: list the session again for a fresh one. */
+  | "files.picker_url_expired"
+  /** A base URL or a redirect leads outside Google's media hosts, so the token is not sent there. */
+  | "files.picker_url_not_allowed"
+  /** The call or the download took longer than its time limit. */
+  | "files.picker_timeout"
+  /** Any other refusal: a server error, a broken connection, an answer that does not read. */
+  | "files.picker_failed";
+
+export type FilesErrorCode = FilesKeyErrorCode | FilesSaveErrorCode | FilesLookupErrorCode | FilesUploadErrorCode | FilesDownloadErrorCode | FilesPickerErrorCode;
 
 /** A stored file as the app sees it. Never carries the storage key. */
 export interface StoredFile {
