@@ -11,6 +11,11 @@ export interface LaunchScreenProps {
   readonly label: string;
   /** The counter's inline script (`buildLaunchProgressScript()` from `@softure-ai/pwa`); without it the bar stays at 0. */
   readonly script?: string;
+  /**
+   * The request's Content-Security-Policy nonce (`getCspNonce(await headers())` from `@softure-ai/security/csp`), for an
+   * app that enforces a nonce policy: without it the policy blocks the inline counter.
+   */
+  readonly nonce?: string;
   readonly className?: string;
 }
 
@@ -18,7 +23,7 @@ export interface LaunchScreenProps {
 // app's icon and name, a progress bar and a percentage on the theme's background, full screen in light and dark. The
 // counter script moves the bar, its indicator and the percentage through their `data-slot`s; the percentage is
 // hidden from screen readers (the bar reports the value) and keeps the script's text if React hydrates the screen.
-export function LaunchScreen({ name, iconSrc, label, script, className }: LaunchScreenProps) {
+export function LaunchScreen({ name, iconSrc, label, script, nonce, className }: LaunchScreenProps) {
   return (
     <div
       data-slot="launch-screen"
@@ -32,7 +37,7 @@ export function LaunchScreen({ name, iconSrc, label, script, className }: Launch
       <p data-slot="launch-screen-percent" aria-hidden="true" suppressHydrationWarning className="text-sm text-muted-foreground tabular-nums">
         0%
       </p>
-      {script === undefined ? null : <StreamedScript script={script} />}
+      {script === undefined ? null : <StreamedScript script={script} nonce={nonce} />}
     </div>
   );
 }

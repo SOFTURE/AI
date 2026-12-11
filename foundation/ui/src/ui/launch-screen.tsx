@@ -17,6 +17,11 @@ export interface LaunchScreenProps {
   readonly label: string;
   /** The counter's inline script (`buildLaunchProgressScript()` from `@softure-ai/pwa`); without it the bar stays at 0. */
   readonly script?: string;
+  /**
+   * The request's Content-Security-Policy nonce (`getCspNonce(await headers())` from `@softure-ai/security/csp`), for an
+   * app that enforces a nonce policy: without it the policy blocks the inline counter.
+   */
+  readonly nonce?: string;
   readonly classNames?: ClassNames<LaunchScreenSlot>;
   readonly unstyled?: boolean;
 }
@@ -35,7 +40,7 @@ const LAUNCH_SCREEN_CLASSES: Readonly<Record<LaunchScreenSlot, string>> = {
  * bar and a percentage on the theme's background, full screen. The percentage is hidden from screen readers (the
  * bar reports the value) and keeps the counter's text if React hydrates the screen.
  */
-export function LaunchScreen({ name, iconSrc, label, script, classNames, unstyled }: LaunchScreenProps) {
+export function LaunchScreen({ name, iconSrc, label, script, nonce, classNames, unstyled }: LaunchScreenProps) {
   const slot = createSlotClassGetter({ defaults: LAUNCH_SCREEN_CLASSES, classNames, unstyled });
   return (
     <div data-slot="launch-screen" className={slot("root")}>
@@ -52,7 +57,7 @@ export function LaunchScreen({ name, iconSrc, label, script, classNames, unstyle
       <p data-slot="launch-screen-percent" aria-hidden="true" suppressHydrationWarning className={slot("percent")}>
         0%
       </p>
-      {script === undefined ? null : <StreamedScript script={script} />}
+      {script === undefined ? null : <StreamedScript script={script} nonce={nonce} />}
     </div>
   );
 }
@@ -70,6 +75,11 @@ export interface TopLoadingBarProps {
    * (a client-side navigation) the bar keeps sliding.
    */
   readonly script?: string;
+  /**
+   * The request's Content-Security-Policy nonce (`getCspNonce(await headers())` from `@softure-ai/security/csp`), for an
+   * app that enforces a nonce policy: without it the policy blocks the inline counter.
+   */
+  readonly nonce?: string;
   readonly classNames?: ClassNames<TopLoadingBarSlot>;
   readonly unstyled?: boolean;
 }
@@ -84,7 +94,7 @@ const TOP_LOADING_BAR_CLASSES: Readonly<Record<TopLoadingBarSlot, string>> = {
  * A thin bar along the top edge while a route loads on a wide screen: 2 px, square, on a transparent track, above the
  * page and never in the way of a pointer. `LaunchScreen` is its full-screen counterpart; `RouteLoading` picks one.
  */
-export function TopLoadingBar({ label, value, script, classNames, unstyled }: TopLoadingBarProps) {
+export function TopLoadingBar({ label, value, script, nonce, classNames, unstyled }: TopLoadingBarProps) {
   const slot = createSlotClassGetter({ defaults: TOP_LOADING_BAR_CLASSES, classNames, unstyled });
   return (
     <div data-slot="top-loading-bar" className={slot("root")}>
@@ -95,7 +105,7 @@ export function TopLoadingBar({ label, value, script, classNames, unstyled }: To
         classNames={{ root: slot("bar"), indicator: slot("indicator") }}
         unstyled={unstyled}
       />
-      {script === undefined ? null : <StreamedScript script={script} />}
+      {script === undefined ? null : <StreamedScript script={script} nonce={nonce} />}
     </div>
   );
 }
@@ -111,6 +121,11 @@ export interface RouteLoadingProps {
   readonly launchScript?: string;
   /** The top bar's counter: `buildLaunchProgressScript({ rootSlot: "top-loading-bar" })`. */
   readonly barScript?: string;
+  /**
+   * The request's Content-Security-Policy nonce (`getCspNonce(await headers())` from `@softure-ai/security/csp`), for an
+   * app that enforces a nonce policy: without it the policy blocks the inline counters.
+   */
+  readonly nonce?: string;
   readonly classNames?: {
     readonly launchScreen?: ClassNames<LaunchScreenSlot>;
     readonly topLoadingBar?: ClassNames<TopLoadingBarSlot>;
@@ -129,7 +144,7 @@ const TOP_LOADING_BAR_DISPLAY = "sft:hidden sft:md:[@media(display-mode:browser)
  * or in an installed app, `TopLoadingBar` on a wide screen in a browser tab. Both are streamed; CSS hides the other,
  * so screen readers meet one. The wrapper draws no box (`display: contents`).
  */
-export function RouteLoading({ name, iconSrc, label, launchScript, barScript, classNames, unstyled }: RouteLoadingProps) {
+export function RouteLoading({ name, iconSrc, label, launchScript, barScript, nonce, classNames, unstyled }: RouteLoadingProps) {
   const launchScreen = classNames?.launchScreen;
   const topLoadingBar = classNames?.topLoadingBar;
   return (
@@ -139,12 +154,14 @@ export function RouteLoading({ name, iconSrc, label, launchScript, barScript, cl
         iconSrc={iconSrc}
         label={label}
         script={launchScript}
+        nonce={nonce}
         classNames={{ ...launchScreen, root: joinClasses(launchScreen?.root, LAUNCH_SCREEN_DISPLAY) }}
         unstyled={unstyled}
       />
       <TopLoadingBar
         label={label}
         script={barScript}
+        nonce={nonce}
         classNames={{ ...topLoadingBar, root: joinClasses(topLoadingBar?.root, TOP_LOADING_BAR_DISPLAY) }}
         unstyled={unstyled}
       />

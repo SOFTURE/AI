@@ -174,6 +174,44 @@ describe("RouteLoading", () => {
   });
 });
 
+describe("the loading state's counters under a nonce policy", () => {
+  it("stamps both counters with the request's nonce, and draws no nonce without one", () => {
+    const stamped = new DOMParser().parseFromString(
+      renderToStaticMarkup(<RouteLoading name="W" iconSrc="/i.png" label="Loading" launchScript="a()" barScript="b()" nonce="bm9uY2Utb2YtdGhlLXJlcXVlc3Q=" />),
+      "text/html",
+    );
+    const plain = new DOMParser().parseFromString(
+      renderToStaticMarkup(<RouteLoading name="W" iconSrc="/i.png" label="Loading" launchScript="a()" barScript="b()" />),
+      "text/html",
+    );
+
+    expect([...stamped.querySelectorAll("script")].map((script) => [script.textContent, script.getAttribute("nonce")])).toEqual([
+      ["a()", "bm9uY2Utb2YtdGhlLXJlcXVlc3Q="],
+      ["b()", "bm9uY2Utb2YtdGhlLXJlcXVlc3Q="],
+    ]);
+    expect([...plain.querySelectorAll("script")].map((script) => script.hasAttribute("nonce"))).toEqual([false, false]);
+  });
+
+  it("hydrates a stamped counter whose nonce the browser hid, without a warning", () => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(<LaunchScreen name="W" iconSrc="/i.png" label="Loading" script="a()" nonce="bm9uY2Utb2YtdGhlLXJlcXVlc3Q=" />);
+    container.querySelector("script")?.setAttribute("nonce", "");
+    document.body.append(container);
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    let root: ReturnType<typeof hydrateRoot> | null = null;
+    act(() => {
+      root = hydrateRoot(container, <LaunchScreen name="W" iconSrc="/i.png" label="Loading" script="a()" nonce="bm9uY2Utb2YtdGhlLXJlcXVlc3Q=" />);
+    });
+
+    expect(errors).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    container.remove();
+    errors.mockRestore();
+  });
+});
+
 describe("UpdatePrompt", () => {
   it("renders nothing while closed", () => {
     expect(renderToStaticMarkup(<UpdatePrompt open={false} title="t" description="d" reload="r" onReload={() => undefined} />)).toBe("");

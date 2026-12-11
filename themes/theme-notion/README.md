@@ -1148,6 +1148,16 @@ export default function Loading() {
 }
 ```
 
+An app that enforces a nonce-based Content-Security-Policy (`@softure-ai/security/csp`) passes the request's nonce,
+or the policy blocks both counters; reading the request renders the loading state per request:
+
+```tsx
+export default async function Loading() {
+  const nonce = getCspNonce(await headers()); // @softure-ai/security/csp, next/headers
+  return <RouteLoading {...props} launchScript={LAUNCH_SCRIPT} barScript={BAR_SCRIPT} nonce={nonce} />;
+}
+```
+
 An app with a local top bar and a stand-in script object for `launchProgress` drops both for `RouteLoading` (or
 `TopLoadingBar` with `rootSlot`).
 

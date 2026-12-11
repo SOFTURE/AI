@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.12
+
+- `LaunchScreen`, `TopLoadingBar` and `RouteLoading` take `nonce` and stamp their inline counter script with it, for
+  an app that enforces a nonce-based Content-Security-Policy (`@softure-ai/security/csp`); the script keeps the nonce
+  through hydration. Migrate: nothing.
+
 ## 0.3.11
 
 - The loading states' counter script (`LaunchScreen`, `TopLoadingBar`, and through them `RouteLoading`) is drawn only
