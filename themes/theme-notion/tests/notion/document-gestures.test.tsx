@@ -17,7 +17,7 @@ import {
   getPinchTransform,
   getPinchZoom,
   getScrollForFocus,
-} from "../../src/notion/document-gestures.js";
+} from "../../src/notion/document-zoom.js";
 import type { PdfEngine } from "../../src/notion/pdf-engine.js";
 import { installDomShims } from "../gallery/dom.js";
 

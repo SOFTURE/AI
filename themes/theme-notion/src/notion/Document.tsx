@@ -9,7 +9,8 @@ import { Button } from "../ui/button.js";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog.js";
 
 import { getDocumentKind, type DocumentKind } from "./document-kind.js";
-import { clampDocumentZoom, getNextZoomStep, getScrollForFocus, useDocumentGestures, type ZoomFocus } from "./document-gestures.js";
+import { useDocumentGestures } from "./document-gestures.js";
+import { clampDocumentZoom, getNextZoomStep, getScrollForFocus, type ZoomFocus } from "./document-zoom.js";
 import { formatFileSize } from "./format-file-size.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
 import { loadPdfjsEngine, type PdfDocumentHandle, type PdfEngine } from "./pdf-engine.js";

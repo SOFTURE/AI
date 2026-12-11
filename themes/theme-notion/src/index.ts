@@ -214,16 +214,16 @@ export {
   DOCUMENT_DOUBLE_TAP_ZOOM,
   DOCUMENT_MAX_ZOOM,
   DOCUMENT_MIN_ZOOM,
+  DOCUMENT_ZOOM_EPSILON,
   getDoubleTapZoom,
   getNextZoomStep,
   getPinchTransform,
   getPinchZoom,
   getScrollForFocus,
-  useDocumentGestures,
-  type DocumentGesturesOptions,
   type ViewPoint,
   type ZoomFocus,
-} from "./notion/document-gestures.js";
+} from "./notion/document-zoom.js";
+export { useDocumentGestures, type DocumentGesturesOptions } from "./notion/document-gestures.js";
 export {
   DocumentList,
   DocumentRow,

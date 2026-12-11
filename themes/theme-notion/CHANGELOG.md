@@ -14,7 +14,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   place (the middle of the screen for a button). A page or an image wider than the screen now scrolls to both of its
   edges (it overflowed to the left, out of reach). An image is sized in pixels of the fitted width, like a PDF page.
   New exports: `useDocumentGestures`, `clampDocumentZoom`, `getNextZoomStep`, `getDoubleTapZoom`, `getPinchZoom`,
-  `getScrollForFocus`, `getPinchTransform`, `DOCUMENT_MIN_ZOOM`, `DOCUMENT_MAX_ZOOM`, `DOCUMENT_DOUBLE_TAP_ZOOM`.
+  `getScrollForFocus`, `getPinchTransform`, `DOCUMENT_MIN_ZOOM`, `DOCUMENT_MAX_ZOOM`, `DOCUMENT_DOUBLE_TAP_ZOOM`,
+  `DOCUMENT_ZOOM_EPSILON` (the helpers live in a plain module, usable from Server Components).
 
 ## 0.58.1
 
