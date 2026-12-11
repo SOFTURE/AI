@@ -6,3 +6,4 @@ export {
   type ComposeViolation,
   type SharedHostComposeOptions,
 } from "./shared-host-compose.js";
+export { findUnpinnedActions, type PinnedActionsOptions, type UnpinnedAction } from "./pinned-actions.js";

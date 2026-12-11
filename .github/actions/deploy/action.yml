@@ -231,7 +231,7 @@ runs:
         echo "The SSH secrets are set: a usable key and a known host key for the server (port ${SSH_PORT:-22})."
     # Only the server files deploy-app.yml's check job anchored, so no .npmrc of the app steers npx.
     - if: inputs.send == 'true' || inputs.preflight == 'true'
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ steps.release.outputs.tag }}
         path: .softure-ai-release
@@ -239,7 +239,7 @@ runs:
         sparse-checkout: ${{ steps.release.outputs.server-files }}
         sparse-checkout-cone-mode: false
     - if: inputs.send == 'true' || inputs.preflight == 'true' || (inputs.verify == 'true' && (steps.release.outputs.deploy-config != '' || inputs.build-info-path != ''))
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ steps.release.outputs.node-version }}
     # The app's secrets and values go to the CLI's environment only; it writes the compose file's required names to
@@ -537,7 +537,7 @@ runs:
     # Only the config file is fetched (the leading / anchors it to the root), so no .npmrc or package.json of the app
     # steers npx. A missing or invalid file fails with the CLI's message; it is never skipped silently.
     - if: inputs.verify == 'true' && steps.release.outputs.deploy-config != ''
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ steps.release.outputs.tag }}
         path: .softure-ai-release
@@ -609,7 +609,7 @@ runs:
     # action's smoke-result, failed until the CLI passes. The tag's commit comes from a checkout of the tag holding only the compose file, which is also
     # the folder npx runs in, so no .npmrc of the app steers it.
     - if: inputs.verify == 'true' && inputs.build-info-path != ''
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         ref: ${{ steps.release.outputs.tag }}
         path: .softure-ai-smoke
@@ -730,7 +730,7 @@ runs:
           > "$RUNNER_TEMP/deploy-report/deploy-report.json"
         cat "$RUNNER_TEMP/deploy-report/deploy-report.json"
     - if: always() && inputs.report == 'true'
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: deploy-report
         path: ${{ runner.temp }}/deploy-report/deploy-report.json

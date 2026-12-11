@@ -18,6 +18,8 @@ private and other non-public targets (§4, "Requests to third-party URLs"); a pa
 `fetchGuardedPage` and turned into plain text with `htmlToReadableText` (§4, "Fetching a page"). Every response gets
 the same security headers (frame denial, `nosniff`, a referrer policy, HSTS and a Content Security Policy) from
 `buildSecurityHeaderRoute` (§4, "Security headers").
+A Next.js app that wants a nonce-based policy instead gets one from its proxy, with a report route and a test
+helper (§4, "Content-Security-Policy for a Next.js app").
 
 ## 2. Installation
 
@@ -571,7 +573,105 @@ Options: `contentSecurityPolicy` (`false`, or extra sources per directive: `scri
 (`"deny"` or `"sameorigin"`), `referrerPolicy`, `permissionsPolicy`. A source holding `;`, `,` or whitespace throws.
 There is no `form-action`: Chrome checks it against the redirect after a form post, which would break an OAuth consent
 that sends the browser on to the client. Inline scripts stay allowed because a framework's hydration data and a theme
-script are inline; an app that wants nonces passes `contentSecurityPolicy: false` and sets its own policy.
+script are inline; an app that wants nonces passes `contentSecurityPolicy: false` and sets its policy with `createCspProxy` (next
+section).
+
+### Content-Security-Policy for a Next.js app
+
+A `script-src` without `'unsafe-inline'` needs a nonce per request: Next's inline scripts (bootstrap, flight data,
+`next/script`, JSON-LD) differ per page, so hashes do not work. Next stamps its own scripts with the nonce it finds in
+the **request's** `Content-Security-Policy` (or `…-Report-Only`) header, and a page rendered with a nonce is rendered
+dynamically. `createCspProxy` draws the nonce, answers with the policy and forwards it on the request. Like the auth
+guard it uses only Web `Request` and `Response`, so it goes last in the app's proxy chain:
+
+```ts
+// proxy.ts
+import { createCspProxy } from "@softure-ai/security/csp";
+
+const csp = createCspProxy({
+  mode: "report-only", // "enforce" once the reports are clean
+  development: process.env.NODE_ENV === "development",
+  reportUri: "/api/csp-report",
+  directives: { "connect-src": ["https://plausible.io"] },
+});
+
+export async function proxy(request: NextRequest): Promise<Response> {
+  return csp.apply(request, guard(request) ?? channels.tag(request) ?? NextResponse.next());
+}
+```
+
+```tsx
+// app/layout.tsx: an inline script of the app's own takes the forwarded nonce
+import { getCspNonce } from "@softure-ai/security/csp";
+import { headers } from "next/headers";
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = getCspNonce(await headers());
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <ThemeScript theme={theme} nonce={nonce} /> {/* @softure-ai/ui */}
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+```ts
+// app/api/csp-report/route.ts, with a bucket in softure.config.ts: buckets: { "csp-report": { limit: 60, windowMinutes: 15 } }
+import { createCspReportHandler } from "@softure-ai/security/server";
+
+export const POST = createCspReportHandler(getSecurityContext, {
+  bucket: "csp-report",
+  onViolation: (violation) => logger.warn("csp violation", violation),
+});
+```
+
+The default policy is `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self'
+'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri
+'self'; frame-ancestors 'none'`. `development` adds `'unsafe-eval'` to `script-src` (React refresh and the error overlay
+need it), and `reportUri` adds `report-uri` and `report-to` (with the `Reporting-Endpoints` header). Three choices are
+deliberate:
+
+- **No nonce in `style-src`.** A nonce switches `'unsafe-inline'` off, and components (Radix, the sidebar) set
+  inline `style` attributes.
+- **No `form-action`.** Chrome applies it to the redirect after a form, and the OAuth consent form of
+  `@softure-ai/mcp-access` redirects to the client's callback on another origin.
+- **`frame-ancestors 'none'` stays.** The proxy's header takes the place of the consent page's own anti-framing
+  policy (`buildOAuthConsentHeaders`) on the same path.
+
+`directives` adds sources to a directive (or a new directive), `replace` drops a directive's defaults first, and
+`null` drops a directive. The other headers (`X-Frame-Options`, `Permissions-Policy`, HSTS, …) still come from
+`buildSecurityHeaderRoute({ contentSecurityPolicy: false })` in `next.config` ("Security headers" above): without
+`false` the browser gets that static policy as well, and its `'unsafe-inline'` would hide what the reports show.
+
+`apply` leaves a redirect, a prefetch (`next-router-prefetch`, `purpose: prefetch`), `/_next/static/`,
+`/_next/image`, `/favicon.ico` and `/api/` unchanged (`exclude` adds prefixes, `includeApi: true` keeps `/api/`). On
+a response that lets the request go on (`NextResponse.next()`, a rewrite) it forwards `content-security-policy` (or
+`content-security-policy-report-only`) and `x-nonce`, extending the headers another piece already forwarded; any
+other response gets only the response header.
+
+| Function | Returns |
+| --- | --- |
+| `createCspProxy({ mode?, development?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
+| `buildContentSecurityPolicy({ nonce, development?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
+| `createCspNonce()` (`/csp`) | 16 random bytes, base64 |
+| `getCspNonce(headers)` (`/csp`) | the forwarded nonce, or `undefined` |
+| `createCspReportHandler(getContext, { bucket, onViolation, maxBytes? })` (`/server`) | a `POST` handler: 204, 400 (`security.client_unidentified`, `security.csp_report_invalid`), 413 (`security.body_too_large`, over 16 KiB by default), 429 with `Retry-After` |
+| `parseCspReports(text)` (`/server`) | `CspViolation[]` from an `application/csp-report` or `application/reports+json` body (at most 20, fields cut to 512 characters), or null |
+| `findScriptsWithoutNonce(html, nonce)` (`/testing`) | the inline `<script>` tags without the nonce (scripts with `src` and JSON data blocks left out) |
+| `readCspNonce(policy)` (`/testing`) | the nonce of a policy header value, as Next reads it |
+
+A test of a rendered page reads the nonce from the response and checks every inline script:
+
+```ts
+import { findScriptsWithoutNonce, readCspNonce } from "@softure-ai/security/testing";
+
+const response = await page.goto("/account");
+const nonce = readCspNonce((await response.headerValue("content-security-policy-report-only")) ?? "");
+expect(findScriptsWithoutNonce(await response.text(), nonce ?? "")).toEqual([]);
+```
 
 ## 5. Migrations and tables
 

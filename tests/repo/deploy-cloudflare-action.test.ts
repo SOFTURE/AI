@@ -131,7 +131,7 @@ describe("the deploy-cloudflare action", () => {
       "verify",
       "rollback",
       "Write deploy-report.json",
-      "actions/upload-artifact@v7",
+      "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
       "Remove the secrets file and wrangler's output",
     ]);
   });

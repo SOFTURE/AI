@@ -14,6 +14,16 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   each release (`npm run image-pins -w @softure-ai/deploy`), so the package bump carries a reviewed image bump.
   - Migrate: optional. Regenerate the files (`softure-deploy init --force` for each, or take the pinned lines from the
     new version's output) and add Dependabot's `docker-compose` entry ([README](README.md#pinned-base-images)).
+- **Third-party actions are pinned to commit SHAs** (#1727). The reusable workflows (`deploy-app.yml`,
+  `deploy-integration.yml`, `deploy-release-checks.yml`, `deploy-release-image.yml`, `deploy-report.yml` and the
+  rest), the `deploy`, `deploy-cloudflare` and `playwright-chromium` actions and the Cloudflare templates `init`
+  writes call `actions/*` and `docker/*` at a full commit SHA with the release in a comment instead of a moving major
+  tag, so an app that pins SOFTURE to a commit pins what runs in its deploy jobs too. Each pin is the commit its major
+  tag pointed to, so nothing runs differently. A repository test keeps every pin in place.
+  - New: `findUnpinnedActions(text, { allowOwners })` in `@softure-ai/deploy/testing` lists an app's own `uses:`
+    lines that are not pinned to a SHA ([Pinned actions](README.md#pinned-actions-in-the-apps-workflows)).
+  - Migrate: an app that generated the Cloudflare workflows can pin them the same way (`softure-deploy init --force`
+    for those files, or edit the `uses:` lines); nothing breaks if it does not.
 
 ## 0.7.14
 

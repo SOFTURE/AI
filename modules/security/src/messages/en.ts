@@ -13,5 +13,6 @@ export const en = {
     outbound_timeout: "The other server did not answer in time.",
     outbound_failed: "The other server could not be reached.",
     outbound_too_large: "The page is too large.",
+    csp_report_invalid: "The report could not be read.",
   },
 };
