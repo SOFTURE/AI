@@ -1,6 +1,6 @@
 ---
 change_id: db-template-global-setup
-status: open
+status: archived
 ---
 
 # Plan: the global setup builds the test templates
@@ -30,6 +30,6 @@ Evidence: lint (relative links, language) passes.
 
 ## Progress
 
-- [ ] Phase 1: createTemplateSetup
-- [ ] Phase 2: docs
-- [ ] Implementation review
+- [x] Phase 1: createTemplateSetup (4b352aa; red first: 5 new tests failed with `createTemplateSetup is not a function`, then 13 of 13 passed; db suite 267 passed)
+- [x] Phase 2: docs (61ba75c; `npm run lint` passed)
+- [x] Implementation review (reviews/impl-review.md: approved)

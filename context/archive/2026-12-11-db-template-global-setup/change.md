@@ -1,7 +1,8 @@
 ---
 change_id: db-template-global-setup
 title: "db: the global setup builds the test templates before any worker starts (#1756)"
-status: open
+status: archived
+archived_at: 2026-12-11
 roadmap_item: null
 issue: 1756
 branch: claude/project-thread-mq34a8
@@ -43,3 +44,10 @@ folder.
 - A failed migration fails the setup and removes the folder it created; the error is the same one
   `createTestDatabase` throws.
 - Minor bump is safe only if no dependent package pins `~` or an exact `0.1.x`; decided at release time.
+
+## Done
+
+- `createTemplateSetup(modules, options?)` in `@softure-ai/db/testing` returns a Vitest `globalSetup` function that
+  builds and stores the module set's template in the main process before any worker starts; the existing
+  `global-setup` entry shares its folder logic (`prepareTemplateDir`). README and CHANGELOG (Unreleased) updated.
+  Closes #1756. Released with the next `@softure-ai/db` version.
