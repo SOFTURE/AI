@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CliIo } from "../src/cli/io.js";
 import { runCli } from "../src/cli/run.js";
+import { IMAGE_PINS } from "../src/init/image-pins.js";
 
 const PACKAGE_VERSION = (JSON.parse(readFileSync(join(import.meta.dirname, "../package.json"), "utf8")) as { version: string }).version;
 const REQUIRED = ["--domain=example.com", "--image=ghcr.io/acme/app"];
@@ -356,7 +357,8 @@ describe("softure-deploy init", () => {
       writeCompose("postgres:17-alpine", "postgresql://ledger_app:${LEDGER_APP_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit();
       expect(script).toContain(`TOOLS_IMAGE="softure-deploy-tools:${PACKAGE_VERSION}-pg17"`);
-      expect(script).toContain('"FROM postgres:17-alpine"');
+      expect(script).toContain(`"FROM ${IMAGE_PINS.postgresAlpine["17"] ?? ""}"`);
+      expect(IMAGE_PINS.postgresAlpine["17"]).toMatch(/^postgres:17\.\d+-alpine@sha256:/);
       expect(script).not.toContain("apk add");
       expect(script).toContain("REPORT_ROLE=ledger_app\n");
       expect(script).not.toContain("pg16");
@@ -401,7 +403,8 @@ describe("softure-deploy init", () => {
       writeCompose("postgres:17-alpine", "postgresql://ledger_app:${LEDGER_APP_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit("--force");
       const composeText = readFileSync(join(dir, "docker/prod/docker-compose.yml"), "utf8");
-      expect(composeText).toContain("    image: postgres:17\n");
+      expect(composeText).toContain(`    image: ${IMAGE_PINS.postgres["17"] ?? ""}\n`);
+      expect(IMAGE_PINS.postgres["17"]).toMatch(/^postgres:17\.\d+@sha256:/);
       expect(composeText).toContain("DATABASE_URL: postgresql://softure_app:");
       expect(script).toContain(`TOOLS_IMAGE="softure-deploy-tools:${PACKAGE_VERSION}-pg17"`);
       expect(script).toContain("REPORT_ROLE=softure_app\n");

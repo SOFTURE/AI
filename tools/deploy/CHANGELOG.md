@@ -6,6 +6,14 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- **Pinned base and database images** (#1732). The files `init` writes no longer build or run floating major tags: the
+  `Dockerfile`'s `ARG NODE_IMAGE`, the worker Dockerfile's builder and `WORKER_BASE_IMAGE`, the compose file's
+  `postgres` and `deploy.sh`'s helper image name an exact version with the digest of its index
+  (`node:22.24.0-alpine@sha256:…`, `postgres:16.16@sha256:…`), so a release cannot pull an untested upstream image
+  into the containers that hold the app's secrets. The pins (`IMAGE_PINS`, Postgres 13 to 18) are refreshed before
+  each release (`npm run image-pins -w @softure-ai/deploy`), so the package bump carries a reviewed image bump.
+  - Migrate: optional. Regenerate the files (`softure-deploy init --force` for each, or take the pinned lines from the
+    new version's output) and add Dependabot's `docker-compose` entry ([README](README.md#pinned-base-images)).
 - **Third-party actions are pinned to commit SHAs** (#1727). The reusable workflows (`deploy-app.yml`,
   `deploy-integration.yml`, `deploy-release-checks.yml`, `deploy-release-image.yml`, `deploy-report.yml` and the
   rest), the `deploy`, `deploy-cloudflare` and `playwright-chromium` actions and the Cloudflare templates `init`

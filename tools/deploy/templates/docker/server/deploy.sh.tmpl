@@ -325,7 +325,8 @@ has_host_node() {
 
 # The helper image for a host without Node: built on first use, then reused until the CLI version changes. With a
 # database it starts from the official Postgres image of the compose file's major, which carries that major's client
-# tools, and takes Node from node:22-alpine: no Alpine package to drop a major (issue #1673). A failed build prints the
+# tools, and takes Node from node:22-alpine: no Alpine package to drop a major (issue #1673). Both images are pinned to
+# the version and digest this CLI version was released with (issue #1732). A failed build prints the
 # tail of its output.
 ensure_tools_image() {
   local output
@@ -333,14 +334,14 @@ ensure_tools_image() {
   if output="$(
     printf '%s\n' \
 {{#database}}
-      "FROM postgres:{{postgresVersion}}-alpine" \
+      "FROM {{postgresToolsImage}}" \
       "ENTRYPOINT []" \
-      "COPY --from=node:22-alpine /usr/local/bin/node /usr/local/bin/node" \
-      "COPY --from=node:22-alpine /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
+      "COPY --from={{nodeImage}} /usr/local/bin/node /usr/local/bin/node" \
+      "COPY --from={{nodeImage}} /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
       "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
 {{/database}}
 {{^database}}
-      "FROM node:22-alpine" \
+      "FROM {{nodeImage}}" \
       "RUN npm install --global --no-audit --no-fund $DEPLOY_CLI" \
 {{/database}}
       | docker build --tag "$TOOLS_IMAGE" - 2>&1

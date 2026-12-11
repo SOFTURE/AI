@@ -8,6 +8,7 @@ import { parseDeployConfig } from "../verify/schema.js";
 import type { InitAnswers } from "./answers.js";
 import type { AppFacts } from "./app-facts.js";
 import { checkSharedHostCompose } from "../testing/shared-host-compose.js";
+import { IMAGE_PINS } from "./image-pins.js";
 import { buildAppRule, hasWorkerHeartbeat, OFFSITE_BACKUP_ENV_NAMES, planInitFiles, writeInitFiles, type PlannedFile } from "./generate.js";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
@@ -85,6 +86,34 @@ describe("planInitFiles", () => {
     expect(textOf(plan(), ".github/workflows/deploy.yml")).toContain(
       "reach .env.prod: AUTH_SECRET, POSTGRES_PASSWORD, SOFTURE_APP_PASSWORD, SOFTURE_MIGRATOR_PASSWORD.",
     );
+  });
+
+  describe("the base and database images (issue #1732)", () => {
+    const postgresImageOf = (files: Map<string, PlannedFile>): string | undefined =>
+      (parse(textOf(files, "docker/prod/docker-compose.yml")) as { services: Record<string, { image?: string }> }).services.postgres?.image;
+
+    it("pins the app image's Node and the database's Postgres to a version and digest", () => {
+      const files = plan();
+      expect(textOf(files, "Dockerfile")).toContain(`ARG NODE_IMAGE=${IMAGE_PINS.node}\n`);
+      expect(postgresImageOf(files)).toBe(IMAGE_PINS.postgres["16"]);
+      const script = textOf(files, "docker/server/deploy.sh");
+      expect(script).toContain(`"FROM ${IMAGE_PINS.postgresAlpine["16"] ?? ""}"`);
+      expect(script).toContain(`"COPY --from=${IMAGE_PINS.node} /usr/local/bin/node /usr/local/bin/node"`);
+      expect(script).not.toMatch(/node:22-alpine"|postgres:16-alpine"/);
+    });
+
+    it("pins the helper image of an app without a database to the same Node", () => {
+      expect(textOf(plan({}, NO_DATABASE), "docker/server/deploy.sh")).toContain(`"FROM ${IMAGE_PINS.node}"`);
+    });
+
+    it("pins the major of a kept compose file and keeps the floating tag of a major it has no pin for", () => {
+      expect(postgresImageOf(plan({}, { compose: { postgresMajor: "17", appDatabaseRole: null } }))).toBe(
+        IMAGE_PINS.postgres["17"],
+      );
+      const files = plan({}, { compose: { postgresMajor: "12", appDatabaseRole: null } });
+      expect(postgresImageOf(files)).toBe("postgres:12");
+      expect(textOf(files, "docker/server/deploy.sh")).toContain('"FROM postgres:12-alpine"');
+    });
   });
 
   describe("the role deploy.sh's report reads as", () => {
@@ -254,7 +283,8 @@ describe("planInitFiles", () => {
       const deploy = parse(textOf(files, ".github/workflows/deploy.yml")) as { jobs: { build: { with: Record<string, unknown> } } };
       expect(deploy.jobs.build.with["worker-dockerfile"]).toBe("docker/worker.Dockerfile");
       const worker = textOf(files, "docker/worker.Dockerfile");
-      expect(worker).toContain("ARG WORKER_BASE_IMAGE=node:22-trixie-slim");
+      expect(worker).toContain(`ARG WORKER_BASE_IMAGE=${IMAGE_PINS.nodeDebian}\n`);
+      expect(worker).toContain(`FROM ${IMAGE_PINS.nodeDebian} AS builder\n`);
       expect(worker).toContain("FROM ${WORKER_BASE_IMAGE} AS runner");
       expect(worker).toContain("scripts/worker.ts --bundle --platform=node --format=esm --target=node22");
       expect(worker).toContain("USER 1001");

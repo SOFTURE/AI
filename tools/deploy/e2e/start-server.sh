@@ -78,10 +78,17 @@ docker push --quiet "$IMAGE_REF" > /dev/null
 docker image rm "$IMAGE_REF" > /dev/null
 echo "e2e server: $IMAGE_REF is in the registry on this runner."
 
-# Docker Hub images of the compose file (a name without a registry host) come from the mirror under their own name.
+# Docker Hub images of the compose file (a name without a registry host) come from the mirror under their own name. A
+# pinned image (`postgres:16.16@sha256:…`, issue #1732) cannot be tagged onto a mirror copy, so it is pulled from Docker
+# Hub itself: one pull per run, and the digest proves it is the image the release pins.
 sed -n 's/^[[:space:]]*image:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' "$COMPOSE_FILE" | sort -u | while IFS= read -r image; do
   first="${image%%/*}"
   if [[ "$image" == *'$'* ]] || { [[ "$image" == */* ]] && [[ "$first" == *[.:]* || "$first" == localhost ]]; }; then continue; fi
+  if [[ "$image" == *@sha256:* ]]; then
+    docker pull --quiet "$image" > /dev/null || fail "cannot pull the pinned image $image."
+    echo "e2e server: $image from Docker Hub"
+    continue
+  fi
   source_image="$mirror/$image"
   if [[ "$image" != */* ]]; then source_image="$mirror/library/$image"; fi
   docker pull --quiet "$source_image" > /dev/null

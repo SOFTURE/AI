@@ -1475,6 +1475,34 @@ build ends the run with `result|failed|tools-image|cannot build the helper image
 and the tail of the build's output goes to stderr. CI generates the files for the example app, staged as a
 standalone app, and builds its image from the generated `Dockerfile` (`npm run e2e:deploy-init`).
 
+### Pinned base images
+
+Every image the generated files build from or run is pinned to an exact version and the digest of its multi-platform
+index, never a floating tag, so a release builds and runs the images it was tested with: the `Dockerfile`'s
+`ARG NODE_IMAGE` (`node:22.x.y-alpine@sha256:…`), the worker Dockerfile's builder and `WORKER_BASE_IMAGE` default
+(`node:22.x.y-trixie-slim@sha256:…`), the compose file's `postgres` (`postgres:<major>.<minor>@sha256:…`, Debian as
+before) and `deploy.sh`'s helper image (`postgres:<major>.<minor>-alpine@sha256:…` with Node from the pinned
+`node:22` alpine). The pins live in one generated module, `IMAGE_PINS` (exported), for Postgres 13 to 18; a compose
+file on another major keeps its floating tag.
+
+The package refreshes them before each release: `npm run image-pins -w @softure-ai/deploy` resolves each floating tag
+on Docker Hub to its exact tag and digest and rewrites `src/init/image-pins.ts` (`-- --check` only reports stale
+pins); the diff is reviewed with the release. The files init wrote are the app's, so a new version's pins reach an
+app when it regenerates a file (`softure-deploy init --force`, or takes the lines from the new version's output). To
+keep its own copies fresh in between, an app adds Dependabot's `docker-compose` entry, which updates a pinned
+`image:` line's version and digest:
+
+```yaml
+# .github/dependabot.yml
+  - package-ecosystem: docker-compose
+    directory: /docker/prod
+    schedule:
+      interval: weekly
+```
+
+`NODE_IMAGE` stays a build argument: a build that has to avoid Docker Hub's pull limit passes a mirror of the same
+image (`NODE_IMAGE=mirror.gcr.io/library/node:22.x.y-alpine@sha256:…`).
+
 ### On Cloudflare Workers (`--host=cloudflare`)
 
 `init --host=cloudflare --domain=<host>` writes a Worker instead of a server ([docs/07](../../docs/07-runtime-providers.md)):
