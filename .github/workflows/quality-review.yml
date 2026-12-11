@@ -12,6 +12,11 @@
 # - `deliver` has no API key and the write permissions only: it commits the report onto `branch`, cut fresh from the
 #   head of the base branch each run (the branch belongs to this workflow and is replaced), and opens or updates one
 #   pull request into the base branch. It never pushes to the base branch.
+# - GitHub starts no workflow runs for a push or a pull request made with GITHUB_TOKEN, so the app's own
+#   `pull_request` checks do not really run on the report pull request (issue #1750). The optional secret
+#   PULL_REQUEST_TOKEN (a fine-grained token or a GitHub App installation token with Contents and Pull requests write)
+#   makes `deliver` push and open the pull request as that identity, and the checks run. Without it the pull request
+#   body and the run log say how to run the checks before merging.
 #
 # `focus: security` runs the end-to-end security prompt instead of the general one (issue #1289); `scope` reviews one
 # folder or workspace package with the whole budget, `paths` limits the reported findings to globs. A focused or scoped
@@ -64,7 +69,7 @@ on:
       cli-version:
         description: Version of @softure-ai/quality-review that runs the review
         type: string
-        default: 0.3.0
+        default: 0.4.0
       agent-sdk-version:
         description: Version of @anthropic-ai/claude-agent-sdk the review runs on
         type: string
@@ -77,6 +82,9 @@ on:
       ANTHROPIC_API_KEY:
         description: Claude API key, a repository secret of the calling app (not an Environment secret)
         required: true
+      PULL_REQUEST_TOKEN:
+        description: Optional token (fine-grained or GitHub App installation, Contents and Pull requests write) that pushes the report branch and opens the pull request, so the app's pull_request checks run on it; GITHUB_TOKEN when not set
+        required: false
 
 permissions:
   contents: read
@@ -325,13 +333,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.base.outputs.branch }}
+          # The push below goes out with this token: with PULL_REQUEST_TOKEN the app's checks run on the report.
+          token: ${{ secrets.PULL_REQUEST_TOKEN || github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: quality-report
           path: ${{ runner.temp }}/quality-report
       - name: Commit the report and open or update the pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PULL_REQUEST_TOKEN || github.token }}
+          HAS_PULL_REQUEST_TOKEN: ${{ secrets.PULL_REQUEST_TOKEN != '' }}
           BASE: ${{ steps.base.outputs.branch }}
           BRANCH: ${{ needs.review.outputs.branch }}
           REPORT_PATH: ${{ needs.review.outputs.report-path }}
@@ -362,7 +373,17 @@ jobs:
             echo ""
             sed -n '/^| Field | Value |$/,/^$/p' "$REPORT_PATH"
             echo "Triage: @softure-ai/quality-review README, \"Triage the report\". Accepted exceptions go to quality-review.ignore."
+            if [ "$HAS_PULL_REQUEST_TOKEN" != true ]; then
+              echo ""
+              echo "**Checks:** this pull request was opened with \`GITHUB_TOKEN\`, so GitHub did not run this repository's"
+              echo "\`pull_request\` workflows on it (they show no run, or a failed run with zero jobs). Before merging, open"
+              echo "each failed check and press \"Re-run all jobs\", or close and reopen this pull request. The secret"
+              echo "\`PULL_REQUEST_TOKEN\` makes the checks run on their own (@softure-ai/quality-review README, \"Adoption\")."
+            fi
           } > "$body"
+          if [ "$HAS_PULL_REQUEST_TOKEN" != true ]; then
+            echo "::warning::The report pull request was opened with GITHUB_TOKEN, so the repository's pull_request checks did not run on it: Re-run all jobs (or close and reopen the pull request) before merging, or set the PULL_REQUEST_TOKEN secret"
+          fi
           number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')"
           title="$title_kind report of $short${SCOPE_FOLDER:+ ($SCOPE_FOLDER)}"
           if [ -n "$number" ]; then

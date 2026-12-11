@@ -78,6 +78,27 @@ describe("quality-review.yml", () => {
     expect(base).toContain('if [ "$base" = "$BRANCH" ]; then');
   });
 
+  it("takes an optional PULL_REQUEST_TOKEN for the report pull request, so the app's checks run on it (issue #1750)", () => {
+    expect(WORKFLOW.on.workflow_call?.secrets?.PULL_REQUEST_TOKEN?.required).toBe(false);
+    const token = "${{ secrets.PULL_REQUEST_TOKEN || github.token }}";
+    const checkout = deliver?.steps?.find((step) => step.uses?.startsWith("actions/checkout@"));
+    expect(checkout?.with?.token).toBe(token);
+    const step = deliver?.steps?.find((candidate) => candidate.name === "Commit the report and open or update the pull request");
+    expect(step?.env?.GH_TOKEN).toBe(token);
+    expect(step?.env?.HAS_PULL_REQUEST_TOKEN).toBe("${{ secrets.PULL_REQUEST_TOKEN != '' }}");
+    const users = Object.entries(WORKFLOW.jobs).flatMap(([id, job]) =>
+      (job.steps ?? []).filter((candidate) => JSON.stringify(candidate).includes("secrets.PULL_REQUEST_TOKEN")).map(() => id),
+    );
+    expect(new Set(users)).toEqual(new Set(["deliver"]));
+  });
+
+  it("says in the pull request and the run log that the checks did not run when no token is given (issue #1750)", () => {
+    const run = deliver?.steps?.find((step) => step.name === "Commit the report and open or update the pull request")?.run ?? "";
+    expect(run).toContain('if [ "$HAS_PULL_REQUEST_TOKEN" != true ]; then');
+    expect(run).toContain("::warning::");
+    expect(run).toContain("Re-run all jobs");
+  });
+
   it("validates the report before it uploads it", () => {
     const run = review?.steps?.find((step) => step.name === "Review the repository")?.run ?? "";
     expect(run).toContain("softure-quality-review\" run --repo .");
