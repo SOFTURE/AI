@@ -11,8 +11,9 @@ import type { AnySoftureModule } from "@softure-ai/core";
 import { createPgliteHandle, type PgliteClientDatabase } from "./client.js";
 import { migrate, type AppMigrationHook, type AppMigrations } from "./migrations/migrator.js";
 import { describeProblem } from "./migrations/problems.js";
+import { prepareTemplateDir } from "./testing/global-setup.js";
 import { acquirePooledDatabase, closePooledDatabases } from "./testing/reuse.js";
-import { computeTemplateName, getTemplateDir, readStoredTemplate, storeTemplate } from "./testing/template-store.js";
+import { computeTemplateName, getTemplateDir, readStoredTemplate, storeTemplate, TEMPLATE_DIR_VARIABLE } from "./testing/template-store.js";
 import { guardPoolInsideTransaction } from "./testing/transaction-guard.js";
 
 export {
@@ -79,6 +80,44 @@ export async function createTestDatabase(modules: readonly AnySoftureModule[] = 
     return { db: handle.db, client, close: handle.close };
   };
   return options.reuse === true ? acquirePooledDatabase(key, openCopy) : openCopy();
+}
+
+/** What `createTemplateSetup` builds a template from: the same options `createTestDatabase` takes for it. */
+export type TemplateSetupOptions = Pick<CreateTestDatabaseOptions, "app" | "templateKey" | "extensions">;
+
+/**
+ * A Vitest `globalSetup` function that builds the template of a module set in the main process, before any worker
+ * starts (issue #1756), so the first test files load it from the run's folder instead of migrating it in parallel
+ * inside their hooks. Gives the run a folder as `@softure-ai/db/testing/global-setup` does (a folder already set is
+ * kept, so several setups share one) and removes a folder it created at the end. Pass the modules and options the
+ * tests pass to `createTestDatabase`. Rejects when the migrations fail, and when a custom app hook has no
+ * `templateKey`: such a template cannot be named across processes.
+ */
+export function createTemplateSetup(modules: readonly AnySoftureModule[], options: TemplateSetupOptions = {}): () => Promise<() => Promise<void>> {
+  return async () => {
+    const teardown = await prepareTemplateDir();
+    try {
+      await storeTemplateForRun({ modules, app: options.app ?? {}, templateKey: options.templateKey, extensions: options.extensions ?? {} });
+    } catch (error) {
+      await teardown();
+      throw error;
+    }
+    return teardown;
+  };
+}
+
+async function storeTemplateForRun(input: TemplateInput): Promise<void> {
+  const dir = getTemplateDir();
+  if (dir === null) {
+    throw new Error(`createTemplateSetup: no template folder is set (${TEMPLATE_DIR_VARIABLE})`);
+  }
+  const name = await computeTemplateName({ modules: input.modules, app: input.app, templateKey: input.templateKey, extensionNames: listExtensionNames(input.extensions) });
+  if (name === null) {
+    throw new Error("createTemplateSetup: an app migration hook other than drizzleAppMigrations needs a templateKey, so the workers can find its template");
+  }
+  if ((await readStoredTemplate(dir, name)) === null) {
+    await storeTemplate(dir, name, await buildTemplate(input));
+  }
 }
 
 /** Closes the idle databases `reuse` keeps, so a test file can free them in `afterAll`. */
