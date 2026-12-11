@@ -8,9 +8,9 @@
 # docker/footage-worker.Dockerfile, Debian trixie with Node 22), push it, and name it here or in the build-args of the
 # caller workflow (WORKER_BASE_IMAGE=<registry/name>@sha256:<digest>). The base must have Node 22 and glibc: the builder
 # below installs the native modules for Debian, not alpine.
-ARG WORKER_BASE_IMAGE=node:22-trixie-slim
+ARG WORKER_BASE_IMAGE={{nodeWorkerImage}}
 
-FROM node:22-trixie-slim AS builder
+FROM {{nodeWorkerImage}} AS builder
 WORKDIR /app
 # The whole context before `npm ci`, like the app's Dockerfile; `CI=true` skips git hook installs.
 COPY . .

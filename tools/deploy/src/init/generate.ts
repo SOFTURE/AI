@@ -8,6 +8,7 @@ import { DEPLOY_SCHEMA_URL } from "../verify/schema.js";
 import { getHost, type InitAnswers } from "./answers.js";
 import { COMPOSE_FILE, type AppFacts } from "./app-facts.js";
 import { CLOUDFLARE_RANGES } from "./cloudflare.js";
+import { IMAGE_PINS } from "./image-pins.js";
 import { renderTemplate, type TemplateValues } from "./render-template.js";
 
 /** `templates/` of the package, next to `src/` and `dist/`. */
@@ -235,6 +236,12 @@ function getPostgresVersion(facts: AppFacts): string {
   return facts.compose?.postgresMajor ?? TEMPLATE_VERSIONS.postgres;
 }
 
+/** The pinned image of a Postgres major (`postgres:16.16@sha256:…`); a major outside the pins keeps its floating tag. */
+function getPostgresImage(major: string, variant: "debian" | "alpine"): string {
+  const pins = variant === "alpine" ? IMAGE_PINS.postgresAlpine : IMAGE_PINS.postgres;
+  return pins[major] ?? (variant === "alpine" ? `postgres:${major}-alpine` : `postgres:${major}`);
+}
+
 /**
  * The role `deploy.sh`'s report reads as: the `reportRole` answer, else the app's DATABASE_URL role in a compose file
  * init keeps, else the default.
@@ -296,6 +303,10 @@ function buildValues(options: PlanInitFilesOptions): Record<string, string | boo
     schemaUrl: DEPLOY_SCHEMA_URL,
     traefikVersion: TEMPLATE_VERSIONS.traefik,
     postgresVersion: getPostgresVersion(facts),
+    postgresImage: getPostgresImage(getPostgresVersion(facts), "debian"),
+    postgresToolsImage: getPostgresImage(getPostgresVersion(facts), "alpine"),
+    nodeImage: IMAGE_PINS.node,
+    nodeWorkerImage: IMAGE_PINS.nodeDebian,
     reportRole: getReportRole({ answers, facts, replacesCompose: options.replacesCompose ?? false }),
     workflowsRef: answers.workflowsRef ?? DEFAULT_WORKFLOWS_REF,
     workflowsPinned: answers.workflowsRef !== undefined,

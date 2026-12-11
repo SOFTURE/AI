@@ -12,7 +12,9 @@
 {{/database}}
 #
 # next.config must build `output: "standalone"`; BUILD_STANDALONE=1 below is set for configs that switch on it.
-ARG NODE_IMAGE=node:22-alpine
+# NODE_IMAGE is node:22-alpine pinned to the version and digest @softure-ai/deploy {{cliVersion}} was released with
+# (IMAGE_PINS); a build argument may name a mirror of the same image.
+ARG NODE_IMAGE={{nodeImage}}
 
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app

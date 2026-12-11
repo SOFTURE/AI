@@ -69,7 +69,7 @@ services:
   # initdb/ creates the migrator and app roles on the first start (the @softure-ai/ops recipe). The port is
   # published on loopback only, for deploy.sh's backup, schema guard and row counts on the host.
   postgres:
-    image: postgres:16
+    image: postgres:16.16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}

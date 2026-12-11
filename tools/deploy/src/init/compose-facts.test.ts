@@ -50,6 +50,11 @@ describe("readComposeFacts", () => {
     });
   });
 
+  it("reads the major of a pinned tag with a digest (issue #1732)", () => {
+    const image = `postgres:17.12@sha256:${"a".repeat(64)}`;
+    expect(readComposeFacts(compose(image, LEDGER_URL)).postgresMajor).toBe("17");
+  });
+
   it("reads the major of an extension image's tag", () => {
     expect(readComposeFacts(compose("pgvector/pgvector:pg17", LEDGER_URL)).postgresMajor).toBe("17");
     expect(readComposeFacts(compose("postgis/postgis:17-3.5-alpine", LEDGER_URL)).postgresMajor).toBe("17");

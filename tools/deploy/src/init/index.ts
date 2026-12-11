@@ -1,4 +1,5 @@
 export { parseInitAnswers, TEMPLATE_ENV_NAMES, toAppName, type InitAnswers, type InitAnswersResult } from "./answers.js";
+export { IMAGE_PINS } from "./image-pins.js";
 export { readAppFacts, type AppFacts, type AppFactsResult } from "./app-facts.js";
 export {
   buildAppRule,

@@ -7,6 +7,7 @@ import { parse } from "yaml";
 import type { AppFacts } from "../src/init/app-facts.js";
 import type { InitAnswers } from "../src/init/answers.js";
 import { planInitFiles } from "../src/init/generate.js";
+import { IMAGE_PINS } from "../src/init/image-pins.js";
 
 // DF-7: the deploy workflow packs the server files with .env.prod into one archive, and the deploy.sh `init` writes
 // unpacks and installs it. Both halves run here together: the workflow's pack step with bash in a fake checkout of
@@ -570,13 +571,14 @@ describe("deploy.sh with a database on a host without Node", () => {
 
     const docker = readDockerLog();
     expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --tag softure-deploy-tools:9.9.9-pg16 -"]);
-    // The Postgres image of the compose file's major carries its client tools; Node comes from node:22-alpine (#1673).
+    // The Postgres image of the compose file's major carries its client tools; Node comes from node:22-alpine (#1673);
+    // both pinned to a version and digest (#1732).
     expect(readFileSync(`${dockerLog}.tools-image`, "utf8")).toBe(
       [
-        "FROM postgres:16-alpine",
+        `FROM ${IMAGE_PINS.postgresAlpine["16"] ?? ""}`,
         "ENTRYPOINT []",
-        "COPY --from=node:22-alpine /usr/local/bin/node /usr/local/bin/node",
-        "COPY --from=node:22-alpine /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm",
+        `COPY --from=${IMAGE_PINS.node} /usr/local/bin/node /usr/local/bin/node`,
+        `COPY --from=${IMAGE_PINS.node} /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm`,
         "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0",
         "",
       ].join("\n"),
