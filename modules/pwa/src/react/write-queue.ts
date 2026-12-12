@@ -86,18 +86,18 @@ export interface WriteQueueOptions<P> extends Partial<WriteQueueEnvironment> {
 export interface WriteQueue<P> {
   readonly key: string;
   /** Keeps `payload` (a JSON value) as a pending entry; it is not sent until `flush`. */
-  enqueue(payload: P): EnqueueResult<P>;
+  readonly enqueue: (payload: P) => EnqueueResult<P>;
   /**
    * Sends the pending entries while online, one at a time, under one lock across tabs. A call while a run is going
    * shares it (plus one more pass for what arrived meanwhile). Never rejects.
    */
-  flush(): Promise<void>;
+  readonly flush: () => Promise<void>;
   /** Turns a refused entry pending again and sends it. */
-  retry(id: string): Promise<void>;
+  readonly retry: (id: string) => Promise<void>;
   /** Removes an entry, pending or refused. */
-  drop(id: string): void;
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): WriteQueueSnapshot<P>;
+  readonly drop: (id: string) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => WriteQueueSnapshot<P>;
 }
 
 export const WRITE_QUEUE_MAX_ENTRIES = 100;

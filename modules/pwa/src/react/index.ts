@@ -97,3 +97,4 @@ export {
   type WriteQueueStorageKind,
   type WriteSendOutcome,
 } from "./write-queue.js";
+export { useWriteQueue, type WriteQueueHookOptions, type WriteQueueState } from "./use-write-queue.js";
