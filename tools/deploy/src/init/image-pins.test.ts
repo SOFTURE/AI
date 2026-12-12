@@ -18,4 +18,9 @@ describe("IMAGE_PINS", () => {
       expect(IMAGE_PINS.postgresAlpine[major]).toMatch(new RegExp(`^postgres:${major}\\.\\d+-alpine${DIGEST}`));
     }
   });
+
+  it("pins Traefik 3.5 and cloudflared to an exact release and a digest (issue #1768)", () => {
+    expect(IMAGE_PINS.traefik).toMatch(new RegExp(`^traefik:v3\\.5\\.\\d+${DIGEST}`));
+    expect(IMAGE_PINS.cloudflared).toMatch(new RegExp(`^cloudflare/cloudflared:\\d{4}\\.\\d+\\.\\d+${DIGEST}`));
+  });
 });
