@@ -1,7 +1,8 @@
 ---
 change_id: pwa-write-queue
 title: "pwa: a queue for writes made offline, sent once when the network returns (issue #1772)"
-status: open
+status: archived
+archived_at: 2026-12-12
 roadmap_item: null
 issue: 1772
 branch: claude/project-thread-19hq6h
@@ -31,3 +32,14 @@ exactly once, also with two tabs open.
 - A broken `localStorage` does not throw into the page (memory fallback).
 - Framework-free core with every browser dependency injectable, a thin React hook, like the other `react` pieces.
 - Additive: an app without the hook sees no change.
+
+## Done
+
+- `useWriteQueue({ name, send })` and the framework-free `createWriteQueue` in `@softure-ai/pwa/react`: writes kept in
+  `localStorage` (`<name>:pwa-write-queue`, memory fallback), sent on mount, on reconnect and after `enqueue` when
+  online, one at a time under a Web Lock across tabs, each with a client-made idempotency key; refused entries wait for
+  `retry` or `drop`. README and CHANGELOG; version 0.11.0 (no package depends on pwa). Closes #1772.
+
+## Notes
+
+- Archived 2026-12-12: the offline write queue ships in `@softure-ai/pwa` 0.11.0.

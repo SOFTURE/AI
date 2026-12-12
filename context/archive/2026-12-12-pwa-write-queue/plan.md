@@ -37,9 +37,9 @@
 - The new tests pass; the pwa suite, typecheck, ESLint and the language gate are green; CI on the pull request green.
 
 ## Progress
-- [ ] 1 Core with tests
-- [ ] 2 Hook with tests
-- [ ] 3 Docs and version
+- [x] 1 Core with tests (6c6e8d3): `tests/write-queue.test.ts`, 19 tests; the two-tab test fails without the lock (checked by removing it)
+- [x] 2 Hook with tests (a2605fc): `tests/use-write-queue.test.tsx`, 4 tests; pwa suite 475 green, typecheck and ESLint green
+- [x] 3 Docs and version (c02d269, 1899e2c): README sections 1, 10, 11, 12; CHANGELOG 0.11.0; `npm run release:version -- pwa minor` (package.json, module.json, src/index.ts, lockfile version only)
 
 ## Decisions (auto)
 - `localStorage`, not IndexedDB: the issue's choice; small entries, synchronous read-send-remove.
