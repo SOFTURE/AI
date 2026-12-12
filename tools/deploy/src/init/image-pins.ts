@@ -26,4 +26,8 @@ export const IMAGE_PINS = {
     "17": "postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67",
     "18": "postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58",
   } as Readonly<Record<string, string>>,
+  /** traefik:v3.5: the compose file's own Traefik, which reads the Docker socket and terminates TLS. */
+  traefik: "traefik:v3.5.6@sha256:16acb89c6db341182970d6fdafece31303b0a380a8ed7aa51682e225229bf1d2",
+  /** cloudflare/cloudflared:latest: the compose file's Cloudflare Tunnel connector. */
+  cloudflared: "cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254",
 } as const;
