@@ -313,7 +313,10 @@ top-aligned, the status on the first line and the actions under it. `sideLayout=
 the actions on one line from `md` up instead (state left of the controls, right-aligned, wrapping when it runs out of
 room; centred on the bar, or at its top with `align="start"`); below `md` the column is one line under the summary
 either way. `isOpenInitially` renders the row open (`<details open>`), for the row the
-address points at; only the first render reads it, and the reader can still fold the row.
+address points at; only the first render reads it, and the reader can still fold the row. `onOpenChange` is called
+with the row's new state each time the reader opens or folds it (the native `toggle` event), so a client component can
+render the opened content only once the row is open and leave a long list's hidden content out of the page; without
+it the row keeps no client code and the markup is unchanged.
 
 ```tsx
 <FoldRow title="Dentist" facts={["12.01.2027"]} badges={[]} detailsLabel="Visit details" details={rows} />

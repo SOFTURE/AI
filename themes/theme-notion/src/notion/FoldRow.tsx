@@ -60,6 +60,11 @@ export type FoldRowProps = FoldRowSummaryProps &
      */
     readonly isOpenInitially?: boolean;
     /**
+     * Called with the row's new state each time the reader opens or folds it (the native `toggle` event), for a client
+     * component that renders the opened content only once it is open. Without it the row keeps no client code.
+     */
+    readonly onOpenChange?: (isOpen: boolean) => void;
+    /**
      * Controls in the right column of the row's bar (a delete button, a menu). The column sits beside the `<summary>`,
      * not in it, so clicking a control never folds the row; it spans the summary's full height and lights with it when
      * the row is open or hovered, so the bar reads as one box. On a phone (below `md`) the column falls under the
@@ -250,9 +255,14 @@ function FoldRowDetails(
     readonly content?: ReactNode;
   },
 ) {
-  const { isOpenInitially = false, size = "default", align = "center", className, isLitByRow = false, content } = props;
+  const { isOpenInitially = false, size = "default", align = "center", className, isLitByRow = false, content, onOpenChange } = props;
   return (
-    <details data-slot="fold-row" open={isOpenInitially || undefined} className={cn("group/fold-row", className)}>
+    <details
+      data-slot="fold-row"
+      open={isOpenInitially || undefined}
+      onToggle={onOpenChange === undefined ? undefined : (event) => onOpenChange(event.currentTarget.open)}
+      className={cn("group/fold-row", className)}
+    >
       <summary
         data-slot="fold-row-summary"
         className={cn(
