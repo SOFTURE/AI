@@ -91,6 +91,20 @@ export interface OwnJobStatus {
   readonly finishedAt: string | null;
 }
 
+/**
+ * The queue's state for a screen that shows work in progress (`getJobsChange`, `createJobsChangeRoute`): `version`
+ * moves on every change of a job's state, `active` counts running jobs and due pending ones.
+ */
+export interface JobsChange {
+  readonly version: string;
+  readonly active: number;
+}
+
+/** The error code the change route answers with (`{ error }`): never a message. */
+export const JOBS_CHANGE_ROUTE_ERRORS = ["auth.unauthorized", "jobs.unavailable", "jobs.failed"] as const;
+
+export type JobsChangeRouteErrorCode = (typeof JOBS_CHANGE_ROUTE_ERRORS)[number];
+
 /** The error code the status route answers with (`{ error }`): never a message. */
 export const JOB_STATUS_ROUTE_ERRORS = [
   "auth.unauthorized",

@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.18
+
+- **A screen re-reads only when its running work changed:** `getJobsChange(ctx)` from `@softure-ai/jobs/server`
+  answers the queue's state in one query (`JobsChange { version, active }`: a version that moves on every change of a
+  job's state, never on a lease renewal, and the count of running and due jobs), `createJobsChangeRoute({ isAllowed })`
+  from `/next` serves it behind the app's session check, never cached, and `useJobsChange({ onChange })` from `/react`
+  polls it while the tab is visible and calls back once per change, and once when the queue falls idle. A running
+  screen that re-rendered in full every few seconds now re-reads only on a change ("A screen follows running work").
+  New exports `JobsChange`, `JobsChangeRouteErrorCode`, `JOBS_CHANGE_ROUTE_ERRORS`.
+  - Migrate: nothing.
+
 ## 0.1.17
 
 - **Many jobs in one query:** `getJobs(ctx, ids)` from `@softure-ai/jobs/server` answers the jobs with these ids as a
