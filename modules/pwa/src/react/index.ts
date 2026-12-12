@@ -77,3 +77,24 @@ export {
   type ScreenWakeLockSentinel,
 } from "./screen-wake-lock.js";
 export { useScreenWakeLock, type ScreenWakeLockState } from "./use-screen-wake-lock.js";
+export {
+  createWriteQueue,
+  EMPTY_WRITE_QUEUE_SNAPSHOT,
+  getWriteQueueKey,
+  WRITE_QUEUE_MAX_ENTRIES,
+  type EnqueueResult,
+  type PendingWrite,
+  type QueuedWrite,
+  type RefusedWrite,
+  type WriteQueue,
+  type WriteQueueEnvironment,
+  type WriteQueueEvents,
+  type WriteQueueLocks,
+  type WriteQueueOptions,
+  type WriteQueueSnapshot,
+  type WriteQueueStorage,
+  type WriteQueueStorageEvent,
+  type WriteQueueStorageKind,
+  type WriteSendOutcome,
+} from "./write-queue.js";
+export { useWriteQueue, type WriteQueueHookOptions, type WriteQueueState } from "./use-write-queue.js";
