@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.16
 
 - **Pinned Traefik and cloudflared** (#1768). The compose file `init` writes runs its own Traefik as
   `traefik:v3.5.6@sha256:…` instead of `traefik:v3.5`, and the tunnel's connector as
