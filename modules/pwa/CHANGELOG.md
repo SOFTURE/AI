@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.11.0
 
 - `useWriteQueue({ name, send })` in `@softure-ai/pwa/react` keeps writes made offline in `localStorage`
   (`<name>:pwa-write-queue`) and sends them once the page is open and online: on mount, on reconnect and at once after
