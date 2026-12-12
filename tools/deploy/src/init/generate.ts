@@ -22,10 +22,8 @@ const DEFAULT_WORKFLOWS_REF = "master";
 
 /** Pinned versions written into the files; the app bumps them there. */
 export const TEMPLATE_VERSIONS = {
-  traefik: "v3.5",
   postgres: "16",
   esbuild: "0.28.2",
-  cloudflared: "2026.10.1",
   /** `@softure-ai/backup`, the off-site copy deploy.sh's maintain runs when BACKUP_S3_BUCKET is set (issue #1210). */
   backup: "0.1.0",
 } as const;
@@ -301,7 +299,7 @@ function buildValues(options: PlanInitFilesOptions): Record<string, string | boo
     hasRowCountTables: facts.hasDatabase && answers.tables.length > 0,
     rowCountTablesJson: answers.tables.map((table) => JSON.stringify(table)).join(", "),
     schemaUrl: DEPLOY_SCHEMA_URL,
-    traefikVersion: TEMPLATE_VERSIONS.traefik,
+    traefikImage: IMAGE_PINS.traefik,
     postgresVersion: getPostgresVersion(facts),
     postgresImage: getPostgresImage(getPostgresVersion(facts), "debian"),
     postgresToolsImage: getPostgresImage(getPostgresVersion(facts), "alpine"),
@@ -316,7 +314,7 @@ function buildValues(options: PlanInitFilesOptions): Record<string, string | boo
     tunnel: answers.tunnel === true,
     ownTraefik: hasOwnTraefik(answers),
     appDependsOn: facts.hasDatabase || answers.tunnel === true,
-    cloudflaredVersion: TEMPLATE_VERSIONS.cloudflared,
+    cloudflaredImage: IMAGE_PINS.cloudflared,
     backupCliVersion: TEMPLATE_VERSIONS.backup,
     offsiteEnvLines: OFFSITE_BACKUP_ENV_NAMES.map((name) => `  ${name}: \${${name}:-}`).join("\n"),
     offsiteEnvNames: OFFSITE_BACKUP_ENV_NAMES.join(" "),

@@ -1217,9 +1217,9 @@ around Cloudflare Access, and Authenticated Origin Pulls needs a Traefik TLS opt
 A tunnel touches no shared proxy:
 
 - the compose file has no `traefik` service, no `letsencrypt` volume and no published port but Postgres's loopback one;
-- `cloudflared` (`cloudflare/cloudflared:2026.10.1`, pinned; bump it there) runs `tunnel --no-autoupdate run` with
-  `TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?}`, `read_only`, `cap_drop: [ALL]` and `no-new-privileges`, on the
-  project's network `tunnel` only, so it reaches the app but not Postgres;
+- `cloudflared` (`cloudflare/cloudflared:<release>@sha256:…`, pinned in `IMAGE_PINS`) runs
+  `tunnel --no-autoupdate run` with `TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?}`, `read_only`, `cap_drop: [ALL]` and
+  `no-new-privileges`, on the project's network `tunnel` only, so it reaches the app but not Postgres;
 - the `app` service joins `tunnel` and `default`, carries `traefik.enable=false` (so a host Traefik that exposes
   containers by default leaves it alone) and `depends_on` `cloudflared`, so `deploy.sh`'s switch (`app` and the
   worker) starts the tunnel too; there is no `traefik` step;
@@ -1481,9 +1481,11 @@ Every image the generated files build from or run is pinned to an exact version 
 index, never a floating tag, so a release builds and runs the images it was tested with: the `Dockerfile`'s
 `ARG NODE_IMAGE` (`node:22.x.y-alpine@sha256:…`), the worker Dockerfile's builder and `WORKER_BASE_IMAGE` default
 (`node:22.x.y-trixie-slim@sha256:…`), the compose file's `postgres` (`postgres:<major>.<minor>@sha256:…`, Debian as
-before) and `deploy.sh`'s helper image (`postgres:<major>.<minor>-alpine@sha256:…` with Node from the pinned
-`node:22` alpine). The pins live in one generated module, `IMAGE_PINS` (exported), for Postgres 13 to 18; a compose
-file on another major keeps its floating tag.
+before), `deploy.sh`'s helper image (`postgres:<major>.<minor>-alpine@sha256:…` with Node from the pinned
+`node:22` alpine), the compose file's own Traefik (`traefik:v3.5.x@sha256:…`, the service that reads the Docker socket
+and terminates TLS) and the tunnel's `cloudflared` (`cloudflare/cloudflared:<release>@sha256:…`, the newest release).
+The pins live in one generated module, `IMAGE_PINS` (exported), for Postgres 13 to 18; a compose file on another major
+keeps its floating tag.
 
 The package refreshes them before each release: `npm run image-pins -w @softure-ai/deploy` resolves each floating tag
 on Docker Hub to its exact tag and digest and rewrites `src/init/image-pins.ts` (`-- --check` only reports stale

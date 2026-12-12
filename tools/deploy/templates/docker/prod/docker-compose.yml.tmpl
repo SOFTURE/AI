@@ -44,7 +44,7 @@ x-offsite-backup:
 services:
 {{#ownTraefik}}
   traefik:
-    image: traefik:{{traefikVersion}}
+    image: {{traefikImage}}
     restart: unless-stopped
     command:
       - --providers.file.filename=/etc/traefik/rules.yml
@@ -128,7 +128,7 @@ services:
   # The Cloudflare Tunnel connector: an outbound connection to Cloudflare, nothing published. It joins only the tunnel
   # network, so it reaches the app but not Postgres; it runs read-only, with no capability and no privilege gain.
   cloudflared:
-    image: cloudflare/cloudflared:{{cloudflaredVersion}}
+    image: {{cloudflaredImage}}
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:

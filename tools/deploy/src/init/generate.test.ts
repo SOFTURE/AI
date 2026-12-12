@@ -147,6 +147,7 @@ describe("planInitFiles", () => {
     };
     expect(compose.name).toBe("acme-app");
     expect(Object.keys(compose.services)).toEqual(["traefik", "app", "migrate", "postgres"]);
+    expect(compose.services.traefik?.image).toBe(IMAGE_PINS.traefik);
     expect(compose.services.app?.image).toBe("ghcr.io/acme/app:${TAG}");
     expect(compose.services.app?.environment).toEqual({
       APP_ORIGIN: "https://example.com",
@@ -661,7 +662,7 @@ describe("planInitFiles with tunnel, an app published by a Cloudflare Tunnel (is
   it("runs a pinned, read-only cloudflared without capabilities on its own network, with the token as a required secret", () => {
     const compose = composeOf(plan({ tunnel: true }));
     expect(compose.services.cloudflared).toEqual({
-      image: "cloudflare/cloudflared:2026.10.1",
+      image: IMAGE_PINS.cloudflared,
       restart: "unless-stopped",
       command: ["tunnel", "--no-autoupdate", "run"],
       environment: { TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?}" },

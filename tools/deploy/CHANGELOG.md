@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **Pinned Traefik and cloudflared** (#1768). The compose file `init` writes runs its own Traefik as
+  `traefik:v3.5.6@sha256:…` instead of `traefik:v3.5`, and the tunnel's connector as
+  `cloudflare/cloudflared:2026.12.0@sha256:…` (was `2026.10.1` without a digest), so a moved upstream tag cannot reach
+  the container that reads the Docker socket and terminates TLS. Both are in `IMAGE_PINS` (`traefik`, `cloudflared`)
+  and refreshed with the other pins before each release; `TEMPLATE_VERSIONS` no longer carries `traefik` and
+  `cloudflared`.
+  - Migrate: optional. Take the two `image:` lines from the new version's output (or `softure-deploy init --force`);
+    an app that guards its compose file reads `IMAGE_PINS.traefik` and `IMAGE_PINS.cloudflared`.
+
 ## 0.7.15
 
 - **Pinned base and database images** (#1732). The files `init` writes no longer build or run floating major tags: the
