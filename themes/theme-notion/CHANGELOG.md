@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.62.0
+
+- **A fold row reports when it opens.** `FoldRow` takes `onOpenChange(isOpen)`, called each time the reader opens or
+  folds the row (the native `toggle` event), so a client list can render a row's opened content only once it is open
+  and keep a long list's hidden content out of the page and its payload. Without it nothing changes. README
+  "`FoldRow`".
+  - Migrate: nothing. To adopt: in a client component, keep `isOpen` in state, pass `onOpenChange={setIsOpen}` and
+    render the children only while open.
+
 ## 0.61.0
 
 - **A full-screen dialog.** `DialogContent size="full"` covers the whole window on a phone and on a desktop (`h-dvh`,
