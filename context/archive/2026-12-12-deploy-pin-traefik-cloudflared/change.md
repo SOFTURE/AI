@@ -1,12 +1,13 @@
 ---
 change_id: deploy-pin-traefik-cloudflared
 title: "deploy: pin Traefik and cloudflared in IMAGE_PINS like Node and Postgres (issue #1768)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1768
 branch: claude/project-thread-hrb80d
 created: 2026-12-12
 updated: 2026-12-12
+archived_at: 2026-12-12
 ---
 
 ## Intent
@@ -28,3 +29,10 @@ index, refreshed by `npm run image-pins` like Node and Postgres, and the templat
 ## Notes
 
 - Frame skipped: the issue states the problem and the fix; no product question.
+
+## Done
+
+- `IMAGE_PINS.traefik` (`traefik:v3.5.6@sha256:…`) and `IMAGE_PINS.cloudflared` (`cloudflare/cloudflared:2026.12.0@sha256:…`),
+  resolved by `npm run image-pins` (Traefik from its version label, cloudflared from its newest release tag checked
+  against `latest`); the compose template runs both; `TEMPLATE_VERSIONS` drops `traefik` and `cloudflared`.
+- e2e app regenerated; README and CHANGELOG `Unreleased`; the obsolete quality-review exception `QR-15290dbb` removed.

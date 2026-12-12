@@ -18,8 +18,8 @@ drops `traefik` and `cloudflared`.
   ESLint, the language gate and build are green.
 
 ## Progress
-- [ ] 1 Pins and the refresh script
-- [ ] 2 Template, e2e app and docs
+- [x] 1 Pins and the refresh script (image-pins tests 6/6; `npm run image-pins` resolved traefik:v3.5.6 and cloudflared 2026.12.0) — 1212d5b
+- [x] 2 Template, e2e app and docs (tools/deploy + tests/repo/deploy* 1365 passed; typecheck, ESLint, language gate, build green) — 09a8d89
 
 ## Decisions (auto)
 - Traefik follows `v3.5` (today's line), not `v3`: a minor bump of the edge proxy is a change of its own.
