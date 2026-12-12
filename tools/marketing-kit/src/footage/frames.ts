@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { probeFile } from "./probe.js";
@@ -47,7 +47,28 @@ export function buildFrameArgs(file: string, seconds: number, width: number, out
   return ["-v", "error", "-y", "-ss", String(seconds), "-i", file, "-frames:v", "1", "-vf", `scale=${width}:-2`, "-q:v", "3", output];
 }
 
-/** Writes the frames and answers their files and times; an error names the file. Rejects on abort. */
+type FrameWrite = { ok: true } | { ok: false; error: string };
+
+/** Writes one frame; a failure answers ffmpeg's sentence, an exit without a file (ffmpeg 6 past the end) too. Rejects on abort. */
+async function writeFrame(file: string, seconds: number, options: { width: number; output: string; signal?: AbortSignal }): Promise<FrameWrite> {
+  const step = `A frame of ${file} at ${String(seconds)} s`;
+  const signal = options.signal === undefined ? {} : { signal: options.signal };
+  try {
+    await runFfmpeg(step, buildFrameArgs(file, seconds, options.width, options.output), { ...signal, output: options.output });
+  } catch (error) {
+    if (options.signal?.aborted === true) throw error;
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  return existsSync(options.output) ? { ok: true } : { ok: false, error: `${step}: ffmpeg wrote no file.` };
+}
+
+/**
+ * Writes the frames and answers their files and times; an error names the file. Rejects on abort only.
+ *
+ * The times come from the container's duration, which can run past the video stream's last picture (a short phone
+ * clip whose sound is longer): a frame ffmpeg cannot write there is taken at 0 s instead, once per sheet, and a later
+ * one is left out, so the sheet never repeats the first picture.
+ */
 export async function extractFrames(file: string, spacing: FrameSpacing, options: ExtractFramesOptions): Promise<{ ok: true; frames: ExtractedFrame[] } | { ok: false; error: string }> {
   if ("count" in spacing ? !(spacing.count >= 1) : !(spacing.everySeconds > 0)) return { ok: false, error: "frames: count must be at least 1, everySeconds above 0" };
   const signal = options.signal === undefined ? {} : { signal: options.signal };
@@ -58,8 +79,15 @@ export async function extractFrames(file: string, spacing: FrameSpacing, options
   const frames: ExtractedFrame[] = [];
   for (const [index, seconds] of getFrameTimes(probed.probe.duration, spacing).entries()) {
     const output = join(options.outDir, `${options.name ?? "frame"}-${String(index + 1).padStart(3, "0")}.jpg`);
-    await runFfmpeg(`A frame of ${file} at ${seconds} s`, buildFrameArgs(file, seconds, width, output), { ...signal, output });
-    frames.push({ file: output, seconds });
+    const written = await writeFrame(file, seconds, { ...signal, width, output });
+    if (written.ok) {
+      frames.push({ file: output, seconds });
+      continue;
+    }
+    if (frames.some((frame) => frame.seconds === 0)) continue;
+    const first = seconds === 0 ? written : await writeFrame(file, 0, { ...signal, width, output });
+    if (!first.ok) return first;
+    frames.push({ file: output, seconds: 0 });
   }
   return { ok: true, frames };
 }
