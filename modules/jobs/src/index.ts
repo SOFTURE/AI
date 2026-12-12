@@ -15,7 +15,7 @@ export const MODULE_ID = "jobs";
 export const jobs = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.17",
+    version: "0.1.18",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: "jobs",
@@ -35,6 +35,7 @@ export const jobs = defineModule({
 export {
   JOB_RUN_OUTCOMES,
   JOB_STATUS_ROUTE_ERRORS,
+  JOBS_CHANGE_ROUTE_ERRORS,
   JOB_STATUSES,
   type Job,
   type JobAttemptEvent,
@@ -44,6 +45,8 @@ export {
   type JobOutcome,
   type JobRun,
   type JobRunOutcome,
+  type JobsChange,
+  type JobsChangeRouteErrorCode,
   type JobsErrorCode,
   type JobsFormErrorCode,
   type JobsFormState,

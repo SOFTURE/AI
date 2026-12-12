@@ -634,6 +634,51 @@ returns `{ job, error, isPolling, cancel }`: `error` is the route's code or `net
 answer; a body that is not a job status is `jobs.failed`. `cancel()` sends `DELETE` and returns `{ ok, value }` or
 `{ ok: false, error }`. Pass `null` as the id while there is no job yet.
 
+### A screen follows running work
+
+A screen that shows work in progress (a list of builds with their percent, a page whose render runs, files being
+probed) follows many jobs at once and re-reads its data only when one of them changed, instead of re-rendering on a
+timer. The app serves the queue's state behind its own session check, and the screen polls it:
+
+```ts
+// app/api/jobs/change/route.ts
+import { getCurrentUser } from "@softure-ai/auth/next";
+import { createJobsChangeRoute } from "@softure-ai/jobs/next";
+
+export const { GET } = createJobsChangeRoute({ isAllowed: async () => (await getCurrentUser()) !== null });
+```
+
+```tsx
+"use client";
+import { useJobsChange } from "@softure-ai/jobs/react";
+import { useRouter } from "next/navigation";
+
+/** Rendered only while the screen shows something at work. */
+export function RefreshWhileRunning() {
+  const router = useRouter();
+  useJobsChange({ onChange: () => router.refresh() });
+  return null;
+}
+```
+
+- `getJobsChange(ctx)` from `/server` answers `JobsChange { version, active }` in one aggregate query. `version`
+  moves when a job is enqueued, claimed, reports progress, is asked to stop, ends, or goes back to waiting for a
+  retry; it is built from the pending and running counts and the newest `created_at`, `claimed_at`, `progress_at`,
+  `cancel_requested_at` and `finished_at`, so a lease renewal (which moves `updated_at`) leaves it alone, and so does
+  a prune, unless it deletes the newest finished job. `active` counts running jobs and pending ones that are due.
+  The answer names no job, queue or payload. It covers every queue and owner: an app whose operators may not see each
+  other's activity checks that in `isAllowed`, or does not mount the route.
+- `createJobsChangeRoute({ isAllowed, getContext? })` gives `{ GET }`: `200` with the `JobsChange`, `401 { error:
+  "auth.unauthorized" }` when `isAllowed` answers false, `503 jobs.unavailable` when the database cannot be opened and
+  `500 jobs.failed` otherwise, logged by kind only. Every answer is `Cache-Control: no-store`.
+- `useJobsChange({ onChange, url?, intervalMs?, maxIntervalMs? })` polls `url` (default `/api/jobs/change`) every
+  `intervalMs` (3000) while the tab is visible, and at once when it shows again or the browser comes back `online`.
+  The first answer is the baseline; a new version calls `onChange` once, and so does, once, a queue that fell idle
+  (`active` 0) since the last call, so a change that landed between the page's render and the first poll still
+  reaches the screen when the work ends. A failed poll or a body that is not a change doubles the interval up to
+  `maxIntervalMs` (30 000); a `401` stops polling. A progress report is a change: the screen re-reads at most once per
+  poll, never more often than the timer it replaces.
+
 ### Without a worker
 
 `runDueJobs(ctx, { handlers })` (from `@softure-ai/jobs/server` or `/testing`) enqueues the due runs of the schedules
