@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.63.1
+
+- **Frames past the end of the picture.** `extractFrames` no longer throws when a frame time lands past the video
+  stream's last picture (a short phone clip whose sound runs longer than its picture, so the container's duration
+  overshoots): that frame is taken at 0 s instead, once per sheet, and later ones are left out. A frame ffmpeg exits 0
+  on without writing (ffmpeg 6) counts as failed too. A frame that still cannot be written is an `{ ok: false, error }`
+  naming the file; only an abort rejects. No change for clips whose frames were written before.
+
 ## 0.63.0
 
 - **Overlays on a panel, and one line across the room.** An overlay's `panel` (keyword, lower third, list, place card,
