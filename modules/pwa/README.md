@@ -66,6 +66,12 @@ mark.
   refresh"); the indicator is a theme component (`PullToRefresh` in `@softure-ai/theme-notion`). In a Next.js app it
   refreshes in place (`useTransitionRefresh(() => router.refresh())`) instead of reloading the page.
 - **`useIsOnline()`** over `navigator.onLine` (the server render counts as online).
+- **Writes made offline** (`useWriteQueue({ name, send })`): the page keeps a write (a quick entry made without a
+  network) in `localStorage` under `<name>:pwa-write-queue` and sends it once the page is open and online, one entry
+  at a time under one Web Lock across the tabs, removing it only after the server answered. Each entry carries a
+  client-made idempotency key (`entry.id`) the server keeps, so an entry is stored once even when an answer was lost.
+  A refused entry waits for `retry` or `drop`; a blocked or full storage moves the queue to memory instead of throwing
+  (§10, §12).
 - **`useScreenWakeLock(isActive)`**: keeps the screen on while a long task runs (an upload of large files from a
   phone), asking again each time the page is shown, since the browser drops the lock with a hidden page. It cannot keep
   a page running with the screen off (§12).
@@ -603,6 +609,31 @@ refresh's status for each phase. `pwaMessages.en.launch`: `label`, the launch sc
   is the framework-free watcher (`stop()` lets the screen lock again) and `isScreenWakeLockSupported(environment)`
   says whether the browser has the API. A refused request (low battery, a hidden page) is only reported on the
   console: the screen locks as usual.
+- `useWriteQueue({ name, send, maxEntries, environment })` answers `{ pending, refused, isSending, storage, enqueue,
+  retry, drop, flush }`. It sends on mount and whenever `useIsOnline()` turns true, and `enqueue(payload)` sends at
+  once when online. `payload` is a JSON value (a `Date` comes back as a string). `send(entry)` is the app's, usually a
+  server action that stores `entry.id` as a unique key and answers `{ status: "sent" }` (also when it already had that
+  id), `{ status: "refused", reason }` (validation) or `{ status: "network_error" }`; a thrown or rejected `send` (a
+  server action called without a network) counts as a network error and keeps the entry. `enqueue` answers
+  `{ status: "queued", entry }` or `{ status: "full" }` past `maxEntries` (100). `storage` is `"device"`, or
+  `"memory"` once the storage failed (the queue then lasts as long as the page: tell the user). Use one hook per
+  `name` on a page; another tab's changes arrive through the `storage` event. The framework-free core is
+  `createWriteQueue({ name, send, maxEntries, getStorage, getLocks, getEvents, isOnline, createId, now, onError })`;
+  every browser dependency is injectable for tests.
+
+  ```tsx
+  "use client";
+  import { registerDeviceData } from "@softure-ai/pwa";
+  import { getWriteQueueKey, useWriteQueue } from "@softure-ai/pwa/react";
+  import { addExpense } from "./actions"; // a server action: insert … on conflict (client_id) do nothing
+
+  registerDeviceData({ storageKeys: [getWriteQueueKey("expenses")] });
+
+  export function QuickExpense() {
+    const queue = useWriteQueue<{ amount: number }>({ name: "expenses", send: addExpense });
+    // queue.enqueue({ amount }), queue.pending, queue.refused, queue.retry(id), queue.drop(id)
+  }
+  ```
 
 ## 11. GDPR
 
@@ -615,7 +646,8 @@ cache with `registerDeviceData`, so `clearDeviceData()` deletes it on sign-out.
 What the device keeps for a user (kept pages, an offline snapshot in IndexedDB, cached files, `localStorage` keys) is
 personal data on a device that may be shared. Register every such part with `registerDeviceData` and clear it with
 `clearDeviceData()` before the sign-out (§10); the failed parts are returned so the app logs them, and the sign-out
-goes on. A part that was not registered stays on the device. Cookies are the auth package's: its logout clears the
+goes on. A part that was not registered stays on the device. Writes waiting in `useWriteQueue` are the user's too: register
+`getWriteQueueKey(name)` in `storageKeys` (unsent entries are dropped with the sign-out). Cookies are the auth package's: its logout clears the
 session cookie.
 
 ## 12. Limitations
@@ -647,6 +679,11 @@ session cookie.
 - A share with files that arrives offline is not kept: the worker never touches a `POST`, so the system shows the
   browser's offline error and the user shares again once online. A signed-out share keeps its link and text across the
   sign-in, not its files.
+- **Writes made offline** are sent only while a page of the app is open and online (no Background Sync: iOS has
+  none). At most `maxEntries` (100) entries per queue, within the origin's `localStorage` (about 5 MB); past the quota
+  or with a blocked storage the queue lives in memory and is lost with the page. A `send` that never settles holds the
+  queue in every tab: give it a timeout. Without the Web Locks API (Safari before 15.4) two tabs may send the same
+  entry; the idempotency key keeps the server from storing it twice.
 - Not in this package (filed): Playwright helpers for installed-app checks (#875).
 
 ## Build

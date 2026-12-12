@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- `useWriteQueue({ name, send })` in `@softure-ai/pwa/react` keeps writes made offline in `localStorage`
+  (`<name>:pwa-write-queue`) and sends them once the page is open and online: on mount, on reconnect and at once after
+  `enqueue` when online, one entry at a time under one Web Lock across the tabs, each entry removed only after the
+  server answered. Every entry carries a client-made idempotency key (`entry.id`). A refused entry waits for `retry` or
+  `drop`; a thrown `send` counts as a network error; a blocked or full storage moves the queue to memory without
+  throwing. Framework-free: `createWriteQueue`, `getWriteQueueKey`, `WRITE_QUEUE_MAX_ENTRIES`.
+  - Migrate: nothing. An app with its own offline queue can move to it: store `entry.id` as a unique key on the server
+    and register `getWriteQueueKey(name)` with `registerDeviceData({ storageKeys })`.
+
 ## 0.10.0
 
 - The installed app's instant opening (`openInstalledAppFromKeptPage`) answers only an opening from the kept page: a
