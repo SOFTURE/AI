@@ -37,3 +37,4 @@ export { MEMORY_METRIC_NAMES } from "./memory-metrics.js";
 export { FILESYSTEM_MOUNTPOINT_ATTRIBUTE, HOST_METRIC_NAMES } from "./host-metrics.js";
 export type { FilesystemStats } from "./host-metrics.js";
 export { SERVER_SPAN_METRIC_NAME } from "./server-span-metrics.js";
+export { REQUEST_DB_DURATION_METRIC_NAME, REQUEST_DB_QUERIES_METRIC_NAME } from "./request-db-time.js";

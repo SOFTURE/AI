@@ -142,6 +142,25 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
   `url.path` instead.
 - `instrumentations: { http: false }` turns it off.
 
+### Database queries
+
+`instrumentations: { pg: true }` (off by default) traces the `pg` driver (`node-postgres`, also under drizzle or
+`@softure-ai/db`):
+
+- One client span per query made inside an active span (a traced request), as its child. A query outside any span (a
+  worker's loop, a migration) gets none, and connecting gets no span of its own.
+- The span is named by the statement's operation and first table, `db.query.summary` (`SELECT reels`), with
+  `db.collection.name` (`reels`).
+- `db.query.text` is the statement with every literal replaced by `?` (strings, escape strings, dollar-quoted text,
+  numbers) and every comment removed; quoted identifiers and `$1` placeholders stay, and the text is cut at 2,000
+  characters. Bound values are never recorded. So a query that inlines a token or an email in raw SQL shows `?`.
+- With metrics, every request whose root server span this process made also records how long it read data: see
+  `http.server.request.db.duration` and `http.server.request.db.queries` under "Metrics". The instrumentation adds
+  its own `db.client.operation.duration` and the pool's connection gauges.
+- The app needs `pg` installed; without it the option warns once and stays off. Start observability before the app
+  opens its pool; a `pg` the app imported earlier is patched too. In Next.js keep `pg` in `serverExternalPackages`
+  (it is in Next.js's default list), so the server requires it from `node_modules`.
+
 ### Health checks
 
 A container health check every 15 s is about 5,760 traces a day per container, most of what a quiet app sends.
@@ -169,6 +188,14 @@ the same resource as traces and logs, and once more on `shutdown()`:
   are not exported; a path in `traces.ignorePaths` is not measured. Never by path, so its series stay
   bounded. `http.client.request.duration` likewise for outgoing calls, by `server.address`. The exporter's own
   requests to the trace, log and metric endpoints are not measured (nor traced); other paths on that host are.
+- With `instrumentations.pg`: `http.server.request.db.duration` (histogram, seconds), the summed duration of the
+  PostgreSQL queries each request made, and `http.server.request.db.queries` (histogram), how many, both by
+  `http.request.method` and `http.route` (Next.js's `next.route`) of the request's root server span. A request
+  without a query records `0`, so their count is the request count. Queries run in parallel add up: the duration is
+  the time spent reading, not the wall time. A query span that ends after its request (a stream finished later) is
+  not added. Prometheus names them `http_server_request_db_duration_seconds` and `http_server_request_db_queries`;
+  per route, p90 data-read time is `histogram_quantile(0.9, sum by (le, http_route)
+  (rate(http_server_request_db_duration_seconds_bucket[5m])))`. About 25 series per route and method.
 - Node.js runtime metrics (`instrumentations.runtime`): `nodejs.eventloop.utilization`, `nodejs.eventloop.delay.*`,
   `nodejs.eventloop.time`, `v8js.gc.duration`, `v8js.memory.heap.*` per heap space, `v8js.resource.active`.
 - Memory (`instrumentations.memory`): `process.memory.usage`, the process's resident set size, and inside a cgroup v2
