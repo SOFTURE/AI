@@ -1,7 +1,8 @@
 ---
 change_id: observability-page-timings
 title: "observability: a browser reports its own page and screen load timings to the app"
-status: plan_reviewed
+status: archived
+archived_at: 2026-12-14
 roadmap_item: null
 issue: null
 branch: claude/observability-page-timings
@@ -37,3 +38,11 @@ existing metric export carries to Prometheus. No token, no third party, no perso
 ## Notes
 
 - frame skipped: the need and the outcome are fixed by the adopting app's roadmap item; no competing framing.
+
+## Done
+
+- `@softure-ai/observability` 0.8.13: `./browser` `startPageTimings` and `matchRoutePattern`; `./next`
+  `createPageTimingsRoute` and `PAGE_TIMING_METRIC_NAME` (`browser.page.timing`, s, by route, device, timing).
+  README "Browser page timings", CHANGELOG.
+
+- Archived 2026-12-14: ships in `@softure-ai/observability` 0.8.13.

@@ -30,11 +30,15 @@
   the release publishes the version.
 
 ## Progress
-- [ ] 1 Route patterns and the reporter
-- [ ] 2 Route
-- [ ] 3 Docs and version
+- [x] 1 Route patterns and the reporter (4fe82dd): `tests/page-timings-browser.test.ts`, 54 tests (patterns, hard load once, screen change settled and painted, timeout, ignored clicks, popstate, markNavigation, cap, batches, beacon fallback, stop); 100 % statements and branches of `src/browser/`
+- [x] 2 Route (4fe82dd): `tests/page-timings-route.test.ts`, 19 tests (204 and the histogram by labels, buckets and unit, 401, ten 400 cases, 50 entries and range edges, 413 by header and by text, 429 with retry-after, limit asked only for a valid report, global meter, no provider, empty route list); 100 % of the route; package suite 340 green, typecheck and lint green
+- [x] 3 Docs and version (4fe82dd, 629d2ea): README "Browser page timings" and the Limitations line, CHANGELOG, version 0.8.13
 
 ## Decisions (auto)
+- Patch bump (0.8.13), as 0.8.12: additive, a new entry point and an export; a minor would make the dependents widen
+  `^0.8`.
+- `tests/repo/deploy-workflows.test.ts` fails locally before and after this change (no `ssh-keygen` in the cloud
+  container); CI runs it.
 - Screen end = the app's `isSettled` after the path changed, not the path change itself: with `loading.tsx` the path
   changes when the skeleton shows, which would measure the skeleton.
 - The browser sends the route pattern, the server checks it against the same list: no id ever reaches a label.
