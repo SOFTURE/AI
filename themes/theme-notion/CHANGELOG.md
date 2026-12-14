@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **An upload's summary.** `UploadSummary` takes the `UploadList`'s items and draws, over the list, the files done out
+  of all ("3 of 12 uploaded"), each open count that is not zero (uploading, queued, paused, failed) in its state's
+  colour, and one bar of the bytes sent, green once every file is done. New copy keys `summaryLabel`, `summary`,
+  `summaryUploading`, `summaryQueued`, `summaryPaused`, `summaryFailed` in `notionMessages.en.upload`. README
+  "`UploadField`, `UploadList`, `UploadItem`".
+  - Migrate: nothing. To adopt: render `<UploadSummary items={items} />` above the field or the list, and add the
+    `summary*` keys to the app's upload messages.
+- **Header actions on the title row on a phone.** `PageHeader actionsPlacement="title-row-always"` keeps the actions on
+  the title's row at every width (`"title-row"` still moves them under the description below md). README
+  "`PageHeader` `actionsPlacement`".
+  - Migrate: nothing.
+
 ## 0.62.1
 
 - Dependencies (#1774): `lucide-react` ^1.89.0, `radix-ui` ^1.8.4.

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { notionMessages } from "../../src/messages/index.js";
 import { formatFileSize } from "../../src/notion/format-file-size.js";
-import { UploadField, UploadItem, UploadList, type UploadFileItem } from "../../src/notion/Upload.js";
+import { UploadField, UploadItem, UploadList, UploadSummary, type UploadFileItem } from "../../src/notion/Upload.js";
 
 afterEach(cleanup);
 
@@ -344,5 +344,78 @@ describe("UploadList and UploadItem", () => {
 
   it("ships the English copy in notionMessages", () => {
     expect(notionMessages.en.upload).toMatchObject({ queued: "Queued", uploading: "Uploading", paused: "Paused", done: "Done", failed: "Failed" });
+  });
+});
+
+describe("UploadSummary", () => {
+  const LIST: readonly UploadFileItem[] = [
+    { id: "a", name: "a.mov", size: 400, state: "done" },
+    { id: "b", name: "b.mov", size: 200, state: "uploading", progress: 50 },
+    { id: "c", name: "c.mov", size: 200, state: "queued" },
+    { id: "d", name: "d.mov", size: 100, state: "queued" },
+    { id: "e", name: "e.mov", size: 100, state: "failed", error: "Dropped" },
+  ];
+
+  function readCounts(container: HTMLElement): string[] {
+    return Array.from(container.querySelectorAll('[data-slot="upload-summary-counts"] [data-slot="status-label"]')).map((node) => node.textContent ?? "");
+  }
+
+  it("renders nothing for an empty list", () => {
+    const { container } = render(<UploadSummary items={[]} />);
+
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("says the files done out of all, each open count that is not zero, and the share of bytes sent", () => {
+    const { container } = render(<UploadSummary items={LIST} />);
+    const bar = screen.getByRole("progressbar", { name: "Upload progress" });
+
+    expect(screen.getByRole("group", { name: "Upload progress" }).getAttribute("data-complete")).toBeNull();
+    expect(container.querySelector('[data-slot="upload-summary-total"]')?.textContent).toBe("1 of 5 uploaded");
+    expect(readCounts(container)).toEqual(["1 uploading", "2 queued", "1 failed"]);
+    // 400 done + half of 200 = 500 of 1000 bytes.
+    expect(bar.getAttribute("aria-valuenow")).toBe("50");
+  });
+
+  it("counts a paused file's sent part and its own count", () => {
+    const { container } = render(<UploadSummary items={[{ id: "p", name: "p.mov", size: 1000, state: "paused", progress: 25 }, { id: "q", name: "q.mov", size: 1000, state: "uploading" }]} />);
+
+    expect(readCounts(container)).toEqual(["1 uploading", "1 paused"]);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("13");
+  });
+
+  it("fills the bar green and marks the summary complete once every file is done", () => {
+    const { container } = render(<UploadSummary items={[{ id: "a", name: "a.mov", size: 10, state: "done" }, { id: "b", name: "b.mov", size: 30, state: "done" }]} />);
+    const indicator = container.querySelector('[data-slot="progress-indicator"]');
+
+    expect(container.querySelector('[data-slot="upload-summary"]')?.getAttribute("data-complete")).toBe("true");
+    expect(container.querySelector('[data-slot="upload-summary-total"]')?.textContent).toBe("2 of 2 uploaded");
+    expect(readCounts(container)).toEqual([]);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+    expect(indicator?.className.split(" ")).toContain("bg-green");
+  });
+
+  it("measures the share by files when every file is empty", () => {
+    render(<UploadSummary items={[{ id: "a", name: "a.txt", size: 0, state: "done" }, { id: "b", name: "b.txt", size: 0, state: "queued" }, { id: "c", name: "c.txt", size: 0, state: "queued" }, { id: "d", name: "d.txt", size: 0, state: "uploading" }]} />);
+
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+  });
+
+  it("takes the app's wording", () => {
+    const { container } = render(
+      <UploadSummary
+        items={LIST}
+        className="mt-2"
+        messages={{ summaryLabel: "Sending", summary: "Sent {done} out of {total}", summaryUploading: "Sending: {count}", summaryQueued: "Waiting: {count}", summaryFailed: "Errors: {count}" }}
+      />,
+    );
+
+    expect(screen.getByRole("group", { name: "Sending" }).className.split(" ")).toContain("mt-2");
+    expect(container.querySelector('[data-slot="upload-summary-total"]')?.textContent).toBe("Sent 1 out of 5");
+    expect(readCounts(container)).toEqual(["Sending: 1", "Waiting: 2", "Errors: 1"]);
+  });
+
+  it("ships the English summary copy in notionMessages", () => {
+    expect(notionMessages.en.upload).toMatchObject({ summaryLabel: "Upload progress", summary: "{done} of {total} uploaded", summaryPaused: "{count} paused" });
   });
 });

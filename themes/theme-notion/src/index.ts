@@ -240,6 +240,7 @@ export {
   UploadField,
   UploadItem,
   UploadList,
+  UploadSummary,
   type UploadFieldProps,
   type UploadFileItem,
   type UploadItemProps,
@@ -247,6 +248,7 @@ export {
   type UploadMessages,
   type UploadMessagesOverride,
   type UploadState,
+  type UploadSummaryProps,
 } from "./notion/Upload.js";
 export { createBrowserVoiceMedia, type VoiceLevelReader, type VoiceRecorderMedia, type VoiceTakeRecorder } from "./notion/voice-media.js";
 export {

@@ -241,6 +241,7 @@ import {
   UploadField,
   UploadItem,
   UploadList,
+  UploadSummary,
   VoiceRecorder,
   DocumentList,
   DocumentRow,
@@ -2461,6 +2462,24 @@ const NOTION_CASES: readonly GalleryCase[] = [
     ),
   },
   {
+    name: "PageHeader[actionsPlacement=title-row-always]",
+    component: "PageHeader",
+    root: "[data-gallery-page-header-title-row-always]",
+    render: () => (
+      <div data-gallery-page-header-title-row-always="" className="grid gap-6">
+        <PageHeader
+          title="Clips"
+          actionsPlacement="title-row-always"
+          actions={
+            <Button size="sm" variant="outline">
+              History
+            </Button>
+          }
+        />
+      </div>
+    ),
+  },
+  {
     name: "PageLayout",
     component: "PageLayout",
     root: '[data-slot="page-layout"]',
@@ -2698,6 +2717,22 @@ const NOTION_CASES: readonly GalleryCase[] = [
         <UploadItem item={{ id: "d", name: "contract-signed.pdf", size: 240_000, state: "done" }} onRemove={() => undefined} />
         <UploadItem item={{ id: "e", name: "scan.jpg", size: 3_100_000, state: "failed", error: "The connection dropped." }} onRetry={() => undefined} onRemove={() => undefined} />
       </UploadList>
+    ),
+  },
+  {
+    name: "UploadSummary",
+    component: "UploadSummary",
+    root: '[data-slot="upload-summary"]',
+    render: () => (
+      <UploadSummary
+        className="w-96 max-w-full"
+        items={[
+          { id: "a", name: "notes.pdf", size: 820_000, state: "done" },
+          { id: "b", name: "holiday-video.mp4", size: 52_400_000, state: "uploading", progress: 40 },
+          { id: "c", name: "interview.mov", size: 12_500_000, state: "queued" },
+          { id: "d", name: "scan.jpg", size: 3_100_000, state: "failed", error: "The connection dropped." },
+        ]}
+      />
     ),
   },
   {

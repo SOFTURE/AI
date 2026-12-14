@@ -183,8 +183,8 @@ below),
 `LaunchScreen` (an installed app's icon, name and progress while its first page loads, below),
 `TopLoadingBar` (a thin bar at the top while a route loads on a wide screen, below),
 `RouteLoading` (the launch screen or the top bar, picked by the browser, below),
-`UploadField`, `UploadList` and `UploadItem` (pick or drop files, one row per file with progress, retry and remove,
-below),
+`UploadField`, `UploadList`, `UploadItem` and `UploadSummary` (pick or drop files, one row per file with progress,
+retry and remove, and the upload as a whole over the list, below),
 `VoiceRecorder` (record a voice reading a text: microphone picker, level meter, countdown, listen, retake, send;
 below),
 `FileInput` (a compact file picker for a form row: a button and the chosen file's name, below),
@@ -281,6 +281,10 @@ link, such as a history link on a list screen. The actions wrapper is `data-slot
 ```tsx
 <PageHeader title="Invoices" actionsPlacement="title-row" actions={<Button size="sm" variant="ghost">History</Button>} />
 ```
+
+`"title-row-always"` keeps the actions on the title's row at every width, a phone included: for one short action beside
+a short title (a history link on a phone's list screen), where moving it under the description would push the content
+down. The header marks it with `data-actions-placement="title-row-always"`.
 
 ```tsx
 <PageLayout header={{ title: "Projects", crumbs: [{ label: "Workspace", href: "/" }, { label: "Projects" }] }}>
@@ -1179,7 +1183,15 @@ called with the item: Retry on a failed row (`onRetry`), Pause while uploading (
 (`onResume`) and Remove in every state (`onRemove`). Copy is `notionMessages.en.upload` (`{name}` is the file's
 name); `messages` replaces any of it.
 
+`UploadSummary` takes the same `items` and draws the upload as a whole, for over the list: "{done} of {total} uploaded",
+each open count that is not zero as a `Status` in its state's colour (uploading, queued, paused, failed), and one
+`Progress` of the bytes sent (done files whole, an uploading or paused file by its `progress`; by files when every file
+is empty), filled green with `data-complete` once every file is done. It is a `role="group"` named by `summaryLabel`,
+the bar named the same; nothing renders for an empty list. Its copy is the `summary*` keys of
+`notionMessages.en.upload` (`{done}`, `{total}`, `{count}`).
+
 ```tsx
+<UploadSummary items={uploads.items} />
 <UploadField label="Videos" accept="video/*" multiple onFilesSelected={(files) => uploads.add(files)} />
 <UploadList label="Files">
   {uploads.items.map((item) => (
