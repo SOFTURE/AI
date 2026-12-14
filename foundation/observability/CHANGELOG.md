@@ -4,7 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## 0.8.13
+## Unreleased
+
+- **0.8.13 again, published.** The 0.8.13 release stopped at the test gate (an unrelated `mcp-access` test
+  on master, fixed since) before anything was published, and a tag is never moved, so the same change ships as
+  0.8.14.
+  - Migrate: nothing.
+
+## 0.8.13 (not published)
 
 - **The browser's page and screen load timings, through the app.** `@softure-ai/observability/browser`
   `startPageTimings({ url, routes, isSettled? })` measures each hard load (`ttfb`, `fcp`, `load`) and each screen
