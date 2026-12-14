@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.17
 
 - **A release frees the disk itself.** Once the new tag is live (after the `post-up` hooks), `deploy.sh deploy` runs
   the cleanup's image steps with `releases.keep`: this app's image tags (and its worker image's) without a kept
