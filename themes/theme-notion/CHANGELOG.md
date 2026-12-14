@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.63.0
 
 - **An upload's summary.** `UploadSummary` takes the `UploadList`'s items and draws, over the list, the files done out
   of all ("3 of 12 uploaded"), each open count that is not zero (uploading, queued, paused, failed) in its state's
