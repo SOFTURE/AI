@@ -68,6 +68,8 @@ export type {
   FileLink,
   FilesDownloadErrorCode,
   FilesPickerErrorCode,
+  FilesArchiveErrorCode,
+  FileTier,
   FilesErrorCode,
   FilesKeyErrorCode,
   FilesLookupErrorCode,

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { createTestClock, defineSoftureConfig, type AnySoftureModule, type SoftureConfig, type TestClock } from "@softure-ai/core";
 import { createTestDatabase, type TestDatabase } from "@softure-ai/db/testing";
 import { files } from "@softure-ai/files";
+import type { FileStorage } from "@softure-ai/files";
 import type { FilesContext } from "@softure-ai/files/server";
 import { createMemoryStorage, createTestLinkKeys, type MemoryStorage } from "@softure-ai/files/testing";
 
@@ -37,6 +38,8 @@ export interface CreateTestFilesOptions {
   readonly files?: Omit<FilesInput, "storage">;
   readonly keys?: readonly string[];
   readonly extraModules?: readonly AnySoftureModule[];
+  /** The main storage the app is given, built over the in-memory one the test inspects; that one by default. */
+  readonly wrapStorage?: (memory: MemoryStorage) => FileStorage;
 }
 
 const openDatabases: TestDatabase[] = [];
@@ -48,7 +51,7 @@ export async function closeTestFiles(): Promise<void> {
 
 export async function createTestFiles(options: CreateTestFilesOptions = {}): Promise<TestFiles> {
   const storage = createMemoryStorage();
-  const config = createConfig({ storage, ...options.files }, options.extraModules);
+  const config = createConfig({ storage: options.wrapStorage?.(storage) ?? storage, ...options.files }, options.extraModules);
   const database = await createTestDatabase(config.modules);
   openDatabases.push(database);
   const clock = createTestClock(NOW);

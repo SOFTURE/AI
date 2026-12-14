@@ -1,5 +1,6 @@
 // Server-only API of @softure-ai/files. Every function receives the module context (`{ db, clock, config }`, plus
 // an optional `env` for the link keyring) and never reads request scope.
+export { archiveFile, restoreFile, type MoveFileResult } from "./archive.js";
 export { getStorageKey, type Env, type FilesContext } from "./context.js";
 export {
   clipRange,
@@ -32,7 +33,7 @@ export {
 } from "./links.js";
 export { createLocalStorage, type LocalStorageOptions } from "./local-storage.js";
 export { DEFAULT_CONTENT_TYPE, formatContentDisposition, normalizeContentType, sanitizeFileName } from "./names.js";
-export { getFilesModule, getFilesOptions, getLinksRoute, getUploadsRoute } from "./options.js";
+export { getFilesModule, getFilesOptions, getLinksRoute, getTierStorage, getUploadsRoute } from "./options.js";
 export { deleteFilesUserData, exportFilesUserData, filesPrivacyContributor, type FilesDeletionReport, type FilesUserData } from "./privacy.js";
 export { PRUNE_REPORT_MAX_FILE_IDS, pruneFiles, type PruneFilesOptions, type PruneFilesReport } from "./prune.js";
 export {

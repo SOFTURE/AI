@@ -48,6 +48,7 @@ describe("saveFile", () => {
         kind: "output",
         expiresAt: null,
         createdAt: NOW,
+        tier: "main",
       },
     });
     if (!saved.ok) return;

@@ -1,6 +1,8 @@
 // The files options of the running app, read from the configuration in the module context.
 import { getModule, type SoftureConfig } from "@softure-ai/core";
+import type { FileTier } from "../contract.js";
 import type { FilesOptions } from "../options.js";
+import type { FileStorage } from "../storage.js";
 
 const MODULE_ID = "files";
 
@@ -16,6 +18,12 @@ export function getFilesModule(config: SoftureConfig) {
 export function getFilesOptions(config: SoftureConfig): FilesOptions {
   // The module factory parsed these options with filesOptionsSchema.
   return getFilesModule(config).options as FilesOptions;
+}
+
+/** The storage that holds a file of this tier; null for `archive` when the app configured none. */
+export function getTierStorage(config: SoftureConfig, tier: FileTier): FileStorage | null {
+  const options = getFilesOptions(config);
+  return tier === "main" ? options.storage : (options.archive ?? null);
 }
 
 /** The path prefix of public links after the app's override (`files({ routes: { links } })`), without a trailing slash. */

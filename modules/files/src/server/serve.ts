@@ -10,7 +10,7 @@ import type { FilesContext } from "./context.js";
 import { findLiveRow } from "./files.js";
 import { verifyFileLink } from "./links.js";
 import { formatContentDisposition } from "./names.js";
-import { getFilesOptions } from "./options.js";
+import { getFilesOptions, getTierStorage } from "./options.js";
 
 const BASE_HEADERS = {
   "cache-control": "private, no-store",
@@ -106,7 +106,7 @@ async function answerStoredFile(ctx: FilesContext, request: Request, row: FileRo
 
   let body: ReadableStream<Uint8Array> | null;
   try {
-    body = await getFilesOptions(ctx.config).storage.get(row.storageKey, range ?? undefined);
+    body = (await getTierStorage(ctx.config, row.tier)?.get(row.storageKey, range ?? undefined)) ?? null;
   } catch (error) {
     console.error(`@softure-ai/files: reading file ${row.id} from storage failed: ${errorLogLabel(error)}`);
     throw error;

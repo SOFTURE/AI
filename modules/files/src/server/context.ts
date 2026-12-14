@@ -22,6 +22,7 @@ export function toStoredFile(row: FileRow): StoredFile {
     kind: row.kind,
     expiresAt: row.expiresAt,
     createdAt: row.createdAt,
+    tier: row.tier,
   };
 }
 

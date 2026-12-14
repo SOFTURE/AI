@@ -5,7 +5,7 @@ import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
 import type { ByteRange, FilesLookupErrorCode, StoredFile } from "../contract.js";
 import { files, type FileRow } from "../schema.js";
 import { toStoredFile, type FilesContext } from "./context.js";
-import { getFilesOptions } from "./options.js";
+import { getTierStorage } from "./options.js";
 import { isLive, sumOwnerBytes } from "./queries.js";
 
 const DEFAULT_LIST_LIMIT = 100;
@@ -56,7 +56,7 @@ export async function openFile(ctx: FilesContext, fileId: string, options: OpenF
   if (row === undefined) return err("files.not_found");
   const range = options.range === undefined ? null : clipRange(options.range, row.size);
   if (range === false) return err("files.range_not_satisfiable");
-  const body = await getFilesOptions(ctx.config).storage.get(row.storageKey, range ?? undefined);
+  const body = (await getTierStorage(ctx.config, row.tier)?.get(row.storageKey, range ?? undefined)) ?? null;
   if (body === null) {
     console.error(`@softure-ai/files: file ${row.id} has a row but no bytes in storage`);
     return err("files.not_found");
@@ -147,10 +147,18 @@ export async function deleteFile(ctx: FilesContext, fileId: string, options: Fil
   return ok();
 }
 
-/** Removes a deleted or expired file's bytes and then its row; answers whether both went. */
+/**
+ * Removes a deleted or expired file's bytes (from the storage of its tier) and then its row; answers whether both
+ * went. An archived file with no archive storage configured keeps its row, so its bytes are not forgotten.
+ */
 export async function removeMarkedFile(ctx: FilesContext, row: FileRow): Promise<boolean> {
+  const storage = getTierStorage(ctx.config, row.tier);
+  if (storage === null) {
+    console.error(`@softure-ai/files: file ${row.id} is archived but no archive storage is configured, pruneFiles retries`);
+    return false;
+  }
   try {
-    await getFilesOptions(ctx.config).storage.delete(row.storageKey);
+    await storage.delete(row.storageKey);
   } catch (error) {
     console.error(`@softure-ai/files: deleting the bytes of file ${row.id} failed, pruneFiles retries: ${errorLogLabel(error)}`);
     return false;
