@@ -1448,7 +1448,7 @@ previous tag, which the failure message names.
 
 **Output.** One line per finished step on stdout, `step|<name>|ok[|<detail>]` (`archive`, `files`, `pull`,
 `settings`, `postgres`, `backup`, `schema`, `row-counts-before`, `switch`, `traefik`, `row-counts-after`, `tag`, `cron`
-and each hook's name; `restore` after a restore; `backup`, `backup-data`, `offsite-backup`, `verify-backup`, `releases`, `images`, `tools-images`,
+and each hook's name, then the cleanup's `images`, `tools-images`, `dangling`, `build-cache` and `disk-after`; `restore` after a restore; `backup`, `backup-data`, `offsite-backup`, `verify-backup`, `releases`, `images`, `tools-images`,
 `dangling`, `build-cache` and the hooks for `maintain`; [`cleanup`'s](#server-cleanup) own), and every `deploy`,
 `maintain` or `cleanup` run, refused commands included,
 ends with `result|ok` or `result|failed|<step>|<message>`; `<step>` is `tools-image` when the helper image of a host
@@ -1667,8 +1667,12 @@ with heavy images keeps 2, the live release and one rollback:
 
 `init` writes `"releases": { "keep": 5 }`; an older app adds the key itself (a `deploy.json` without it keeps 5). An
 app without a database and without hooks now reads its `deploy.json` through the CLI too (the host's `npx`, or the
-helper image on a host without Node). A release applies it once its settings are read, and the daily `maintain` with
-everything below; an operator frees the disk on demand through the same forced command:
+helper image on a host without Node). A release applies it to the release folders once its settings are read, and,
+once it is live (after the `post-up` hooks), to the images: the steps `images` to `build-cache` below with `--commit`,
+then `disk-after`, so a release frees the space its pull took and an app that keeps 2 holds two tags per image after
+every release, not only after the next night. A failure there fails the release with the tag recorded and rolls
+nothing back, like a failing `post-up` hook. The daily `maintain` runs everything below; an operator frees the disk on
+demand, and lists first what would go, through the same forced command:
 
 ```bash
 softure-deploy cleanup --host=app-prod                   # dry run: what would go, and about how many bytes

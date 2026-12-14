@@ -55,7 +55,8 @@
 # and, with database.appMigrations, its app journal against the app ledger (schema), count rows (row-counts-before),
 # run the pre-migrate hooks, switch (switch: the migrate service runs before the app), recreate Traefik when its rules
 # changed (traefik, only with its own Traefik), compare the row counts (row-counts-after), record the tag (tag), install
-# the cron (cron), run the post-up hooks. The tables counted are database.rowCountTables of the deploy.json this
+# the cron (cron), run the post-up hooks, then free the disk (images, tools-images, dangling, build-cache of the cleanup
+# below, with releases.keep) and report it (disk-after). The tables counted are database.rowCountTables of the deploy.json this
 # release shipped; without that file or key the counts are skipped. A changed postgres service takes effect at the
 # postgres step, before the switch.
 #
@@ -79,7 +80,8 @@
 #
 # Retention: a release keeps the newest releases.keep release folders of deploy.json (default 5, at least 2) and
 # removes older ones once its settings are read; the live tag's and the rollback target's folder (the TAG of
-# .env.prod.prev) always stay.
+# .env.prod.prev) always stay. Once the release is live it also removes this app's image tags without a kept folder,
+# so a host with releases.keep 2 holds the live and the previous tag of each image and no more.
 #
 # The cron: each release writes the crontab lines marked "# softure-deploy:softure-example": one runs `maintain` daily (a
 # backup with the release's retention, the newest BACKUP_KEEP and none older than BACKUP_MAX_AGE_DAYS, when there is a
@@ -555,7 +557,7 @@ describe_disk() {
 # The cleanup's steps, shared by cleanup and maintain: clean_up <keep>. commit set removes; otherwise each step names
 # what would go.
 clean_up() {
-  local keep="$1" output count stays
+  local keep="$1"
   verb="would remove"
   if [ -n "$commit" ]; then verb="removed"; fi
   rollback_tag="$(read_env TAG .env.prod.prev)"
@@ -564,6 +566,15 @@ clean_up() {
   plan_releases "$keep"
   drop_releases
   step_ok "$verb $dropped, kept the newest $keep"
+
+  clean_up_images
+}
+
+# The image steps of the cleanup (images to build-cache), shared with a deploy once its release is live: this app's
+# tags other than $TAG, $rollback_tag and those of kept_releases, the old tools images, dangling images and build cache
+# older than $CLEANUP_MAX_AGE. Needs verb, commit, rollback_tag and kept_releases set.
+clean_up_images() {
+  local output count stays
 
   begin_step images
   used_ids="$(list_used_image_ids)" || fail "cannot list the images the containers use."
@@ -1253,5 +1264,14 @@ step_ok
 
 # The app's steps once the release is live; a failure fails the release and rolls nothing back.
 run_hooks hooks-post-up
+
+# The release frees the disk itself once it is live (images to build-cache of the cleanup): this app's tags without a
+# kept release folder go, the live tag and the rollback target (the previous tag) stay. A failure fails the release
+# and rolls nothing back.
+commit="yes"
+verb="removed"
+clean_up_images
+begin_step disk-after
+step_ok "$(describe_disk)"
 
 echo "deploy: $TAG is live."
