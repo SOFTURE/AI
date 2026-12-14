@@ -60,6 +60,6 @@
     "@softure-ai/observability": "^0.5.0 || ^0.6.0 || ^0.7.0 || ^0.8.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.0",
-    "web-bot-auth": "^0.2.0"
+    "web-bot-auth": "^0.3.0"
   }
 }

@@ -72,7 +72,7 @@
     }
   },
   "devDependencies": {
-    "lucide": "^1.87.0"
+    "lucide": "^1.89.0"
   },
   "softure": {
     "workers": [
