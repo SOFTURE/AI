@@ -150,8 +150,8 @@ describe("startPageTimings: the hard load", () => {
         url: "/page-timings",
         entries: [
           { route: "/reels/[reelId]", device: "desk", timing: "ttfb", seconds: 0.18 },
-          { route: "/reels/[reelId]", device: "desk", timing: "fcp", seconds: 0.95 },
           { route: "/reels/[reelId]", device: "desk", timing: "load", seconds: 2.4 },
+          { route: "/reels/[reelId]", device: "desk", timing: "fcp", seconds: 0.95 },
         ],
       },
     ]);
@@ -181,8 +181,64 @@ describe("startPageTimings: the hard load", () => {
     expect((await readBeacons())[0]?.entries[0]?.device).toBe("desk");
   });
 
-  it("leaves the paint out when the browser has none", async () => {
+  it("records a first contentful paint that comes after the load once the browser reports it", async () => {
     paintEntry = undefined;
+    const observers: { callback: PerformanceObserverCallback; isConnected: boolean; options: unknown }[] = [];
+    vi.stubGlobal(
+      "PerformanceObserver",
+      class {
+        private readonly entry: { callback: PerformanceObserverCallback; isConnected: boolean; options: unknown };
+        constructor(callback: PerformanceObserverCallback) {
+          this.entry = { callback, isConnected: false, options: null };
+          observers.push(this.entry);
+        }
+        observe(options: unknown): void {
+          this.entry.options = options;
+          this.entry.isConnected = true;
+        }
+        disconnect(): void {
+          this.entry.isConnected = false;
+        }
+      },
+    );
+    const deliver = (entries: { name: string; startTime: number }[]) => {
+      const list = { getEntriesByName: (name: string) => entries.filter((entry) => entry.name === name) } as unknown as PerformanceObserverEntryList;
+      observers[0]?.callback(list, {} as PerformanceObserver);
+    };
+    const timings = await start();
+    vi.advanceTimersByTime(0);
+    expect(observers.map((observer) => [observer.options, observer.isConnected])).toEqual([[{ type: "paint", buffered: true }, true]]);
+    deliver([{ name: "first-paint", startTime: 1_800 }]);
+    expect(observers[0]?.isConnected).toBe(true);
+    deliver([{ name: "first-contentful-paint", startTime: 2_900 }]);
+    expect(observers[0]?.isConnected).toBe(false);
+    timings.flush();
+    expect((await readBeacons())[0]?.entries.map((entry) => [entry.timing, entry.seconds])).toEqual([
+      ["ttfb", 0.18],
+      ["load", 2.4],
+      ["fcp", 2.9],
+    ]);
+  });
+
+  it("stops waiting for the paint when stopped", async () => {
+    paintEntry = undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "PerformanceObserver",
+      class {
+        observe(): void {}
+        disconnect = disconnect;
+      },
+    );
+    const timings = await start();
+    vi.advanceTimersByTime(0);
+    timings.stop();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the paint out when the browser has none and cannot observe one", async () => {
+    paintEntry = undefined;
+    vi.stubGlobal("PerformanceObserver", undefined);
     const timings = await start();
     vi.advanceTimersByTime(0);
     timings.flush();

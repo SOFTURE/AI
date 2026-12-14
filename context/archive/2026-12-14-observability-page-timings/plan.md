@@ -34,6 +34,8 @@
 - [x] 2 Route (4fe82dd): `tests/page-timings-route.test.ts`, 19 tests (204 and the histogram by labels, buckets and unit, 401, ten 400 cases, 50 entries and range edges, 413 by header and by text, 429 with retry-after, limit asked only for a valid report, global meter, no provider, empty route list); 100 % of the route; package suite 340 green, typecheck and lint green
 - [x] 1b Hard load labelled by the document's own URL (`PerformanceNavigationTiming.name`), found while wiring the
   adopting app (a sign-in page that routes into the app): 55 browser tests, 100 % branches
+- [x] 1c A first contentful paint after `load` (a phone's launch screen; seen in the adopting app's e2e at 390 px) is
+  taken from a `PerformanceObserver` (`paint`, buffered), disconnected on stop: 57 browser tests, 100 % branches
 - [x] 3 Docs and version (4fe82dd, 629d2ea): README "Browser page timings" and the Limitations line, CHANGELOG, version 0.8.13
 
 ## Decisions (auto)

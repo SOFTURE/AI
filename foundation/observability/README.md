@@ -342,7 +342,8 @@ export function PageTimingsReporter() {
 
 - **What is measured.** Each hard load once per document: `ttfb` (`responseStart`), `fcp` (the
   `first-contentful-paint` entry, when the browser has one) and `load` (`loadEventEnd`), all from the navigation's
-  start, labelled by the document's own path (a reporter mounted after a sign-in page routed into the app reports
+  start (a first contentful paint that comes after `load`, behind a launch screen, is taken from a
+  `PerformanceObserver` when it comes), labelled by the document's own path (a reporter mounted after a sign-in page routed into the app reports
   nothing for that load). Each screen change inside the app: `screen`, from the same-origin link click (left button, no modifier key,
   no other target, no download), the `popstate` of a back or forward step, or `markNavigation(pathname?)` for a
   `router.push`, to the first painted frame after `isSettled()` holds on the new path. Next.js changes the path

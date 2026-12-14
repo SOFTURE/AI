@@ -83,9 +83,27 @@ export function startPageTimings(options: PageTimingsOptions): PageTimings {
     // The document's own URL: the reporter may start after the app moved on (a sign-in page that routed into the app).
     const { pathname } = new URL(navigation.name, window.location.href);
     record(pathname, "ttfb", navigation.responseStart);
+    record(pathname, "load", navigation.loadEventEnd);
     const paint = performance.getEntriesByName("first-contentful-paint")[0];
     if (paint !== undefined) record(pathname, "fcp", paint.startTime);
-    record(pathname, "load", navigation.loadEventEnd);
+    else waitForFirstContentfulPaint(pathname);
+  };
+
+  // A page that shows a launch screen over its content (a phone) can paint its first content after `load`.
+  const waitForFirstContentfulPaint = (pathname: string): void => {
+    if (typeof PerformanceObserver !== "function") return;
+    const observer = new PerformanceObserver((list) => {
+      const paint = list.getEntriesByName("first-contentful-paint")[0];
+      if (paint === undefined) return;
+      stopObserving();
+      record(pathname, "fcp", paint.startTime);
+    });
+    const stopObserving = (): void => {
+      observer.disconnect();
+      cancels.delete(stopObserving);
+    };
+    cancels.add(stopObserving);
+    observer.observe({ type: "paint", buffered: true });
   };
 
   // `loadEventEnd` is set once the load handlers finished: read it in a task after `load`.
