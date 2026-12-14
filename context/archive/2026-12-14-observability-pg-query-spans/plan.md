@@ -28,11 +28,15 @@
   green; the release publishes the version.
 
 ## Progress
-- [ ] 1 Scrubbing and summary
-- [ ] 2 Instrumentation and metrics
-- [ ] 3 Docs and version
+- [x] 1 Scrubbing and summary (daa1531): `tests/pg-queries.test.ts`, 19 tests (literals, escapes, dollar quotes, numbers, comments, identifiers, cut, summaries)
+- [x] 2 Instrumentation and metrics (daa1531): `tests/pg.test.ts` (fake PostgreSQL server, 7 tests: child spans without literal or value, none outside a span, the two histograms, remote parent, late spans, the 1,000 cap) and `tests/start-pg.test.ts` (4 tests through `startObservability` and an OTLP receiver: exported spans and metrics, off by default, missing `pg` warns, no metric export); package suite 266 green, typecheck and lint green
+- [x] 3 Docs and version (92e7d19, 05ad675, e1aa0d0): README "Database queries" and the two metrics, CHANGELOG, version 0.8.12
 
 ## Decisions (auto)
+- Patch bump (0.8.12), not minor: a minor is refused (`backup` and `deploy` would have to widen `^0.8` and release);
+  the option is additive and off by default.
+- One kept PgInstrumentation instance, re-enabled on each start, like the http one: require-in-the-middle patches
+  `pg` for the first instance only (seen in the tests, where a second instance made no spans).
 - Scrub in the package instead of trusting parameterized queries: raw SQL with literals is common in ORMs.
 - Sum of query durations, not wall time: parallel reads add up, which is what "how much reading" means; the count
   says how many.

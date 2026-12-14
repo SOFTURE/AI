@@ -1,7 +1,8 @@
 ---
 change_id: observability-pg-query-spans
 title: "observability: opt-in pg query spans without values, and each request's data-read time"
-status: planned
+status: archived
+archived_at: 2026-12-14
 roadmap_item: null
 issue: null
 branch: claude/observability-pg-spans
@@ -39,3 +40,11 @@ reads data, from Prometheus.
 ## Notes
 
 - frame skipped: the need and the outcome are fixed by the adopting app's roadmap item; no competing framing.
+
+## Done
+
+- `instrumentations.pg` in `@softure-ai/observability` 0.8.12: query spans named `SELECT <table>` under the request,
+  statement text without literals or values, no connect spans, none outside a traced request; with metrics,
+  `http.server.request.db.duration` and `http.server.request.db.queries` by method and route. README, CHANGELOG.
+
+- Archived 2026-12-14: ships in `@softure-ai/observability` 0.8.12.
