@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.14.0
 
 - An archive storage: `files({ archive })` takes a second driver (an S3 bucket beside the local disk), and
   `archiveFile` / `restoreFile` in `@softure-ai/files/server` move a file between the two. Each move copies the bytes,
