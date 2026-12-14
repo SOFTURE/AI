@@ -1,9 +1,9 @@
 // The module definition: its manifest, its options and the constraints of its table.
 import { readFileSync } from "node:fs";
 import { toModuleJson } from "@softure-ai/core";
-import { files, filesMessages, getFilesErrorMessage } from "@softure-ai/files";
+import { consoleFilesLogger, files, filesMessages, getFilesErrorMessage, isFilesLogger } from "@softure-ai/files";
 import { createMemoryStorage } from "@softure-ai/files/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALICE, createTestFiles, NOW, type TestFiles } from "./support.js";
 
 describe("the files module", () => {
@@ -37,6 +37,32 @@ describe("the files module", () => {
     expect(() => files({ storage: createMemoryStorage(), maxFileBytes: 0 })).toThrow(/maxFileBytes/);
     expect(() => files({ storage: createMemoryStorage(), uploads: { contentTypes: ["video"] } })).toThrow(/contentTypes/);
     expect(() => files({ storage: createMemoryStorage(), uploads: { chunkBytes: 100 } })).toThrow(/chunkBytes/);
+    expect(() => files({ storage: createMemoryStorage(), logger: { info: () => undefined } as never })).toThrow(/logger with info, warn and error/);
+    expect(() => files({ storage: createMemoryStorage(), logger: null as never })).toThrow(/logger/);
+  });
+
+  it("keeps the logger the app passes, as it is", () => {
+    const logger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    expect((files({ storage: createMemoryStorage(), logger }).options as { logger?: unknown }).logger).toBe(logger);
+  });
+
+  it("writes the console logger's levels to the console, a field without an error as it is", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      consoleFilesLogger.info("plain");
+      consoleFilesLogger.warn("with fields", { chunkStart: 0, tags: ["a"], name: "x" });
+      consoleFilesLogger.error("empty", {});
+      expect(log.mock.calls).toEqual([["@softure-ai/files: plain"]]);
+      expect(warn.mock.calls).toEqual([['@softure-ai/files: with fields chunkStart=0 tags=["a"] name=x']]);
+      expect(error.mock.calls).toEqual([["@softure-ai/files: empty"]]);
+      expect(isFilesLogger("logger")).toBe(false);
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+      error.mockRestore();
+    }
   });
 
   it("translates every code and falls back to the generic message", () => {

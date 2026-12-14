@@ -207,6 +207,18 @@ describe("sendUpload", () => {
     expect(puts).toBe(2);
   });
 
+  it("answers files.storage_full at once for a 507 from a server out of space, never retried", async () => {
+    const { url, route } = await open();
+    let puts = 0;
+    const full: Fetch = async (target, init) => {
+      if (init.method !== "PUT") return route(target, init);
+      puts += 1;
+      return Response.json({ error: "files.storage_full" }, { status: 507 });
+    };
+    expect(await sendUpload(new Blob([CONTENT]), { uploadUrl: url, fetch: full, retryDelaysMs: [1, 1, 1] })).toEqual({ ok: false, error: "files.storage_full" });
+    expect(puts).toBe(1);
+  });
+
   it("answers files.upload_aborted when the caller aborts during a retry wait", async () => {
     const { url, route } = await open();
     const controller = new AbortController();
