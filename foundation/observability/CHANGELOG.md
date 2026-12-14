@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## 0.9.0
+## 0.8.12
 
 - **Database queries in the trace, and each request's data-read time.** `instrumentations: { pg: true }` (off by
   default) adds `@opentelemetry/instrumentation-pg`: one span per query under the request that made it, named
