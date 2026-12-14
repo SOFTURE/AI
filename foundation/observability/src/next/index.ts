@@ -2,6 +2,9 @@ import type { Logger } from "../logger.js";
 import type { ObservabilityOptions } from "../node/config.js";
 import type { ObservabilityHandle } from "../node/start.js";
 
+export { createPageTimingsRoute, PAGE_TIMING_METRIC_NAME } from "./page-timings-route.js";
+export type { PageTimingsLimit, PageTimingsRouteOptions } from "./page-timings-route.js";
+
 /** The `request` argument of Next.js's `onRequestError`, typed structurally so this entry imports nothing from `next`. */
 export type NextRequestErrorRequest = {
   path: string;

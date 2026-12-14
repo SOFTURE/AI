@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.13
+
+- **The browser's page and screen load timings, through the app.** `@softure-ai/observability/browser`
+  `startPageTimings({ url, routes, isSettled? })` measures each hard load (`ttfb`, `fcp`, `load`) and each screen
+  change inside the app (link click, back or forward, or `markNavigation`, to the first painted frame where
+  `isSettled` holds) and sends batches by `sendBeacon`, labelled by route pattern and device kind.
+  `createPageTimingsRoute({ routes, isAllowed, limit? })` (`/next`) validates them and records the histogram
+  `browser.page.timing` (s) by `route`, `device` and `timing`. README "Browser page timings".
+  - Migrate: nothing. To measure, mount the route and start the reporter in a client component (README).
+
 ## 0.8.12
 
 - **Database queries in the trace, and each request's data-read time.** `instrumentations: { pg: true }` (off by

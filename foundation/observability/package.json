@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/observability",
-  "version": "0.8.12",
+  "version": "0.8.13",
   "description": "SOFTURE AI observability: a structured logger that writes to the console and to OpenTelemetry, and OTLP/HTTP export of traces, logs and metrics for Node.js processes and Next.js apps.",
   "license": "MIT",
   "type": "module",
@@ -46,6 +46,11 @@
       "@softure-ai/source": "./src/next/index.ts",
       "types": "./dist/next/index.d.ts",
       "default": "./dist/next/index.js"
+    },
+    "./browser": {
+      "@softure-ai/source": "./src/browser/index.ts",
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
     }
   },
   "scripts": {

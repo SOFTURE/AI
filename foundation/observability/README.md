@@ -296,6 +296,75 @@ What you get:
   record has no trace id, and the trace has no error span either. Nothing in the app can recover them; find the
   trace by route and time, and the error by `next.digest`.
 
+### Browser page timings
+
+The browser measures its own loads and reports them to the app, which records them with its metric export: no OTLP
+token, no third party, no personal data. A beacon from an analytics vendor can stop without notice; this keeps
+measuring.
+
+The route (`app/page-timings/route.ts`), with the app's session and rate limit:
+
+```ts
+import { createPageTimingsRoute } from "@softure-ai/observability/next";
+
+import { SCREEN_ROUTES } from "@/screen-routes";
+
+export const { POST } = createPageTimingsRoute({
+  routes: SCREEN_ROUTES, // ["/reels", "/reels/[reelId]", ...]
+  isAllowed: async () => (await getCurrentUser()) !== null,
+  limit: async () => consumeMyRateLimit(), // { ok: true } or { ok: false, retryAfterSeconds }
+});
+```
+
+A client component in the app's layout:
+
+```tsx
+"use client";
+import { startPageTimings, type PageTimings } from "@softure-ai/observability/browser";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+
+export function PageTimingsReporter() {
+  const pathname = usePathname();
+  const timings = useRef<PageTimings | null>(null);
+  useEffect(() => {
+    timings.current = startPageTimings({
+      url: "/page-timings",
+      routes: SCREEN_ROUTES,
+      isSettled: () => document.querySelector("[data-skeleton]") === null,
+    });
+    return () => timings.current?.stop();
+  }, []);
+  useEffect(() => timings.current?.shown(pathname), [pathname]);
+  return null;
+}
+```
+
+- **What is measured.** Each hard load once per document: `ttfb` (`responseStart`), `fcp` (the
+  `first-contentful-paint` entry, when the browser has one) and `load` (`loadEventEnd`), all from the navigation's
+  start (a first contentful paint that comes after `load`, behind a launch screen, is taken from a
+  `PerformanceObserver` when it comes), labelled by the document's own path (a reporter mounted after a sign-in page routed into the app reports
+  nothing for that load). Each screen change inside the app: `screen`, from the same-origin link click (left button, no modifier key,
+  no other target, no download), the `popstate` of a back or forward step, or `markNavigation(pathname?)` for a
+  `router.push`, to the first painted frame after `isSettled()` holds on the new path. Next.js changes the path
+  when a `loading.tsx` skeleton shows, so `isSettled` is what tells a screen from its skeleton; without it the path
+  change counts. A screen that does not settle within `settleTimeoutMs` (30 s) is not reported.
+- **Labels.** `route` is the app's pattern for the path (`matchRoutePattern`: `[name]` one segment, `[...name]` one
+  or more, fewer dynamic segments win); a path outside the list is not reported, and the route refuses a pattern
+  outside its list, so no id reaches a label. `device` is `phone` when `phoneQuery` (`(max-width: 768px)`) matches,
+  else `desk`. `timing` is `ttfb`, `fcp`, `load` or `screen`.
+- **Sending.** Batches of up to `maxBatch` (20) entries by `navigator.sendBeacon` with the page's cookies, sent when
+  full, every `flushIntervalMs` (60 s), when the page is hidden and on `pagehide`; a refused beacon falls back to
+  `fetch` with `keepalive`, and a report that cannot be sent is dropped. A timing is capped at 300 s.
+- **The route.** 401 when `isAllowed` refuses, 413 over 16 KB, 400 for a body that is not JSON or not the schema (at
+  most 50 entries, known labels, 0 to 300 s), 429 with `retry-after` when `limit` refuses, else 204; always
+  `private, no-store`. Keep the path out of a service worker's cache and inside the app's sign-in.
+- **The metric.** `browser.page.timing` (`PAGE_TIMING_METRIC_NAME`), unit `s`, buckets 0.05 to 60 s; Prometheus reads
+  `browser_page_timing_seconds_bucket{route, device, timing}`. p90 of a screen on phones:
+  `histogram_quantile(0.9, sum by (le, route) (rate(browser_page_timing_seconds_bucket{timing="screen", device="phone"}[1h])))`.
+  Series: routes × 2 devices × 4 timings. Without a meter provider the route answers 204 and records nothing.
+- `@softure-ai/observability/browser` imports nothing (no OpenTelemetry, no zod): a few kilobytes in a client bundle.
+
 ## Cloudflare Workers
 
 `@softure-ai/observability/workers` (no OpenTelemetry SDK: it does not run in workerd) wraps the Worker's fetch
@@ -555,7 +624,8 @@ To log a reason that label mode keeps, pass it as plain attributes that carry no
 
 ## Limitations
 
-- No browser telemetry: an OTLP token must not reach a client bundle; use the frontend's own error reporting.
+- No browser OTLP export: an OTLP token must not reach a client bundle. The browser's page timings go through the app
+  ("Browser page timings"); for errors use the frontend's own error reporting.
 - No framework instrumentation (Express, Fastify): server spans and metrics carry no route.
 - The probe (`softure-observability ping`) checks traces and logs only, not metrics.
 - OTLP/HTTP protobuf on Node (no gRPC); OTLP/HTTP JSON on Workers.
