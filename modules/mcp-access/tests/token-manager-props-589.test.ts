@@ -114,5 +114,11 @@ describe("getTokenManagerProps", () => {
         { id: undefined, clientName: "Assistant", scopeText: "Read and change", details: ["Connected September 15, 2026", "Not used yet"] },
       ]);
     });
+
+    it("leaves out an app whose grant has expired by the given moment, whatever the wall clock says", async () => {
+      await connectApp(test.ctx, alice, { clientName: "Assistant" });
+
+      expect((await getTokenManagerProps({ userId: alice, now: new Date("2027-01-01T12:00:00Z") })).grants).toEqual([]);
+    });
   });
 });

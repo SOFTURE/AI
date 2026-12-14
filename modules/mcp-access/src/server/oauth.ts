@@ -260,8 +260,11 @@ async function revokeGrantOfReusedCode(tx: Transaction, codeHash: string): Promi
   await tx.delete(oauthGrants).where(and(eq(oauthGrants.userId, reused.userId), eq(oauthGrants.clientId, reused.clientId)));
 }
 
-/** The owner's unexpired grants consented to since the last password change, newest first: the connected apps list. */
-export async function listOAuthGrants(ctx: McpAccessContext, userId: string): Promise<OAuthGrantView[]> {
+/**
+ * The owner's unexpired grants consented to since the last password change, newest first: the connected apps list.
+ * `now` (default: the context's clock) is the moment a grant's refresh expiry is measured against.
+ */
+export async function listOAuthGrants(ctx: McpAccessContext, userId: string, now: Date = ctx.clock.now()): Promise<OAuthGrantView[]> {
   return ctx.db
     .select({
       id: oauthGrants.id,
@@ -273,7 +276,7 @@ export async function listOAuthGrants(ctx: McpAccessContext, userId: string): Pr
     .from(oauthGrants)
     .innerJoin(oauthClients, eq(oauthGrants.clientId, oauthClients.id))
     .innerJoin(users, eq(users.id, oauthGrants.userId))
-    .where(and(eq(oauthGrants.userId, userId), gt(oauthGrants.refreshExpiresAt, ctx.clock.now()), lte(users.passwordChangedAt, oauthGrants.createdAt)))
+    .where(and(eq(oauthGrants.userId, userId), gt(oauthGrants.refreshExpiresAt, now), lte(users.passwordChangedAt, oauthGrants.createdAt)))
     .orderBy(desc(oauthGrants.createdAt), desc(oauthGrants.id));
 }
 

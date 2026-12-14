@@ -89,7 +89,7 @@ export async function getTokenManagerProps({ userId, config = getSoftureConfig()
   const ctx = await getMcpAccessContext(config);
   const at = now ?? ctx.clock.now();
   const tokens = await listAccessTokens(ctx, userId);
-  const grants = options.oauth.enabled ? await listOAuthGrants(ctx, userId) : null;
+  const grants = options.oauth.enabled ? await listOAuthGrants(ctx, userId, at) : null;
   return {
     tools: options.tools.map((tool) => toTool(tool, config, options, messages)),
     tokens: tokens.map((token) => toRow(token, at, config, options, messages)),
