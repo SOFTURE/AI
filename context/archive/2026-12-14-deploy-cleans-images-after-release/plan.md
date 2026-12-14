@@ -23,8 +23,8 @@
   the pull request's CI (macOS workflow included) are green.
 
 ## Progress
-- [ ] 1 Template and tests
-- [ ] 2 Docs and version
+- [x] 1 Template and tests (01b8a4d): 5 new tests in `tests/server-files.test.ts` (two tags kept with keep 2, cleanup after switch and post-up with disk-after, rollback redeploy keeps its rollback tag, another project untouched, listing failure fails at `images` with the tag recorded); the 4 deploy tests fail without the template change (run before it); deploy suite 1024 green; e2e app regenerated
+- [x] 2 Docs and version (a4f87aa): header, README (output, Server cleanup), CHANGELOG 0.7.17, `release:version -- deploy patch`; `generate.test.ts` header line updated; typecheck and lint green
 
 ## Decisions (auto)
 - After the post-up hooks rather than after the workflow's HTTP verify: verify runs in another job and cannot reach

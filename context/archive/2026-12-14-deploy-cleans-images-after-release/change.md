@@ -1,7 +1,8 @@
 ---
 change_id: deploy-cleans-images-after-release
 title: "deploy: a release removes this app's old image tags and stale build cache once it is live"
-status: plan_reviewed
+status: archived
+archived_at: 2026-12-14
 roadmap_item: null
 issue: null
 branch: claude/deploy-cleans-images-after-release
@@ -34,6 +35,14 @@ live tag and the rollback target always stay), the old tools images, dangling im
   and rolls nothing back, like the cron step.
 - bash 3.2 and BSD/GNU-neutral flags (AGENTS.md).
 
+## Done
+
+- `deploy.sh deploy` runs the cleanup's image steps (`images`, `tools-images`, `dangling`, `build-cache`) with
+  `releases.keep` once the release is live (after the `post-up` hooks), then `disk-after`; the live tag and the
+  rollback target stay, only this app's repositories are listed. README, CHANGELOG; version 0.7.17.
+
 ## Notes
+
+- Archived 2026-12-14: ships in `@softure-ai/deploy` 0.7.17.
 
 - research kept short: the code path is one template and its fake-docker tests.

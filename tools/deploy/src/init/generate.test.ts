@@ -175,7 +175,7 @@ describe("planInitFiles", () => {
     const script = textOf(files, "docker/server/deploy.sh");
     expect(script).not.toContain("deploy_cli backup");
     expect(script).not.toContain("postgresql");
-    expect(script).toContain("# its own Traefik), record the tag (tag), install the cron (cron), run the post-up hooks.");
+    expect(script).toContain("# its own Traefik), record the tag (tag), install the cron (cron), run the post-up hooks, then free the disk (images,");
     expect(script).toContain('TOOLS_IMAGE="softure-deploy-tools:9.9.9"');
     expect(script).not.toContain("BACKUP_DIR=");
   });
