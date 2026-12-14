@@ -93,6 +93,7 @@ files({
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `storage` | (required) | the driver: `createLocalStorage`, `createS3Storage`, `createMemoryStorage` (tests) or your own `FileStorage` |
+| `archive` | none | a second driver for archived files (§3.1); without it `archiveFile` and `restoreFile` refuse |
 | `maxFileBytes` | 100 MiB | the largest file `saveFile` accepts (`files.too_large` above it) |
 | `quotaBytesPerOwner` | `null` (none) | the bytes one owner may keep in live files (`files.quota_exceeded`) |
 | `dedupe` | `false` | an owner's save of content they already have (same SHA-256) answers the existing file |
@@ -129,6 +130,37 @@ files({
 
 A multipart upload left behind by a crashed process is aborted by the driver when it can; give the bucket a lifecycle
 rule that aborts incomplete multipart uploads after a day for the rest.
+
+### 3.1 An archive storage
+
+Files the app keeps but rarely reads (an old recording, a delivered export) can live in a cheaper second storage
+beside the main one, so the server's disk holds only the files in use:
+
+```ts
+files({
+  storage: createLocalStorage({ dir: "/data/files" }),
+  // Optional; without it nothing moves and both functions answer files.archive_not_configured.
+  archive: createS3Storage({
+    endpoint: "https://<account>.r2.cloudflarestorage.com",
+    bucket: "app-archive",
+    accessKeyIdEnv: "ARCHIVE_S3_ACCESS_KEY_ID",
+    secretAccessKeyEnv: "ARCHIVE_S3_SECRET_ACCESS_KEY",
+  }),
+});
+```
+
+- `archiveFile(ctx, fileId, { ownerId? })` copies a live file to the archive, reads the copy back and checks its size
+  and SHA-256, then marks the row `tier = 'archive'` with a conditional UPDATE and only then deletes the main copy.
+- `restoreFile(ctx, fileId, { ownerId? })` does the same the other way. Both answer a file already in the asked tier
+  as it is, `files.not_found` for a missing one, and `files.archive_failed` when a copy fails or does not match: the
+  file then stays where it was, so a wrong bucket or key never loses bytes.
+- `openFile`, `serveStoredFile`, public links, `deleteFile`, `pruneFiles` and the privacy deletion follow the file's
+  tier, so an archived file is still read and served (from the archive) and deleted from there. `StoredFile.tier`
+  says where a file is; the health check probes the main storage only, so an archive outage does not fail it. The
+  quota counts files in the main storage only.
+- The bytes are copied whole: a reader that needs a path on the disk (ffmpeg on a local file) restores the file
+  first. A move racing another move of the same file answers the move that finished; a file deleted during a move
+  answers `files.not_found` and the copy is removed.
 
 ## 4. Mounting
 
@@ -481,6 +513,7 @@ Schema `files`, migration `0001_create_files.sql`, table `files`:
 | `storage_key` | where the bytes are, unique |
 | `link_generation` | bumped by `revokeFileLinks`; a link carries the generation it was made for |
 | `expires_at`, `deleted_at`, `created_at` | a file is live while `deleted_at` is null and `expires_at` is null or ahead |
+| `tier` | `main` or `archive` (migration `0003_add_files_tier.sql`): which storage holds the bytes (§3.1) |
 
 A deleted or expired file keeps its row until `pruneFiles` has removed its bytes. Rollback: drop the table and its
 `softure.migrations` row (the migration's header has the statements); the objects in storage stay.
@@ -490,6 +523,9 @@ kind, declared size and optional SHA-256, chunk size, `received_chunks` (the ind
 finalized, `expires_at`). The state is derived from those columns. A finalized session keeps its row until it expires,
 so a repeated finalize answers the same file; `pruneFiles` then removes it. Rollback: drop `files.uploads` and the
 version 2 row; chunk objects under `uploads/` stay in storage.
+
+Migration `0003_add_files_tier.sql` adds `tier` (`main` by default). Rollback: restore every archived file first, then
+drop the column and the version 3 row.
 
 ## 6. Environment variables
 

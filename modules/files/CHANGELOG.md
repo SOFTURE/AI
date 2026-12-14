@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.0
+
+- An archive storage: `files({ archive })` takes a second driver (an S3 bucket beside the local disk), and
+  `archiveFile` / `restoreFile` in `@softure-ai/files/server` move a file between the two. Each move copies the bytes,
+  reads the copy back against the file's size and SHA-256, then switches the row's new `tier` column and only then
+  deletes the old copy; a failed or mismatched copy answers `files.archive_failed` and the file stays where it was.
+  Reads, links, the owner's view, deletes, the prune and the privacy deletion follow the file's tier.
+- The quota (`quotaBytesPerOwner`, `getOwnerUsage`) counts files in the main storage only: an archived file frees its
+  bytes from the owner's quota, and a restore that would pass it is not refused.
+- `StoredFile.tier` (`main` or `archive`); new codes `files.archive_not_configured` and `files.archive_failed`
+  (`FilesArchiveErrorCode`) with their English copy; `getTierStorage(config, tier)`.
+  - Migrate: run the migrations (`0003_add_files_tier.sql` adds `tier`, `main` for every existing file). A test or
+    fake that builds a `StoredFile` by hand adds `tier: "main"`. Without `archive` nothing changes.
+
 ## 0.13.0
 
 - The upload route answers a chunk it cannot store instead of throwing (the framework answered every such throw as

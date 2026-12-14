@@ -1,4 +1,4 @@
-// Drizzle view of the module's tables (migrations 0001 and 0002). The migrations are the source of truth; this file
+// Drizzle view of the module's tables (migrations 0001 to 0003). The migrations are the source of truth; this file
 // only types the queries.
 import { bigint, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
@@ -14,6 +14,7 @@ export const files = filesSchema.table("files", {
   kind: text("kind").notNull(),
   storageKey: text("storage_key").notNull(),
   linkGeneration: integer("link_generation").notNull(),
+  tier: text("tier", { enum: ["main", "archive"] }).notNull().default("main"),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

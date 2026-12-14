@@ -69,6 +69,7 @@ describe("saveFileFromUrl (MR-344)", () => {
         kind: "document",
         expiresAt: null,
         createdAt: NOW,
+        tier: "main",
       },
     });
     if (!saved.ok) return;

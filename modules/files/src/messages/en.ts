@@ -32,6 +32,8 @@ export const en = {
       upload_rejected: "The upload was refused: the file does not match what the upload expects.",
       network: "The connection dropped. Try again to resume where it stopped.",
       upload_aborted: "The upload was stopped.",
+      archive_not_configured: "No archive storage is configured, so the file stays where it is.",
+      archive_failed: "The file could not be moved between storages. It stays where it was; try again.",
     },
     core: {
       unexpected: "Something went wrong. Try again.",

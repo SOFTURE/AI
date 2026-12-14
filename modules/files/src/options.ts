@@ -20,6 +20,11 @@ export const filesOptionsSchema = z.strictObject({
   /** Where the bytes live: `createLocalStorage({ dir })`, `createS3Storage({ ... })` or `createMemoryStorage()`. */
   storage: z.custom<FileStorage>(isFileStorage, "must be a storage driver such as createLocalStorage({ dir })"),
   /**
+   * An optional second storage for files the app keeps but rarely reads (an S3 bucket beside a local disk):
+   * `archiveFile` moves a file there, `restoreFile` brings it back, and reads, links and deletes follow the file.
+   */
+  archive: z.custom<FileStorage>(isFileStorage, "must be a storage driver such as createS3Storage({ ... })").optional(),
+  /**
    * Where the upload route logs a chunk it could not store (ERROR) or a body the client cut (INFO):
    * `createLogger("files")` from `@softure-ai/observability`; the console without one.
    */

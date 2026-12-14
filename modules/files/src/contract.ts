@@ -73,7 +73,24 @@ export type FilesPickerErrorCode =
   /** Any other refusal: a server error, a broken connection, an answer that does not read. */
   | "files.picker_failed";
 
-export type FilesErrorCode = FilesKeyErrorCode | FilesSaveErrorCode | FilesLookupErrorCode | FilesUploadErrorCode | FilesDownloadErrorCode | FilesPickerErrorCode;
+/** Why `archiveFile` or `restoreFile` could not move a file (it also answers `files.not_found`). */
+export type FilesArchiveErrorCode =
+  /** The app gave no `archive` storage to `files(...)`, so nothing moves. */
+  | "files.archive_not_configured"
+  /** A copy failed or did not answer the file's size and SHA-256; the file stays where it was. */
+  | "files.archive_failed";
+
+export type FilesErrorCode =
+  | FilesKeyErrorCode
+  | FilesSaveErrorCode
+  | FilesLookupErrorCode
+  | FilesUploadErrorCode
+  | FilesDownloadErrorCode
+  | FilesPickerErrorCode
+  | FilesArchiveErrorCode;
+
+/** Where a file's bytes live: the main storage, or the archive storage (`files({ archive })`). */
+export type FileTier = "main" | "archive";
 
 /** A stored file as the app sees it. Never carries the storage key. */
 export interface StoredFile {
@@ -90,6 +107,8 @@ export interface StoredFile {
   readonly kind: string;
   readonly expiresAt: Date | null;
   readonly createdAt: Date;
+  /** Where its bytes live: `main` until `archiveFile` moves it to the archive storage. */
+  readonly tier: FileTier;
 }
 
 /** An inclusive byte range, both ends within the file. */
