@@ -23,7 +23,7 @@ describe("the jobs module", () => {
   it("fills in the defaults of a queue and of the module", () => {
     const module = jobs({ queues: { "ai.reply": {} } });
     expect(module.options).toEqual({
-      queues: { "ai.reply": { maxAttempts: 5, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1 } },
+      queues: { "ai.reply": { maxAttempts: 5, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1, shutdown: "wait" } },
       schedules: {},
       pollIntervalMs: 1000,
       shutdownGraceMs: 20_000,
@@ -61,8 +61,8 @@ describe("the jobs module", () => {
       schedules: { "auth.prune-sessions": { every: "1h" }, "security.prune-rate-limits": { every: "15m", payload: { all: true } } },
     });
     expect(module.options.queues).toEqual({
-      "auth.prune-sessions": { maxAttempts: 2, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1 },
-      "security.prune-rate-limits": { maxAttempts: 5, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1 },
+      "auth.prune-sessions": { maxAttempts: 2, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1, shutdown: "wait" },
+      "security.prune-rate-limits": { maxAttempts: 5, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1, shutdown: "wait" },
     });
     expect(module.options.schedules).toEqual({
       "auth.prune-sessions": { every: "1h", payload: {} },

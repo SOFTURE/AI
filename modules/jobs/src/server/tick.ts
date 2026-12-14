@@ -43,7 +43,7 @@ export interface RunJobsTickOptions {
   readonly runId?: string;
   /** In [0, 1): the jitter of retry delays. */
   readonly random?: () => number;
-  /** How often a running job's lease is extended; default a third of the queue's `leaseSeconds`. */
+  /** How often a running job's lease is extended; default the queue's `heartbeatSeconds`, else a third of its `leaseSeconds`. */
   readonly heartbeatMs?: number;
 }
 

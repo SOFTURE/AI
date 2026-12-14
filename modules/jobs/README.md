@@ -55,6 +55,8 @@ export default defineSoftureConfig({
 | `queues.<name>.maxAttempts` | `5` | attempts before a job is `failed`; the first run counts |
 | `queues.<name>.backoff` | `{ baseSeconds: 10, maxSeconds: 3600 }` | delay after attempt n is `min(max, base * 2^(n-1))`, shortened by up to 20 % at random |
 | `queues.<name>.leaseSeconds` | `300` | how long a claimed job is reserved; the worker extends it while the handler runs, so it bounds how long a crashed worker's job waits, not how long a handler may take |
+| `queues.<name>.heartbeatSeconds` | a third of `leaseSeconds` | how often a running job's lease is extended, at most half of `leaseSeconds`: a long lease with a short beat survives a held event loop and still sees a cancel soon (§3, "Running the worker") |
+| `queues.<name>.shutdown` | `"wait"` | what a stopping worker does with the queue's running jobs: `"wait"` lets them finish within `shutdownGraceMs`, `"release"` hands them back at once with the attempt given back, for long jobs a deploy would only cut short |
 | `queues.<name>.concurrency` | `1` | jobs of the queue one worker process runs at once |
 | `queues.<name>.rateLimit` | none | pacing shared by every worker: `{ minGapMs, jitterMs? }` or `{ max, perSeconds }` (§3, "Pacing and the circuit breaker") |
 | `queues.<name>.breaker` | none | `{ failures, codes?, pauseSeconds, maxPauseSeconds? }`: pauses the queue after `failures` counted failures in a row (§3, "Pacing and the circuit breaker") |
@@ -178,8 +180,19 @@ leaves its jobs `running` until their lease ends; the next claim then takes them
 whose lease was taken over cannot record an outcome over the newer attempt. Several workers can run side by side:
 `SKIP LOCKED` hands each job to one of them.
 
-On SIGTERM the worker stops claiming, waits up to `shutdownGraceMs` for running handlers, then aborts the rest and
-releases their jobs (pending again, due now, the attempt given back). Database errors while claiming or recording are
+On SIGTERM the worker stops claiming, hands the running jobs of `shutdown: "release"` queues back at once, waits up to
+`shutdownGraceMs` for the other handlers, then aborts the rest and releases their jobs (pending again, due now, the
+attempt given back). A handler that throws because the worker took its job back (an `AbortError` from its `signal`)
+logs a warning, not an error.
+
+**A held event loop does not lose the lease.** Synchronous work in a handler, or a CPU starved by other processes, can
+hold the worker's event loop for longer than a lease, and no timer runs meanwhile. The beat that finally runs still
+asks for the extension: the write is fenced by the claim, so it is granted only while no other claim took the job,
+and the handler goes on (`warn: job lease extended after its worker was held; its handler goes on`, with `lateMs`).
+The handler is aborted when the extension finds the job taken, and at the lease end while an extension hangs or has
+failed since the last one granted. A failed extension is tried again after one second, then twice as long each time,
+up to the beat. For long jobs, give the queue a lease of a few minutes (how long a crashed worker's job waits) and a
+short `heartbeatSeconds` (how soon a cancel is seen). Database errors while claiming or recording are
 logged and retried on the next round; a database restart does not end the worker.
 
 **A short database outage is not an error.** When the database is unavailable (SQLSTATE 57P01 to 57P03 or class 08, a
