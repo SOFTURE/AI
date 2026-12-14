@@ -4,6 +4,22 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.13.0
+
+- The upload route answers a chunk it cannot store instead of throwing (the framework answered every such throw as
+  `500`, a client's cut body included): `507` `files.storage_full` when the storage is out of space (`ENOSPC`,
+  `EDQUOT`), `499` `files.request_aborted` when the client cut the body, `500` `files.storage_failed` for any other
+  fault; a status read (`GET`, `HEAD`) that fails answers `500` too. The new codes are in `FilesUploadErrorCode` with
+  their English copy.
+- `files({ logger })`: every such 5xx writes one ERROR line, a cut body one INFO line, through the app's logger (an
+  `@softure-ai/observability` `createLogger("files")` fits as it is; `consoleFilesLogger` without one), with
+  `operation`, `uploadId`, `chunkStart`, `code`, `http.response.status_code` and the `error`; never the signed URL.
+  An upload URL that cannot be checked (a missing or malformed key) is logged through it too.
+- `sendUpload` answers `507` with `files.storage_full` at once, without retries (it answered `files.network` after
+  every retry).
+  - Migrate: nothing. To see the lines in the log backend, pass `logger: createLogger("files")` to `files(...)`; show
+    `files.storage_full` to the person who uploads.
+
 ## 0.12.0
 
 - A Google Photos Picker client in `@softure-ai/files/server`: `createPickerSession`, `getPickerSession`,

@@ -77,6 +77,7 @@ export type {
   UploadState,
   UploadStatus,
 } from "./contract.js";
+export { consoleFilesLogger, isFilesLogger, type FilesLogFields, type FilesLogger } from "./logger.js";
 export { filesMessages, getFilesErrorMessage, type FilesMessages } from "./messages/index.js";
 export { DEFAULT_FILE_KIND, FILE_KIND_PATTERN, type FilesOptions, type FilesOptionsInput } from "./options.js";
 export { files as filesTable } from "./schema.js";

@@ -33,7 +33,13 @@ export type FilesUploadErrorCode =
   /** Not every chunk has arrived yet. */
   | "files.upload_incomplete"
   /** The bytes that arrived do not match the declared SHA-256. */
-  | "files.checksum_mismatch";
+  | "files.checksum_mismatch"
+  /** The storage has no space left for a chunk (`507`). */
+  | "files.storage_full"
+  /** The storage or the database failed while a chunk was stored (`500`). */
+  | "files.storage_failed"
+  /** The client cut the chunk's body before it arrived (`499`; the client has hung up and never reads it). */
+  | "files.request_aborted";
 
 /** Why `saveFileFromUrl` could not fetch a file (it also answers the save's and `files.content_type_not_allowed`). */
 export type FilesDownloadErrorCode =
