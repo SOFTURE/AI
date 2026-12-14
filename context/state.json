@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-12T16:17:08Z",
+  "updated_at": "2026-12-14T13:29:43Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
@@ -14,6 +14,14 @@
       "status": "archived",
       "roadmap_item": null,
       "updated": "2026-12-12",
+      "stage": null
+    },
+    {
+      "change_id": "jobs-react-zod-mini",
+      "title": "jobs, mcp-access: client components carry no full zod",
+      "status": "implemented",
+      "roadmap_item": null,
+      "updated": "2026-12-14",
       "stage": null
     },
     {

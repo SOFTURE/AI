@@ -1,7 +1,8 @@
 ---
 change_id: files-archive-tier
 title: "files: an archive storage beside the main one, with checked moves both ways"
-status: impl_reviewed
+status: archived
+archived_at: 2026-12-14
 roadmap_item: null
 issue: null
 branch: files-archive-tier
@@ -40,3 +41,5 @@ the prune and the privacy deletion follow the tier.
 - `@softure-ai/files` 0.14.0: `files({ archive })`, `archiveFile`, `restoreFile`, `StoredFile.tier`, migration 0003
   (`tier`), `files.archive_not_configured` / `files.archive_failed`, `getTierStorage`; reads, links, deletes, the
   prune and the privacy deletion follow the tier. README §3.1, CHANGELOG.
+
+- Archived 2026-12-14: ships in `@softure-ai/files` 0.14.0.
