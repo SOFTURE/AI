@@ -92,7 +92,7 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource/inter": "^5.3.1",
     "@softure-ai/agent-ready": "^0.2.0",
     "@softure-ai/jobs": "^0.1.0",
     "@softure-ai/security": "^0.2.0",

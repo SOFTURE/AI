@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { verify } from "web-bot-auth";
+import { verifySignature } from "http-message-sig";
 import { verifierFromJWK } from "web-bot-auth/crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { describeRequestError, runVerify } from "./run-checks.js";
@@ -422,13 +422,24 @@ describe("runVerify: a request signed with Web Bot Auth (issue #341)", () => {
   const RFC_SEED = "n4Ni-HpISpVObnQMW0wOhCKROaIKqKtW_2ZYb2p9KcU";
   const RFC_X = "JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs";
 
-  /** Verifies what the server received with the reference library, as a receiver would. */
-  async function verifyReceived(request: IncomingMessage): Promise<{ tag: string; agent: string | undefined }> {
+  /**
+   * Verifies the signature the server received with the reference RFC 9421 library and reads the signed agent.
+   * web-bot-auth's own `verify` refuses an `http:` Signature-Agent since 0.3, and the test server's origin is one.
+   */
+  async function verifyReceived(request: IncomingMessage): Promise<{ tag: unknown; agent: string | undefined }> {
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string") headers.set(name, value);
     const verifier = await verifierFromJWK({ kty: "OKP", crv: "Ed25519", x: RFC_X });
-    const result = await verify(new Request(`${baseUrl}${request.url ?? "/"}`, { headers }), { resolver: () => verifier });
-    return { tag: result.tag, agent: result.signatureAgent?.uri };
+    const result = await verifySignature(new Request(`${baseUrl}${request.url ?? "/"}`, { headers }), {
+      policy: {
+        algorithms: ["ed25519"],
+        requiredComponents: ["@authority", { name: "signature-agent", parameters: { key: "sig1" } }],
+        requiredParameters: ["created", "expires", "keyid", "tag"],
+      },
+      resolveVerifier: () => verifier,
+    });
+    const agent = /^sig1="(?<uri>[^"]+)"$/.exec(headers.get("signature-agent") ?? "")?.groups?.["uri"];
+    return { tag: result.parameters["tag"], agent };
   }
 
   it("signs every request of the route, a forEach source and its entries included, as the verified origin", async () => {
