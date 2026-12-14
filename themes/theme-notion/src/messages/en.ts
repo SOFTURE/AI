@@ -86,6 +86,12 @@ export const en = {
     paused: "Paused",
     done: "Done",
     failed: "Failed",
+    summaryLabel: "Upload progress",
+    summary: "{done} of {total} uploaded",
+    summaryUploading: "{count} uploading",
+    summaryQueued: "{count} queued",
+    summaryPaused: "{count} paused",
+    summaryFailed: "{count} failed",
   },
   voiceRecorder: {
     label: "Voice recorder",

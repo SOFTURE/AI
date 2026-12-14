@@ -99,6 +99,35 @@ describe("PageHeader", () => {
     );
   });
 
+  it("puts the actions on the title row at every width with actionsPlacement title-row-always", () => {
+    expect(
+      renderToStaticMarkup(
+        <PageHeader title="Clips" description="Your clips" actionsPlacement="title-row-always" actions={<a href="/history">History</a>} />,
+      ),
+    ).toBe(
+      '<header data-slot="page-header" data-actions-placement="title-row-always" class="flex-col grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 *:col-span-full">' +
+        '<h1 class="text-page-title text-balance col-[1]! row-start-1">Clips</h1>' +
+        '<p class="mt-1 text-body text-muted-foreground">Your clips</p>' +
+        '<div data-slot="page-header-actions" class="flex flex-wrap gap-1 col-[2]! row-start-1 mt-0 self-center justify-end">' +
+        '<a href="/history">History</a></div></header>',
+    );
+  });
+
+  it("keeps the actions on the h1's row after the crumbs and the icon at every width", () => {
+    const crumbs = [{ label: "Workspace", href: "/" }, { label: "Clips" }];
+    const withIcon = renderToStaticMarkup(
+      <PageHeader title="Clips" crumbs={crumbs} icon={<Map />} actionsPlacement="title-row-always" status="Read 14:02" />,
+    );
+    expect(withIcon).toContain('<h1 class="text-page-title text-balance col-[1]! row-start-3">');
+    expect(withIcon).toContain('data-slot="page-header-actions" class="flex flex-wrap items-center gap-1 col-[2]! row-start-3 mt-0 self-center justify-end">');
+  });
+
+  it("leaves the header as it is with actionsPlacement title-row-always and nothing to place", () => {
+    expect(renderToStaticMarkup(<PageHeader title="Notes" actionsPlacement="title-row-always" />)).toBe(
+      '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Notes</h1></header>',
+    );
+  });
+
   it("leaves the header as it is with actionsPlacement title-row and nothing to place", () => {
     expect(renderToStaticMarkup(<PageHeader title="Notes" actionsPlacement="title-row" />)).toBe(
       '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Notes</h1></header>',
