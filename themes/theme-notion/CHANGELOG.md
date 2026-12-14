@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Dependencies (#1774): `lucide-react` ^1.89.0, `radix-ui` ^1.8.4.
+
 ## 0.62.0
 
 - **A fold row reports when it opens.** `FoldRow` takes `onOpenChange(isOpen)`, called each time the reader opens or
