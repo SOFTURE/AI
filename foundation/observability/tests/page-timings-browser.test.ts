@@ -101,7 +101,7 @@ beforeEach(() => {
   frames = [];
   nextFrameId = 1;
   reporter = null;
-  navigationEntry = { responseStart: 180, loadEventEnd: 2_400 };
+  navigationEntry = { name: "http://localhost:3000/reels", responseStart: 180, loadEventEnd: 2_400 };
   paintEntry = { startTime: 950 };
   window.history.replaceState(null, "", "/reels");
   vi.spyOn(performance, "now").mockImplementation(() => clock);
@@ -141,7 +141,7 @@ afterEach(() => {
 
 describe("startPageTimings: the hard load", () => {
   it("reports time to first byte, first contentful paint and load in seconds, by route pattern", async () => {
-    window.history.replaceState(null, "", "/reels/1f3c");
+    navigationEntry = { ...navigationEntry, name: `${window.location.origin}/reels/1f3c` };
     const timings = await start();
     vi.advanceTimersByTime(0);
     timings.flush();
@@ -202,7 +202,7 @@ describe("startPageTimings: the hard load", () => {
   });
 
   it("reports nothing before the load handlers finished or without a navigation entry", async () => {
-    navigationEntry = { responseStart: 180, loadEventEnd: 0 };
+    navigationEntry = { name: "http://localhost:3000/reels", responseStart: 180, loadEventEnd: 0 };
     let timings = await start();
     vi.advanceTimersByTime(0);
     timings.flush();
@@ -214,8 +214,17 @@ describe("startPageTimings: the hard load", () => {
     expect(await readBeacons()).toEqual([]);
   });
 
+  it("labels the load by the document's own path, not the path the app moved to since", async () => {
+    navigationEntry = { ...navigationEntry, name: `${window.location.origin}/clips` };
+    window.history.replaceState(null, "", "/reels/1f3c");
+    const timings = await start();
+    vi.advanceTimersByTime(0);
+    timings.flush();
+    expect((await readBeacons())[0]?.entries.map((entry) => entry.route)).toEqual(["/clips", "/clips", "/clips"]);
+  });
+
   it("reports nothing for a path outside the route list", async () => {
-    window.history.replaceState(null, "", "/elsewhere");
+    navigationEntry = { ...navigationEntry, name: `${window.location.origin}/login?next=/reels` };
     const timings = await start();
     vi.advanceTimersByTime(0);
     timings.flush();

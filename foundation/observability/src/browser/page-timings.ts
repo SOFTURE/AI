@@ -80,7 +80,8 @@ export function startPageTimings(options: PageTimingsOptions): PageTimings {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (navigation === undefined || navigation.loadEventEnd <= 0) return;
     isHardLoadReported = true;
-    const { pathname } = window.location;
+    // The document's own URL: the reporter may start after the app moved on (a sign-in page that routed into the app).
+    const { pathname } = new URL(navigation.name, window.location.href);
     record(pathname, "ttfb", navigation.responseStart);
     const paint = performance.getEntriesByName("first-contentful-paint")[0];
     if (paint !== undefined) record(pathname, "fcp", paint.startTime);
