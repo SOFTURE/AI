@@ -7,7 +7,7 @@
 // Polling pauses while the tab is hidden, polls at once when it shows again or the browser comes back online, and
 // backs off after a failure. The answer is checked at the boundary: a body that is not a change is ignored.
 import { useEffect, useRef } from "react";
-import { z } from "zod";
+import { jobsChangeSchema } from "./job-status-schema.js";
 
 const DEFAULT_INTERVAL_MS = 3000;
 const DEFAULT_MAX_INTERVAL_MS = 30_000;
@@ -15,8 +15,6 @@ const DEFAULT_MAX_INTERVAL_MS = 30_000;
 const MIN_POLL_TIMEOUT_MS = 10_000;
 /** Growth of the interval per failed poll. */
 const FAILURE_GROWTH = 2;
-
-const jobsChangeSchema = z.object({ version: z.string(), active: z.number().int().nonnegative() });
 
 export interface UseJobsChangeOptions {
   /** Called when a job changed since the last answer, and once when the queue falls idle; the screen re-reads here. */

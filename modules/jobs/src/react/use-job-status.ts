@@ -5,9 +5,8 @@
 // once when the tab shows again or the browser comes back online. The answer is checked at the boundary: a body that
 // is not a job status is a `jobs.failed` error, never trusted as one.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { z } from "zod";
-import { JOB_STATUS_ROUTE_ERRORS, JOB_STATUSES, type JobStatus, type JobStatusRouteErrorCode, type OwnJobStatus } from "../contract.js";
-import { jobProgressSchema } from "../progress.js";
+import type { JobStatus, JobStatusRouteErrorCode, OwnJobStatus } from "../contract.js";
+import { errorBodySchema, ownJobStatusSchema } from "./job-status-schema.js";
 
 const DEFAULT_INTERVAL_MS = 1000;
 const DEFAULT_MAX_INTERVAL_MS = 15_000;
@@ -18,24 +17,6 @@ const IDLE_GROWTH = 1.5;
 /** Growth of the interval per failed poll. */
 const FAILURE_GROWTH = 2;
 const TERMINAL_STATUSES: readonly JobStatus[] = ["succeeded", "failed", "cancelled"];
-
-const isoTime = z.iso.datetime({ offset: true });
-
-const ownJobStatusSchema = z.object({
-  id: z.string(),
-  queue: z.string(),
-  status: z.enum(JOB_STATUSES),
-  progress: jobProgressSchema.nullable(),
-  progressAt: isoTime.nullable(),
-  resultRef: z.string().nullable(),
-  failureCode: z.string().nullable(),
-  cancelRequestedAt: isoTime.nullable(),
-  createdAt: isoTime,
-  updatedAt: isoTime,
-  finishedAt: isoTime.nullable(),
-});
-
-const errorBodySchema = z.object({ error: z.enum(JOB_STATUS_ROUTE_ERRORS) });
 
 /** Why the last call gave no status: the route's code, or `network` when the request did not complete. */
 export type JobStatusErrorCode = JobStatusRouteErrorCode | "network";

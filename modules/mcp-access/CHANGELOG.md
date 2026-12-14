@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## 0.7.12
+
+- **The token manager carries no zod:** its name limit comes from `src/limits.ts`, a file without imports, instead of
+  `options.ts` with the options' zod schemas, so a client bundle of the token manager is 3.1 KB gzip instead of
+  97.4 KB (the whole of zod's classic API and its locales). `MAX_TOKEN_NAME_LENGTH` and `MAX_PRESENTED_TOKEN_LENGTH`
+  keep their exports. A test over an esbuild browser bundle holds it.
+  - Migrate: nothing.
+
 ## 0.7.11
 
 - **`createMcpServerFactory` builds server options per request:** `serverOptions` may be a function of the identity
