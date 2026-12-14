@@ -33,6 +33,10 @@
 - [x] 3 Docs and version (92e7d19, 05ad675, e1aa0d0): README "Database queries" and the two metrics, CHANGELOG, version 0.8.12
 
 ## Decisions (auto)
+- The example app's lockfile kept the observability entry of 0.8.0 (npm does not refresh a packed `file:` dependency's
+  metadata), so its `npm ci` missed the new dependency (CI: example e2e and container). The entry was removed and the
+  lock regenerated with `npm install --package-lock-only`: it now matches 0.8.12 and moves the example's OpenTelemetry
+  to the package's ~3.1.2 / ~0.302.0 line.
 - Patch bump (0.8.12), not minor: a minor is refused (`backup` and `deploy` would have to widen `^0.8` and release);
   the option is additive and off by default.
 - One kept PgInstrumentation instance, re-enabled on each start, like the http one: require-in-the-middle patches
