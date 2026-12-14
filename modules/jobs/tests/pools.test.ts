@@ -1,0 +1,268 @@
+// Shared pools: queues that name a pool run at most its concurrency jobs together in one worker (or tick), the oldest
+// due job of the pool first, while queues outside the pool run beside them.
+import type { Queryable } from "@softure-ai/db";
+import { createTestDatabase, type TestDatabase } from "@softure-ai/db/testing";
+import { ok, systemClock, type SoftureConfig } from "@softure-ai/core";
+import { defineJobHandler, jobs, jobsOptionsSchema, type JobHandlers, type JobsOptions, type JobsOptionsInput } from "@softure-ai/jobs";
+import { enqueueJob, getJob, runJobsTick, type JobsContext, type JobsLogFields, type JobsLogger } from "@softure-ai/jobs/server";
+import { runJobWorker } from "@softure-ai/jobs/worker";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { countFreeClaims, orderQueuesForClaims } from "../src/server/pools.js";
+import { createConfig, createTestJobs, NOW, type TestJobs } from "./support.js";
+
+const silentLogger: JobsLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+
+/** render and draft share the pool `heavy` (one at a time); mail stays outside it. */
+const POOLED = {
+  pollIntervalMs: 50,
+  pools: { heavy: { concurrency: 1 } },
+  queues: {
+    "reel.draft": { pool: "heavy", concurrency: 2 },
+    "reel.render": { pool: "heavy" },
+    "mail.send": { maxAttempts: 1 },
+  },
+} satisfies Partial<JobsOptionsInput>;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitFor(check: () => Promise<boolean>, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error("waitFor: timed out");
+    await delay(20);
+  }
+}
+
+/** Handlers that record the order jobs started in and the peak of pooled jobs running at once. */
+function createRecordingHandlers(): { handlers: JobHandlers; started: string[]; peak: () => number; mailOverlapped: () => boolean } {
+  const started: string[] = [];
+  let pooled = 0;
+  let peak = 0;
+  let isMailOverlapped = false;
+  const pooledHandler = (queue: string) =>
+    defineJobHandler({
+      payload: z.object({ name: z.string() }),
+      run: async ({ name }) => {
+        started.push(`${queue}:${name}`);
+        pooled += 1;
+        peak = Math.max(peak, pooled);
+        await delay(60);
+        pooled -= 1;
+        return ok();
+      },
+    });
+  return {
+    started,
+    peak: () => peak,
+    mailOverlapped: () => isMailOverlapped,
+    handlers: {
+      "reel.draft": pooledHandler("reel.draft"),
+      "reel.render": pooledHandler("reel.render"),
+      "mail.send": defineJobHandler({
+        payload: z.object({ name: z.string() }),
+        run: () => {
+          isMailOverlapped ||= pooled > 0;
+          return Promise.resolve(ok());
+        },
+      }),
+    },
+  };
+}
+
+function parseOptions(input: Partial<JobsOptionsInput>): JobsOptions {
+  return jobsOptionsSchema.parse(input);
+}
+
+describe("jobs pool options", () => {
+  it("default a pool's concurrency to 1", () => {
+    expect(parseOptions({ pools: { heavy: {} }, queues: { render: { pool: "heavy" } } }).pools).toEqual({ heavy: { concurrency: 1 } });
+  });
+
+  it("refuse a queue that names a pool pools does not define", () => {
+    expect(() => parseOptions({ queues: { render: { pool: "heavy" } } })).toThrow("names a pool that pools does not define: heavy");
+  });
+
+  it("refuse a pool name that is not lowercase", () => {
+    expect(() => parseOptions({ pools: { Heavy: {} }, queues: { render: {} } })).toThrow("is not a pool name");
+  });
+
+  it("refuse a pool concurrency below 1", () => {
+    expect(() => parseOptions({ pools: { heavy: { concurrency: 0 } }, queues: { render: { pool: "heavy" } } })).toThrow();
+  });
+
+  it("are accepted by the module factory", () => {
+    expect(() => jobs({ pools: { heavy: { concurrency: 2 } }, queues: { render: { pool: "heavy" } } })).not.toThrow();
+  });
+});
+
+describe("countFreeClaims", () => {
+  const options = parseOptions(POOLED);
+
+  it("caps a pooled queue's own room by its pool's room", () => {
+    expect(countFreeClaims(options, "reel.draft", new Map())).toBe(1);
+    expect(countFreeClaims(options, "reel.draft", new Map([["reel.render", { size: 1 }]]))).toBe(0);
+    expect(countFreeClaims(options, "reel.render", new Map([["reel.render", { size: 1 }]]))).toBe(0);
+  });
+
+  it("leaves a queue outside every pool its own room", () => {
+    expect(countFreeClaims(options, "mail.send", new Map([["reel.render", { size: 1 }]]))).toBe(1);
+  });
+
+  it("throws on a pool the options do not define, a bug in hand-made options", () => {
+    const broken = { ...options, pools: {} };
+    expect(() => countFreeClaims(broken, "reel.render", new Map())).toThrow('@softure-ai/jobs: unknown pool "heavy"');
+  });
+});
+
+describe("orderQueuesForClaims", () => {
+  let test: TestJobs;
+
+  afterEach(async () => {
+    await test.database.close();
+  });
+
+  it("puts a pool's queues first, oldest due pending job first, and a pooled queue with nothing due after them", async () => {
+    test = await createTestJobs(POOLED);
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "newer" } });
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "older" }, runAt: new Date(NOW.getTime() - 60_000) });
+
+    expect(await orderQueuesForClaims(test.ctx, ["mail.send", "reel.draft", "reel.render"], new Map())).toEqual(["reel.render", "reel.draft", "mail.send"]);
+  });
+
+  it("keeps the given order without reading the database when no pool has room or a second queue", async () => {
+    test = await createTestJobs(POOLED);
+    const failing = { ...test.ctx, db: new Proxy(test.ctx.db, { get: () => () => { throw new Error("read"); } }) };
+    const queues = ["reel.draft", "reel.render", "mail.send"];
+
+    expect(await orderQueuesForClaims(failing, queues, new Map([["reel.render", { size: 1 }]]))).toBe(queues);
+    const onePooled = ["reel.draft", "mail.send"];
+    expect(await orderQueuesForClaims(failing, onePooled, new Map())).toBe(onePooled);
+  });
+});
+
+describe("runJobWorker with a pool", () => {
+  let database: TestDatabase;
+  let config: SoftureConfig;
+  let ctx: JobsContext;
+
+  async function setUp(): Promise<void> {
+    config = createConfig(POOLED);
+    database = await createTestDatabase(config.modules);
+    ctx = { db: database.db, clock: systemClock, config };
+  }
+
+  afterEach(async () => {
+    await database.close();
+  });
+
+  it("runs a pool's jobs one after the other, the oldest due first, while a queue outside the pool runs beside them", async () => {
+    await setUp();
+    const recording = createRecordingHandlers();
+    const past = (seconds: number) => new Date(Date.now() - seconds * 1000);
+    const ids = [
+      (await enqueueJob(ctx, { queue: "reel.draft", payload: { name: "2" }, runAt: past(20) })).id,
+      (await enqueueJob(ctx, { queue: "reel.render", payload: { name: "1" }, runAt: past(30) })).id,
+      (await enqueueJob(ctx, { queue: "reel.draft", payload: { name: "3" }, runAt: past(10) })).id,
+      (await enqueueJob(ctx, { queue: "reel.render", payload: { name: "4" }, runAt: past(5) })).id,
+    ];
+    const controller = new AbortController();
+    const worker = runJobWorker({ db: database.db, config, handlers: recording.handlers, signal: controller.signal, logger: silentLogger, workerId: "test" });
+    await waitFor(() => Promise.resolve(recording.started.length === 1));
+    const mailId = (await enqueueJob(ctx, { queue: "mail.send", payload: { name: "beside" } })).id;
+
+    await waitFor(async () => (await Promise.all([...ids, mailId].map((id) => getJob(ctx, id)))).every((job) => job?.status === "succeeded"));
+    controller.abort();
+    await worker;
+
+    expect(recording.peak()).toBe(1);
+    expect(recording.started).toEqual(["reel.render:1", "reel.draft:2", "reel.draft:3", "reel.render:4"]);
+    expect(recording.mailOverlapped()).toBe(true);
+  });
+
+  it("claims nothing in a round whose pool order could not be read, and logs it once per round", async () => {
+    await setUp();
+    const recording = createRecordingHandlers();
+    const id = (await enqueueJob(ctx, { queue: "reel.render", payload: { name: "1" } })).id;
+    const switchable = createSwitchableDatabase(database.db);
+    const lines: { level: string; message: string; fields: JobsLogFields | undefined }[] = [];
+    const write = (level: string) => (message: string, fields?: JobsLogFields) => lines.push({ level, message, fields });
+    const logger: JobsLogger = { info: write("info"), warn: write("warn"), error: write("error") };
+    switchable.fail(Object.assign(new Error("relation missing"), { code: "42P01" }));
+    const controller = new AbortController();
+    const worker = runJobWorker({ db: switchable.db, config, handlers: recording.handlers, signal: controller.signal, logger, workerId: "test" });
+    await delay(200);
+
+    expect(lines.filter((line) => line.message === "could not order the queues of a pool").length).toBeGreaterThanOrEqual(2);
+    expect(lines.filter((line) => line.message === "could not claim jobs")).toEqual([]);
+    expect(recording.started).toEqual([]);
+
+    switchable.fail(undefined);
+    await waitFor(async () => (await getJob(ctx, id))?.status === "succeeded");
+    controller.abort();
+    await worker;
+  });
+});
+
+describe("runJobsTick with a pool", () => {
+  let test: TestJobs;
+
+  afterEach(async () => {
+    await test.database.close();
+  });
+
+  it("runs a pool's due jobs one at a time, the oldest due first", async () => {
+    test = await createTestJobs(POOLED);
+    const recording = createRecordingHandlers();
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "2" } });
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "1" }, runAt: new Date(NOW.getTime() - 60_000) });
+
+    const report = await runJobsTick({ config: test.ctx.config, db: test.ctx.db, clock: test.clock, handlers: recording.handlers, logger: silentLogger, runId: "tick:test" });
+
+    expect(report.claimed).toBe(2);
+    expect(recording.peak()).toBe(1);
+    expect(recording.started).toEqual(["reel.render:1", "reel.draft:2"]);
+  });
+
+  it("ends a tick whose pool order could not be read without claiming", async () => {
+    test = await createTestJobs(POOLED);
+    const recording = createRecordingHandlers();
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "1" } });
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "2" } });
+    const switchable = createSwitchableDatabase(test.ctx.db);
+    const lines: string[] = [];
+    const write = (level: string) => (message: string) => lines.push(`${level}: ${message}`);
+    switchable.fail(Object.assign(new Error("relation missing"), { code: "42P01" }));
+
+    const report = await runJobsTick({
+      config: test.ctx.config,
+      db: switchable.db,
+      clock: test.clock,
+      handlers: recording.handlers,
+      logger: { info: write("info"), warn: write("warn"), error: write("error") },
+      runId: "tick:test",
+    });
+
+    expect(report).toMatchObject({ claimed: 0, isHealthy: false });
+    expect(lines).toContain("error: could not order the queues of a pool; the next tick tries again");
+    expect(recording.started).toEqual([]);
+  });
+});
+
+/** The database handle with a switch: while `failure` is set, every call on it throws that error. */
+function createSwitchableDatabase(db: Queryable): { db: Queryable; fail: (error: Error | undefined) => void } {
+  let failure: Error | undefined;
+  const proxy = new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]): unknown => {
+        if (failure !== undefined) throw failure;
+        return Reflect.apply(value, target, args);
+      };
+    },
+  });
+  return { db: proxy, fail: (error) => (failure = error) };
+}

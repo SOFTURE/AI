@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.20
+
+- **Queues can take turns in a shared pool:** `pools: { <name>: { concurrency } }` and the queue option `pool` make one
+  worker process (and one tick) run at most the pool's `concurrency` jobs of all its queues together, besides each
+  queue's own `concurrency`. When the pool has room, the queue with the oldest due pending job is claimed first. A queue
+  that names a pool `pools` does not define is refused at startup. New export `JobPoolOptions`.
+  - Migrate: nothing. Heavy queues that must not run side by side on a small host name one pool with `concurrency: 1`.
+
 ## 0.1.19
 
 - **A held event loop no longer loses a long job:** a lease beat that runs after the lease end (synchronous work or a
