@@ -2,6 +2,7 @@
 // object the app builds (`createLocalStorage`, `createS3Storage`); building one touches neither the disk nor the
 // network, so `next build` runs without the folder or the bucket's secrets.
 import { z } from "zod";
+import { isFilesLogger, type FilesLogger } from "./logger.js";
 import { isFileStorage, type FileStorage } from "./storage.js";
 
 const MIB = 1024 * 1024;
@@ -18,6 +19,11 @@ export const DEFAULT_FILE_KIND = "file";
 export const filesOptionsSchema = z.strictObject({
   /** Where the bytes live: `createLocalStorage({ dir })`, `createS3Storage({ ... })` or `createMemoryStorage()`. */
   storage: z.custom<FileStorage>(isFileStorage, "must be a storage driver such as createLocalStorage({ dir })"),
+  /**
+   * Where the upload route logs a chunk it could not store (ERROR) or a body the client cut (INFO):
+   * `createLogger("files")` from `@softure-ai/observability`; the console without one.
+   */
+  logger: z.custom<FilesLogger>(isFilesLogger, "must be a logger with info, warn and error, such as createLogger(\"files\")").optional(),
   /** The largest file `saveFile` accepts. */
   maxFileBytes: z
     .number()

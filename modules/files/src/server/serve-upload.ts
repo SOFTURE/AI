@@ -2,11 +2,16 @@
 // file fits one chunk), `HEAD` answers what arrived in headers so a client can resume, `GET` answers the same as JSON
 // or, to a browser, the upload page. The URL's signature is checked before any database read, and every dead URL
 // (forged, expired, finalized for a `PUT`) gets the same `404`. With the security module enabled each request counts
-// in the `files-upload` bucket, keyed by the session.
-import { errorLogLabel, getModule } from "@softure-ai/core";
+// in the `files-upload` bucket, keyed by the session. A chunk that cannot be stored is answered, never thrown: `507`
+// for a full storage, `499` for a body the client cut, `500` for any other fault, each logged once through
+// `files({ logger })` (`upload-failures.ts`).
+import { getModule } from "@softure-ai/core";
 import { consumeRateLimit, subjectKey } from "@softure-ai/security/server";
 import type { UploadStatus } from "../contract.js";
+import { consoleFilesLogger, type FilesLogger } from "../logger.js";
 import type { FilesContext } from "./context.js";
+import { getFilesOptions } from "./options.js";
+import { reportUploadFailure, UPLOAD_FAILURE_STATUS, type UploadFailureCode, type UploadOperation } from "./upload-failures.js";
 import { getUpload, writeUploadChunk, type UploadChunkErrorCode } from "./uploads.js";
 import { renderUploadPage } from "./upload-page.js";
 import { verifyUploadPath } from "./upload-tokens.js";
@@ -21,10 +26,11 @@ const BASE_HEADERS = {
 } as const;
 const ALLOWED_METHODS = "GET, HEAD, PUT";
 const CONTENT_RANGE_PATTERN = /^bytes (\d{1,15})-(\d{1,15})\/(\d{1,15})$/;
-const ERROR_STATUS: Readonly<Record<UploadChunkErrorCode, number>> = {
+const ERROR_STATUS: Readonly<Record<UploadChunkErrorCode | UploadFailureCode, number>> = {
   "files.not_found": 404,
   "files.invalid_range": 416,
   "files.chunk_length_mismatch": 400,
+  ...UPLOAD_FAILURE_STATUS,
 };
 
 /** Answers a request to an upload URL (`GET`, `HEAD` or `PUT`). */
@@ -34,7 +40,7 @@ export async function serveUpload(ctx: FilesContext, request: Request): Promise<
   }
   const verified = verifyUploadPath(ctx, new URL(request.url).pathname);
   if (!verified.ok) {
-    if (verified.error !== "files.not_found") console.error(`@softure-ai/files: an upload URL could not be checked: ${verified.error}`);
+    if (verified.error !== "files.not_found") getLogger(ctx).error("an upload URL could not be checked", { operation: "upload.verify_url", code: verified.error });
     return answerError("files.not_found");
   }
   const uploadId = verified.value;
@@ -42,7 +48,12 @@ export async function serveUpload(ctx: FilesContext, request: Request): Promise<
   if (limited !== null) return limited;
 
   if (request.method === "PUT") return putChunk(ctx, uploadId, request);
-  const status = await getUpload(ctx, uploadId);
+  let status: UploadStatus | null;
+  try {
+    status = await getUpload(ctx, uploadId);
+  } catch (error) {
+    return answerFailure(ctx, request, { operation: "upload.read_status", uploadId, error });
+  }
   if (status === null) return answerError("files.not_found");
   if (request.method === "HEAD") return new Response(null, { status: 200, headers: { ...BASE_HEADERS, ...describeInHeaders(status) } });
   if (acceptsHtml(request)) return renderUploadPage(ctx, status);
@@ -65,9 +76,22 @@ async function putChunk(ctx: FilesContext, uploadId: string, request: Request): 
     });
     return written.ok ? answerJson(written.value) : answerError(written.error);
   } catch (error) {
-    console.error(`@softure-ai/files: storing a chunk of upload ${uploadId} failed: ${errorLogLabel(error)}`);
-    throw error;
+    return answerFailure(ctx, request, { operation: "upload.put_chunk", uploadId, chunkStart: range?.start ?? 0, error });
   }
+}
+
+/** Logs a caught fault once and answers its typed status. */
+function answerFailure(
+  ctx: FilesContext,
+  request: Request,
+  failure: { operation: UploadOperation; uploadId: string; chunkStart?: number; error: unknown },
+): Response {
+  const code = reportUploadFailure({ ...failure, isRequestAborted: request.signal.aborted }, getLogger(ctx));
+  return answerError(code);
+}
+
+function getLogger(ctx: FilesContext): FilesLogger {
+  return getFilesOptions(ctx.config).logger ?? consoleFilesLogger;
 }
 
 /** Counts the request in the security bucket when the app enabled that module; a `429` when over the limit. */
@@ -103,7 +127,7 @@ function answerJson(status: UploadStatus): Response {
   );
 }
 
-function answerError(code: UploadChunkErrorCode): Response {
+function answerError(code: UploadChunkErrorCode | UploadFailureCode): Response {
   return Response.json({ error: code }, { status: ERROR_STATUS[code], headers: BASE_HEADERS });
 }
 

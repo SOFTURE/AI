@@ -72,6 +72,14 @@ export type InstrumentationOptions = {
    * metric; off otherwise, where the http instrumentation records it.
    */
   serverSpanMetrics?: boolean;
+  /**
+   * Query spans for the `pg` driver: one client span per query made under an active span (a traced request), named
+   * by its operation and table (`SELECT reels`), with the statement text stripped of every literal and never the
+   * bound values; no connect spans. With metrics, each request also records its summed query time and query count
+   * (`http.server.request.db.duration`, `http.server.request.db.queries`) by method and route. Needs `pg` in the app;
+   * without it the option warns and stays off. Default `false`.
+   */
+  pg?: boolean;
 };
 
 export type HostMetricOptions = {

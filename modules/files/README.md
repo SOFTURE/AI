@@ -99,6 +99,7 @@ files({
 | `defaultTtlSeconds` | `null` (kept) | the lifetime of a file saved without `expiresAt` or `ttlSeconds` |
 | `links.maxTtlSeconds` | 7 days | the longest lifetime `createFileLink` grants |
 | `links.disposition` | `attachment` | `attachment` (a download) or `inline` (shown by the browser) |
+| `logger` | the console | where the upload route logs a chunk it could not store (ERROR) or a body the client cut (INFO): `createLogger("files")` from `@softure-ai/observability`, or any object with `info`, `warn` and `error`; most log backends do not collect the console |
 | `health.minFreeBytes` | 1 GiB | the health check fails below this many free bytes (local disk only) |
 | `uploads.chunkBytes` | 64 MiB | the bytes of one upload request; keep it under the edge's body limit (Cloudflare: 100 MB on Free and Pro, 200 MB on Business) |
 | `uploads.ttlSeconds` | 1 day | how long an upload session and its URL work (at most 7 days); `createUpload` may ask for less |
@@ -239,7 +240,7 @@ The wire protocol on `uploadUrl`:
 
 | Request | Answer |
 | --- | --- |
-| `PUT` with `Content-Range: bytes <start>-<end>/<size>` | stores one chunk: `start` a multiple of `chunkSize`, `end` the chunk's last byte (the last chunk is shorter). `200` with the JSON status; a chunk that already arrived is answered without being rewritten, so a resend is safe. `416` for a range that is not one chunk, `400` for a body of another length, `404` once finalized or expired. |
+| `PUT` with `Content-Range: bytes <start>-<end>/<size>` | stores one chunk: `start` a multiple of `chunkSize`, `end` the chunk's last byte (the last chunk is shorter). `200` with the JSON status; a chunk that already arrived is answered without being rewritten, so a resend is safe. `416` for a range that is not one chunk, `400` for a body of another length, `404` once finalized or expired, `507` `files.storage_full` when the storage has no space left, `499` `files.request_aborted` when the client cut the body (it has hung up; the status keeps the cut out of the 5xx count), `500` `files.storage_failed` for any other fault. |
 | `PUT` without `Content-Range` | the whole file, when it fits one chunk |
 | `HEAD` | `upload-state` (`open`, `complete`, `finalized`), `upload-size`, `upload-chunk-size`, `upload-received` (byte ranges, `0-67108863,134217728-201326591`), `upload-expires` |
 | `GET` | the JSON status (`received`, `receivedBytes`, `missingChunks`, `state`, ...); a browser (`Accept: text/html`) gets the upload page instead |
@@ -253,6 +254,13 @@ loads nothing external and runs one inline script under a per-response CSP nonce
 `files-upload` bucket, keyed by the session; spread `FILES_RATE_LIMIT_BUCKETS` (from `@softure-ai/files`) into
 `security({ buckets })`, or the route throws a setup error naming it. Without the security module the route relies on
 the signature alone.
+
+**Faults**: the route never throws for a chunk it cannot store or a session it cannot read; it answers `{ error }`
+with the status above and writes one line through `files({ logger })`: ERROR for every 5xx ("upload chunk refused:
+the storage is full", "upload request failed"), INFO for a client's cut ("upload chunk aborted by the client"). Each
+line carries `operation` (`upload.put_chunk`, `upload.read_status`), `uploadId`, `chunkStart` (the chunk's first byte;
+not for a status read), `code`, `http.response.status_code` and the `error`; never the URL, whose last part is the
+signature.
 
 Every chunk is its own object in storage (`uploads/<id>/<index>`); `finalizeUpload` streams them in order into
 `saveFile`, which writes the one final object (a multipart upload on S3) and the parts are removed. Storage briefly
@@ -280,8 +288,9 @@ if (sent.ok) await finishUpload(opened.value.uploadId); // a server action aroun
 `sendUpload` reads the session's `HEAD`, takes the chunk size from it and sends only the missing chunks, in order;
 calling it again resumes. It reports `{ sentBytes, totalBytes }` once with what already arrived and after every chunk,
 and answers a `Result`: `files.upload_expired` (`404`: expired, finalized for a write, or forged),
-`files.upload_rejected` (another `4xx`, or a file whose size is not the session's), `files.network` (a failed request,
-`408`, `429`, `5xx`) or `files.upload_aborted` (the signal). It never throws for these.
+`files.upload_rejected` (another `4xx`, or a file whose size is not the session's), `files.storage_full` (`507`: the
+server has no space left; answered at once, never retried), `files.network` (a failed request, `408`, `429`, another
+`5xx`) or `files.upload_aborted` (the signal). It never throws for these.
 
 On a phone far from the server (a round trip of half a second) one request carries little at a time, and a proxy that
 stops reading a slow request (a 60 s read timeout) cuts it. Two options help:
@@ -290,7 +299,7 @@ stops reading a slow request (a 60 s read timeout) cuts it. Two options help:
   four to six fill a long link that one cannot. The first failure stops the chunks still in flight; what arrived stays
   in the session, and a later call sends the rest.
 - `retryDelaysMs` (none by default): waits before each new attempt at a request the network cut (a failed fetch,
-  `408`, `429`, `5xx`); `[2000, 5000, 10000]` tries four times in about 17 s before `files.network`. A refusal (another
+  `408`, `429`, `5xx` but `507`); `[2000, 5000, 10000]` tries four times in about 17 s before `files.network`. A refusal (another
   `4xx`) is never retried.
 - `requestTimeoutMs` (none by default): how long one request may go unanswered before it counts as a network cut and
   goes again after `retryDelaysMs`. A phone that suspends the page (the user leaves the installed app) can leave a

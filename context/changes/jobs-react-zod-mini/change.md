@@ -22,7 +22,7 @@ without imports instead of `options.ts` and its zod schemas. A test over a brows
   (which the server side keeps on full zod) it measures 8.6 KB.
 
 ## Scope
-- jobs: `src/react/job-status-schema.ts` (new), both hooks, `tests/react-bundle.test.ts` (new), CHANGELOG, 0.1.20.
+- jobs: `src/react/job-status-schema.ts` (new), both hooks, `tests/react-bundle.test.ts` (new), CHANGELOG, 0.1.21.
 - mcp-access: `src/limits.ts` (new, re-exported from `options.ts`), the token manager's import,
   `tests/token-manager-bundle.test.ts` (new), CHANGELOG, 0.7.12.
 - Out of scope: the server side (`progress.ts`, `summary.ts`, `options.ts`, `/next`) keeps full zod; no export changes.

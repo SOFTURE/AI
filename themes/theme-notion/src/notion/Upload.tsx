@@ -48,6 +48,14 @@ export interface UploadMessages {
   readonly paused: string;
   readonly done: string;
   readonly failed: string;
+  // `UploadSummary`: its accessible name, the files done out of all (`{done}`, `{total}`), and each count still open
+  // (`{count}`).
+  readonly summaryLabel: string;
+  readonly summary: string;
+  readonly summaryUploading: string;
+  readonly summaryQueued: string;
+  readonly summaryPaused: string;
+  readonly summaryFailed: string;
 }
 
 /** The app's wording for the upload parts; each text left out keeps the built-in English one. */
@@ -320,5 +328,70 @@ function ItemIconButton({ icon: Icon, label, onClick }: { readonly icon: LucideI
     <Button type="button" variant="ghost" size="icon-touch" className="text-muted-foreground md:size-7" aria-label={label} title={label} onClick={onClick}>
       <Icon aria-hidden="true" strokeWidth={ICON_STROKE_WIDTH} />
     </Button>
+  );
+}
+
+/** The states `UploadSummary` counts beside the total, in the order it writes them, with each count's text. */
+const SUMMARY_COUNTS = [
+  ["uploading", "summaryUploading"],
+  ["queued", "summaryQueued"],
+  ["paused", "summaryPaused"],
+  ["failed", "summaryFailed"],
+] as const satisfies readonly (readonly [UploadState, keyof UploadMessages])[];
+
+/** The bytes of the list already on the server: every done file whole, and the sent part of one uploading or paused. */
+function countSentBytes(items: readonly UploadFileItem[]): number {
+  return items.reduce((sum, item) => {
+    if (item.state === "done") return sum + item.size;
+    if (item.state === "uploading" || item.state === "paused") return sum + (item.size * clampProgress(item.progress)) / 100;
+    return sum;
+  }, 0);
+}
+
+/** The share of the whole list on the server, 0–100: by bytes, or by files when every file is empty. */
+function getSummaryShare(items: readonly UploadFileItem[], doneCount: number): number {
+  const totalBytes = items.reduce((sum, item) => sum + item.size, 0);
+  if (totalBytes === 0) return (doneCount / items.length) * 100;
+  return (countSentBytes(items) / totalBytes) * 100;
+}
+
+export interface UploadSummaryProps {
+  // The same items the `UploadList` shows.
+  readonly items: readonly UploadFileItem[];
+  readonly messages?: UploadMessagesOverride;
+  readonly className?: string;
+}
+
+// The upload as a whole, over its list: how many files are done out of all, how many are uploading, queued, paused or
+// failed (a count shows only when it is not zero), and one bar of the bytes already sent, green once every file is
+// done. Renders nothing for an empty list.
+export function UploadSummary({ items, messages, className }: UploadSummaryProps) {
+  if (items.length === 0) return null;
+  const words = mergeMessages(messages);
+  const countOf = (state: UploadState): number => items.filter((item) => item.state === state).length;
+  const doneCount = countOf("done");
+  const isComplete = doneCount === items.length;
+  const share = getSummaryShare(items, doneCount);
+  return (
+    <div role="group" aria-label={words.summaryLabel} data-slot="upload-summary" data-complete={isComplete || undefined} className={cn("flex flex-col gap-2", className)}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span data-slot="upload-summary-total" className="text-sm font-medium tabular-nums">
+          {words.summary.replaceAll("{done}", String(doneCount)).replaceAll("{total}", String(items.length))}
+        </span>
+        <span data-slot="upload-summary-counts" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {SUMMARY_COUNTS.map(([state, key]) => {
+            const count = countOf(state);
+            if (count === 0) return null;
+            const status = STATE_STATUS[state];
+            return (
+              <Status key={state} color={status.color} icon={status.icon} className="text-small tabular-nums">
+                {words[key].replaceAll("{count}", String(count))}
+              </Status>
+            );
+          })}
+        </span>
+      </div>
+      <Progress value={Math.round(share)} aria-label={words.summaryLabel} indicatorClassName={isComplete ? "bg-green" : undefined} />
+    </div>
   );
 }

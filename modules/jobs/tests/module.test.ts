@@ -25,6 +25,7 @@ describe("the jobs module", () => {
     expect(module.options).toEqual({
       queues: { "ai.reply": { maxAttempts: 5, backoff: { baseSeconds: 10, maxSeconds: 3600 }, leaseSeconds: 300, concurrency: 1, shutdown: "wait" } },
       schedules: {},
+      pools: {},
       pollIntervalMs: 1000,
       shutdownGraceMs: 20_000,
       retention: { succeededDays: 7, failedDays: 30, cancelledDays: 7, syncItemsDays: 90, runsDays: 30, ownedDays: 1 },

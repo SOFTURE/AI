@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.12
+
+- **Database queries in the trace, and each request's data-read time.** `instrumentations: { pg: true }` (off by
+  default) adds `@opentelemetry/instrumentation-pg`: one span per query under the request that made it, named
+  `SELECT <table>`, with `db.query.text` stripped of every literal and comment and never the bound values; no span
+  outside a traced request and no connect spans. With metrics, the request's root server span also records
+  `http.server.request.db.duration` and `http.server.request.db.queries` by method and route (`/node` exports
+  their names as `REQUEST_DB_DURATION_METRIC_NAME` and `REQUEST_DB_QUERIES_METRIC_NAME`). README "Database queries".
+  - Migrate: nothing. To see a screen's queries, set `instrumentations: { pg: true }` where the app starts
+    observability (Next.js: `registerObservability`).
+
 ## 0.8.11
 
 - Dependencies (#1692): OpenTelemetry SDK ~3.1.2 and its experimental packages ~0.302.0,

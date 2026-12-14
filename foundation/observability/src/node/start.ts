@@ -21,6 +21,8 @@ import { createExportRequestMatcher, type OutgoingRequestTarget } from "./export
 import { createIgnoredPathMatcher, createIgnorePathsSampler } from "./ignore-paths-sampler.js";
 import { registerHostMetrics } from "./host-metrics.js";
 import { registerMemoryMetrics } from "./memory-metrics.js";
+import { isPgInstalled, loadPgModule, startPgInstrumentation } from "./pg-queries.js";
+import { RequestDbTimeProcessor } from "./request-db-time.js";
 import { ServerSpanMetricsProcessor } from "./server-span-metrics.js";
 import { StableHttpAttributesProcessor } from "./stable-http-attributes.js";
 
@@ -137,15 +139,18 @@ function register(options: ObservabilityOptions): Registration {
     meter !== null && (options.instrumentations?.serverSpanMetrics ?? options.instrumentations?.http === false)
       ? [new ServerSpanMetricsProcessor(meter)]
       : [];
+  const isPgOn = options.instrumentations?.pg === true && hasPgModule();
+  const requestDbTime = meter !== null && isPgOn ? [new RequestDbTimeProcessor(meter)] : [];
 
   const tracerProvider = new TracerProvider({
     resource,
     ...(sampler === undefined ? {} : { sampler }),
     spanProcessors:
       config.traces === null
-        ? serverSpanMetrics
+        ? [...serverSpanMetrics, ...requestDbTime]
         : [
             ...serverSpanMetrics,
+            ...requestDbTime,
             ...(options.traces?.stableHttpAttributes === true ? [new StableHttpAttributesProcessor()] : []),
             new BatchSpanProcessor({
               exporter: new OTLPTraceExporter({
@@ -198,6 +203,13 @@ function register(options: ObservabilityOptions): Registration {
     ...(meterProvider === null ? {} : { meterProvider }),
     instrumentations,
   });
+  const stopPgInstrumentation = isPgOn
+    ? startPgInstrumentation({ tracerProvider, meterProvider: meterProvider ?? metrics.getMeterProvider() })
+    : () => undefined;
+  if (isPgOn) {
+    // After the hook is in place: patches a copy of `pg` the app imported before this call.
+    loadPgModule();
+  }
   const stopHttpInstrumentation =
     options.instrumentations?.http === false
       ? () => undefined
@@ -225,6 +237,7 @@ function register(options: ObservabilityOptions): Registration {
       } finally {
         unregisterInstrumentations();
         stopHttpInstrumentation();
+        stopPgInstrumentation();
         stopMemoryMetrics();
         stopHostMetrics();
       }
@@ -311,6 +324,12 @@ function registerTracerProvider(tracerProvider: TracerProvider): void {
     }),
   );
   trace.setGlobalTracerProvider(tracerProvider);
+}
+
+function hasPgModule(): boolean {
+  if (isPgInstalled()) return true;
+  console.warn("observability: instrumentations.pg is on, but the app has no pg package; query spans stay off");
+  return false;
 }
 
 function joinWords(words: readonly string[]): string {

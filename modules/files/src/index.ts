@@ -26,7 +26,7 @@ export const FILES_RATE_LIMIT_BUCKETS = {
 export const files = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.12.0",
+    version: "0.13.0",
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "^0.1.6?", security: "^0.2.5?" },
     dbSchema: "files",
@@ -77,6 +77,7 @@ export type {
   UploadState,
   UploadStatus,
 } from "./contract.js";
+export { consoleFilesLogger, isFilesLogger, type FilesLogFields, type FilesLogger } from "./logger.js";
 export { filesMessages, getFilesErrorMessage, type FilesMessages } from "./messages/index.js";
 export { DEFAULT_FILE_KIND, FILE_KIND_PATTERN, type FilesOptions, type FilesOptionsInput } from "./options.js";
 export { files as filesTable } from "./schema.js";

@@ -11,6 +11,7 @@ export type JobsRunLogLevel = (typeof JOBS_RUN_LOG_LEVELS)[number];
 
 const QUEUE_NAME = /^[a-z][a-z0-9_.-]{0,62}$/;
 const QUEUE_NAME_HINT = "is not a queue name: lowercase letters, digits, _ . and -, starting with a letter";
+const POOL_NAME_HINT = "is not a pool name: lowercase letters, digits, _ . and -, starting with a letter";
 const DAY_SECONDS = 24 * 60 * 60;
 
 /**
@@ -265,12 +266,23 @@ const queueSchema = z
    * jobs a deploy would only cut short.
    */
   shutdown: z.enum(JOB_QUEUE_SHUTDOWN_MODES).default("wait"),
+  /**
+   * The pool the queue shares with other queues (`pools`): one worker process runs at most the pool's `concurrency`
+   * jobs of all its queues together, oldest due first, besides each queue's own `concurrency`. E.g. video renders and
+   * drafts that must never run side by side on a small host.
+   */
+  pool: z.string().optional(),
   })
   .superRefine((queue, context) => {
     if (queue.heartbeatSeconds !== undefined && queue.heartbeatSeconds * 2 > queue.leaseSeconds) {
       context.addIssue({ code: "custom", path: ["heartbeatSeconds"], message: "must be at most half of leaseSeconds" });
     }
   });
+
+const poolSchema = z.strictObject({
+  /** Jobs of all the pool's queues together that one worker process runs at once. */
+  concurrency: z.number().int().min(1).max(100).default(1),
+});
 
 const retentionSchema = z.strictObject({
   /** Days a succeeded job is kept before pruning deletes it. */
@@ -300,6 +312,11 @@ export const jobsOptionsSchema = z
      * names it.
      */
     schedules: z.record(z.string(), scheduleSchema).default({}).superRefine(checkNames),
+    /**
+     * Shared limits, by name: the queues that name a pool (`queues.<name>.pool`) run at most its `concurrency` jobs
+     * together in one worker process, the oldest due job of the pool first.
+     */
+    pools: z.record(z.string(), poolSchema).default({}).superRefine((record, context) => checkNames(record, context, POOL_NAME_HINT)),
     /** How long an idle worker waits before it looks for due jobs again. */
     pollIntervalMs: z.number().int().min(50).max(60_000).default(1000),
     /** How long a stopping worker waits for running handlers before it releases their jobs. */
@@ -349,6 +366,11 @@ export const jobsOptionsSchema = z
     if (Object.keys(options.queues).length === 0 && Object.keys(options.schedules).length === 0) {
       context.addIssue({ code: "custom", path: ["queues"], message: "must define at least one queue or schedule" });
     }
+    for (const [name, queue] of Object.entries(options.queues)) {
+      if (queue.pool !== undefined && !Object.hasOwn(options.pools, queue.pool)) {
+        context.addIssue({ code: "custom", path: ["queues", name, "pool"], message: `names a pool that pools does not define: ${queue.pool}` });
+      }
+    }
   })
   .transform((options) => {
     const scheduledOnly = Object.keys(options.schedules).filter((name) => !Object.hasOwn(options.queues, name));
@@ -360,9 +382,9 @@ function sortDaysOfMonth(days: readonly DayOfMonth[]): DayOfMonth[] {
   return [...days].sort((a, b) => (a === "last" ? 32 : a) - (b === "last" ? 32 : b));
 }
 
-function checkNames(record: Record<string, unknown>, context: z.RefinementCtx): void {
+function checkNames(record: Record<string, unknown>, context: z.RefinementCtx, hint = QUEUE_NAME_HINT): void {
   for (const name of Object.keys(record).filter((candidate) => !QUEUE_NAME.test(candidate))) {
-    context.addIssue({ code: "custom", path: [name], message: QUEUE_NAME_HINT });
+    context.addIssue({ code: "custom", path: [name], message: hint });
   }
 }
 
@@ -372,6 +394,7 @@ export type JobQueueOptions = JobsOptions["queues"][string];
 export type JobScheduleOptions = JobsOptions["schedules"][string];
 export type JobQueueRateLimit = NonNullable<JobQueueOptions["rateLimit"]>;
 export type JobQueueBreaker = NonNullable<JobQueueOptions["breaker"]>;
+export type JobPoolOptions = JobsOptions["pools"][string];
 export type JobQueueShutdownMode = (typeof JOB_QUEUE_SHUTDOWN_MODES)[number];
 /** Schedules as an app or a package writes them, e.g. a package's ready-made prune schedules. */
 export type JobSchedulesInput = NonNullable<JobsOptionsInput["schedules"]>;

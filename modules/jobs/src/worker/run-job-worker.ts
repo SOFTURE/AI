@@ -1,5 +1,5 @@
 // The worker loop: enqueues the due runs of the schedules among its queues, claims due jobs of every queue it has a
-// handler for, up to each queue's concurrency, runs them, keeps their leases alive, checks schedule health for the
+// handler for, up to each queue's concurrency and its pool's, runs them, keeps their leases alive, checks schedule health for the
 // app's hook once a minute, prunes old jobs and runs once an hour, and on abort stops claiming, waits the grace period and
 // releases what is still running. A short database outage is logged as `info`, a lasting one or any other failure as
 // `error`.
@@ -14,6 +14,7 @@ import { checkHandlers } from "../server/handler-check.js";
 import { startLeasedRun, type LeasedRun } from "../server/leased-run.js";
 import { consoleJobsLogger, type JobsLogger } from "../server/logger.js";
 import { getJobsOptions, getQueue } from "../server/options.js";
+import { countFreeClaims, orderQueuesForClaims } from "../server/pools.js";
 import { checkRoundScheduleStates, enqueueRoundSchedules, pruneRound } from "../server/round.js";
 import { getScheduleNames } from "../server/schedules.js";
 import { createHealthFile } from "./health.js";
@@ -113,9 +114,18 @@ export async function runJobWorker(options: RunJobWorkerOptions): Promise<void> 
       await checkRoundScheduleStates(ctx, roundOptions);
     }
     let isClaimFailed = false;
-    for (const queue of queues) {
+    let order: readonly string[] = [];
+    try {
+      // The claims below say when the database is back: the order often needs no read at all.
+      order = await orderQueuesForClaims(ctx, queues, running);
+    } catch (error) {
+      // Without the order a pool could start a younger job first: this round claims nothing.
+      isClaimFailed = true;
+      outage.fail("could not order the queues of a pool", { error });
+    }
+    for (const queue of order) {
       const slots = running.get(queue) ?? new Set<LeasedRun>();
-      const free = getQueue(jobsOptions, queue).concurrency - slots.size;
+      const free = countFreeClaims(jobsOptions, queue, running);
       if (free <= 0 || options.signal.aborted) continue;
       try {
         const claimed = await claimJobs(ctx, { queue, limit: free, workerId, logger, random });

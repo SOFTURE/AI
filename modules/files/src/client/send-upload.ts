@@ -13,7 +13,7 @@
 import type { Err, Ok } from "@softure-ai/core";
 
 /** Why a send stopped: the session is gone, the route refused it, the network failed, or the caller aborted. */
-export type SendUploadErrorCode = "files.upload_expired" | "files.upload_rejected" | "files.network" | "files.upload_aborted";
+export type SendUploadErrorCode = "files.upload_expired" | "files.upload_rejected" | "files.network" | "files.upload_aborted" | "files.storage_full";
 
 /** Bytes the session holds so far out of the file's size. */
 export interface UploadProgress {
@@ -60,11 +60,15 @@ export interface SendUploadOptions {
   readonly onConcurrency?: (limit: number) => void;
 }
 
+/** The upload route's answer to a chunk the server has no space for. */
+const STORAGE_FULL_STATUS = 507;
+
 export type SendUploadResult = Ok<UploadProgress> | Err<SendUploadErrorCode>;
 
 /**
  * Sends the chunks of `file` the session does not hold yet. Resuming is calling it again: a chunk that arrived is
- * never sent twice. `404` answers `files.upload_expired`, another `4xx` (or a file whose size is not the session's)
+ * never sent twice. `404` answers `files.upload_expired`, `507` (the server's storage is full) `files.storage_full` at
+ * once, without retries, another `4xx` (or a file whose size is not the session's)
  * `files.upload_rejected`, a failed request, `408`, `429`, `5xx` or a request unanswered past `requestTimeoutMs` (after
  * the retries) `files.network`. The first failure stops the chunks still in flight; what arrived stays in the session.
  */
@@ -74,9 +78,11 @@ export async function sendUpload(file: Blob, options: SendUploadOptions): Promis
   const retryDelaysMs = options.retryDelaysMs ?? [];
   const requestTimeoutMs = options.requestTimeoutMs !== undefined && options.requestTimeoutMs > 0 ? options.requestTimeoutMs : null;
   const fail = (error: SendUploadErrorCode): Err<SendUploadErrorCode> => ({ ok: false, error });
-  const isPassing = (status: number): boolean => status === 408 || status === 429 || status >= 500;
+  // A full storage (507) stays full on a retry: it is answered at once.
+  const isPassing = (status: number): boolean => status === 408 || status === 429 || (status >= 500 && status !== STORAGE_FULL_STATUS);
   const failForStatus = (status: number): Err<SendUploadErrorCode> => {
     if (status === 404) return fail("files.upload_expired");
+    if (status === STORAGE_FULL_STATUS) return fail("files.storage_full");
     return fail(isPassing(status) ? "files.network" : "files.upload_rejected");
   };
   // Aborted by the caller, or by the first failed chunk so the others in flight stop too.

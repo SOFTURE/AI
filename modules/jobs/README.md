@@ -58,6 +58,7 @@ export default defineSoftureConfig({
 | `queues.<name>.heartbeatSeconds` | a third of `leaseSeconds` | how often a running job's lease is extended, at most half of `leaseSeconds`: a long lease with a short beat survives a held event loop and still sees a cancel soon (§3, "Running the worker") |
 | `queues.<name>.shutdown` | `"wait"` | what a stopping worker does with the queue's running jobs: `"wait"` lets them finish within `shutdownGraceMs`, `"release"` hands them back at once with the attempt given back, for long jobs a deploy would only cut short |
 | `queues.<name>.concurrency` | `1` | jobs of the queue one worker process runs at once |
+| `queues.<name>.pool` | none | the pool (`pools`) the queue shares with other queues: one worker process runs at most the pool's `concurrency` jobs of all its queues together (§3, "Running the worker") |
 | `queues.<name>.rateLimit` | none | pacing shared by every worker: `{ minGapMs, jitterMs? }` or `{ max, perSeconds }` (§3, "Pacing and the circuit breaker") |
 | `queues.<name>.breaker` | none | `{ failures, codes?, pauseSeconds, maxPauseSeconds? }`: pauses the queue after `failures` counted failures in a row (§3, "Pacing and the circuit breaker") |
 | `schedules.<queue>.every` | (one of `every`, `at`, `manual`) | how often the schedule runs: `<n>m`, `<n>h` or `<n>d`, from `1m` to `7d`, aligned to UTC (§3, "Schedules") |
@@ -67,6 +68,7 @@ export default defineSoftureConfig({
 | `schedules.<queue>.daysOfMonth` | every day | with `at`: the local days of the month it runs on, `1` to `31` or `"last"`, each once |
 | `schedules.<queue>.manual` | (one of `every`, `at`, `manual`) | `true`: the schedule never runs on its own, only through `runScheduleNow` or the panel's **Run now** (§3, "Schedules") |
 | `schedules.<queue>.payload` | `{}` | the payload of every scheduled run |
+| `pools.<name>.concurrency` | `1` | jobs of all the queues that name the pool that one worker process runs at once, the oldest due job of the pool first |
 | `pollIntervalMs` | `1000` | how often an idle worker looks for due jobs |
 | `shutdownGraceMs` | `20000` | how long a stopping worker waits for running handlers before releasing their jobs |
 | `retention` | `{ succeededDays: 7, failedDays: 30, cancelledDays: 7, syncItemsDays: 90, runsDays: 30, ownedDays: 1 }` | how long finished jobs, sync ledger items no run met, and the run history (§3, "Run history") are kept, and the floor for a job a user follows (§3, "A user follows their own job"); the worker prunes once an hour |
@@ -174,6 +176,25 @@ that can run at once plus one, runs the worker until SIGTERM or SIGINT, closes t
 runs only some queues (one worker per queue group).
 
 The worker claims due jobs of every queue it has a handler for, up to each queue's `concurrency`, oldest due first.
+**Queues that must take turns share a pool.** Two heavy queues (a video render and a draft on a small shared host)
+each with `concurrency: 1` can still run side by side. Name a pool for them and give each queue `pool`:
+
+```ts
+jobs({
+  pools: { heavy: { concurrency: 1 } },
+  queues: {
+    "video.render": { pool: "heavy", leaseSeconds: 180 },
+    "video.draft": { pool: "heavy", leaseSeconds: 180 },
+    "mail.send": {}, // outside the pool: runs beside them
+  },
+});
+```
+
+A worker process then runs at most the pool's `concurrency` jobs of its queues together, besides each queue's own
+`concurrency`; when the pool has room, it claims the queue whose oldest due pending job is the oldest, so a queue
+named first never starves the others. The limit is per worker process, like `concurrency`: one worker for the pool's
+queues keeps it across the host. The tick (Cloudflare Workers) keeps it within one tick.
+
 A claim counts as an attempt and takes a lease, which a heartbeat extends while the handler runs. A worker that dies
 leaves its jobs `running` until their lease ends; the next claim then takes them over (or fails them with
 `jobs.lease_expired` when no attempt is left). Every write after a claim is fenced by a claim token, so the worker

@@ -43,6 +43,7 @@ import {
   type StepState,
   UploadField,
   UploadItem,
+  UploadSummary,
   VoiceRecorder,
   type UploadFileItem,
   type UploadState,
@@ -413,6 +414,10 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       },
     ]),
   ),
+  "upload.summaryLabel": {
+    render: (text) => <UploadSummary items={[UPLOAD_ITEM]} messages={text === undefined ? undefined : { summaryLabel: text }} />,
+    read: attributeOf('[data-slot="upload-summary"]', "aria-label"),
+  },
   "voiceRecorder.label": {
     render: (text) => <VoiceRecorder onSend={() => Promise.resolve({ ok: true })} messages={text === undefined ? undefined : { label: text }} />,
     read: attributeOf('[data-slot="voice-recorder"]', "aria-label"),
@@ -485,8 +490,14 @@ const MESSAGE_PATHS = Object.entries(notionMessages.en).flatMap(([group, texts])
 // announcements during a keyboard drag and a section handle's name (tests/notion/Sortable.test.tsx, tests/notion/Board.test.tsx), the count of several picked files with the
 // number filled in (tests/notion/FileInput.test.tsx), the texts of a loaded or broken document
 // (tests/notion/Document.test.tsx), the words after a copy and a refused one (tests/notion/CopyButton.test.tsx), an external link's hint
-// with its destination filled in (tests/notion/ExternalLink.test.tsx).
+// with its destination filled in (tests/notion/ExternalLink.test.tsx), an upload summary's counts with their numbers
+// filled in (tests/notion/Upload.test.tsx).
 const CHECKED_ELSEWHERE = new Set([
+  "upload.summary",
+  "upload.summaryUploading",
+  "upload.summaryQueued",
+  "upload.summaryPaused",
+  "upload.summaryFailed",
   "copy.copied",
   "copy.failed",
   "externalLink.newTabAt",
