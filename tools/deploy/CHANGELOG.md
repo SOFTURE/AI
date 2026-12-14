@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **A release frees the disk itself.** Once the new tag is live (after the `post-up` hooks), `deploy.sh deploy` runs
+  the cleanup's image steps with `releases.keep`: this app's image tags (and its worker image's) without a kept
+  release folder, the old `softure-deploy-tools` images, dangling images and build cache unused for 24 hours, then
+  reports `disk-after`. The live tag and the rollback target (the previous tag) always stay, and only this app's
+  repositories are listed. Before, old tags went only at the nightly `maintain`, so a host with heavy images filled up
+  between a release and the next night.
+  - Migrate: none needed. An app with heavy images sets `"releases": { "keep": 2 }` in `deploy.json` to keep the live
+    and the previous tag only. Take the new `deploy.sh` from `softure-deploy init --force` (or the diff of the
+    template); the deploy prints five more step lines.
+
 ## 0.7.16
 
 - **Pinned Traefik and cloudflared** (#1768). The compose file `init` writes runs its own Traefik as

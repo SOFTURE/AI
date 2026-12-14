@@ -124,6 +124,7 @@ fi
 # Issue #1171: the host's images are DOCKER_IMAGES, one "<repository>:<tag> [<id> [<bytes>]]" per line (the id defaults
 # to one per reference, the size to 1000); containers use the image ids of USED_IMAGE_IDS.
 if [ "$1" = "image" ] && [ "$2" = "ls" ] && [ "$3" != "--quiet" ]; then
+  if [ -n "\${IMAGE_LS_FAILS:-}" ]; then exit 1; fi
   while read -r ref id size; do
     if [ -n "$ref" ] && [ "\${ref%:*}" = "$3" ]; then echo "\${ref##*:}"; fi
   done <<< "\${DOCKER_IMAGES:-}"
@@ -191,6 +192,18 @@ const QUIET_CLEANUP_STEPS = [
   "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
   "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
 ];
+
+// The cleanup a deploy runs once it is live, on a host where it finds nothing of this app's to remove.
+const DEPLOY_CLEANUP_STEPS = [
+  "step|images|ok|removed 0, about 0 bytes",
+  "step|tools-images|ok|removed 0, about 0 bytes",
+  "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
+  "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
+  expect.stringMatching(/^step\|disk-after\|ok\|\/ /) as unknown,
+];
+
+// The docker calls of that cleanup and of its disk report.
+const CLEANUP_CALL = /^(container (ls|inspect) |image (ls|inspect|rm|prune) |builder prune |info --format |system df )/;
 
 interface Step {
   name?: string;
@@ -352,7 +365,7 @@ describe("a release archive packed by deploy-app.yml and installed by deploy.sh"
     expect(readFileSync(join(server, ".deployed-tag"), "utf8")).toBe("v1.2.3\n");
     expect(readdirSync(join(server, "releases"))).toEqual(["v1.2.3"]);
     expect(existsSync(join(server, "releases/v1.2.3/.env.prod"))).toBe(false);
-    expect(readDockerLog()).toEqual([
+    expect(readDockerLog().filter((line) => !CLEANUP_CALL.test(line))).toEqual([
       expect.stringMatching(/^compose .*--file .*releases\/v1\.2\.3\/docker-compose\.yml config --quiet$/) as unknown,
       "pull --quiet ghcr.io/acme/app:v1.2.3",
       "compose --env-file .env.prod --file docker-compose.yml up --detach --wait --remove-orphans traefik app",
@@ -365,6 +378,7 @@ describe("a release archive packed by deploy-app.yml and installed by deploy.sh"
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
+      ...DEPLOY_CLEANUP_STEPS,
     ]);
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|ok");
     expect(readFileSync(crontabFile, "utf8")).toBe(
@@ -386,7 +400,7 @@ describe("a release archive packed by deploy-app.yml and installed by deploy.sh"
     expect(readFileSync(join(server, "traefik.yml"), "utf8")).toMatch(/# v2\n$/);
     expect(statSync(join(server, "traefik.yml")).ino).toBe(rulesInode);
     expect(statSync(join(server, "deploy.sh")).ino).not.toBe(scriptInode);
-    expect(readDockerLog().at(-1)).toBe("compose --env-file .env.prod --file docker-compose.yml up --detach --wait --force-recreate traefik");
+    expect(readDockerLog().filter((line) => !CLEANUP_CALL.test(line)).at(-1)).toBe("compose --env-file .env.prod --file docker-compose.yml up --detach --wait --force-recreate traefik");
     expect(readLines(result.stdout, "step")).toContain("step|traefik|ok");
     expect(readdirSync(join(server, "releases")).sort()).toEqual(["v1", "v2"]);
   });
@@ -422,7 +436,7 @@ describe("deploy.sh of an app on another stack's edge network (issue #516)", () 
     expect(first.stderr).toBe("");
     expect(first.status).toBe(0);
     expect(existsSync(join(server, "traefik.yml"))).toBe(false);
-    expect(readDockerLog().at(-1)).toBe("compose --env-file .env.prod --file docker-compose.yml up --detach --wait --remove-orphans app");
+    expect(readDockerLog().filter((line) => !CLEANUP_CALL.test(line)).at(-1)).toBe("compose --env-file .env.prod --file docker-compose.yml up --detach --wait --remove-orphans app");
 
     writeFileSync(join(checkout, "docker/prod/docker-compose.yml"), `${readFileSync(join(checkout, "docker/prod/docker-compose.yml"), "utf8")}# v2\n`);
     const second = deploy("v2", packArchive());
@@ -435,6 +449,7 @@ describe("deploy.sh of an app on another stack's edge network (issue #516)", () 
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
+      ...DEPLOY_CLEANUP_STEPS,
     ]);
     expect(readDockerLog().filter((line) => line.includes("traefik"))).toEqual([]);
   });
@@ -682,6 +697,7 @@ exit "\${HOOK_EXIT:-0}"
       "step|tag|ok",
       "step|cron|ok",
       "step|publish|ok",
+      ...DEPLOY_CLEANUP_STEPS,
     ]);
     // A hook's own output never counts as the release's result line.
     expect(readLines(result.stdout, "result")).toEqual(["result|ok"]);
@@ -1078,7 +1094,7 @@ describe("the registry token of a release (DF-11)", () => {
     const result = deploy("v1.2.3", packWithToken());
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
-    expect(readDockerLog()).toEqual([
+    expect(readDockerLog().filter((line) => !CLEANUP_CALL.test(line))).toEqual([
       expect.stringMatching(/ config --quiet$/) as unknown,
       "login ghcr.io --username softure-deploy --password-stdin",
       "pull --quiet ghcr.io/acme/app:v1.2.3",
@@ -1282,6 +1298,7 @@ describe("a release runs the deploy.sh it ships (issue #621)", () => {
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
+      ...DEPLOY_CLEANUP_STEPS,
     ]);
     expect(readLines(result.stdout, "result")).toEqual(["result|ok"]);
     expect(readFileSync(join(server, "deploy.sh"), "utf8")).toBe(readFileSync(join(checkout, SCRIPT), "utf8"));
@@ -1600,6 +1617,77 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     setKeep(2);
     deployTags(["v1", "v2", "v3", "v4"]);
     expect(listReleases()).toEqual(["v3", "v4"]);
+  });
+
+  it("removes this app's tags without a kept release folder once a deploy is live, so releases.keep 2 leaves two tags", () => {
+    setKeep(2);
+    deployTags(["v1", "v2", "v3"]);
+    const images = [IMAGES.replace("ghcr.io/acme/app:stable sha256:d 1100\n", ""), "ghcr.io/acme/app:v5 sha256:e 1300"].join("\n");
+    const result = deploy("v5", packArchive(), { DOCKER_IMAGES: images });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(readLines(result.stdout, "step").slice(-5, -1)).toEqual([
+      "step|images|ok|removed 3, about 2300 bytes",
+      "step|tools-images|ok|removed 2, about 980 bytes",
+      "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
+      "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
+    ]);
+    expect(readRemovals()).toEqual([
+      "image rm ghcr.io/acme/app:v1",
+      "image rm ghcr.io/acme/app:v2",
+      "image rm ghcr.io/acme/app:v4",
+      "image rm softure-deploy-tools:9.9.8",
+      "image rm softure-deploy-tools:9.9.7-pg17",
+      "image prune --force --filter until=24h",
+      "builder prune --force --filter until=24h",
+    ]);
+    expect(listReleases()).toEqual(["v3", "v5"]);
+    expect(result.stdout).toContain("deploy: removed ghcr.io/acme/app:v1\n");
+    expect(result.stdout.trimEnd().split("\n").slice(-2)).toEqual(["deploy: v5 is live.", "result|ok"]);
+  });
+
+  it("cleans up only after the switch and the post-up hooks, and reports the disk after it", () => {
+    deployTags(["v1"]);
+    const result = deploy("v2", packArchive(), { DOCKER_IMAGES: IMAGES, DOCKER_ROOT: root });
+    expect(result.status).toBe(0);
+    const steps = readLines(result.stdout, "step").map((line) => line.split("|")[1]);
+    expect(steps.indexOf("images")).toBeGreaterThan(steps.indexOf("cron"));
+    expect(steps.slice(-5)).toEqual(["images", "tools-images", "dangling", "build-cache", "disk-after"]);
+    expect(readLines(result.stdout, "step").at(-1)).toMatch(new RegExp(`^step\\|disk-after\\|ok\\|${root} [0-9]+% used, [0-9]+ KiB free; Images 16\\.3GB`));
+    const log = readDockerLog();
+    expect(log.findIndex((line) => line.startsWith("image rm"))).toBeGreaterThan(log.findIndex((line) => line.includes(" up --detach")));
+  });
+
+  it("keeps the tag a rollback redeploy left, so the next rollback needs no pull", () => {
+    setKeep(2);
+    deployTags(["v1", "v2", "v3"]);
+    const result = deploy("v2", packArchive(), { DOCKER_IMAGES: IMAGES });
+    expect(result.status).toBe(0);
+    expect(readRemovals().filter((line) => line.startsWith("image rm ghcr"))).toEqual([
+      "image rm ghcr.io/acme/app:v1",
+      "image rm ghcr.io/acme/app:v4",
+      "image rm ghcr.io/acme/app:stable",
+    ]);
+    expect(listReleases()).toEqual(["v2", "v3"]);
+  });
+
+  it("never touches another project's images, containers or volumes at a deploy", () => {
+    setKeep(2);
+    deployTags(["v1", "v2"]);
+    expect(deploy("v3", packArchive(), { DOCKER_IMAGES: IMAGES }).status).toBe(0);
+    const log = readDockerLog();
+    expect(log.filter((line) => line.includes("ghcr.io/other"))).toEqual([]);
+    expect(log.filter((line) => /^(volume|network|system prune|container (rm|prune|stop)|rm |stop )/.test(line))).toEqual([]);
+  });
+
+  it("fails the release at the cleanup with the tag recorded and nothing rolled back when the images cannot be listed", () => {
+    deployTags(["v1"]);
+    const result = deploy("v2", packArchive(), { DOCKER_IMAGES: IMAGES, IMAGE_LS_FAILS: "1" });
+    expect(result.status).toBe(1);
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|failed|images|cannot list the images of ghcr.io/acme/app.");
+    expect(readFileSync(join(server, ".deployed-tag"), "utf8")).toBe("v2\n");
+    expect(result.stdout).not.toContain("step|restore");
+    expect(readRemovals()).toEqual([]);
   });
 
   it("refuses a deploy.json whose releases.keep is out of bounds before anything restarts", () => {
