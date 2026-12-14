@@ -5,7 +5,7 @@ import { Button, ButtonLink, Checkbox, type ClassNames, createSlotClassGetter, F
 import { type ReactNode, useActionState, useEffect, useRef, useState } from "react";
 import type { IssuedApiTokenView, IssuedToken, IssueTokenFormState, RevokeGrantFormState, RevokeTokenFormState } from "../contract.js";
 import { getTokenErrorMessage, type McpAccessMessages } from "../messages/index.js";
-import { MAX_TOKEN_NAME_LENGTH } from "../options.js";
+import { MAX_TOKEN_NAME_LENGTH } from "../limits.js";
 
 // The token page's client part: the tool catalog, the issue form, the token just issued with its
 // setup snippets, (with API scopes) the app's scopes and a second form for tokens for other apps,

@@ -1,6 +1,6 @@
 ---
 change_id: jobs-react-zod-mini
-title: "jobs: the browser hooks check their answers with zod/mini, not the whole of zod"
+title: "jobs, mcp-access: client components carry no full zod"
 status: implemented
 roadmap_item: null
 branch: claude/jobs-react-zod-mini
@@ -11,7 +11,8 @@ updated: 2026-12-14
 ## Intent
 A client component that uses `useJobStatus` or `useJobsChange` (`@softure-ai/jobs/react`) no longer pulls the whole
 of zod into the browser. The hooks check the status and change routes' answers with `zod/mini` schemas of their own,
-with the same rules as the server's, and a test over a browser bundle of the hooks holds it.
+with the same rules as the server's. The token manager of `@softure-ai/mcp-access` reads its name limit from a file
+without imports instead of `options.ts` and its zod schemas. A test over a browser bundle of each holds it.
 
 ## Context
 - Found while an adopting app measured its panel's client scripts (production build, gzip): full zod (99 KB raw,
@@ -21,7 +22,9 @@ with the same rules as the server's, and a test over a browser bundle of the hoo
   (which the server side keeps on full zod) it measures 8.6 KB.
 
 ## Scope
-- `src/react/job-status-schema.ts` (new), both hooks, `tests/react-bundle.test.ts` (new), CHANGELOG, 0.1.20.
+- jobs: `src/react/job-status-schema.ts` (new), both hooks, `tests/react-bundle.test.ts` (new), CHANGELOG, 0.1.20.
+- mcp-access: `src/limits.ts` (new, re-exported from `options.ts`), the token manager's import,
+  `tests/token-manager-bundle.test.ts` (new), CHANGELOG, 0.7.12.
 - Out of scope: the server side (`progress.ts`, `summary.ts`, `options.ts`, `/next`) keeps full zod; no export changes.
 
 ## Decisions (auto)

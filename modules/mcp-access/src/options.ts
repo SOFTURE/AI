@@ -9,11 +9,7 @@ export const SERVER_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 /** The MCP rule for tool names: 1 to 128 of A-Z, a-z, 0-9, `_`, `-` and `.`. */
 export const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
 
-/** The longest token name the table takes (`access_tokens.name`). */
-export const MAX_TOKEN_NAME_LENGTH = 60;
-
-/** The longest value the token check looks at: a longer header is refused before any pattern runs. */
-export const MAX_PRESENTED_TOKEN_LENGTH = 512;
+export { MAX_PRESENTED_TOKEN_LENGTH, MAX_TOKEN_NAME_LENGTH } from "./limits.js";
 
 /** Copy per locale; a locale without its own text falls back to `en`. */
 const localizedTextSchema = z.record(z.string().refine(isLocale, "must be a BCP 47 language tag"), z.string().trim().min(1).max(500));
