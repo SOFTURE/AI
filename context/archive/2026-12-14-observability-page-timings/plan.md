@@ -37,8 +37,8 @@
 ## Decisions (auto)
 - Patch bump (0.8.13), as 0.8.12: additive, a new entry point and an export; a minor would make the dependents widen
   `^0.8`.
-- `tests/repo/deploy-workflows.test.ts` fails locally before and after this change (no `ssh-keygen` in the cloud
-  container); CI runs it.
+- `tests/repo/deploy-workflows.test.ts` needs `ssh-keygen`, which the cloud container lacked: installed
+  `openssh-client`, then the pre-push suite passed.
 - Screen end = the app's `isSettled` after the path changed, not the path change itself: with `loading.tsx` the path
   changes when the skeleton shows, which would measure the skeleton.
 - The browser sends the route pattern, the server checks it against the same list: no id ever reaches a label.
