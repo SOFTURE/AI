@@ -4,6 +4,22 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.19
+
+- **A held event loop no longer loses a long job:** a lease beat that runs after the lease end (synchronous work or a
+  starved CPU held the worker's event loop) asks for the extension instead of aborting the handler; the claim fences
+  it, so it is granted only while no other claim took the job (`warn: job lease extended after its worker was held;
+  its handler goes on`, with `lateMs`). A failed extension is tried again after 1 s, doubling up to the beat, instead
+  of a whole beat later. A hanging extension, or one that failed since the last grant, still aborts at the lease end.
+- **Queue options `heartbeatSeconds` and `shutdown`:** `heartbeatSeconds` (at most half of `leaseSeconds`) sets the
+  beat, so a long lease keeps a cancel seen soon; `shutdown: "release"` hands the queue's running jobs back at once on
+  SIGTERM (attempt given back) instead of waiting `shutdownGraceMs`. New exports `JOB_QUEUE_SHUTDOWN_MODES`,
+  `JobQueueShutdownMode`.
+- **An abort is not an error:** a handler that throws after the worker took its job back (lost lease, shutdown) logs
+  `warn: job handler stopped after the worker took its job back` instead of `error: job handler threw`.
+  - Migrate: nothing. Long-running queues may set `leaseSeconds` to a few minutes with a short `heartbeatSeconds` and
+    `shutdown: "release"`.
+
 ## 0.1.18
 
 - **A screen re-reads only when its running work changed:** `getJobsChange(ctx)` from `@softure-ai/jobs/server`

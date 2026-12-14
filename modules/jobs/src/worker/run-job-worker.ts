@@ -39,7 +39,7 @@ export interface RunJobWorkerOptions {
   readonly workerId?: string;
   /** In [0, 1): the jitter of retry delays. */
   readonly random?: () => number;
-  /** How often a running job's lease is extended; default a third of the queue's `leaseSeconds`. */
+  /** How often a running job's lease is extended; default the queue's `heartbeatSeconds`, else a third of its `leaseSeconds`. */
   readonly heartbeatMs?: number;
   /**
    * A file the loop touches after each round whose claims reached the database (removed at start and after a clean
@@ -141,8 +141,9 @@ export async function runJobWorker(options: RunJobWorkerOptions): Promise<void> 
 }
 
 /**
- * Waits for running jobs up to the grace period, then aborts and releases the rest. A job leaves `running` when its
- * attempt settles, so what is still there after the grace period is unfinished.
+ * Hands the running jobs of `shutdown: "release"` queues back at once, waits for the rest (and for the handlers just
+ * aborted to settle) up to the grace period, then aborts and releases what is still running. A job leaves `running`
+ * when its attempt settles, so what is still there after the grace period is unfinished.
  */
 async function stop(
   running: ReadonlyMap<string, Set<LeasedRun>>,
@@ -151,6 +152,10 @@ async function stop(
   const jobs = [...running.values()].flatMap((slots) => [...slots]);
   if (jobs.length === 0) return;
   options.logger.info("worker stopping; waiting for running jobs", { running: jobs.length, graceMs: options.graceMs });
+  const jobsOptions = getJobsOptions(options.ctx.config);
+  const handBack = jobs.filter((job) => getQueue(jobsOptions, job.claimed.job.queue).shutdown === "release");
+  for (const job of handBack) await release(job, { ...options, message: "job handed back for the next worker" });
+
   let timer: NodeJS.Timeout | undefined;
   const grace = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, options.graceMs);
@@ -158,16 +163,19 @@ async function stop(
   await Promise.race([Promise.all(jobs.map((job) => job.done)), grace]);
   clearTimeout(timer);
 
-  const unfinished = [...running.values()].flatMap((slots) => [...slots]);
-  for (const job of unfinished) {
-    job.controller.abort();
-    try {
-      const isReleased = await releaseJob(options.ctx, job.claimed);
-      options.outage.recover();
-      if (isReleased) options.logger.info("job released for another worker", { queue: job.claimed.job.queue, jobId: job.claimed.job.id });
-    } catch (error) {
-      options.outage.fail("could not release a job; it runs again when its lease ends", { queue: job.claimed.job.queue, jobId: job.claimed.job.id, error });
-    }
+  const unfinished = [...running.values()].flatMap((slots) => [...slots]).filter((job) => !handBack.includes(job));
+  for (const job of unfinished) await release(job, { ...options, message: "job released for another worker" });
+}
+
+/** Aborts a running job's handler and makes the job pending again with its attempt given back (fenced by its claim). */
+async function release(job: LeasedRun, options: { ctx: JobsContext; logger: JobsLogger; outage: DatabaseOutage; message: string }): Promise<void> {
+  job.controller.abort();
+  try {
+    const isReleased = await releaseJob(options.ctx, job.claimed);
+    options.outage.recover();
+    if (isReleased) options.logger.info(options.message, { queue: job.claimed.job.queue, jobId: job.claimed.job.id });
+  } catch (error) {
+    options.outage.fail("could not release a job; it runs again when its lease ends", { queue: job.claimed.job.queue, jobId: job.claimed.job.id, error });
   }
 }
 

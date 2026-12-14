@@ -59,7 +59,12 @@ export async function runClaimedJob(ctx: JobsContext, claimed: ClaimedJob, optio
   try {
     result = await handler.run(payload.data as never, { ...ctx, job, signal: controller.signal, reportProgress: progress.report });
   } catch (error) {
-    if (!isJobCancelled(controller.signal)) options.logger.error("job handler threw", { ...fields, error });
+    // A cancel's throw is the cancel itself. After the worker took the job back (a lost lease, a shutdown), the throw is
+    // the abort the handler was sent: a warning, since nothing failed that the worker did not decide.
+    if (!isJobCancelled(controller.signal)) {
+      if (controller.signal.aborted) options.logger.warn("job handler stopped after the worker took its job back", { ...fields, error });
+      else options.logger.error("job handler threw", { ...fields, error });
+    }
     result = { ok: false, error: HANDLER_THREW };
   }
   await progress.flush();

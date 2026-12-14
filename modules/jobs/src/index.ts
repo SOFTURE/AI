@@ -15,7 +15,7 @@ export const MODULE_ID = "jobs";
 export const jobs = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.18",
+    version: "0.1.19",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: "jobs",
@@ -62,12 +62,14 @@ export {
 } from "./contract.js";
 export { getJobsErrorMessage, jobsMessages, type JobsMessages } from "./messages/index.js";
 export {
+  JOB_QUEUE_SHUTDOWN_MODES,
   JOBS_RUN_LOG_LEVELS,
   jobsOptionsSchema,
   type DayOfMonth,
   type JobQueueBreaker,
   type JobQueueOptions,
   type JobQueueRateLimit,
+  type JobQueueShutdownMode,
   type JobScheduleOptions,
   type JobsPanelGuard,
   type JobsRunLogLevel,

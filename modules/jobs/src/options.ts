@@ -228,7 +228,11 @@ const breakerSchema = z
     maxPauseSeconds: breaker.maxPauseSeconds ?? Math.min(breaker.pauseSeconds * DEFAULT_MAX_PAUSE_FACTOR, 7 * DAY_SECONDS),
   }));
 
-const queueSchema = z.strictObject({
+/** How a stopping worker treats a queue's running jobs. */
+export const JOB_QUEUE_SHUTDOWN_MODES = ["wait", "release"] as const;
+
+const queueSchema = z
+  .strictObject({
   /** Attempts before a job is `failed` for good; the first run counts. */
   maxAttempts: z.number().int().min(1).max(1000).default(5),
   /** Exponential delay between attempts. */
@@ -250,7 +254,23 @@ const queueSchema = z.strictObject({
    * fails again the pause doubles, up to `maxPauseSeconds`; a success resets it. A paused queue claims nothing.
    */
   breaker: breakerSchema.optional(),
-});
+  /**
+   * How often a running job's lease is extended; default a third of `leaseSeconds`, at most half of it, so one missed
+   * beat still falls inside the lease. A long lease with a short beat keeps a cancel seen soon.
+   */
+  heartbeatSeconds: z.number().int().min(1).max(DAY_SECONDS).optional(),
+  /**
+   * What a stopping worker does with this queue's running jobs: `wait` lets them finish within `shutdownGraceMs`,
+   * then releases the rest; `release` hands them back at once (pending, due now, the attempt given back), for long
+   * jobs a deploy would only cut short.
+   */
+  shutdown: z.enum(JOB_QUEUE_SHUTDOWN_MODES).default("wait"),
+  })
+  .superRefine((queue, context) => {
+    if (queue.heartbeatSeconds !== undefined && queue.heartbeatSeconds * 2 > queue.leaseSeconds) {
+      context.addIssue({ code: "custom", path: ["heartbeatSeconds"], message: "must be at most half of leaseSeconds" });
+    }
+  });
 
 const retentionSchema = z.strictObject({
   /** Days a succeeded job is kept before pruning deletes it. */
@@ -352,5 +372,6 @@ export type JobQueueOptions = JobsOptions["queues"][string];
 export type JobScheduleOptions = JobsOptions["schedules"][string];
 export type JobQueueRateLimit = NonNullable<JobQueueOptions["rateLimit"]>;
 export type JobQueueBreaker = NonNullable<JobQueueOptions["breaker"]>;
+export type JobQueueShutdownMode = (typeof JOB_QUEUE_SHUTDOWN_MODES)[number];
 /** Schedules as an app or a package writes them, e.g. a package's ready-made prune schedules. */
 export type JobSchedulesInput = NonNullable<JobsOptionsInput["schedules"]>;

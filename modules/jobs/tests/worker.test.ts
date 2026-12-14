@@ -525,3 +525,276 @@ describe("runJobWorkerProcess", () => {
     }
   });
 });
+
+/** Holds the event loop for `ms`, as synchronous work in a handler or a starved CPU does. */
+function holdEventLoop(ms: number): void {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    // Spin: nothing else on this thread runs meanwhile.
+  }
+}
+
+describe("runJobWorker with a held event loop and heavy queues", () => {
+  let database: TestDatabase;
+  let config: SoftureConfig;
+  let ctx: JobsContext;
+
+  const HEAVY = { "video.render": { maxAttempts: 2, leaseSeconds: 60, concurrency: 1 } } satisfies JobsOptionsInput["queues"];
+
+  async function setUp(options: Partial<JobsOptionsInput> = {}): Promise<void> {
+    config = createConfig({ ...FAST, queues: HEAVY, ...options });
+    database = await createTestDatabase(config.modules);
+    ctx = { db: database.db, clock: systemClock, config };
+  }
+
+  afterEach(async () => {
+    await database.close();
+  });
+
+  it("keeps a job whose event loop was held past its lease, and records its success", async () => {
+    await setUp();
+    let offsetMs = 0;
+    const clock = { now: () => new Date(Date.now() + offsetMs) };
+    const controller = new AbortController();
+    let handlerSignal: AbortSignal | undefined;
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { signal }) => {
+          handlerSignal = signal;
+          await delay(100);
+          // The loop is held for longer than the whole lease: every beat in it is missed.
+          offsetMs = 61_000;
+          holdEventLoop(150);
+          await delay(150);
+          return signal.aborted ? err("app.aborted") : ok();
+        },
+      }),
+    };
+    const logger = createFieldLogger();
+    const { id } = await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const worker = runJobWorker({ db: database.db, config, clock, handlers, signal: controller.signal, logger, heartbeatMs: 40 });
+    await waitFor(async () => (await getJob(ctx, id))?.status === "succeeded");
+    controller.abort();
+    await worker;
+
+    expect(handlerSignal?.aborted).toBe(false);
+    expect(await getJob(ctx, id)).toMatchObject({ status: "succeeded", attempts: 1 });
+    const late = logger.lines.find((line) => line.message === "job lease extended after its worker was held; its handler goes on");
+    expect(late).toMatchObject({ level: "warn", fields: { queue: "video.render", jobId: id } });
+    expect(Number(late?.fields?.lateMs)).toBeGreaterThanOrEqual(1000);
+    expect(logger.lines.map((line) => line.message)).not.toContain("job lease ran out while it could not be extended; its handler is aborted");
+  });
+
+  it("aborts a job held past its lease when another claim took it meanwhile", async () => {
+    await setUp();
+    let offsetMs = 0;
+    const clock = { now: () => new Date(Date.now() + offsetMs) };
+    const controller = new AbortController();
+    let handlerSignal: AbortSignal | undefined;
+    let jobId = "";
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { signal }) => {
+          handlerSignal = signal;
+          await database.client.query("UPDATE jobs.jobs SET claim_token = gen_random_uuid(), locked_by = 'other' WHERE id = $1", [jobId]);
+          offsetMs = 61_000;
+          holdEventLoop(150);
+          await new Promise((resolve) => signal.addEventListener("abort", resolve));
+          return ok();
+        },
+      }),
+    };
+    const logger = createRecordingLogger();
+    jobId = (await enqueueJob(ctx, { queue: "video.render", payload: {} })).id;
+    const worker = runJobWorker({ db: database.db, config, clock, handlers, signal: controller.signal, logger, heartbeatMs: 40 });
+    await waitFor(() => Promise.resolve(handlerSignal?.aborted === true));
+    controller.abort();
+    await worker;
+
+    expect(logger.lines).toContain("warn: job lease lost; its handler is aborted");
+    expect(await getJob(ctx, jobId)).toMatchObject({ status: "running", lockedBy: "other" });
+  });
+
+  it("aborts a job held past its lease when the late extension fails", async () => {
+    await setUp();
+    let offsetMs = 0;
+    const clock = { now: () => new Date(Date.now() + offsetMs) };
+    const switchable = createSwitchableDatabase(database.db);
+    const controller = new AbortController();
+    let handlerSignal: AbortSignal | undefined;
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { signal }) => {
+          handlerSignal = signal;
+          // The loop is held past the lease and the database is gone when it comes back: nobody can say the job is
+          // still this worker's.
+          switchable.fail(sqlError("57P01"));
+          offsetMs = 61_000;
+          holdEventLoop(150);
+          await new Promise((resolve) => signal.addEventListener("abort", resolve));
+          return ok();
+        },
+      }),
+    };
+    const logger = createRecordingLogger();
+    await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const worker = runJobWorker({ db: switchable.db, config, clock, handlers, signal: controller.signal, logger, heartbeatMs: 40, workerId: "test" });
+    await waitFor(() => Promise.resolve(handlerSignal?.aborted === true));
+    switchable.fail(undefined);
+    controller.abort();
+    await worker;
+
+    expect(logger.lines).toContain("info: could not extend a job lease");
+    expect(logger.lines).toContain("warn: job lease ran out while it could not be extended; its handler is aborted");
+  });
+
+  it("retries a failed extension within a second instead of waiting a whole beat", async () => {
+    await setUp({ shutdownGraceMs: 50 });
+    const switchable = createSwitchableDatabase(database.db);
+    const controller = new AbortController();
+    let handlerSignal: AbortSignal | undefined;
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { signal }) => {
+          handlerSignal = signal;
+          await new Promise((resolve) => signal.addEventListener("abort", resolve));
+          return ok();
+        },
+      }),
+    };
+    const timed: { message: string; at: number }[] = [];
+    const record = (message: string) => timed.push({ message, at: performance.now() });
+    const logger: JobsLogger = { info: record, warn: record, error: record };
+    const { id } = await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const worker = runJobWorker({ db: switchable.db, config, handlers, signal: controller.signal, logger, heartbeatMs: 3000, workerId: "test" });
+    await waitFor(() => Promise.resolve(handlerSignal !== undefined));
+    const before = (await getJob(ctx, id))?.lockedUntil?.getTime() ?? 0;
+
+    // The first beat (at 3 s) fails; the database is back right after it.
+    switchable.fail(sqlError("57P01"));
+    await waitFor(() => Promise.resolve(timed.some((line) => line.message === "could not extend a job lease")), 6000);
+    const failedAt = performance.now();
+    switchable.fail(undefined);
+    await waitFor(async () => ((await getJob(ctx, id))?.lockedUntil?.getTime() ?? 0) > before, 6000);
+    const extendedAt = performance.now();
+    controller.abort();
+    await worker;
+
+    expect(extendedAt - failedAt).toBeLessThan(2000);
+    expect(handlerSignal?.aborted).toBe(true);
+  }, 15_000);
+
+  it("extends the lease every heartbeatSeconds of the queue", async () => {
+    await setUp({ queues: { "video.render": { ...HEAVY["video.render"], heartbeatSeconds: 1 } } });
+    const controller = new AbortController();
+    let lockedUntil: Date | null | undefined;
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { job }) => {
+          await delay(1400);
+          lockedUntil = (await getJob(ctx, job.id))?.lockedUntil;
+          return ok();
+        },
+      }),
+    };
+    const { id } = await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const claimedAt = Date.now();
+    const worker = runJobWorker({ db: database.db, config, handlers, signal: controller.signal, logger: silentLogger });
+    await waitFor(async () => (await getJob(ctx, id))?.status === "succeeded");
+    controller.abort();
+    await worker;
+    // A third of the 60 s lease would not have beaten yet; the 1 s beat moved it.
+    expect(lockedUntil?.getTime()).toBeGreaterThan(claimedAt + 60_000 + 500);
+  });
+
+  it("ignores an extension that answers after the job succeeded, granted or failed", async () => {
+    await setUp();
+    const switchable = createSwitchableDatabase(database.db);
+    const hangable = createHangableDatabase(switchable.db);
+    const controller = new AbortController();
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async () => {
+          // A beat goes out and hangs; the handler ends while it is still unanswered.
+          hangable.hang(true);
+          await delay(120);
+          return ok();
+        },
+      }),
+    };
+    const logger = createRecordingLogger();
+    const { id } = await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const worker = runJobWorker({ db: hangable.db, config, handlers, signal: controller.signal, logger, heartbeatMs: 40 });
+    await waitFor(async () => (await getJob(ctx, id))?.status === "succeeded");
+    // The first held beat is answered "lost" (the job is no longer running), a later one fails.
+    switchable.fail(sqlError("57P01"));
+    hangable.hang(false);
+    await delay(100);
+    switchable.fail(undefined);
+    controller.abort();
+    await worker;
+
+    expect(logger.lines.filter((line) => line.includes("lease"))).toEqual([]);
+    expect(await getJob(ctx, id)).toMatchObject({ status: "succeeded", attempts: 1 });
+  });
+
+  it("hands a release queue's job back at once on stop while a wait queue gets its grace period", async () => {
+    await setUp({
+      shutdownGraceMs: 5000,
+      queues: { "video.render": { ...HEAVY["video.render"], shutdown: "release" }, "ai.reply": { maxAttempts: 3 } },
+    });
+    const controller = new AbortController();
+    let renderSignal: AbortSignal | undefined;
+    let isReplyStarted = false;
+    const handlers = {
+      "video.render": defineJobHandler({
+        payload: z.object({}),
+        run: async (_payload, { signal }) => {
+          renderSignal = signal;
+          // As a handler that awaits a child process does: the abort rejects with an AbortError.
+          await new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason as Error)));
+          return ok();
+        },
+      }),
+      "ai.reply": defineJobHandler({
+        payload: z.object({}),
+        run: async () => {
+          isReplyStarted = true;
+          await delay(300);
+          return ok();
+        },
+      }),
+    };
+    const logger = createRecordingLogger();
+    const render = await enqueueJob(ctx, { queue: "video.render", payload: {} });
+    const reply = await enqueueJob(ctx, { queue: "ai.reply", payload: {} });
+    const worker = runJobWorker({ db: database.db, config, handlers, signal: controller.signal, logger });
+    await waitFor(() => Promise.resolve(renderSignal !== undefined && isReplyStarted));
+    const stoppedAt = performance.now();
+    controller.abort();
+    await waitFor(async () => (await getJob(ctx, render.id))?.status === "pending", 1000);
+    const handedBackMs = performance.now() - stoppedAt;
+    await worker;
+
+    expect(handedBackMs).toBeLessThan(300);
+    expect(renderSignal?.aborted).toBe(true);
+    expect(await getJob(ctx, render.id)).toMatchObject({ status: "pending", attempts: 0, lockedBy: null, lastError: null });
+    expect(await getJob(ctx, reply.id)).toMatchObject({ status: "succeeded" });
+    expect(logger.lines).toContain("info: job handed back for the next worker");
+    expect(logger.lines).toContain("warn: job handler stopped after the worker took its job back");
+    expect(logger.lines.filter((line) => line.startsWith("error:"))).toEqual([]);
+  });
+});
+
+describe("jobs queue options for heavy jobs", () => {
+  it("refuses heartbeatSeconds above half of the lease", () => {
+    expect(() => createConfig({ queues: { "video.render": { leaseSeconds: 60, heartbeatSeconds: 31 } } })).toThrow(/heartbeatSeconds/);
+    expect(() => createConfig({ queues: { "video.render": { leaseSeconds: 60, heartbeatSeconds: 30 } } })).not.toThrow();
+  });
+});

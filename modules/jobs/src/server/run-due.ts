@@ -25,7 +25,7 @@ export interface RunDueJobsOptions {
   readonly random?: () => number;
   /** Stops after this many attempts, so a job that is due again at once cannot loop forever. Default 1000. */
   readonly maxJobs?: number;
-  /** How often a running job's lease is extended; default a third of its queue's `leaseSeconds`. */
+  /** How often a running job's lease is extended; default its queue's `heartbeatSeconds`, else a third of its `leaseSeconds`. */
   readonly heartbeatMs?: number;
 }
 
