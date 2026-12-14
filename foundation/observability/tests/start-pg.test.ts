@@ -74,6 +74,19 @@ describe("startObservability with instrumentations.pg", () => {
     expect(metrics.includes("http.server.request.db.queries")).toBe(true);
   });
 
+  it("patches a pg the process loaded before a later start turned the option on", async () => {
+    const first = startObservability({ serviceName: "panel" });
+    await serveRequest();
+    await first.shutdown();
+    await resetObservabilityForTests();
+
+    const handle = startObservability({ serviceName: "panel", instrumentations: { pg: true } });
+    await serveRequest();
+    await handle.forceFlush();
+
+    expect(receiver.bodyOf("/otlp/v1/traces").toString("latin1").includes("SELECT clips")).toBe(true);
+  });
+
   it("makes no query span when the option is not set", async () => {
     const handle = startObservability({ serviceName: "panel" });
 

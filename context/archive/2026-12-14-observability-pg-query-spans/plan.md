@@ -36,7 +36,9 @@
 - Patch bump (0.8.12), not minor: a minor is refused (`backup` and `deploy` would have to widen `^0.8` and release);
   the option is additive and off by default.
 - One kept PgInstrumentation instance, re-enabled on each start, like the http one: require-in-the-middle patches
-  `pg` for the first instance only (seen in the tests, where a second instance made no spans).
+  `pg` for the first instance only (seen in the tests, where a second instance made no spans). The instance is kept
+  on globalThis, and when OpenTelemetry's one require hook already handed `pg` over before the option was on (a second
+  start in the process), `loadPgModule` patches the loaded copy through the instrumentation's module definition.
 - Scrub in the package instead of trusting parameterized queries: raw SQL with literals is common in ORMs.
 - Sum of query durations, not wall time: parallel reads add up, which is what "how much reading" means; the count
   says how many.

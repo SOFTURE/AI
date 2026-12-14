@@ -74,8 +74,13 @@ const PG_CONFIG: PgInstrumentationConfig = {
 };
 
 // require-in-the-middle hands `pg` to the first hook that sees it, once per process: a second instance (a restart
-// after `shutdown`, the next test) would never patch it. So one instance is kept and re-enabled.
-let pgInstrumentation: PgInstrumentation | undefined;
+// after `shutdown`, a second copy of this package, the next test file in a reused worker) would never patch it. So
+// one instance is kept on globalThis and re-enabled.
+const PG_INSTRUMENTATION_KEY = Symbol.for("softure.observability.pgInstrumentation");
+
+type GlobalWithPgInstrumentation = typeof globalThis & {
+  [PG_INSTRUMENTATION_KEY]?: PgInstrumentation;
+};
 
 export type PgInstrumentationTarget = {
   tracerProvider: TracerProvider;
@@ -88,8 +93,9 @@ export type PgInstrumentationTarget = {
  * function that turns them off again.
  */
 export function startPgInstrumentation(target: PgInstrumentationTarget): () => void {
-  const instrumentation = pgInstrumentation ?? new PgInstrumentation({ ...PG_CONFIG, enabled: false });
-  pgInstrumentation = instrumentation;
+  const global = globalThis as GlobalWithPgInstrumentation;
+  const instrumentation = global[PG_INSTRUMENTATION_KEY] ?? new PgInstrumentation({ ...PG_CONFIG, enabled: false });
+  global[PG_INSTRUMENTATION_KEY] = instrumentation;
   instrumentation.setConfig(PG_CONFIG);
   instrumentation.setTracerProvider(target.tracerProvider);
   instrumentation.setMeterProvider(target.meterProvider);
@@ -110,12 +116,28 @@ export function isPgInstalled(directory: string = process.cwd()): boolean {
   }
 }
 
+type PgModule = { Client?: { prototype?: { query?: { __wrapped?: unknown } } } };
+
 /**
  * Requires `pg` from the app's folder once the instrumentation's hook is in place, so a copy the app imported before
- * the instrumentation started is patched too (the client's prototype is shared).
+ * the instrumentation started is patched too (the client's prototype is shared). OpenTelemetry's require hook is one
+ * per process and hands a module over once: when it saw `pg` before this instrumentation registered (a second start in
+ * the process), the loaded copy is patched here the way the hook would have.
  */
 export function loadPgModule(directory: string = process.cwd()): void {
-  createRequire(join(directory, "package.json"))("pg");
+  const require = createRequire(join(directory, "package.json"));
+  const pg = require("pg") as PgModule;
+  const instrumentation = (globalThis as GlobalWithPgInstrumentation)[PG_INSTRUMENTATION_KEY];
+  if (instrumentation === undefined || !instrumentation.isEnabled() || pg.Client?.prototype?.query?.__wrapped === true) {
+    return;
+  }
+  const { version } = require("pg/package.json") as { version: string };
+  for (const definition of instrumentation.getModuleDefinitions()) {
+    if (definition.name !== "pg" || definition.patch === undefined) continue;
+    definition.moduleExports = pg;
+    definition.moduleVersion = version;
+    definition.patch(pg, version);
+  }
 }
 
 function isModuleNotFound(error: unknown): boolean {
