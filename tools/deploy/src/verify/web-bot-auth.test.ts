@@ -54,7 +54,7 @@ describe("getWebBotAuthHeaders", () => {
     });
     expect(result.tag).toBe("web-bot-auth");
     expect(result.nonce).toBe(NONCE);
-    expect(result.signatureAgent).toEqual({ label: "sig1", uri: AGENT, type: "directory" });
+    expect(result.signatureAgent).toEqual({ label: "sig1", uri: AGENT });
     expect(result.expires.getTime() - result.created.getTime()).toBe(300_000);
   });
 

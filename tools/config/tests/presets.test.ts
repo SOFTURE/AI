@@ -125,7 +125,8 @@ describe("the lefthook preset", () => {
       writeFileSync(join(appDir, "lefthook.yml"), JSON.stringify({ "pre-push": prePush }));
       const lefthook = join(REPO_ROOT, "node_modules/.bin/lefthook");
       const output = execFileSync(lefthook, ["run", "pre-push", "--no-auto-install"], { cwd: appDir, encoding: "utf8", input: pushLine });
-      return [...output.matchAll(/^ran-([a-z-]+)$/gm)].map((match) => match[1] ?? "");
+      // lefthook 2.3 indents what a job prints, so a marker line may start with spaces.
+      return [...output.matchAll(/^\s*ran-([a-z-]+)\s*$/gm)].map((match) => match[1] ?? "");
     };
     const CONTEXT_ONLY = "npx softure-context-only-push";
     const IS_MERGE = "npx softure-merge-push-scope is-merge";
