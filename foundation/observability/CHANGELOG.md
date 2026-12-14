@@ -10,8 +10,8 @@ version in production, the version gets a line `verified in: <app>@<commit>` ([d
   default) adds `@opentelemetry/instrumentation-pg`: one span per query under the request that made it, named
   `SELECT <table>`, with `db.query.text` stripped of every literal and comment and never the bound values; no span
   outside a traced request and no connect spans. With metrics, the request's root server span also records
-  `http.server.request.db.duration` and `http.server.request.db.queries` by method and route. README "Database
-  queries".
+  `http.server.request.db.duration` and `http.server.request.db.queries` by method and route (`/node` exports
+  their names as `REQUEST_DB_DURATION_METRIC_NAME` and `REQUEST_DB_QUERIES_METRIC_NAME`). README "Database queries".
   - Migrate: nothing. To see a screen's queries, set `instrumentations: { pg: true }` where the app starts
     observability (Next.js: `registerObservability`).
 

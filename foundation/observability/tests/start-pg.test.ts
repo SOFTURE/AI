@@ -5,7 +5,7 @@ import { SpanKind, trace } from "@opentelemetry/api";
 import type * as Pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { startObservability } from "../src/node/index.js";
+import { REQUEST_DB_DURATION_METRIC_NAME, REQUEST_DB_QUERIES_METRIC_NAME, startObservability } from "../src/node/index.js";
 import { resetObservabilityForTests } from "../src/node/start.js";
 import { startFakePostgres, type FakePostgres } from "./fake-postgres.js";
 import { startOtlpReceiver, type OtlpReceiver } from "./otlp-receiver.js";
@@ -70,8 +70,8 @@ describe("startObservability with instrumentations.pg", () => {
     expect(traces.includes(`select "id" from "clips" where "note" = ?`)).toBe(true);
     expect(traces.includes("private note")).toBe(false);
     const metrics = receiver.bodyOf("/otlp/v1/metrics").toString("latin1");
-    expect(metrics.includes("http.server.request.db.duration")).toBe(true);
-    expect(metrics.includes("http.server.request.db.queries")).toBe(true);
+    expect(metrics.includes(REQUEST_DB_DURATION_METRIC_NAME)).toBe(true);
+    expect(metrics.includes(REQUEST_DB_QUERIES_METRIC_NAME)).toBe(true);
   });
 
   it("patches a pg the process loaded before a later start turned the option on", async () => {
