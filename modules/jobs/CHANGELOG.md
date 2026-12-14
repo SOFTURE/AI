@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.20
+
+- **The browser hooks carry no full zod:** `useJobStatus` and `useJobsChange` (`/react`) check their answers with
+  `zod/mini` schemas of their own (`src/react/job-status-schema.ts`, the same rules as `jobProgressSchema`), so a client
+  bundle of the hooks is 8.6 KB gzip instead of 94.7 KB (zod's classic API and its locales). A test over an esbuild
+  browser bundle holds it: no classic zod, no locale, no server code of the module, under 12 KB gzip.
+  - Migrate: nothing.
+
 ## 0.1.19
 
 - **A held event loop no longer loses a long job:** a lease beat that runs after the lease end (synchronous work or a

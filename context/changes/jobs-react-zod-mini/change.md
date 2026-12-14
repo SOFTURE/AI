@@ -1,0 +1,35 @@
+---
+change_id: jobs-react-zod-mini
+title: "jobs: the browser hooks check their answers with zod/mini, not the whole of zod"
+status: implemented
+roadmap_item: null
+branch: claude/jobs-react-zod-mini
+created: 2026-12-14
+updated: 2026-12-14
+---
+
+## Intent
+A client component that uses `useJobStatus` or `useJobsChange` (`@softure-ai/jobs/react`) no longer pulls the whole
+of zod into the browser. The hooks check the status and change routes' answers with `zod/mini` schemas of their own,
+with the same rules as the server's, and a test over a browser bundle of the hooks holds it.
+
+## Context
+- Found while an adopting app measured its panel's client scripts (production build, gzip): full zod (99 KB raw,
+  27 KB gzip in that app's chunks) sat on seven screens only because of these two hooks.
+- `import { z } from "zod"` keeps zod's classic API whole, its locales included; an esbuild browser bundle of the hooks
+  measured 94.7 KB gzip. With `import * as z from "zod/mini"` and the progress schema copied out of `progress.ts`
+  (which the server side keeps on full zod) it measures 8.6 KB.
+
+## Scope
+- `src/react/job-status-schema.ts` (new), both hooks, `tests/react-bundle.test.ts` (new), CHANGELOG, 0.1.20.
+- Out of scope: the server side (`progress.ts`, `summary.ts`, `options.ts`, `/next`) keeps full zod; no export changes.
+
+## Decisions (auto)
+- A browser copy of `jobProgressSchema` instead of moving `progress.ts` to zod/mini: its export is public API typed as
+  a classic zod schema. The test parses one list of samples with both and requires the same verdicts.
+- The budget is 12 KB gzip, the measured 8.6 KB plus room for one more check.
+
+## Notes
+- research and frame skipped: the cause is measured above and the fix is local to two files.
+
+## Done
