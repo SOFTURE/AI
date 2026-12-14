@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.13
 
 - **The browser's page and screen load timings, through the app.** `@softure-ai/observability/browser`
   `startPageTimings({ url, routes, isSettled? })` measures each hard load (`ttfb`, `fcp`, `load`) and each screen
