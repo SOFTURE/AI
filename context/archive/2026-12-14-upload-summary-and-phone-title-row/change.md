@@ -1,7 +1,8 @@
 ---
 change_id: upload-summary-and-phone-title-row
 title: "theme-notion: an upload summary over the list, and header actions on the title row on a phone"
-status: open
+status: archived
+archived_at: 2026-12-14
 roadmap_item: null
 issue: null
 branch: claude/upload-summary-and-phone-title-row
@@ -32,6 +33,13 @@ progress bar for the whole upload. Both are generic controls, so they belong in 
 - New copy keys in `notionMessages.en.upload`; an app's override stays partial.
 - Minor version (new API): 0.63.0.
 
+## Done
+
+- `PageHeader actionsPlacement="title-row-always"` and `UploadSummary` (with six `summary*` copy keys), gallery,
+  fixture, baselines, README, CHANGELOG; version 0.63.0.
+
 ## Notes
+
+- Archived 2026-12-14: ships in `@softure-ai/theme-notion` 0.63.0.
 
 - research kept short: two files, the existing components and their tests are the whole surface.

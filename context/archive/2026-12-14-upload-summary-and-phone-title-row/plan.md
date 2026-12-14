@@ -22,8 +22,8 @@
   request's CI are green; existing parity entries unchanged.
 
 ## Progress
-- [ ] 1 Components and unit tests
-- [ ] 2 Gallery, fixture, baselines, docs, version
+- [x] 1 Components and unit tests (79435d5): 3 PageHeader tests (exact markup, crumbs and icon rows, nothing to place), 7 UploadSummary tests (empty, counts and byte share, paused share, complete green, empty files by count, app wording, English copy); message-layer case for `summaryLabel`, the counted keys checked in Upload.test.tsx; theme-notion suite 1855 green
+- [x] 2 Gallery, fixture, baselines, docs, version (79435d5, 4ecc9c4): 2 gallery cases, parity fixture (only new entries), the 4 `gallery.png` baselines refreshed in Playwright 1.66 Chromium (master baselines passed locally first: 260/260), README, CHANGELOG 0.63.0, `release:version -- theme-notion minor`
 
 ## Decisions (auto)
 - A new placement rather than changing `"title-row"`: other apps rely on the phone layout of `"title-row"`.
