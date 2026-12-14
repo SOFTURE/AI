@@ -9,11 +9,11 @@ export function isLive(now: Date): SQL {
   return and(isNull(files.deletedAt), or(isNull(files.expiresAt), gt(files.expiresAt, now))) as SQL;
 }
 
-/** The bytes an owner keeps in live files. */
+/** The bytes an owner keeps in live files of the main storage (archived files do not count against the quota). */
 export async function sumOwnerBytes(db: Queryable, ownerId: string, now: Date): Promise<number> {
   const [row] = await db
     .select({ total: sql<string>`coalesce(sum(${files.size}), 0)::text` })
     .from(files)
-    .where(and(eq(files.ownerId, ownerId), isLive(now)));
+    .where(and(eq(files.ownerId, ownerId), eq(files.tier, "main"), isLive(now)));
   return Number(row?.total ?? "0");
 }

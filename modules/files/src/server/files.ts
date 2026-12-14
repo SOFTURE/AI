@@ -95,7 +95,7 @@ export async function listFiles(ctx: FilesContext, input: ListFilesInput): Promi
   return rows.map(toStoredFile);
 }
 
-/** The bytes an owner keeps in live files, the figure the quota is checked against. */
+/** The bytes an owner keeps in live files of the main storage, the figure the quota is checked against. */
 export async function getOwnerUsage(ctx: FilesContext, ownerId: string): Promise<number> {
   return sumOwnerBytes(ctx.db, ownerId, ctx.clock.now());
 }

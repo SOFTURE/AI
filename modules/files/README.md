@@ -156,7 +156,8 @@ files({
   file then stays where it was, so a wrong bucket or key never loses bytes.
 - `openFile`, `serveStoredFile`, public links, `deleteFile`, `pruneFiles` and the privacy deletion follow the file's
   tier, so an archived file is still read and served (from the archive) and deleted from there. `StoredFile.tier`
-  says where a file is; the health check probes the main storage only, so an archive outage does not fail it.
+  says where a file is; the health check probes the main storage only, so an archive outage does not fail it. The
+  quota counts files in the main storage only.
 - The bytes are copied whole: a reader that needs a path on the disk (ffmpeg on a local file) restores the file
   first. A move racing another move of the same file answers the move that finished; a file deleted during a move
   answers `files.not_found` and the copy is removed.

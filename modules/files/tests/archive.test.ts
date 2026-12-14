@@ -1,7 +1,7 @@
 // The archive tier: a file moves to the archive storage and back only through a checked copy, reads, links and
 // deletes follow its tier, and a failed or racing move leaves the file where it was.
 import type { StoredFile } from "@softure-ai/files";
-import { archiveFile, deleteFile, findFile, getStorageKey, openFile, pruneFiles, restoreFile, saveFile, serveStoredFile } from "@softure-ai/files/server";
+import { archiveFile, deleteFile, findFile, getOwnerUsage, getStorageKey, openFile, pruneFiles, restoreFile, saveFile, serveStoredFile } from "@softure-ai/files/server";
 import { createMemoryStorage, type MemoryStorage } from "@softure-ai/files/testing";
 import { filesTable, type FileStorage } from "@softure-ai/files";
 import { eq } from "drizzle-orm";
@@ -264,6 +264,17 @@ describe("the archive tier", () => {
 
     expect(await archiveFile(test.ctx, file.id)).toEqual({ ok: false, error: "files.not_found" });
     expect(archive.objects().size).toBe(0);
+  });
+
+  it("counts only the main storage's files against the owner's quota", async () => {
+    archive = createMemoryStorage();
+    test = await createTestFiles({ files: { archive, quotaBytesPerOwner: 15 } });
+    const file = await save();
+
+    expect(await getOwnerUsage(test.ctx, ALICE)).toBe(10);
+    await archiveFile(test.ctx, file.id);
+    expect(await getOwnerUsage(test.ctx, ALICE)).toBe(0);
+    expect((await save()).size).toBe(10);
   });
 
   it("deletes an archived file from the archive, by hand and by the prune", async () => {

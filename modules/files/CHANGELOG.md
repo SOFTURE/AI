@@ -11,6 +11,8 @@ in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](
   reads the copy back against the file's size and SHA-256, then switches the row's new `tier` column and only then
   deletes the old copy; a failed or mismatched copy answers `files.archive_failed` and the file stays where it was.
   Reads, links, the owner's view, deletes, the prune and the privacy deletion follow the file's tier.
+- The quota (`quotaBytesPerOwner`, `getOwnerUsage`) counts files in the main storage only: an archived file frees its
+  bytes from the owner's quota, and a restore that would pass it is not refused.
 - `StoredFile.tier` (`main` or `archive`); new codes `files.archive_not_configured` and `files.archive_failed`
   (`FilesArchiveErrorCode`) with their English copy; `getTierStorage(config, tier)`.
   - Migrate: run the migrations (`0003_add_files_tier.sql` adds `tier`, `main` for every existing file). A test or
