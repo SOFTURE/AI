@@ -14,7 +14,8 @@ import { createDatabaseOutage } from "./database-outage.js";
 import { checkHandlers } from "./handler-check.js";
 import { startLeasedRun, type LeasedRun } from "./leased-run.js";
 import { consoleJobsLogger, type JobsLogger } from "./logger.js";
-import { getJobsOptions, getQueue } from "./options.js";
+import { getJobsOptions } from "./options.js";
+import { countFreeClaims, orderQueuesForClaims } from "./pools.js";
 import { checkRoundScheduleStates, enqueueRoundSchedules, pruneRound } from "./round.js";
 import { getScheduleNames } from "./schedules.js";
 
@@ -93,9 +94,16 @@ export async function runJobsTick(options: RunJobsTickOptions): Promise<RunJobsT
   let isClaimFailed = false;
   while (clock.now().getTime() < deadline) {
     let hasClaimed = false;
-    for (const queue of queues) {
+    let order: readonly string[] = [];
+    try {
+      order = await orderQueuesForClaims(ctx, queues, running);
+    } catch (error) {
+      isClaimFailed = true;
+      outage.fail("could not order the queues of a pool; the next tick tries again", { error });
+    }
+    for (const queue of order) {
       const slots = running.get(queue) ?? new Set<LeasedRun>();
-      const free = getQueue(jobsOptions, queue).concurrency - slots.size;
+      const free = countFreeClaims(jobsOptions, queue, running);
       if (free <= 0) continue;
       try {
         const claimed = await claimJobs(ctx, { queue, limit: free, workerId: runId, logger, random });

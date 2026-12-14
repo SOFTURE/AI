@@ -15,7 +15,7 @@ export const MODULE_ID = "jobs";
 export const jobs = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.19",
+    version: "0.1.20",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: "jobs",
@@ -67,6 +67,7 @@ export {
   jobsOptionsSchema,
   type DayOfMonth,
   type JobQueueBreaker,
+  type JobPoolOptions,
   type JobQueueOptions,
   type JobQueueRateLimit,
   type JobQueueShutdownMode,
