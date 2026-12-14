@@ -4,6 +4,11 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.1
+
+- No change to the package: 0.14.0's release run stopped on an unrelated test of `@softure-ai/mcp-access` (fixed in
+  the same pull request), so 0.14.0 never reached npm. This version carries 0.14.0's archive storage.
+
 ## 0.14.0
 
 - An archive storage: `files({ archive })` takes a second driver (an S3 bucket beside the local disk), and

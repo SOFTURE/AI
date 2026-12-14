@@ -232,6 +232,14 @@ describe("the OAuth data layer", () => {
       expect((await issueAccessToken(ctx, { userId: alice, name: "Laptop", canWrite: false })).ok).toBe(true);
     });
 
+    it("lists the grants unexpired at the moment asked, the module clock's by default", async () => {
+      await connectApp(test.ctx, alice, { clientName: "Assistant" });
+      const expiry = new Date(NOW.getTime() + 90 * 24 * 60 * MINUTE_MS);
+      expect((await listOAuthGrants(test.ctx, alice)).map((grant) => grant.clientName)).toEqual(["Assistant"]);
+      expect((await listOAuthGrants(test.ctx, alice, new Date(expiry.getTime() - 1))).map((grant) => grant.clientName)).toEqual(["Assistant"]);
+      expect(await listOAuthGrants(test.ctx, alice, expiry)).toEqual([]);
+    });
+
     it("records the last use on the grant", async () => {
       const { tokens } = await connectApp(test.ctx, alice);
       test.clock.set(new Date(NOW.getTime() + 5 * MINUTE_MS));

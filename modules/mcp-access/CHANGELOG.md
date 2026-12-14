@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- **The connected apps list is read at the moment asked:** `getTokenManagerProps({ now })` lists the OAuth grants
+  unexpired at `now`, as it already computed the token statuses, instead of at the module clock's now;
+  `listOAuthGrants` takes an optional `now` (default: the module clock's). A grant created at a fixed test time no
+  longer drops out of the list once the real date passes its refresh expiry.
+
 ## 0.7.12
 
 - **The token manager carries no zod:** its name limit comes from `src/limits.ts`, a file without imports, instead of
