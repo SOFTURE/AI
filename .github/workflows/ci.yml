@@ -68,6 +68,7 @@ jobs:
   static:
     name: typecheck + lint + language
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Typed ESLint and tsc over the whole tree outgrew Node's default heap (about 4 GB, an OOM in eslint
     # once the files package joined); the runner has 16 GB.
     env:
@@ -94,6 +95,9 @@ jobs:
     name: unit and repository tests (${{ matrix.shard }}/4)
     needs: changes
     runs-on: ubuntu-latest
+    # A shard takes at most about 10 minutes; a hung one (issue #1791) fails here instead of after six hours, and the
+    # stalled-file reporter (tests/stalled-file-reporter.ts) names the file it hung in.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -251,6 +255,7 @@ jobs:
   workflows:
     name: actionlint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
@@ -276,6 +281,7 @@ jobs:
   build:
     name: build packages
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

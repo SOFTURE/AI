@@ -52,6 +52,14 @@ describe.each(["ci.yml", "e2e.yml"])("%s", (name) => {
     expect(workflow.concurrency?.group).toContain("github.event.pull_request.number || github.ref");
     expect(workflow.concurrency?.["cancel-in-progress"]).toBe(true);
   });
+
+  // A test shard once hung for 49 minutes on master (issue #1791); without a limit a hang holds a runner for six
+  // hours. Each limit is about twice the job's longest successful run.
+  it("gives every job a timeout", () => {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      expect(job["timeout-minutes"], `${name} → ${id}`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("ci.yml", () => {
