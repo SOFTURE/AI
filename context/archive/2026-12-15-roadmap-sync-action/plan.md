@@ -28,3 +28,8 @@ Repository tests pin both workflows.
   actionlint in CI. After the merge: the `roadmap-sync` run on the merge commit is green, `doctor.yml` green.
 
 ## Progress
+- [x] Phase 1: workflows and config (2c1631e); the new tests failed before the workflows existed (no tests collected:
+  `roadmap-sync.yml` and `doctor.yml` missing) and pass after (48/48, `npx vitest run tests/repo/ci-workflows.test.ts
+  tests/repo/pinned-actions.test.ts`). `npx softure-skills doctor`: context/ contract OK with `cloudState: "action"`.
+  `npx softure-skills roadmap-sync --dry-run` on the branch plans only `context/state.json` (this open change), so
+  the workflow's sync step works against this repository. Typecheck, ESLint and the language gate green.
