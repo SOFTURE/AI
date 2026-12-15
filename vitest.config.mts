@@ -1,6 +1,7 @@
 import { defaultClientConditions, defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 import { removeRepositoryGitVariables } from "./tests/git-env.js";
+import { StalledFileReporter } from "./tests/stalled-file-reporter.js";
 
 // Both pins run in the main process before any worker starts, so they hold in every pool.
 //
@@ -37,6 +38,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // The default output, plus a line every minute for each test file running past 5 minutes: a blocked worker
+    // outlives `testTimeout` and would otherwise leave no trace of its file (issue #1791).
+    reporters: ["default", new StalledFileReporter()],
     // One migrated template per module set for the whole run, not per test file (issue #641).
     globalSetup: ["./foundation/db/src/testing/global-setup.ts"],
     include: [
