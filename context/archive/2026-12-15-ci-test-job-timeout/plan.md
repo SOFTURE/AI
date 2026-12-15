@@ -29,5 +29,10 @@ fake clock.
   throwaway test that blocks for longer than a lowered threshold prints its file; typecheck, lint; actionlint in CI.
 
 ## Progress
-- [ ] Phase 1: job timeouts
-- [ ] Phase 2: stalled-file reporter
+- [x] Phase 1: job timeouts (6180c6b); the new test failed before the workflow change (2 failed, 37 passed: ci.yml and
+  e2e.yml) and passes after (39/39, `npx vitest run tests/repo/ci-workflows.test.ts`).
+- [x] Phase 2: stalled-file reporter (3e27893); 5/5 unit tests with a fake clock
+  (`npx vitest run tests/repo/stalled-file-reporter.test.ts`). Manual probe: a throwaway test blocking its worker with
+  `spawnSync("sleep", ["8"])`, run with a 2 s threshold, printed `Still running after 0 min:
+  tests/repo/zz-stall-probe.test.ts (no test reported)` three times; the blocked worker could not report its test, so
+  the line says so instead of "no test running". Typecheck and ESLint green.
