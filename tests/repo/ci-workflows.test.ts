@@ -250,6 +250,57 @@ describe("the reusable workflows", () => {
   });
 });
 
+// worktree.cloudState "action" (issue #1793): item branches never write roadmap.md or context/state.json; the
+// roadmap-sync workflow settles both on master after every merge, one run at a time, and then starts the doctor.
+describe("doctor.yml", () => {
+  const workflow = readWorkflow("doctor.yml");
+
+  it("runs the context-doctor job on every pull request, every push to master and on demand, unfiltered", () => {
+    expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
+    expect(workflow.on.push?.branches).toEqual(["master"]);
+    for (const trigger of Object.values(workflow.on)) {
+      expect(trigger?.paths).toBeUndefined();
+      expect(trigger?.["paths-ignore"]).toBeUndefined();
+    }
+    expect(Object.keys(workflow.jobs)).toEqual(["context-doctor"]);
+    expect(workflow.jobs["context-doctor"]?.steps?.some((step) => step.run === "npx softure-skills doctor")).toBe(true);
+    expect(workflow.jobs["context-doctor"]?.["timeout-minutes"]).toBeGreaterThan(0);
+  });
+
+  it("is the only workflow with the context-doctor job, so a sync starts the doctor alone", () => {
+    expect(readWorkflow("ci.yml").jobs["context-doctor"]).toBeUndefined();
+  });
+});
+
+describe("roadmap-sync.yml", () => {
+  const workflow = readWorkflow("roadmap-sync.yml");
+  const text = readFileSync(join(WORKFLOWS_DIR, "roadmap-sync.yml"), "utf8");
+
+  it("runs after every push to master and on demand, one run at a time", () => {
+    expect(Object.keys(workflow.on).sort()).toEqual(["push", "workflow_dispatch"]);
+    expect(workflow.on.push?.branches).toEqual(["master"]);
+    expect(workflow.concurrency).toEqual({ group: "roadmap-sync", "cancel-in-progress": false });
+  });
+
+  it("settles the roadmap with the skills version of the lockfile", () => {
+    expect(text).toMatch(/softure-skills roadmap-sync/);
+    expect(text).toContain("node_modules/@softure-ai/skills");
+  });
+
+  // master's ruleset requires a pull request, and GITHUB_TOKEN cannot bypass it: the sync lands as a bot pull request.
+  it("lands the sync commit through a pull request it merges, then starts doctor.yml on master", () => {
+    expect(text).toMatch(/repos\/\$\{\{ github\.repository \}\}\/pulls/);
+    expect(text).toContain("/merge");
+    expect(text).toContain("actions/workflows/doctor.yml/dispatches");
+  });
+
+  it("gives every job a timeout", () => {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      expect(job["timeout-minutes"], id).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("Stripe", () => {
   it("is never called from CI: no workflow reads a Stripe key", () => {
     for (const name of readdirSync(WORKFLOWS_DIR)) {

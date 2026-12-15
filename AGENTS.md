@@ -77,6 +77,15 @@ Open security alerts reach the queue as issues labelled `security` (`.github/wor
 at :17). They are worked like any other issue; the workflow closes them when the alert is fixed or dismissed, so a
 thread does not close one by hand. A false positive is said in the issue, and the owner dismisses the alert.
 
+## Roadmap status sync
+
+`worktree.cloudState` is `"action"` (issue #1793): change branches never write `context/foundation/roadmap.md` or
+`context/state.json`, and threads do not run `wt-roadmap.py open`, `stage`, `ready` or `done`. After every push to
+master `.github/workflows/roadmap-sync.yml` settles both (`softure-skills roadmap-sync`) and starts `doctor.yml`.
+master's ruleset requires a pull request, so the sync lands as a `github-actions[bot]` pull request that the workflow
+squash-merges at once (`docs(roadmap): sync after merge: ...`). After a merge a thread only checks that the sync run
+is green and, when the merge moved the roadmap or the state, that the sync commit reached master.
+
 ## Cockpit wake
 
 No COCKPIT command task (`routines/cockpit-command.md`) is set up: the owner paused the project's scheduled tasks on

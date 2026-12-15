@@ -1,0 +1,60 @@
+# worktree.cloudState "action" (context/workflow.json, WORKFLOW.md §2 of @softure-ai/skills): item branches never
+# write context/foundation/roadmap.md or context/state.json, so parallel pull requests never conflict on them. After
+# every push to master this workflow marks the merged items done and regenerates the state, one run at a time.
+#
+# The installer's version pushes the sync commit straight to master. master's ruleset requires a pull request and
+# GITHUB_TOKEN cannot bypass it, so the commit lands through a pull request the bot opens and squash-merges at once.
+# Neither that pull request nor its merge starts a workflow (GITHUB_TOKEN), so the doctor is started explicitly.
+
+name: roadmap-sync
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# One run at a time; a queued run is replaced by a newer one, which settles everything the older would have.
+concurrency:
+  group: roadmap-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write       # push the sync branch
+  pull-requests: write  # open and merge the sync pull request
+  actions: write        # start doctor.yml on the sync commit
+
+jobs:
+  roadmap-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+      - id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          npm_config_ignore_scripts: "true"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          version=$(node -p "require('./package-lock.json').packages['node_modules/@softure-ai/skills'].version")
+          before=$(git rev-parse HEAD)
+          npx --yes --package "@softure-ai/skills@${version}" softure-skills roadmap-sync
+          if [ "$(git rev-parse HEAD)" = "$before" ]; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          branch="roadmap-sync/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          title=$(git log -1 --format=%s)
+          git push -q origin "HEAD:refs/heads/${branch}"
+          number=$(gh api "repos/${{ github.repository }}/pulls" -f title="$title" -f head="$branch" -f base=master \
+            -f body="Settled by the roadmap-sync workflow after ${before:0:7} (worktree.cloudState \"action\")." --jq .number)
+          gh api -X PUT "repos/${{ github.repository }}/pulls/${number}/merge" -f merge_method=squash \
+            -f commit_title="$title" -f commit_message="" --silent
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/${branch}" --silent || true
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.sync.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/doctor.yml/dispatches" -f ref=master

@@ -19,7 +19,7 @@
       "npm ci --include=dev"
     ],
     "maxParallel": 4,
-    "cloudState": "branch"
+    "cloudState": "action"
   },
   "release": {
     "owner": false
