@@ -52,14 +52,14 @@
     "@softure-ai/waitlist": "file:../../modules/waitlist",
     "ai": "7.0.173",
     "drizzle-orm": "^0.45.3",
-    "next": "16.4.5",
+    "next": "16.5.2",
     "pg": "^8.23.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.17",
+    "@opennextjs/cloudflare": "^1.21.1",
     "@playwright/test": "^1.63.0",
     "@softure-ai/testing": "file:../../foundation/testing",
     "@types/node": "^22.20.5",
