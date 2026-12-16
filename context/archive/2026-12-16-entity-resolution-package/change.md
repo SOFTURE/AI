@@ -1,12 +1,13 @@
 ---
 change_id: entity-resolution-package
 title: "New package @softure-ai/entity-resolution: observations to entities with reversible merges and an AI judge (issue #1799)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1799
 branch: claude/project-thread-lzso6y
 created: 2026-12-16
 updated: 2026-12-16
+archived_at: 2026-12-16
 ---
 
 ## Intent
@@ -28,3 +29,11 @@ ledger, so each merge is explained and can be undone. The owner approved the new
 
 ## Notes
 - frame skipped: the issue states the problem, the shape and the acceptance tests.
+
+## Done
+- `modules/entity-resolution` 0.1.0: key normalisers and the rule score (`.`), matching, decisions, reads and the LLM
+  judge (`/server`), the admin page and its actions (`/next`), the lists (`/ui`), migration
+  `0001_create_entity_resolution.sql` (schema `entity_resolution`), README with the twelve sections.
+- Root README lists the module; `tests/repo/release-tags.test.ts` counts 39 public packages.
+- Release: the first publish of a new package needs `NPM_TOKEN` (scripts/release/README.md, "First release of a new
+  package").

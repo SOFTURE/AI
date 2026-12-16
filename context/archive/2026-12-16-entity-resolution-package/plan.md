@@ -43,3 +43,13 @@ and `src/score.ts` (exported from `.`), tables in schema `entity_resolution` (on
 - `npx vitest run modules/entity-resolution tests/repo`; `npm run typecheck`; `npm run lint`; `npm run build -w modules/entity-resolution`; CI on the pull request.
 
 ## Progress
+- [x] Phase 1: package, keys and score (ac589b8): 44 key and score tests, test-first against the stubs; Polish names in
+  `tests/pl/`.
+- [x] Phase 2: tables and server functions (ac589b8): hard-key attach, platform keys (configured and marked), the
+  thresholds, the judge (yes / no / unsure / failure / per-run limit) with a scripted judge and the fake LLM, updates,
+  dedupe, resplit, undo after later attaches and after the survivor merged again, undo of an attach, rejected pairs
+  and re-check, review accept / reject, suspicious entities, table constraints, the health probe.
+- [x] Phase 3: admin page and README (664985a): `ReviewQueue`, `MergeHistory`, `SuspiciousList` (happy-dom tests),
+  `EntityResolutionAdminPage` and its actions, architecture test (no raw colours, no inline copy, ui classes only).
+  `npx vitest run modules/entity-resolution tests/repo`: 1213 tests, 0 failed; `npm run typecheck`, `npm run lint`
+  and `npm run build` green.
