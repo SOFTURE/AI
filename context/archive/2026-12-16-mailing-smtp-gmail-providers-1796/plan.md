@@ -1,6 +1,6 @@
 ---
 change_id: mailing-smtp-gmail-providers-1796
-status: in_progress
+status: archived
 ---
 
 # Plan: SMTP and Gmail API providers (issue #1796)
@@ -71,13 +71,14 @@ env (`SMTP_USER`, `SMTP_PASSWORD`), `CHANGELOG.md` `## Unreleased`.
 - `gmail()` takes token callbacks instead of importing connections: an app wires `getAccessToken(ctx, ...)` in one
   line, and mailing keeps its dependency list.
 - The sent id is the Gmail message id; for SMTP the generated `Message-ID` (searchable in the sent folder).
+- A 5xx before the recipient is `refused`, not `rejected`: it is about the sender or the connection.
 - Idempotency stays with the ledger; the `Message-ID` derived from the key makes a duplicate recognisable.
 - SMTP failures report no `httpStatus` (it is not HTTP); the reply code and enhanced code go to one log line.
 
 ## Progress
 
-- [ ] Phase 1: MIME builder
-- [ ] Phase 2: `smtp()`
-- [ ] Phase 3: `gmail()`
-- [ ] Phase 4: Google Workspace DNS hints
-- [ ] Phase 5: docs
+- [x] Phase 1: MIME builder (a9d61d1)
+- [x] Phase 2: `smtp()` (a9d61d1)
+- [x] Phase 3: `gmail()` (a9d61d1)
+- [x] Phase 4: Google Workspace DNS hints (a9d61d1)
+- [x] Phase 5: docs (a9d61d1)

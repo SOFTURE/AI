@@ -1,12 +1,13 @@
 ---
 change_id: mailing-smtp-gmail-providers-1796
 title: "mailing: SMTP and Gmail API providers (issue #1796)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1796
 branch: claude/project-thread-l2221h
 created: 2026-12-16
 updated: 2026-12-16
+archived_at: 2026-12-16
 ---
 
 ## Intent
@@ -39,3 +40,11 @@ No version bump here: the coordinator releases mailing in the next combined rele
 ## Notes
 
 - Framing: skipped. The issue names the problem, the two providers and the error mapping.
+
+## Done
+
+- `gmail()` in `@softure-ai/mailing`: Gmail API upload with connections-shaped token callbacks, one refresh on 401.
+- `@softure-ai/mailing/smtp`: `smtp()` on `node:net` / `node:tls`, STARTTLS before AUTH, reply mapping, env credentials.
+- `buildMimeMessage()` shared by both; `Message-ID` derived from the idempotency key.
+- `checkSenderDns({ spfInclude })`, `GOOGLE_WORKSPACE_DNS`, `softure-mail dns --google-workspace` / `--spf-include`.
+- README provider table and sections, env vars in the manifest, CHANGELOG `## Unreleased`.
