@@ -1,11 +1,12 @@
 ---
 change_id: crawler-package
 title: "crawler: a new package for paced per-source fetching with block detection and stored snapshots"
-status: open
+status: archived
 roadmap_item: null
 branch: claude/project-thread-y48can
 created: 2026-12-16
 updated: 2026-12-16
+archived_at: 2026-12-16
 ---
 
 ## Intent
@@ -42,3 +43,11 @@ Issue SOFTURE/AI#1798.
 
 ## Notes
 - frame skipped: the problem and the package were approved by the owner in the issue.
+
+## Done
+`@softure-ai/crawler` 0.1.0: `defineCrawlSources`, `crawlerJobQueues` (one paced queue per source), `enqueueCrawl`,
+`createCrawlerJobHandlers` (hourly cap, robots.txt, hard limit, block → growing pause of that source only, 404 and
+markers → `unavailable`, transient → retry without counting, counted failures → `failed`), gzipped snapshots in files
+(`crawler-snapshot`, dedupe by source and SHA-256, expiry extended on reuse), `reparseSource`, `getCrawlerOverview`,
+`CrawlerPage` / `CrawlerPanel`, the guarded HTTP fetcher, `createPlaywrightFetcher` (`/browser`), `/testing`. Migration
+`0001_create_crawler.sql`. 35 tests. Closes SOFTURE/AI#1798.
