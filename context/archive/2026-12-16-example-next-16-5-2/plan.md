@@ -20,4 +20,4 @@
 - [x] p2 a fresh example lockfile resolves (`npm install --package-lock-only` exit 0, no `ERESOLVE`); local
   `npm run e2e:deploy-init` passes staging, the fresh lockfile, `init`, `docker compose config` and `bash -n deploy.sh`;
   the image build needs a Docker daemon and runs in the PR's `deploy init image` job
-- [ ] p3 PR, CI, merge
+- [x] p3 PR, CI, merge — #1809 (Closes #1808), merged on the coordinator's go
