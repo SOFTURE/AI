@@ -1,0 +1,75 @@
+{
+  "name": "@softure-ai/outbound",
+  "version": "0.1.0",
+  "description": "SOFTURE AI outbound module: one-to-one mail from a connected mailbox (Gmail through @softure-ai/connections). Messages are queued with their content and sent inside a local send window at a daily cap that ramps up while the mailbox warms up, at random slots seeded per day; follow-ups go into the same thread unless it got a reply; an exactly-once ledger checks the mailbox for a message's Message-ID before a resend; replies are read back through the mailbox's history, classified (reply, auto-reply, bounce, opt-out) and handed to the app, and bounces and opt-outs join mailing's suppression list; jobs handlers, a privacy contributor, a health check and a fake mailbox for tests.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SOFTURE/AI.git",
+    "directory": "modules/outbound"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "migrations",
+    "module.json"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "exports": {
+    ".": {
+      "@softure-ai/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "@softure-ai/source": "./src/server/index.ts",
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./gmail": {
+      "@softure-ai/source": "./src/providers/gmail.ts",
+      "types": "./dist/providers/gmail.d.ts",
+      "default": "./dist/providers/gmail.js"
+    },
+    "./jobs": {
+      "@softure-ai/source": "./src/jobs/index.ts",
+      "types": "./dist/jobs/index.d.ts",
+      "default": "./dist/jobs/index.js"
+    },
+    "./testing": {
+      "@softure-ai/source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@softure-ai/core": "^0.2.11",
+    "@softure-ai/db": "^0.1.19",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@softure-ai/connections": "^0.8.0",
+    "@softure-ai/jobs": "^0.1.21",
+    "@softure-ai/mailing": "^0.3.0",
+    "drizzle-orm": "^0.45.2"
+  },
+  "peerDependenciesMeta": {
+    "@softure-ai/connections": {
+      "optional": true
+    }
+  }
+}

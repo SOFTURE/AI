@@ -42,6 +42,7 @@ modules/             feature modules (each one works on its own on top of the fo
   files/             stored files: content hash, quota, expiry, local disk or S3, signed public links with ranges
   metering/          spend ledger of paid provider calls in any unit, budgets per day or month, reservations under a lock
   alerts/            operator alerts: deduplication by key, recovery messages, mail and webhooks, quiet hours, jobs adapters
+  outbound/          one-to-one mail from a connected mailbox: send window, warm-up, threads, replies read back
   backup/            encrypted off-site copies of the nightly deploy backup (age, any S3), status, restore and verify
 tools/
   marketing-kit/     materials generator: video, screenshots, OG images from JSON and a brand
