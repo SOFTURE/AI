@@ -57,7 +57,8 @@ can be imported into it, and `softure-mail` sends campaigns from a content file.
 - **Sender DNS.** `checkSenderDns(domain)` and `softure-mail dns` report SPF, DKIM and DMARC, hold DMARC to a
   required minimum, and check the reply-to domain's MX, the provider's return-path hosts and an inbound
   service (Cloudflare Email Routing).
-- The `MailProvider` contract and `resend()`, the first adapter.
+- The `MailProvider` contract and three adapters: `resend()`, `gmail()` (Gmail API with an OAuth connection) and
+  `smtp()` (`@softure-ai/mailing/smtp`, Node only), table below.
 - `@softure-ai/mailing/testing`: `fakeMailProvider()` and `readMailOutbox(file)`.
 
 ```ts
@@ -512,6 +513,7 @@ softure-mail dns                                       # every sender domain in 
 softure-mail dns --domain mail.example.com --spf-host send.mail.example.com
 softure-mail dns --spf-host send.mail.example.com --resend-return-path \
   --dmarc-policy reject --dmarc-sp reject --dmarc-adkim s --dmarc-aspf s
+softure-mail dns --google-workspace                    # gmail() or smtp() through Google Workspace
 ```
 
 Without `--domain` it checks every distinct domain of `from` and `senders`, `from`'s first, one report each; the
@@ -520,8 +522,13 @@ the domain it sits under (`send.clients.example.net` for `clients.example.net`),
 error. It reports each check as `pass`, `warn` or `fail`, exiting 1 on any `fail`:
 
 - **SPF**: one `v=spf1` record on the domain or each `--spf-host`; `+all` warns. Resend publishes SPF on
-  `send.<domain>`.
+  `send.<domain>`. With `spfInclude` (`--spf-include <host>`) the record must include that host, else it fails as
+  `missing-include`.
 - **DKIM**: a non-empty `p=` at `<selector>._domainkey.<domain>`; selector `resend` unless `--dkim-selector` is given.
+- **Google Workspace** (`gmail()`, or `smtp()` to `smtp.gmail.com`): `GOOGLE_WORKSPACE_DNS` (`--google-workspace`)
+  sets the DKIM selector `google` and requires `include:_spf.google.com` in the domain's SPF record; `--dkim-selector`
+  and `--spf-include` still win. Generate the DKIM key in the Admin console (Apps, Gmail, Authenticate email) and
+  start authentication there, or the record is published and nothing signs with it.
 - **DMARC**: `_dmarc.<domain>` or a parent domain's record; `p=none` warns: it only reports. With a required minimum
   (`expectDmarc: { policy, subdomainPolicy, adkim, aspf }`, or the `--dmarc-*` flags) a weaker record fails as
   `weak`: `p=quarantine` where `reject` is required, `adkim=r` (or no `adkim`) where `s` is required, `pct` under 100
@@ -572,7 +579,7 @@ mailing({
 | `from` | `string` | required | `addr` or `Name <addr>` (no commas, semicolons or quotes in the name). Must be on the domain the provider signs (DKIM); with DMARC `adkim=s` exactly that subdomain. |
 | `senders` | `Record<string, string>` | none | Named extra senders a mail picks with `sender`, e.g. `{ alerts: "App <alerts@example.com>" }`. Names: a letter, then letters, digits, `_` or `-`, at most 32 characters. Each value is checked like `from` and must be on a domain the provider signs. |
 | `replyTo` | `string` | none | One address for replies; may be on another domain (DMARC does not check it). |
-| `provider` | `MailProvider` | required | `resend()`, `fakeMailProvider()` or your own adapter. |
+| `provider` | `MailProvider` | required | `resend()`, `gmail()`, `smtp()`, `fakeMailProvider()` or your own adapter. |
 | `timeoutMs` | `number` | `10000` | 1000 to 60000. |
 | `onUnsubscribed` | `(event, ctx) => Promise<void>` | — | Runs on every verified unsubscribe, in its transaction (section 10). |
 | `legacyUnsubscribe` | `{ params, verify }` | — | Verifies unsubscribe links the app sent before it adopted the module (section 10). |
@@ -587,8 +594,94 @@ mailing({
 | `attachments` | `{ maxCount?, maxTotalBytes?, contentTypes? }` | `10`, `28000000`, `DEFAULT_ATTACHMENT_CONTENT_TYPES` | Limits on a mail's attachments: files 1 to 100; raw bytes in all, at most 28,000,000 (about 37.3 MB base64); the allowed content types, replacing the default list (section 1, Attachments). |
 | `routes` | `{ unsubscribe?, oneClick? }` | `/unsubscribe`, `/api/mailing/unsubscribe` | Where you mount the page and the route; links are built on `appOrigin` plus these paths. |
 
+**Providers:**
+
+| Provider | Import | Sends through | Runtimes | Idempotency | DNS check |
+| --- | --- | --- | --- | --- | --- |
+| `resend()` | `@softure-ai/mailing` | Resend's HTTP API with `RESEND_API_KEY` | Node, Workers | Resend keeps the key 24 hours, plus the ledger | `softure-mail dns --resend-return-path` (selector `resend`) |
+| `gmail()` | `@softure-ai/mailing` | Gmail API `users.messages.send`, an OAuth token of the sending account | Node, Workers | the ledger only | `softure-mail dns --google-workspace` |
+| `smtp()` | `@softure-ai/mailing/smtp` | any SMTP server (e.g. `smtp.gmail.com`) with a user and password | Node only (`node:tls`) | the ledger only | `--google-workspace` for Google, else the provider's selector and `--spf-include` |
+| `fakeMailProvider()` | `@softure-ai/mailing/testing` | memory, a file or a URL | Node, Workers | — | — |
+
 `resend({ apiKey?, endpoint?, fetch? })`: without `apiKey` it reads `RESEND_API_KEY` on every send,
 so the configuration loads at build time without the secret.
+
+**`gmail()`: from the app's own Google account.** The mail is uploaded whole (`message/rfc822`, up to 35 MB) with
+an access token of the sending account (scope `https://www.googleapis.com/auth/gmail.send`). Take the token from a
+`@softure-ai/connections` OAuth connection; mailing does not import connections, the two callbacks are shaped like
+its results:
+
+```ts
+import { gmail, mailing } from "@softure-ai/mailing";
+import { getAccessToken, replaceRejectedToken } from "@softure-ai/connections/server";
+
+mailing({
+  from: "Sales <sales@example.com>",
+  provider: gmail({
+    getAccessToken: async () => getAccessToken(await getContext(), { provider: "google" }),
+    replaceRejectedToken: async (rejectedToken) => replaceRejectedToken(await getContext(), { provider: "google", rejectedToken }),
+  }),
+}),
+```
+
+Options: `getAccessToken` (required), `replaceRejectedToken` (a 401 gets one refresh and one retry; without it a 401
+is refused), `userId` (default `me`), `endpoint`, `fetch`. Gmail sets `From` to the account or one of its verified
+send-as aliases, so `from` must be one of them. Answers:
+
+| Gmail answers | Outcome |
+| --- | --- |
+| 200 with an id | `sent` (Gmail's message id) |
+| token `connections.reconnect_required`, `not_connected` or any other code | `refused` (log line with the code) |
+| token `connections.refresh_failed` or `refresh_in_progress` | `unavailable` |
+| 401 (after the one retry), 403 other than the reasons below | `refused` |
+| 403 `dailyLimitExceeded` or `quotaExceeded` (the Cloud project's quota) | `quota_exceeded` |
+| 403 `rateLimitExceeded` or `userRateLimitExceeded` | `unavailable` |
+| 429 with a retry time under an hour (`Retry-After`, or `Retry after <time>` in the message) | `unavailable`, `retryAfterSeconds` |
+| 429 with a retry time an hour or more away: the daily sending limit (`GMAIL_DAILY_LIMIT_RETRY_SECONDS`) | `quota_exceeded`, `retryAfterSeconds` |
+| 408, 5xx | `unavailable` |
+| any other 4xx | `rejected` |
+
+**`smtp()`: any SMTP server.** Node only, so it has its own entry:
+
+```ts
+import { mailing } from "@softure-ai/mailing";
+import { smtp } from "@softure-ai/mailing/smtp";
+
+mailing({
+  from: "Sales <sales@example.com>",
+  provider: smtp({ host: "smtp.gmail.com", tls: "starttls" }), // SMTP_USER and SMTP_PASSWORD from the environment
+  timeoutMs: 30000,
+}),
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `host` | required | The server, e.g. `smtp.gmail.com`. |
+| `tls` | `starttls` | `starttls`: plain, then STARTTLS before anything else (a server that does not offer it never gets the password: `unavailable`). `implicit`: TLS from the first byte. |
+| `port` | `587` (`starttls`), `465` (`implicit`) | |
+| `user`, `password` | `SMTP_USER`, `SMTP_PASSWORD`, read on every send | For Google an app password, or the Workspace SMTP relay's credentials. Missing: `unavailable` and a log line naming the variable. |
+| `connectionTimeoutMs` | `10000` | How long connecting, and then each reply, may take. Keep `mailing({ timeoutMs })` above the whole exchange (about five round trips plus the upload). |
+| `preferIpv4` | `false` | Connect over IPv4 only, where the IPv6 route is broken or blocked. |
+| `ca` | Node's list | Extra certificate authorities (PEM), added to Node's own. |
+| `clientName` | `localhost` | The EHLO name. |
+
+One connection per mail, `AUTH PLAIN` (else `LOGIN`), a non-ASCII address only where the server offers `SMTPUTF8`.
+The sent id is the `Message-ID` the module wrote (derived from the idempotency key, so a retried mail carries the
+same one). Replies are read by code only, and the log line carries the code, the enhanced code and the stage:
+
+| SMTP answers | Outcome |
+| --- | --- |
+| enhanced code `5.4.5` (Gmail: `550 5.4.5 Daily user sending limit exceeded`) | `quota_exceeded` |
+| 530, 534, 535, 538 (authentication) | `refused` |
+| 421 and every other 4xx | `unavailable` |
+| 5xx before the recipient (greeting, EHLO, STARTTLS, AUTH, `MAIL FROM`): the sender or the connection | `refused` |
+| 5xx at `RCPT TO`, `DATA` or the message | `rejected` |
+| connection refused, TLS failure, timeout, closed connection | `unavailable` |
+
+Both build the message with `buildMimeMessage` (exported from `"."`): quoted-printable text and HTML
+(`multipart/alternative`), attachments in `multipart/mixed`, RFC 2047 encoded subject and names, and the extra headers
+(the list-unsubscribe headers among them) as they are. Neither has an idempotency key of its own: send through
+`deliverOnce`, jobs or campaigns, whose ledger keeps a mail from going out twice.
 
 **Your own provider:**
 
@@ -713,6 +806,8 @@ tables.
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `RESEND_API_KEY` | with `resend()` and no `apiKey` | Resend API key. Missing at send time: `unavailable` and a log line naming the variable. |
+| `SMTP_USER` | with `smtp()` and no `user` | The SMTP login, read on every send. Missing: `unavailable` and a log line naming the variable. |
+| `SMTP_PASSWORD` | with `smtp()` and no `password` | The SMTP password (for Google an app password), read on every send. Missing: `unavailable` and a log line naming the variable. |
 | `SOFTURE_EMAIL_KEY_SECRET` | to key a recipient: list mail, the delivery ledger (`deliverOnce`, jobs, `runDeliveries`), campaigns, imports, unsubscribes | Keys every recipient (the recipient key above); at least 32 characters (`openssl rand -base64 32`), a shorter one counts as missing. The same value as `@softure-ai/privacy`'s. Missing: list mail answers `unavailable` with a log line naming the variable, `softure-mail campaign` stops before opening the database, and any other keying throws a `SoftureConfigError`. **Never change it**: every stored key derives from it and nothing stores the addresses to derive them again, so a new value forgets every opt-out and every delivery. |
 | `MAILING_UNSUBSCRIBE_SECRET` | to send list mail | Signs and verifies unsubscribe links; at least 32 characters (`openssl rand -base64 32`), a shorter one counts as missing. Missing at send time: list mail answers `unavailable` with a log line naming the variable; transactional mail is unaffected. |
 | `MAILING_UNSUBSCRIBE_SECRET_PREVIOUS` | during a rotation | The secret before the current one: verifies links in mail already sent, never signs. |
@@ -835,7 +930,7 @@ personal data. So the module neither exports nor deletes per user (`privacy: { e
 - Attachments are sent as regular files: no inline images (`cid:`), no content scanning. Campaigns
   (`softure-mail campaign`) carry none.
 - `sendMail` does not retry: the caller retries `unavailable` with the same `idempotencyKey` (Resend
-  keeps keys for 24 hours), uses `deliverOnce`, which keeps the state between runs, or enqueues it with
+  keeps keys for 24 hours; `gmail()` and `smtp()` have no key, so a retry after an unknown outcome may send twice), uses `deliverOnce`, which keeps the state between runs, or enqueues it with
   `enqueueDelivery`, which retries it from a job.
 - Exactly-once ends where the provider's idempotency window ends: a sender that dies after the
   provider accepted a mail and before the outcome was written leaves an `uncertain` claim once
