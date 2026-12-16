@@ -45,6 +45,6 @@ No version bump here: the coordinator releases mailing in the next combined rele
 
 - `gmail()` in `@softure-ai/mailing`: Gmail API upload with connections-shaped token callbacks, one refresh on 401.
 - `@softure-ai/mailing/smtp`: `smtp()` on `node:net` / `node:tls`, STARTTLS before AUTH, reply mapping, env credentials.
-- `buildMimeMessage()` shared by both; `Message-ID` derived from the idempotency key.
+- `buildMimeMessage()` shared by both; `Message-ID` and `X-Entity-Ref-ID` (kept by Gmail) derived from the idempotency key.
 - `checkSenderDns({ spfInclude })`, `GOOGLE_WORKSPACE_DNS`, `softure-mail dns --google-workspace` / `--spf-include`.
 - README provider table and sections, env vars in the manifest, CHANGELOG `## Unreleased`.

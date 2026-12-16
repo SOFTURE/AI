@@ -18,7 +18,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   authentication codes `refused`, 4xx `unavailable`, 5xx before the recipient `refused`, after it `rejected`. Also
   `readSmtpOutcome`, `parseReply`, `dotStuff`, `SMTP_USER_ENV`, `SMTP_PASSWORD_ENV`, `DEFAULT_SMTP_TIMEOUT_MS`.
 - `buildMimeMessage(message, { now? })` (with `encodeQuotedPrintable`, `encodeText`, `formatDate`, `parseMailbox`):
-  the RFC 5322 / MIME form both adapters send; the `Message-ID` derives from the idempotency key.
+  the RFC 5322 / MIME form both adapters send; the `Message-ID` and an `X-Entity-Ref-ID` header (`getEntityRefId`,
+  `ENTITY_REF_HEADER`) derive from the idempotency key. Gmail replaces `Message-ID`; `X-Entity-Ref-ID` survives it.
 - `checkSenderDns(domain, { spfInclude })` fails an SPF record without `include:<host>` as `missing-include`;
   `GOOGLE_WORKSPACE_DNS` (selector `google`, include `_spf.google.com`) and `softure-mail dns --google-workspace` /
   `--spf-include <host>`.

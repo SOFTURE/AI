@@ -24,5 +24,8 @@ Reviewed the diff of a9d61d1 against plan.md and issue #1796.
   16 Gmail against a faked fetch, 5 DNS and 2 CLI cases. No external calls. Gates: typecheck, lint, build green.
 - Fixed in review: test strings held Polish words, which the language gate refuses; replaced with German and
   Danish samples.
+- Follow-up in review: the Gmail API replaces `Message-ID` on send (reported by the outbound change, #1795), so a mail
+  with an idempotency key also carries `X-Entity-Ref-ID` (`getEntityRefId(key)`), which Gmail keeps; tested in
+  `mime.test.ts` and `gmail.test.ts`, documented in the README.
 
 Verdict: approved.

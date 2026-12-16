@@ -117,7 +117,17 @@ export type {
 } from "./contract.js";
 export { getMailingErrorMessage, mailingMessages, type MailingMessages } from "./messages/index.js";
 export { DEFAULT_STALE_CLAIM_MS, DEFAULT_TIMEOUT_MS, DEFAULT_UNCERTAIN_CLAIM_MS, type MailingOptions, type MailingOptionsInput } from "./options.js";
-export { buildMimeMessage, encodeQuotedPrintable, encodeText, formatDate, parseMailbox, type BuildMimeOptions, type MimeMessage } from "./mime.js";
+export {
+  buildMimeMessage,
+  encodeQuotedPrintable,
+  ENTITY_REF_HEADER,
+  getEntityRefId,
+  encodeText,
+  formatDate,
+  parseMailbox,
+  type BuildMimeOptions,
+  type MimeMessage,
+} from "./mime.js";
 export {
   gmail,
   GMAIL_DAILY_LIMIT_RETRY_SECONDS,

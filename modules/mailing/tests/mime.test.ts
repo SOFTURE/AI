@@ -1,5 +1,5 @@
 // The MIME form `smtp()` and `gmail()` send: structure, encodings, line lengths and the derived Message-ID.
-import { buildMimeMessage, encodeQuotedPrintable, encodeText, type ProviderMessage } from "@softure-ai/mailing";
+import { buildMimeMessage, encodeQuotedPrintable, encodeText, getEntityRefId, type ProviderMessage } from "@softure-ai/mailing";
 import { describe, expect, it } from "vitest";
 
 const NOW = new Date("2026-12-16T12:00:00Z");
@@ -101,6 +101,20 @@ describe("buildMimeMessage", () => {
     expect(first.messageId).toBe(second.messageId);
     expect(other.messageId).not.toBe(first.messageId);
     expect(build().messageId).not.toBe(build().messageId);
+  });
+
+  it("names a mail with a key by X-Entity-Ref-ID, the Message-ID's local part, and not one without", () => {
+    const { raw, messageId, entityRefId } = build({ idempotencyKey: "campaign-1:ada" });
+    expect(entityRefId).toBe(getEntityRefId("campaign-1:ada"));
+    expect(entityRefId).toMatch(/^[0-9a-f]{32}$/);
+    expect(messageId.startsWith(`${entityRefId ?? ""}@`)).toBe(true);
+    expect(readHeaders(raw).get("x-entity-ref-id")).toBe(entityRefId);
+    const keyless = build();
+    expect(keyless.entityRefId).toBeNull();
+    expect(readHeaders(keyless.raw).has("x-entity-ref-id")).toBe(false);
+    const own = build({ idempotencyKey: "k", headers: { "X-Entity-Ref-ID": "own-ref" } });
+    expect(own.entityRefId).toBe("own-ref");
+    expect(own.raw.match(/^X-Entity-Ref-ID:/gim)).toHaveLength(1);
   });
 
   it("passes extra headers through and lets them replace Message-ID and Date", () => {

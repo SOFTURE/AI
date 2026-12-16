@@ -1,5 +1,5 @@
 // The Gmail API adapter: the upload it sends, the token callbacks, and how it reads each answer.
-import { gmail, type GmailOptions, type GmailTokenResult, type ProviderMessage } from "@softure-ai/mailing";
+import { getEntityRefId, gmail, type GmailOptions, type GmailTokenResult, type ProviderMessage } from "@softure-ai/mailing";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const MESSAGE: ProviderMessage = {
@@ -73,6 +73,8 @@ describe("gmail()", () => {
     expect(raw).toContain("Reply-To: support@example.com\r\n");
     expect(raw).toContain("List-Unsubscribe: <https://example.com/u>\r\n");
     expect(raw).toContain('filename="report.csv"');
+    // Gmail replaces Message-ID; this header survives, so a lost send can be found by it.
+    expect(raw).toContain(`X-Entity-Ref-ID: ${getEntityRefId("summary:42")}\r\n`);
   });
 
   it("sends as another mailbox when userId is set", async () => {

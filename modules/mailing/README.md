@@ -626,7 +626,9 @@ mailing({
 
 Options: `getAccessToken` (required), `replaceRejectedToken` (a 401 gets one refresh and one retry; without it a 401
 is refused), `userId` (default `me`), `endpoint`, `fetch`. Gmail sets `From` to the account or one of its verified
-send-as aliases, so `from` must be one of them. Answers:
+send-as aliases, so `from` must be one of them. It also replaces the `Message-ID`: keep the id `gmail()` answers
+(Gmail's message id). A mail with an idempotency key carries `X-Entity-Ref-ID: <getEntityRefId(key)>`, which Gmail
+keeps, so a send whose outcome was lost is found in the sent folder by that header. Answers:
 
 | Gmail answers | Outcome |
 | --- | --- |

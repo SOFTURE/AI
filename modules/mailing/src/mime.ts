@@ -1,7 +1,8 @@
 // The RFC 5322 / MIME form of a provider message, for providers that take a whole message (`smtp()`, `gmail()`).
 // Every line ends in CRLF and stays ASCII except an address with a non-ASCII local part: bodies are quoted-printable,
-// attachments base64, and non-ASCII header text RFC 2047 encoded words. A `Message-ID` derived from the idempotency
-// key makes a retried mail recognisable; the delivery ledger is what keeps it from going out twice.
+// attachments base64, and non-ASCII header text RFC 2047 encoded words. A `Message-ID` and an `X-Entity-Ref-ID` derived
+// from the idempotency key make a retried mail recognisable (the second survives Gmail, which replaces the first); the
+// delivery ledger is what keeps it from going out twice.
 import { createHash, randomBytes } from "node:crypto";
 import type { MailAttachment, ProviderMessage } from "./contract.js";
 
@@ -12,6 +13,20 @@ export interface MimeMessage {
   readonly messageId: string;
   /** The sender's address, for SMTP's `MAIL FROM`. */
   readonly envelopeFrom: string;
+  /** The `X-Entity-Ref-ID` header's value (`getEntityRefId(idempotencyKey)`), `null` for a mail without a key. */
+  readonly entityRefId: string | null;
+}
+
+/** The header that names a mail by its idempotency key and survives providers that replace `Message-ID` (Gmail). */
+export const ENTITY_REF_HEADER = "X-Entity-Ref-ID";
+
+/**
+ * The value `buildMimeMessage` writes to `X-Entity-Ref-ID` for an idempotency key: the first 32 hex characters of its
+ * SHA-256, the same as the local part of the derived `Message-ID`. The Gmail API replaces `Message-ID` on send, so a
+ * sender that lost the outcome finds the mail in the sent folder by this header (`rfc822msgid:` does not find it).
+ */
+export function getEntityRefId(idempotencyKey: string): string {
+  return createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
 }
 
 export interface BuildMimeOptions {
@@ -35,6 +50,8 @@ export function buildMimeMessage(message: ProviderMessage, options: BuildMimeOpt
   const ownHeaders = findHeader(message.headers, "message-id");
   const messageId = ownHeaders === null ? createMessageId(message.idempotencyKey, domain) : stripAngles(ownHeaders);
   const date = findHeader(message.headers, "date") ?? formatDate(options.now ?? new Date());
+  const ownEntityRef = findHeader(message.headers, ENTITY_REF_HEADER.toLowerCase());
+  const entityRefId = ownEntityRef ?? (message.idempotencyKey === null ? null : getEntityRefId(message.idempotencyKey));
 
   const headers: string[] = [
     formatHeader("From", formatMailbox(from)),
@@ -43,13 +60,14 @@ export function buildMimeMessage(message: ProviderMessage, options: BuildMimeOpt
     formatHeader("Subject", encodeText(message.subject)),
     formatHeader("Date", date),
     formatHeader("Message-ID", `<${messageId}>`),
+    ...(entityRefId === null || ownEntityRef !== null ? [] : [formatHeader(ENTITY_REF_HEADER, entityRefId)]),
     "MIME-Version: 1.0",
     ...Object.entries(message.headers)
       .filter(([name]) => !["message-id", "date"].includes(name.toLowerCase()))
       .map(([name, value]) => formatHeader(name, PRINTABLE_ASCII.test(value) ? value : encodeText(value))),
   ];
   const body = buildBody(message);
-  return { raw: [...headers, ...body].join(CRLF) + CRLF, messageId, envelopeFrom: from.address };
+  return { raw: [...headers, ...body].join(CRLF) + CRLF, messageId, envelopeFrom: from.address, entityRefId };
 }
 
 interface Mailbox {
@@ -84,7 +102,7 @@ function stripAngles(value: string): string {
 
 /** Hex of the key's SHA-256 when there is a key (the same key, the same id), else random bytes. */
 function createMessageId(idempotencyKey: string | null, domain: string): string {
-  const local = idempotencyKey === null ? randomBytes(16).toString("hex") : createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 32);
+  const local = idempotencyKey === null ? randomBytes(16).toString("hex") : getEntityRefId(idempotencyKey);
   return `${local}@${domain}`;
 }
 

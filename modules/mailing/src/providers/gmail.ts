@@ -3,6 +3,8 @@
 // from the app, usually a `@softure-ai/connections` OAuth connection; the callbacks are shaped like its
 // `getAccessToken` and `replaceRejectedToken` results, so mailing takes no dependency on connections. Only the
 // error's `reason` and a retry time in its message are read: the rest of the message can echo the address.
+// Gmail replaces the `Message-ID` it is given, so the id to keep is the one it answers; a mail with an idempotency key
+// also carries `X-Entity-Ref-ID` (`getEntityRefId(key)`), which Gmail keeps, to find a send whose outcome was lost.
 import type { MailProvider, ProviderOutcome } from "../contract.js";
 import { buildMimeMessage } from "../mime.js";
 import { readRetryAfter } from "./resend.js";
