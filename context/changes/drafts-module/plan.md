@@ -32,10 +32,10 @@ New package `modules/drafts` (`@softure-ai/drafts` 0.1.0, schema `drafts`, depen
 - Unit and UI tests above pass; typecheck, lint (language gate included), the package build and the PR's CI are green.
 
 ## Progress
-- [ ] 1 Skeleton, migration, options
-- [ ] 2 Server and jobs
-- [ ] 3 UI and Next
-- [ ] 4 Docs
+- [x] 1 Skeleton, migration, options (748aa88): `modules/drafts` from the template, `0001_create_drafts.sql`, options schema; module.test.ts 5 tests (defaults, refusals, manifest = module.json, needs jobs, migrate + health)
+- [x] 2 Server and jobs (748aa88): drafts.test.ts 15 (generation plain and structured, model failure writes nothing, supersede + DB invariant, edit/revise versions, custom revision prompt, conflicts, not_pending, lists and counts), jobs.test.ts 9 (approve -> send -> sent / failed, retry then sent, last attempt fails, scheduled send, rolled-back approve sends nothing, working-day reminder across a weekend + holiday + DST, hook throw keeps the reminder), working-days.test.ts 8 (weekend, holiday, autumn and spring DST, bounds)
+- [x] 3 UI and Next (c9d6385): ui.test.tsx 7 (approve with send time, revise with a refusal shown and the text kept, edit and reject, decided view, inbox, counts hook), next.test.tsx 6 (pages, actions with the guard's actor id and revalidation, conflicts and refusals, counts route 200/403/404), architecture guard; `npm run build -w modules/drafts` keeps `"use client"` / `"use server"`
+- [x] 4 Docs (ed1f41b, c9d6385): README twelve sections, CHANGELOG 0.1.0, root README layout, release plan count 39; `npx vitest run modules/drafts tests/repo`: 1416 passed
 
 ## Decisions (auto)
 - The prompt builder returns `{ system?, prompt }` (what `@softure-ai/llm` takes) instead of chat messages.
