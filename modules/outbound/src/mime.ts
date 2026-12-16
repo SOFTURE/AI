@@ -13,15 +13,27 @@ export interface ParsedMailbox {
   readonly address: string;
 }
 
-const NAMED = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>\s*$/;
-const BARE = /^\s*<?([^<>\s]+@[^<>\s]+)>?\s*$/;
+/** `local@domain` with no space or angle bracket and one `@` that is neither first nor last. */
+function isAddressLike(text: string): boolean {
+  const at = text.indexOf("@");
+  return at > 0 && at === text.lastIndexOf("@") && at < text.length - 1 && !/[\s<>"]/.test(text);
+}
 
-/** `Name <a@b>`, `"Name" <a@b>`, `<a@b>` or `a@b`; `null` when it is none of these. */
+/**
+ * `Name <a@b>`, `"Name" <a@b>`, `<a@b>` or `a@b`; `null` when it is none of these. Read by index, not by a regular
+ * expression, because the value can come from a received message.
+ */
 export function parseMailbox(value: string): ParsedMailbox | null {
-  const named = NAMED.exec(value);
-  if (named) return { name: named[1]?.trim() || null, address: named[2] ?? "" };
-  const bare = BARE.exec(value);
-  return bare ? { name: null, address: bare[1] ?? "" } : null;
+  const trimmed = value.trim();
+  if (!trimmed.endsWith(">")) return isAddressLike(trimmed) ? { name: null, address: trimmed } : null;
+  const open = trimmed.lastIndexOf("<");
+  if (open === -1) return null;
+  const address = trimmed.slice(open + 1, -1);
+  if (!isAddressLike(address)) return null;
+  const rawName = trimmed.slice(0, open).trim();
+  const name = rawName.startsWith('"') && rawName.endsWith('"') && rawName.length >= 2 ? rawName.slice(1, -1).trim() : rawName;
+  if (name.includes("<") || name.includes(">") || name.includes('"')) return null;
+  return { name: name === "" ? null : name, address };
 }
 
 function isAscii(text: string): boolean {

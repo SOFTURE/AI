@@ -41,6 +41,8 @@ describe("classifyReply", () => {
   it("reads a delivery report or a mailer daemon as a bounce", () => {
     expect(classifyReply(createMessage({ fromAddress: "mailer-daemon@googlemail.com" }), "", DEFAULT_OPT_OUT_PATTERNS)).toBe("bounce");
     expect(classifyReply(createMessage({ contentType: 'multipart/report; report-type="delivery-status"; boundary="x"' }), "", DEFAULT_OPT_OUT_PATTERNS)).toBe("bounce");
+    expect(classifyReply(createMessage({ contentType: "Multipart/Report; boundary=x;\r\n Report-Type = delivery-status" }), "", DEFAULT_OPT_OUT_PATTERNS)).toBe("bounce");
+    expect(classifyReply(createMessage({ contentType: "multipart/report; report-type=disposition-notification" }), "", DEFAULT_OPT_OUT_PATTERNS)).toBe("reply");
   });
 
   it("reads automatic replies by their headers and subject", () => {

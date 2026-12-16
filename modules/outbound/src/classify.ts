@@ -5,7 +5,6 @@ import type { InboundMessage, ReplyKind } from "./contract.js";
 
 const SIGNATURE_SEPARATOR = /^-- ?$/;
 const BOUNCE_SENDERS = /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@/i;
-const DELIVERY_REPORT = /multipart\/report[^]*report-type\s*=\s*"?delivery-status/i;
 const AUTO_SUBJECT = /^\s*(auto(matic)?[ -]?(reply|response)|out of (the )?office|autoreply)\b/i;
 const AUTO_PRECEDENCE = /^\s*(auto[_-]reply|bulk|junk|list)\s*$/i;
 
@@ -25,7 +24,13 @@ function getHeader(message: InboundMessage, name: string): readonly string[] {
 
 /** A delivery failure report: sent by a mailer daemon, or a `multipart/report` of delivery status. */
 export function isBounce(message: InboundMessage): boolean {
-  return (message.fromAddress !== null && BOUNCE_SENDERS.test(message.fromAddress)) || DELIVERY_REPORT.test(message.contentType);
+  return (message.fromAddress !== null && BOUNCE_SENDERS.test(message.fromAddress)) || isDeliveryReport(message.contentType);
+}
+
+/** `multipart/report; report-type=delivery-status`, read without a regular expression (the header is the sender's). */
+function isDeliveryReport(contentType: string): boolean {
+  const compact = contentType.toLowerCase().split(/\s/).join("").replaceAll('"', "");
+  return compact.startsWith("multipart/report;") && compact.includes(";report-type=delivery-status");
 }
 
 /** An automatic answer: `Auto-Submitted` other than `no`, an autoreply header, an automatic `Precedence`, or its subject. */

@@ -28,6 +28,15 @@ describe("parseMailbox", () => {
   it("refuses text without an address", () => {
     expect(parseMailbox("Ann Smith")).toBeNull();
     expect(parseMailbox("")).toBeNull();
+    expect(parseMailbox("Ann <not an address>")).toBeNull();
+    expect(parseMailbox("a@b@c")).toBeNull();
+  });
+
+  it("reads hostile input in linear time", () => {
+    const started = performance.now();
+    expect(parseMailbox(`<${"!@".repeat(50_000)}`)).toBeNull();
+    expect(parseMailbox(`${" ".repeat(50_000)}x`)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(500);
   });
 });
 

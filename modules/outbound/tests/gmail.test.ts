@@ -180,6 +180,17 @@ describe("gmailMailbox", () => {
     expect(htmlToText("<div>Hello&nbsp;Bob</div><p>Line<br>two &amp; more</p><style>p{}</style>")).toBe("Hello Bob\nLine\ntwo & more");
   });
 
+  it("drops script content, an unclosed tag and decodes entities once", () => {
+    expect(htmlToText('<SCRIPT type="x">alert(1)</SCRIPT>Hi <b class="a">there</b><br/>&amp;lt; <unclosed')).toBe("Hi there\n&lt;");
+  });
+
+  it("reads hostile HTML in linear time", () => {
+    const started = performance.now();
+    expect(htmlToText("<style".repeat(50_000))).toBe("");
+    expect(htmlToText("<style>".repeat(50_000))).toBe("");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("maps connection codes that can heal to unavailable", () => {
     expect(toMailboxFailure({ ok: false, error: "connections.refresh_failed", httpStatus: 500 } as never)).toEqual({ ok: false, error: "outbound.unavailable" });
     expect(toMailboxFailure({ ok: false, error: "connections.reconnect_required" })).toEqual({ ok: false, error: "outbound.mailbox_refused" });

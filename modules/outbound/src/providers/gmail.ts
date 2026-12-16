@@ -124,18 +124,47 @@ function findPart(part: WirePart, mimeType: string): WirePart | null {
   return null;
 }
 
-/** HTML as plain text: block ends as new lines, tags removed, the common entities decoded. */
+const SKIPPED_ELEMENTS = new Set(["script", "style"]);
+const LINE_BREAKS = new Set(["br", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3", "/h4", "/h5", "/h6"]);
+const ENTITIES: Record<string, string> = { "&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&amp;": "&" };
+
+/** `p` for `<p class="x">`, `/p` for `</p>`, `br` for `<br/>`. */
+function getTagName(tag: string): string {
+  const name = tag.trimStart().toLowerCase();
+  let end = name.startsWith("/") ? 1 : 0;
+  while (end < name.length && /[a-z0-9]/.test(name.charAt(end))) end += 1;
+  return name.slice(0, end);
+}
+
+/**
+ * HTML as plain text: block ends as new lines, tags and script or style content removed, the common entities decoded
+ * in one pass. A linear scan instead of regular expressions, because the HTML comes from a received message. The
+ * result is plain text for reading and classification, never rendered as HTML.
+ */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
+  const lower = html.toLowerCase();
+  let text = "";
+  let position = 0;
+  while (position < html.length) {
+    const open = html.indexOf("<", position);
+    if (open === -1) {
+      text += html.slice(position);
+      break;
+    }
+    text += html.slice(position, open);
+    const close = html.indexOf(">", open + 1);
+    if (close === -1) break;
+    const name = getTagName(html.slice(open + 1, close));
+    position = close + 1;
+    if (LINE_BREAKS.has(name)) text += "\n";
+    if (SKIPPED_ELEMENTS.has(name)) {
+      const end = lower.indexOf(`</${name}`, position);
+      const endClose = end === -1 ? -1 : html.indexOf(">", end);
+      position = endClose === -1 ? html.length : endClose + 1;
+    }
+  }
+  return text
+    .replace(/&(?:nbsp|lt|gt|quot|#39|amp);/g, (entity) => ENTITIES[entity] ?? entity)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
