@@ -101,6 +101,14 @@ describe("classifyPage", () => {
   it("reads markers in the visible text only", () => {
     expect(getVisibleText("<style>.captcha{}</style><!-- unusual traffic --><p>Caf&eacute; &amp; bar&nbsp;&#65;&#99999999;</p>")).toBe("caf&eacute; & bar a");
     expect(classifyPage(page({ html: '<div data-x="unusual traffic"></div><p>fine</p>' }), a)).toEqual({ kind: "page" });
+    expect(getVisibleText("<SCRIPT type=x>captcha</Script ><scripts>kept</scripts><svg><text>icon</text></svg><!-- open")).toBe("kept");
+  });
+
+  it("reads a hostile page in linear time", () => {
+    const started = performance.now();
+    getVisibleText("<!--".repeat(50_000));
+    getVisibleText("<script".repeat(50_000));
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
 
@@ -135,6 +143,15 @@ describe("robots.txt", () => {
     expect(isPathAllowed(parseRobots(robots, "otherbot"), "/anything")).toBe(false);
     expect(isPathAllowed(parseRobots("User-agent: *\nAllow: /a\nDisallow: /a", "x"), "/a")).toBe(true);
     expect(isPathAllowed(parseRobots("", "x"), "/a")).toBe(true);
+    expect(isPathAllowed(parseRobots("User-agent: *\nDisallow: /a*b*c$ # comment", "x"), "/a-x-b-y-c")).toBe(false);
+    expect(isPathAllowed(parseRobots("User-agent: *\nDisallow: /a*b*c$", "x"), "/a-x-b-y-cd")).toBe(true);
+  });
+
+  it("reads a hostile robots.txt in linear time", () => {
+    const started = performance.now();
+    const robots = parseRobots(`User-agent: *\n${"#".repeat(100_000)}\nDisallow: /${"*a".repeat(200)}$`, "x");
+    expect(isPathAllowed(robots, `/${"a".repeat(2000)}b`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("names the crawler by the token of its user agent", () => {

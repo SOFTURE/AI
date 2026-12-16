@@ -27,7 +27,8 @@ export function parseRobots(robotsTxt: string, productToken: string): RobotsRule
   let current: { agents: string[]; rules: RobotsRule[] } | null = null;
   let isReadingAgents = false;
   for (const rawLine of robotsTxt.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    const comment = rawLine.indexOf("#");
+    const line = (comment === -1 ? rawLine : rawLine.slice(0, comment)).trim();
     const separator = line.indexOf(":");
     if (separator <= 0) continue;
     const field = line.slice(0, separator).trim().toLowerCase();
@@ -61,12 +62,35 @@ export function isPathAllowed(robots: RobotsRules, path: string): boolean {
   return best === null || best.isAllow;
 }
 
+/**
+ * Whether `path` starts with `pattern`, where `*` matches any run of characters and a final `$` anchors the end. A
+ * wildcard match by two pointers, never a regular expression built from the site's own text.
+ */
 function matchesPattern(pattern: string, path: string): boolean {
   const isAnchored = pattern.endsWith("$");
   const body = isAnchored ? pattern.slice(0, -1) : pattern;
-  const source = body
-    .split("*")
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-    .join(".*");
-  return new RegExp(`^${source}${isAnchored ? "$" : ""}`).test(path);
+  let p = 0;
+  let s = 0;
+  let star = -1;
+  let starMatch = 0;
+  while (s < path.length) {
+    if (p < body.length && body[p] !== "*" && body[p] === path[s]) {
+      p += 1;
+      s += 1;
+    } else if (p < body.length && body[p] === "*") {
+      star = p;
+      starMatch = s;
+      p += 1;
+    } else if (p === body.length && !isAnchored) {
+      return true;
+    } else if (star !== -1) {
+      p = star + 1;
+      starMatch += 1;
+      s = starMatch;
+    } else {
+      return false;
+    }
+  }
+  while (p < body.length && body[p] === "*") p += 1;
+  return p === body.length;
 }
