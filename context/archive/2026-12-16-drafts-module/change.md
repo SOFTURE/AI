@@ -38,7 +38,7 @@ scheduled send, working-day reminders, and an inbox UI with a counts hook for a 
 
 - New package `@softure-ai/drafts` 0.1.0 (`modules/drafts`): drafts with versions, generate and revise through
   `@softure-ai/llm`, supersede, approve -> `drafts.send` -> `onApproved` -> sent / failed, scheduled send, working-day
-  reminders, inbox and draft pages with server actions, counts route and `useDraftCounts`; 50 package tests.
+  reminders, inbox and draft pages with server actions, counts route and `useDraftCounts`; 55 package tests.
 
 ## Notes
 
