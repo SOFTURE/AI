@@ -31,8 +31,11 @@ export const entityResolution = defineModule({
 });
 
 export {
+  INITIAL_ADMIN_ACTION_STATE,
   MATCH_ACTIONS,
   MATCH_METHODS,
+  type AdminActionErrorCode,
+  type AdminActionState,
   type Entity,
   type EntityCard,
   type EntityJudge,

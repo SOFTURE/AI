@@ -8,6 +8,7 @@ export const en = {
     "entity-resolution.invalid_key": "This key cannot be read. Check its type and value.",
     "auth.forbidden": "You do not have access to this action.",
     "core.unexpected": "Something went wrong. Try again.",
+    "core.database_failed": "The database did not answer. Try again.",
   },
   admin: {
     heading: "Entities",

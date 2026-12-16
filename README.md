@@ -43,6 +43,7 @@ modules/             feature modules (each one works on its own on top of the fo
   metering/          spend ledger of paid provider calls in any unit, budgets per day or month, reservations under a lock
   alerts/            operator alerts: deduplication by key, recovery messages, mail and webhooks, quiet hours, jobs adapters
   backup/            encrypted off-site copies of the nightly deploy backup (age, any S3), status, restore and verify
+  entity-resolution/ observations to entities: normalised hard keys, rule score, AI judge, reversible merges, review queue
 tools/
   marketing-kit/     materials generator: video, screenshots, OG images from JSON and a brand
   deploy/            one-VPS deploy CLI: .env.prod from secrets, release notes, verify from deploy.json

@@ -132,3 +132,11 @@ export interface RunReport {
   readonly rejected: number;
   readonly judgeCalls: number;
 }
+
+/** Error codes an admin action answers: the module's, a missing role, or an unexpected failure. */
+export type AdminActionErrorCode = EntityResolutionErrorCode | "auth.forbidden" | "core.unexpected" | "core.database_failed";
+
+/** What an admin action (accept, reject, undo) returns to its form. */
+export type AdminActionState = { readonly status: "idle" } | { readonly status: "done" } | { readonly status: "error"; readonly error: AdminActionErrorCode };
+
+export const INITIAL_ADMIN_ACTION_STATE: AdminActionState = { status: "idle" };
