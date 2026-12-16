@@ -43,6 +43,7 @@ modules/             feature modules (each one works on its own on top of the fo
   crawler/           paced crawling per source on jobs: block detection that pauses one source, gzipped snapshots in files, re-parse
   metering/          spend ledger of paid provider calls in any unit, budgets per day or month, reservations under a lock
   alerts/            operator alerts: deduplication by key, recovery messages, mail and webhooks, quiet hours, jobs adapters
+  drafts/            approval inbox for AI-written messages: versions, revise through the model, supersede, send job, working-day reminders
   backup/            encrypted off-site copies of the nightly deploy backup (age, any S3), status, restore and verify
 tools/
   marketing-kit/     materials generator: video, screenshots, OG images from JSON and a brand
