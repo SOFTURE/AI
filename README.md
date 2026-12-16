@@ -42,6 +42,7 @@ modules/             feature modules (each one works on its own on top of the fo
   files/             stored files: content hash, quota, expiry, local disk or S3, signed public links with ranges
   metering/          spend ledger of paid provider calls in any unit, budgets per day or month, reservations under a lock
   alerts/            operator alerts: deduplication by key, recovery messages, mail and webhooks, quiet hours, jobs adapters
+  drafts/            approval inbox for AI-written messages: versions, revise through the model, supersede, send job, working-day reminders
   backup/            encrypted off-site copies of the nightly deploy backup (age, any S3), status, restore and verify
   entity-resolution/ observations to entities: normalised hard keys, rule score, AI judge, reversible merges, review queue
 tools/
