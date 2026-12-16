@@ -1,69 +1,189 @@
-# @softure-ai/template-module
-
-Template for a SOFTURE AI package. It follows the layout of
-[docs/02-module-standard.md §2](../../docs/02-module-standard.md) and keeps the twelve README
-sections of §11, so agents find the same things in the same places in every module.
-
-**To start a package:** copy this folder to `modules/<name>/` (or `foundation/<name>/`), then
-rename `template-module` everywhere (package name, `module.json` id, error codes), set
-`repository.directory` to the new folder, remove `"private": true`, and run `npm install` at the
-repository root. The root tests check the result
-(`tests/repo/packages.test.ts`). Add `"./styles.css"` to `exports` once the package has styles.
+# @softure-ai/drafts
 
 ## 1. What it provides
 
-One sentence: the capability this module gives an app.
+An approval inbox for AI-written messages: the app's AI drafts a reply, a follow-up or a post, a person reads it,
+edits it or asks the AI for a change, and only an approved draft goes out, through the app's own channel.
+
+- **Drafts** per kind (`reply`, `follow-up`, app-defined) and subject (the app's entity id, e.g. a mail thread), with
+  the context the AI saw, a title and a body, and a status: `pending`, `approved`, `rejected`, `superseded`, `sent`,
+  `failed`.
+- **Versions**: the first AI answer (`generated`), an AI answer to a reviewer's feedback (`revised`) and a person's own
+  change (`edited`), each with who asked, the feedback and the model.
+- **Supersede**: a new draft for the same subject and kind replaces the pending one, so the inbox never shows two
+  answers to one thread (a partial unique index holds it in the database).
+- **Approve -> send**: approving enqueues the `drafts.send` job (at once or at a chosen time); the job calls the app's
+  `onApproved`, whose answer marks the draft `sent` (with the app's id of what went out) or `failed` (with its code).
+- **Reminders** on a working-day calendar per time zone: "remind me in 3 working days" skips the weekend and holidays
+  and keeps the local time across DST changes; the `drafts.remind` schedule hands due reminders to `onReminderDue`.
+- **UI**: the inbox with a counter per kind, the draft view (context, edit, ask for a change, approve with an optional
+  send time, reject, history), and `useDraftCounts` for a nav badge.
 
 ## 2. Installation
 
 ```bash
-npm install @softure-ai/template-module
+npm install @softure-ai/drafts @softure-ai/jobs @softure-ai/llm ai zod
 ```
+
+`@softure-ai/llm` (with the AI SDK `ai` and a provider) is the app's model client; `@softure-ai/ui`, `react` and
+`next` are optional peers for the pages and components.
 
 ## 3. Configuration
 
-The full configuration type and an example `softure.config.ts` entry.
+```ts
+// softure.config.ts
+import { drafts, retrySend } from "@softure-ai/drafts";
+import { draftsJobQueues, draftsJobSchedules } from "@softure-ai/drafts/jobs";
+import { jobs } from "@softure-ai/jobs";
+import { authorizeRole, requireRole } from "@softure-ai/auth/next";
+import { err, ok } from "@softure-ai/core";
+import { z } from "zod";
+import { llm } from "@/lib/llm"; // createLlm(...) of @softure-ai/llm
+
+export default defineSoftureConfig({
+  // ...
+  modules: [
+    jobs({ queues: { ...draftsJobQueues }, schedules: { ...draftsJobSchedules } }),
+    drafts({
+      llm,
+      kinds: {
+        reply: {
+          buildPrompt: ({ context }) => ({ system: "You answer customer mail politely.", prompt: `Answer:\n${String(context.message)}` }),
+        },
+        outreach: {
+          buildPrompt: ({ context }) => ({ prompt: `Write a first message to ${String(context.company)}.` }),
+          output: {
+            schema: z.object({ subject: z.string(), text: z.string() }),
+            toDraft: (output: { subject: string; text: string }) => ({ title: output.subject, body: output.text }),
+          },
+        },
+      },
+      onApproved: async (draft, ctx) => {
+        const sent = await sendMail(ctx, draft); // the app's channel
+        if (sent.ok) return ok({ externalId: sent.value.messageId });
+        return sent.error === "mail.unavailable" ? retrySend(sent.error) : err(sent.error);
+      },
+      onReminderDue: async (draft, ctx) => notifyOwner(ctx, draft),
+      workingDays: { timeZone: "Europe/Warsaw", holidays: ["2026-11-11", "2026-12-24"] },
+      panelRole: "admin",
+      panelGuard: { requireRole, authorizeRole },
+    }),
+  ],
+});
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `llm` | required | the app's `createLlm(...)` client (`generateText`, `generateStructured`) |
+| `kinds` | required | kind name (`^[a-z][a-z0-9_-]{0,39}$`) -> `{ buildPrompt, buildRevisionPrompt?, output?, maxOutputTokens? }` |
+| `onApproved` | required | `(draft, ctx) => Promise<ok({ externalId? }) \| err(code) \| retrySend(code)>` |
+| `onReminderDue` | none | `(draft, ctx) => Promise<void>`; without it due reminders are only cleared |
+| `workingDays` | Sat and Sun off, app time zone | `{ timeZone?, weekend?: number[] (0 = Sunday), holidays?: "YYYY-MM-DD"[] }` |
+| `panelRole` | `admin` | the role that may open the inbox, act on drafts and read the counts |
+| `panelGuard` | none | `{ requireRole, authorizeRole }` from `@softure-ai/auth/next`; without it the pages are not found and the actions and counts refuse |
+
+A kind's `buildPrompt({ kind, subjectId, context })` returns `{ system?, prompt }`. Without `output` the model answers
+plain text, the draft's body; with `output` it fills the schema and `toDraft` gives `{ title?, body }`.
+`buildRevisionPrompt({ ..., original, title, body, feedback })` writes the revision prompt; the default repeats the
+first prompt, then the current draft and the request (`buildDefaultRevisionPrompt` of `/server`).
+
+### Server functions (`@softure-ai/drafts/server`)
+
+Every function takes `{ db, clock, config }`; `db` may be the caller's transaction.
+
+| Function | What it does |
+| --- | --- |
+| `createDraft(ctx, { kind, subjectId, context, actorId? })` | asks the model and stores a pending draft, superseding the pending one; `llm.*` or `drafts.invalid_output` write nothing |
+| `addDraft(ctx, { kind, subjectId, context, title?, body, actorId? })` | stores a draft the app wrote itself, superseding the same way |
+| `requestRevision(ctx, id, { feedback, actorId, expectedVersion? })` | the model's next version from the current text and the feedback |
+| `editDraft(ctx, id, { title?, body, actorId, expectedVersion? })` | a person's change as the next version; an unchanged text stores nothing |
+| `approveDraft(ctx, id, { actorId, sendAt?, expectedVersion? })` | `approved` and the `drafts.send` job in one transaction, due at `sendAt` |
+| `rejectDraft(ctx, id, { actorId, expectedVersion? })` | `rejected`; it stays in the history |
+| `getDraft`, `listDrafts({ status?, kind?, subjectId?, limit? })`, `countPendingDrafts` | reads; `listDrafts` lists pending ones by default, newest first |
+| `setDraftReminder(ctx, id, { at } \| { workingDays })`, `clearDraftReminder` | one reminder per draft, any status |
+
+Writes answer `drafts.not_pending` for a decided or superseded draft and `drafts.conflict` when `expectedVersion` is
+not the current one (another reviewer or a revision got there first). `addWorkingDays(from, days, calendar)` and
+`isWorkingDay` (main entry) are the calendar on its own.
 
 ## 4. Mounting
 
-Route handlers, pages and middleware the app mounts, one line each.
+```ts
+// app/drafts/page.tsx
+export { DraftsPage as default } from "@softure-ai/drafts/next";
+// app/drafts/[id]/page.tsx
+export { DraftPage as default } from "@softure-ai/drafts/next";
+// app/api/softure/drafts/counts/route.ts
+export { draftCountsRoute as GET } from "@softure-ai/drafts/next";
+```
+
+The worker runs the jobs: `handlers: { ...appHandlers, ...draftsJobHandlers }` from `@softure-ai/drafts/jobs`. An app
+with its own page shell composes `listDrafts`, `countPendingDrafts`, `getDraft`, `toDraftsInboxCounters`,
+`toDraftsInboxRows`, `toDraftView`, `DraftsInbox`, `DraftView` and the four actions (`editDraftAction`,
+`reviseDraftAction`, `approveDraftAction`, `rejectDraftAction`). Routes move with `drafts({ routes: { inbox, counts } })`.
+
+A nav badge:
+
+```tsx
+"use client";
+import { useDraftCounts } from "@softure-ai/drafts/ui";
+
+export function DraftsBadge() {
+  const { counts } = useDraftCounts({ url: "/api/softure/drafts/counts" });
+  return counts === null || counts.total === 0 ? null : <span>{counts.total}</span>;
+}
+```
 
 ## 5. Migrations and tables
 
-The Postgres schema, its tables and the migrations in `migrations/`.
+Schema `drafts`, `migrations/0001_create_drafts.sql`:
+
+- `drafts.drafts`: one row per draft with its newest title and body, status, version, `send_at`, `remind_at`,
+  `error_code`, `external_id`, who decided and when, `superseded_by`; one pending row per `(kind, subject_id)`.
+- `drafts.versions`: every version, `(draft_id, version)` primary key, deleted with its draft.
 
 ## 6. Environment variables
 
-Each variable, whether it is required, and what it does.
+None.
 
 ## 7. Switches
 
-Runtime switches this module declares in `module.json`.
+None.
 
 ## 8. Appearance
 
-Slots (`classNames`) per component and the `--sft-*` tokens they use.
+`DraftsInbox` slots: `root`, `counters`, `counter`, `list`, `item`, `header`, `kind`, `title`, `excerpt`, `meta`, `open`,
+`empty`. `DraftView` slots: `root`, `section`, `heading`, `notes`, `note`, `context`, `contextLine`, `history`,
+`version`, `versionLine`, `versionBody`, `link`. Both take `unstyled`. Classes are `@softure-ai/ui`'s compiled `sft:`
+classes on the `--sft-*` tokens; the forms are ui's `ActionForm` and fields.
 
 ## 9. Copy
 
-Message keys in `src/messages/`, with one complete `en` dictionary (English is the only built-in language).
+`src/messages/en.ts`: `kinds` (labels per kind name, empty by default: an unnamed kind shows its name), `status`,
+`source`, `inbox.*`, `draft.*`, `errors` (per error code, `unknown` for the rest). Name your kinds:
+`drafts({ messages: { en: { kinds: { reply: "Replies", "follow-up": "Follow-ups" } } } })`.
 
 ## 10. Hooks
 
-Extension hooks the app may supply (`onRegistered`, `authorize`, ...).
+`onApproved` (sends an approved draft; required), `onReminderDue` (a due reminder), `panelGuard` (the role check of the
+pages, actions and counts route). The send hook runs in a job, outside any transaction; a throw retries like
+`retrySend`, and the last attempt marks the draft `failed` with `drafts.send_failed`. Only the kind and the error's
+class are logged, never a draft's text.
 
 ## 11. GDPR
 
-What the module exports and deletes for a user.
+The module does not know who a draft is about: the subject id and the context are the app's. An app whose drafts hold
+a person's data deletes them with its own subject (`listDrafts({ subjectId, status: "all" })`), or keeps personal data
+out of `context` and passes ids. Actor ids in versions are the app's user ids.
 
 ## 12. Limitations
 
-Known gaps and what the module deliberately does not do.
+- One reminder per draft; a sequence of follow-ups is the app's own (a new draft of kind `follow-up` per step).
+- No streaming: a draft is written in one model call, bounded by the client's `timeoutMs`.
+- A `failed` draft stays failed; the app adds a new draft to try again.
+- The inbox lists up to 200 waiting drafts per view; older ones stay reachable through `listDrafts`.
 
 ## Build
 
-`npm run build -w templates/package` runs `tsc -p tsconfig.build.json`: ESM and `.d.ts` per
-source file in `dist/`, with `"use client"` and `"use server"` directives kept. In this repository
-the export condition `@softure-ai/source` points tests and type checks at `src/`, so nothing needs
-building first. The tarball ships `src/` (without tests) next to `dist/`, so source maps and that
-condition resolve for consumers too. Releasing: [scripts/release/README.md](../../scripts/release/README.md).
+`npm run build -w modules/drafts` runs `tsc -p tsconfig.build.json`. Releasing:
+[scripts/release/README.md](../../scripts/release/README.md).

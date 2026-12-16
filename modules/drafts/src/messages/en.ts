@@ -63,6 +63,7 @@ export const en = {
     "drafts.not_pending": "The draft was already decided or replaced.",
     "drafts.conflict": "The draft changed in the meantime. Reload the page and try again.",
     "drafts.invalid_output": "The AI's answer could not be used. Try again.",
+    "drafts.forbidden": "You may not act on drafts.",
     "llm.unavailable": "The AI is not available right now. Try again in a moment.",
     "llm.invalid_output": "The AI's answer could not be used. Try again.",
     "llm.output_truncated": "The AI's answer was cut off. Ask for a shorter version.",

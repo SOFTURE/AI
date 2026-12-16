@@ -4,10 +4,12 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.0
 
-- The template ships one `en` dictionary; English is the only built-in language (#446).
-
-## 0.0.0
-
-- First version.
+- First version (#1800): drafts per kind and subject with versions (generated, revised, edited), `createDraft` and
+  `requestRevision` through the app's `@softure-ai/llm` client (plain text or a kind's output schema), `addDraft` for
+  drafts the app writes itself, `editDraft`, supersede of the pending draft for the same subject and kind (a partial
+  unique index keeps one), `approveDraft` -> the `drafts.send` job -> the app's `onApproved` -> `sent` or `failed`
+  (retryable failures retry until the last attempt), scheduled send, reminders on a working-day calendar per time
+  zone (`setDraftReminder`, `addWorkingDays`, the `drafts.remind` schedule), the inbox and draft pages with their
+  server actions, the counts route and the `useDraftCounts` hook for a nav badge.

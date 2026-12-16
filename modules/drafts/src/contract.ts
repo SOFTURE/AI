@@ -29,6 +29,8 @@ export type DraftsErrorCode =
   | "drafts.conflict"
   /** The model's answer did not fit the kind (`toDraft` gave an empty or too long body). */
   | "drafts.invalid_output"
+  /** The caller may not act on drafts (no panel guard, or not the panel role). */
+  | "drafts.forbidden"
   | "llm.unavailable"
   | "llm.invalid_output"
   | "llm.output_truncated"
