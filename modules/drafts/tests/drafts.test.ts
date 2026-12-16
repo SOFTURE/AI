@@ -1,0 +1,202 @@
+// Drafts and versions: generation through the model (plain and structured), app-written drafts, supersede per
+// subject and kind, edits and revisions as versions, conflicts, decisions, lists and counts.
+import { addDraft, approveDraft, countPendingDrafts, createDraft, editDraft, getDraft, listDrafts, rejectDraft, requestRevision } from "@softure-ai/drafts/server";
+import { draftsTable } from "@softure-ai/drafts";
+import { afterEach, describe, expect, it } from "vitest";
+import { createTestDrafts, getPromptText, MINUTE_MS, NOW, type TestDrafts } from "./support.js";
+
+let current: TestDrafts | undefined;
+
+afterEach(async () => {
+  await current?.database.close();
+  current = undefined;
+});
+
+const REPLY = { kind: "reply", subjectId: "thread-1", context: { message: "Do you ship to Berlin?" } } as const;
+
+describe("createDraft", () => {
+  it("asks the model with the kind's prompt and stores a pending draft with its first version", async () => {
+    const test = (current = await createTestDrafts());
+    const result = await createDraft(test.ctx, { ...REPLY, actorId: "user-1" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value).toMatchObject({ kind: "reply", subjectId: "thread-1", status: "pending", version: 1, title: null, body: "Hello, thanks for your message." });
+    expect(result.value.context).toEqual({ message: "Do you ship to Berlin?" });
+    expect(result.value.versions).toEqual([
+      { version: 1, source: "generated", title: null, body: "Hello, thanks for your message.", feedback: null, actorId: "user-1", model: "fake-model", createdAt: NOW },
+    ]);
+    expect(getPromptText(test.model, 0)).toContain("Answer this message: Do you ship to Berlin?");
+    expect(getPromptText(test.model, 0)).toContain("You answer customer mail.");
+  });
+
+  it("turns structured output into the title and body", async () => {
+    const test = (current = await createTestDrafts({ answers: [{ kind: "output", value: { subject: " Hello from Acme ", text: "We met at the fair." } }] }));
+    const result = await createDraft(test.ctx, { kind: "outreach", subjectId: "lead-7", context: {} });
+    expect(result.ok && { title: result.value.title, body: result.value.body }).toEqual({ title: "Hello from Acme", body: "We met at the fair." });
+  });
+
+  it("writes nothing when the model fails or answers nothing usable", async () => {
+    const test = (current = await createTestDrafts({ answers: [{ kind: "unavailable" }, { kind: "output", value: { subject: "x", text: "  " } }] }));
+    expect(await createDraft(test.ctx, REPLY)).toEqual({ ok: false, error: "llm.unavailable" });
+    expect(await createDraft(test.ctx, { kind: "outreach", subjectId: "lead-7", context: {} })).toEqual({ ok: false, error: "drafts.invalid_output" });
+    expect(await listDrafts(test.ctx, { status: "all" })).toEqual([]);
+  });
+
+  it("refuses an unknown kind and input out of bounds before calling the model", async () => {
+    const test = (current = await createTestDrafts());
+    expect(await createDraft(test.ctx, { ...REPLY, kind: "post" })).toEqual({ ok: false, error: "drafts.unknown_kind" });
+    expect(await createDraft(test.ctx, { ...REPLY, subjectId: "" })).toEqual({ ok: false, error: "drafts.invalid_input" });
+    expect(await createDraft(test.ctx, { ...REPLY, context: { big: "x".repeat(200_001) } })).toEqual({ ok: false, error: "drafts.invalid_input" });
+    expect(test.model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe("supersede", () => {
+  it("keeps one pending draft per subject and kind, linking the old one to the new", async () => {
+    const test = (current = await createTestDrafts());
+    const first = await addDraft(test.ctx, { ...REPLY, body: "First answer." });
+    test.clock.advance(MINUTE_MS);
+    const second = await addDraft(test.ctx, { ...REPLY, body: "Answer to the newer message." });
+    test.clock.advance(MINUTE_MS);
+    const other = await addDraft(test.ctx, { ...REPLY, kind: "outreach", body: "Another kind, same subject." });
+    if (!first.ok || !second.ok || !other.ok) throw new Error("drafts were refused");
+    const old = await getDraft(test.ctx, first.value.id);
+    expect(old).toMatchObject({ status: "superseded", supersededBy: second.value.id, decidedAt: new Date(NOW.getTime() + MINUTE_MS), decidedBy: null });
+    expect((await listDrafts(test.ctx)).map((draft) => draft.body)).toEqual(["Another kind, same subject.", "Answer to the newer message."]);
+    expect(await countPendingDrafts(test.ctx)).toEqual({ total: 2, byKind: { outreach: 1, reply: 1 } });
+  });
+
+  it("is a database invariant: a second pending row for the pair is refused", async () => {
+    const test = (current = await createTestDrafts());
+    await addDraft(test.ctx, { ...REPLY, body: "First answer." });
+    const row = { kind: "reply", subjectId: "thread-1", context: {}, body: "Sneaked in.", status: "pending" as const, version: 1, createdAt: NOW, updatedAt: NOW };
+    await expect(test.database.db.insert(draftsTable).values(row)).rejects.toThrow();
+  });
+
+  it("does not touch an approved draft of the same subject", async () => {
+    const test = (current = await createTestDrafts());
+    const first = await addDraft(test.ctx, { ...REPLY, body: "First answer." });
+    if (!first.ok) throw new Error("refused");
+    await approveDraft(test.ctx, first.value.id, { actorId: "user-1" });
+    await addDraft(test.ctx, { ...REPLY, body: "Second answer." });
+    expect((await getDraft(test.ctx, first.value.id))?.status).toBe("approved");
+  });
+});
+
+describe("versions", () => {
+  it("stores a person's edit as the next version and keeps the history", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, title: "Shipping", body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    test.clock.advance(MINUTE_MS);
+    const edited = await editDraft(test.ctx, created.value.id, { body: "Yes, we ship to Berlin in 2 days.", actorId: "user-2", expectedVersion: 1 });
+    expect(edited.ok && edited.value).toMatchObject({ version: 2, title: "Shipping", body: "Yes, we ship to Berlin in 2 days." });
+    expect(edited.ok && edited.value.versions.map((version) => [version.version, version.source, version.actorId, version.body])).toEqual([
+      [1, "generated", null, "Yes, we do."],
+      [2, "edited", "user-2", "Yes, we ship to Berlin in 2 days."],
+    ]);
+    const cleared = await editDraft(test.ctx, created.value.id, { title: "", body: "Yes, we ship to Berlin in 2 days.", actorId: "user-2" });
+    expect(cleared.ok && [cleared.value.version, cleared.value.title]).toEqual([3, null]);
+  });
+
+  it("stores nothing for an edit that changes nothing", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    const same = await editDraft(test.ctx, created.value.id, { body: "  Yes, we do. ", actorId: "user-2" });
+    expect(same.ok && same.value.versions).toHaveLength(1);
+  });
+
+  it("revises through the model with the current text and the feedback", async () => {
+    const test = (current = await createTestDrafts({ answers: [{ kind: "text", text: "Hi! Yes, we ship to Berlin." }, { kind: "text", text: "Dear customer, yes, we ship to Berlin." }] }));
+    const created = await createDraft(test.ctx, REPLY);
+    if (!created.ok) throw new Error("refused");
+    test.clock.advance(MINUTE_MS);
+    const revised = await requestRevision(test.ctx, created.value.id, { feedback: "More formal, please.", actorId: "user-2", expectedVersion: 1 });
+    expect(revised.ok && revised.value).toMatchObject({ version: 2, body: "Dear customer, yes, we ship to Berlin.", status: "pending" });
+    expect(revised.ok && revised.value.versions[1]).toEqual({
+      version: 2,
+      source: "revised",
+      title: null,
+      body: "Dear customer, yes, we ship to Berlin.",
+      feedback: "More formal, please.",
+      actorId: "user-2",
+      model: "fake-model",
+      createdAt: new Date(NOW.getTime() + MINUTE_MS),
+    });
+    const prompt = getPromptText(test.model, 1);
+    expect(prompt).toContain("Answer this message: Do you ship to Berlin?");
+    expect(prompt).toContain("Hi! Yes, we ship to Berlin.");
+    expect(prompt).toContain("More formal, please.");
+  });
+
+  it("uses the kind's own revision prompt when it has one", async () => {
+    const test = (current = await createTestDrafts({
+      options: {
+        kinds: {
+          reply: {
+            buildPrompt: () => ({ prompt: "Write a reply." }),
+            buildRevisionPrompt: ({ body, feedback }) => ({ prompt: `Change "${body}" so that: ${feedback}` }),
+          },
+        },
+      },
+    }));
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes." });
+    if (!created.ok) throw new Error("refused");
+    await requestRevision(test.ctx, created.value.id, { feedback: "say more", actorId: "user-2" });
+    expect(getPromptText(test.model, 0)).toContain('Change \\"Yes.\\" so that: say more');
+  });
+
+  it("answers drafts.conflict for a version the reviewer did not see, and keeps the draft as it was", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    await editDraft(test.ctx, created.value.id, { body: "Yes, we do ship.", actorId: "user-2" });
+    expect(await editDraft(test.ctx, created.value.id, { body: "Stale edit.", actorId: "user-3", expectedVersion: 1 })).toEqual({ ok: false, error: "drafts.conflict" });
+    expect(await requestRevision(test.ctx, created.value.id, { feedback: "Shorter.", actorId: "user-3", expectedVersion: 1 })).toEqual({ ok: false, error: "drafts.conflict" });
+    expect(await approveDraft(test.ctx, created.value.id, { actorId: "user-3", expectedVersion: 1 })).toEqual({ ok: false, error: "drafts.conflict" });
+    expect((await getDraft(test.ctx, created.value.id))?.body).toBe("Yes, we do ship.");
+    expect(test.model.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("refuses any change to a decided draft", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    expect(await rejectDraft(test.ctx, created.value.id, { actorId: "user-2" })).toMatchObject({ ok: true, value: { status: "rejected", decidedBy: "user-2", decidedAt: NOW } });
+    for (const result of [
+      await editDraft(test.ctx, created.value.id, { body: "Too late.", actorId: "user-2" }),
+      await requestRevision(test.ctx, created.value.id, { feedback: "Too late.", actorId: "user-2" }),
+      await approveDraft(test.ctx, created.value.id, { actorId: "user-2" }),
+      await rejectDraft(test.ctx, created.value.id, { actorId: "user-2" }),
+    ]) {
+      expect(result).toEqual({ ok: false, error: "drafts.not_pending" });
+    }
+  });
+
+  it("answers drafts.not_found for an unknown or malformed id", async () => {
+    const test = (current = await createTestDrafts());
+    expect(await getDraft(test.ctx, "not-an-id")).toBeNull();
+    expect(await approveDraft(test.ctx, "00000000-0000-4000-8000-000000000000", { actorId: "user-1" })).toEqual({ ok: false, error: "drafts.not_found" });
+    expect(await editDraft(test.ctx, "nope", { body: "x", actorId: "user-1" })).toEqual({ ok: false, error: "drafts.not_found" });
+  });
+});
+
+describe("listDrafts", () => {
+  it("lists newest first, pending by default, filtered by status, kind and subject", async () => {
+    const test = (current = await createTestDrafts());
+    const a = await addDraft(test.ctx, { ...REPLY, subjectId: "thread-a", body: "A" });
+    test.clock.advance(MINUTE_MS);
+    await addDraft(test.ctx, { ...REPLY, subjectId: "thread-b", body: "B" });
+    test.clock.advance(MINUTE_MS);
+    await addDraft(test.ctx, { ...REPLY, kind: "outreach", subjectId: "lead-1", body: "C" });
+    if (!a.ok) throw new Error("refused");
+    await rejectDraft(test.ctx, a.value.id, { actorId: "user-1" });
+    expect((await listDrafts(test.ctx)).map((draft) => draft.body)).toEqual(["C", "B"]);
+    expect((await listDrafts(test.ctx, { status: "all" })).map((draft) => draft.body)).toEqual(["C", "B", "A"]);
+    expect((await listDrafts(test.ctx, { status: "rejected" })).map((draft) => draft.body)).toEqual(["A"]);
+    expect((await listDrafts(test.ctx, { kind: "reply" })).map((draft) => draft.body)).toEqual(["B"]);
+    expect((await listDrafts(test.ctx, { status: "all", subjectId: "lead-1" })).map((draft) => draft.body)).toEqual(["C"]);
+    expect(await countPendingDrafts(test.ctx)).toEqual({ total: 2, byKind: { outreach: 1, reply: 1 } });
+  });
+});
