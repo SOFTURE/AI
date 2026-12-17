@@ -1463,6 +1463,35 @@ const activity = await detectSpeechActivity("/clips/IMG_0001.mov", { workDir: "/
   (ffmpeg fails on a missing stream and the call throws).
 - `scripts/silero-vad-weights.py` rewrites the weights file from Silero's ONNX model and prints its SHA-256.
 
+### Who is speaking? (speaker recognition)
+
+`findVoices(file, { segments, workDir, audioStream? })` tells how many voices speak in a clip's speech and gives each a
+speaker embedding, with no network, paid call or native module. The speech (the segments of `detectSpeechActivity`)
+is cut into windows of 1 to 3 seconds (at most 12 per clip, spread over its speech; shorter segments are not heard),
+each window gets an embedding from [CAM++](https://github.com/modelscope/3D-Speaker) (3D-Speaker, trained on
+VoxCeleb), run in plain TypeScript from the float16 weights in `models/campplus-voxceleb-16k.f16`, and the windows are
+grouped into voices by cosine similarity (average linkage while at least `SPEAKER_RULES.mergeFrom`). `matchVoice`
+compares a voice with known voices (`VoiceProfile`: a label and an averaged embedding) and answers `same` (at least
+`sameFrom`, the closest label), `other` (under `otherBelow`, or no profiles) or `unsure` in between: an unsure
+comparison says so instead of guessing.
+
+```ts
+import { detectSpeechActivity, findVoices, matchVoice } from "@softure-ai/marketing-kit";
+
+const activity = await detectSpeechActivity(file, { workDir: "/tmp" });
+const reading = await findVoices(file, { segments: activity.segments, workDir: "/tmp" });
+// { voices: [{ seconds: 7.5, embedding: [512 numbers], windows: [...] }, ...], unheardSeconds: 0.4, model: "campplus-voxceleb-3dspeaker" }
+const match = matchVoice(reading.voices[0].embedding, [{ label: "owner", embedding: ownerProfile }]);
+// { kind: "same", label: "owner", similarity: 0.71 }
+```
+
+- Cost: about 0.7 s of CPU per second of embedded speech (one core, Node 22), so at most about 25 s per clip.
+- The thresholds were set on real recordings of different people: one person's voices compare at 0.5 and up, two
+  people's under 0.4; between `otherBelow` (0.3) and `sameFrom` (0.5) the answer is `unsure`.
+- `embedSpeaker(samples)`, `computeFbank`, `groupVoices`, `cutSpeechWindows` and `averageEmbeddings` expose the steps;
+  the embeddings match the ONNX model's (cosine 0.9999 with float16 weights; `speaker-embedding.test.ts` locks them).
+- `scripts/campplus-weights.py` rewrites the weights file from the ONNX model and prints its SHA-256.
+
 ### A fast draft before the render
 
 `renderFootageDraft` makes a free draft of a cut film with ffmpeg alone (no hyperframes, no browser), so an app can
@@ -1738,6 +1767,7 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
 | satori, @resvg/resvg-js | MPL-2.0 | npm dependencies, unmodified; resvg ships a prebuilt native binary per platform |
 | jpeg-js | BSD-3-Clause | npm dependency, unmodified, pure JavaScript (the photo cover's JPEG encoder) |
 | Silero VAD 6.3 weights | MIT | `models/silero-vad-16k.f32`, the 16 kHz network's weights extracted from Silero's ONNX model, unmodified, run by `speech-activity.ts`; licence in `models/LICENSE-silero-vad.txt`, credited in [NOTICE](NOTICE) |
+| CAM++ (3D-Speaker) weights | Apache-2.0 | `models/campplus-voxceleb-16k.f16`, the speaker embedding network of 3D-Speaker's `speech_campplus_sv_en_voxceleb_16k` with its batch norms folded, stored as float16, run by `speaker-embedding.ts`; licence in `models/LICENSE-campplus.txt`, credited in [NOTICE](NOTICE) |
 
 ## Limitations
 

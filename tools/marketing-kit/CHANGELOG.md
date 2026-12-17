@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.66.0
+
+- **Who is speaking?** `findVoices(file, { segments, workDir, audioStream? })` counts the voices in a clip's speech
+  and gives each a speaker embedding, locally, with no network, paid call or native module: CAM++ (3D-Speaker,
+  Apache 2.0, credited in NOTICE) runs in TypeScript from the float16 weights shipped in `models/`. `matchVoice`
+  compares a voice with known voices and answers `same`, `other` or `unsure` (never a guess in between).
+  `embedSpeaker`, `computeFbank`, `groupVoices`, `cutSpeechWindows`, `averageEmbeddings`, `compareSpeakers` and
+  `SPEAKER_RULES` expose the steps. Its embeddings match the ONNX model's; tests on generated, CC0 sound.
+
 ## 0.65.0
 
 - **Is anyone speaking?** `detectSpeechActivity(file, { workDir, audioStream? })` measures a clip's speech locally,
