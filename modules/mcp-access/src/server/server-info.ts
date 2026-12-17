@@ -6,6 +6,8 @@
 // as `tools/list` answers them for the caller's access level. A hosted client may keep a stale tool list for good, but
 // it never caches a tool result, so the model can always read the current contract in-band.
 //
+// An app may add its own facts (`facts`), such as its data volume's free space, read on each call.
+//
 // The app passes the build info reader, so `/server` never loads `@softure-ai/ops` (an optional peer):
 //
 //   import { readBuildInfo } from "@softure-ai/ops/server";
@@ -46,6 +48,12 @@ export interface ServerInfoToolOptions {
   readonly config?: SoftureConfig;
   /** Default: `serverInfoTool.description` (or `descriptionWithTools`) of the messages. */
   readonly description?: string;
+  /**
+   * The app's own facts, added to every answer under their keys (e.g. `{ disk: { free: 123 } }`), read on each call.
+   * The tool's own keys win over a fact of the same name. A reader that fails adds nothing and logs the error class,
+   * so the build info still answers.
+   */
+  readonly facts?: () => Readonly<Record<string, unknown>> | Promise<Readonly<Record<string, unknown>>>;
 }
 
 type ServerInfoToolMessages = McpAccessMessages["serverInfoTool"];
@@ -82,8 +90,9 @@ export interface ServerInfoToolsAnswer {
   readonly toolNames?: readonly string[];
 }
 
-/** The tool's answer: the served name and version, the build info and, with a provider, the changelog. */
-export type ServerInfoAnswer = McpBuildInfo & { readonly server: ServedServerInfo; readonly changelog?: unknown } & Partial<ServerInfoToolsAnswer>;
+/** The tool's answer: the app's facts, the served name and version, the build info and, with a provider, the changelog. */
+export type ServerInfoAnswer = Readonly<Record<string, unknown>> &
+  McpBuildInfo & { readonly server: ServedServerInfo; readonly changelog?: unknown } & Partial<ServerInfoToolsAnswer>;
 
 /**
  * Registers `get_server_info`, read only: no input fields, or an optional `name` with `tools` on. A failing `buildInfo`
@@ -114,8 +123,19 @@ export function registerServerInfoTool(server: McpServer, options: RegisterServe
 
 async function readServerInfo(options: RegisterServerInfoToolOptions): Promise<ServerInfoAnswer> {
   const { release, commit, builtAt, startedAt } = await options.buildInfo();
-  const answer: ServerInfoAnswer = { server: { name: options.server.name, version: options.server.version }, release, commit, builtAt, startedAt };
+  const facts = options.facts === undefined ? {} : await readFacts(options.facts);
+  const answer: ServerInfoAnswer = { ...facts, server: { name: options.server.name, version: options.server.version }, release, commit, builtAt, startedAt };
   return options.changelog === undefined ? answer : { ...answer, changelog: await readChangelog(options.changelog) };
+}
+
+/** The app's facts; a reader that fails adds none and logs the error class, so the build info still answers. */
+async function readFacts(reader: NonNullable<ServerInfoToolOptions["facts"]>): Promise<Readonly<Record<string, unknown>>> {
+  try {
+    return await reader();
+  } catch (error) {
+    console.error(`get_server_info: the facts reader failed: ${errorLogLabel(error)}`);
+    return {};
+  }
 }
 
 /** The contract of every served tool, or of the one named; an unknown name answers no tool and every name. */
