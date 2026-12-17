@@ -651,6 +651,35 @@ export {
   type SpeechSegment,
 } from "./footage/speech-activity.js";
 export {
+  CAMPLUS_WEIGHT_COUNT,
+  CAMPLUS_WEIGHTS_FILE,
+  compareSpeakers,
+  computeFbank,
+  countFbankFrames,
+  embedSpeaker,
+  loadCamPlusWeights,
+  readCamPlusWeights,
+  readHalfFloats,
+  SPEAKER_EMBEDDING_MODEL,
+  SPEAKER_EMBEDDING_SIZE,
+  SPEAKER_SAMPLE_RATE,
+  type CamPlusWeights,
+} from "./footage/speaker-embedding.js";
+export {
+  averageEmbeddings,
+  cutSpeechWindows,
+  findVoices,
+  findVoicesInSamples,
+  groupVoices,
+  matchVoice,
+  SPEAKER_RULES,
+  type FindVoicesOptions,
+  type Voice,
+  type VoiceMatch,
+  type VoiceProfile,
+  type VoiceReading,
+} from "./footage/speakers.js";
+export {
   AUDIO_WINDOW_SECONDS,
   CLIPPED_MIN_SECONDS,
   CLIPPED_PEAK_DBFS,

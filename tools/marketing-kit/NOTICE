@@ -23,3 +23,12 @@ This package ships the weights of Silero VAD in models/:
   License (models/LICENSE-silero-vad.txt). Changes: the float32 tensors are stored one after another in the order
   src/footage/speech-activity.ts reads them (scripts/silero-vad-weights.py); src/footage/speech-activity.ts
   reimplements the network's forward pass in TypeScript.
+
+This package ships the weights of CAM++ in models/:
+
+- campplus-voxceleb-16k.f16: the speaker embedding network of 3D-Speaker's iic/speech_campplus_sv_en_voxceleb_16k
+  (https://github.com/modelscope/3D-Speaker; ONNX export from sherpa-onnx's speaker-recongition-models release),
+  Copyright Alibaba, Inc. and its affiliates, licensed under the Apache License, Version 2.0
+  (models/LICENSE-campplus.txt). Changes: the batch norms folded into scale and shift, the tensors stored as float16
+  one after another in the order src/footage/speaker-embedding.ts reads them (scripts/campplus-weights.py);
+  src/footage/speaker-embedding.ts reimplements the network's forward pass in TypeScript.
