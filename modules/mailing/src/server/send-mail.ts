@@ -10,6 +10,7 @@ import type { Queryable } from "@softure-ai/db";
 import { getContentTypeEssence } from "../attachments.js";
 import {
   TRANSACTIONAL_KIND,
+  type FindSentOutcome,
   type MailAttachment,
   type MailingErrorCode,
   type MailProvider,
@@ -104,11 +105,48 @@ export async function sendMailUnchecked(config: SoftureConfig, mail: OutgoingMai
   return deliver(provider, composeMessage(config, validation.value, secret), timeoutMs);
 }
 
+/**
+ * Asks the mail's provider (its mailbox's, or the configured one) whether it already sent the mail with this
+ * idempotency key, when the provider can tell (`MailProvider.findSent`). `unknown` for an invalid mail, an unknown
+ * route, a provider without `findSent`, and any failure or timeout of the lookup: the caller then sends.
+ */
+export async function findSentMail(config: SoftureConfig, input: { readonly mail: OutgoingMail; readonly idempotencyKey: string; readonly sentAfter: Date }): Promise<FindSentOutcome> {
+  const { timeoutMs, attachments: limits } = getMailingOptions(config);
+  const validation = validateMail(input.mail, { idempotencyKey: input.idempotencyKey }, limits);
+  if (!validation.ok) return { status: "unknown" };
+  const route = resolveRoute(config, validation.value);
+  if (route?.provider.findSent === undefined) return { status: "unknown" };
+  const lookup = { idempotencyKey: input.idempotencyKey, to: validation.value.to, sentAfter: input.sentAfter };
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<FindSentOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort(new DOMException("mailing: the provider did not answer in time", "TimeoutError"));
+      resolve({ status: "unknown" });
+    }, timeoutMs);
+  });
+  const finding = route.provider.findSent(lookup, { signal: controller.signal }).then(readFindSent, (): FindSentOutcome => ({ status: "unknown" }));
+  try {
+    return await Promise.race([finding, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readFindSent(outcome: unknown): FindSentOutcome {
+  if (typeof outcome !== "object" || outcome === null) return { status: "unknown" };
+  const { status, id, threadId, messageId } = outcome as { status?: unknown; id?: unknown; threadId?: unknown; messageId?: unknown };
+  if (status === "none") return { status };
+  if (status !== "found" || !isProviderId(id)) return { status: "unknown" };
+  return { status, id, ...(isProviderId(threadId) ? { threadId } : {}), ...(isProviderId(messageId) ? { messageId } : {}) };
+}
+
 /** Hands `message` to the provider and maps its outcome to the result, logging a failure. */
 async function deliver(provider: MailProvider, message: ProviderMessage, timeoutMs: number): Promise<SendMailResult> {
   const outcome = await callProvider(provider, message, timeoutMs);
   if (outcome.status === "sent") {
-    return ok({ id: outcome.id, provider: provider.name });
+    const { id, threadId, messageId } = outcome;
+    return ok({ id, provider: provider.name, ...(threadId === undefined ? {} : { threadId }), ...(messageId === undefined ? {} : { messageId }) });
   }
   const code = FAILURE_CODES[outcome.status];
   logFailure(provider, code, { status: outcome.httpStatus, attachments: message.attachments ?? [] });
@@ -243,11 +281,17 @@ async function checkListMail(context: MailContext, mail: ValidMail, secret: stri
  */
 function composeMessage(config: SoftureConfig, mail: ValidMail, secret: string | null, env: Env = process.env): ProviderMessage {
   const { replyTo } = getMailingOptions(config);
-  const { idempotencyKey, kind, replyTo: mailReplyTo, sender, mailbox, attachments, ...content } = mail;
+  const { idempotencyKey, kind, replyTo: mailReplyTo, sender, mailbox, threadId, attachments, ...content } = mail;
   const from = resolveSender(config, { sender, mailbox });
   // Every caller refused an unknown sender before composing.
   if (from === null) throw new Error("@softure-ai/mailing: composeMessage got a sender the config does not have");
-  const envelope = { from, replyTo: mailReplyTo ?? replyTo ?? null, idempotencyKey, ...(attachments.length === 0 ? {} : { attachments }) };
+  const envelope = {
+    from,
+    replyTo: mailReplyTo ?? replyTo ?? null,
+    idempotencyKey,
+    ...(threadId === null ? {} : { threadId }),
+    ...(attachments.length === 0 ? {} : { attachments }),
+  };
   if (kind === TRANSACTIONAL_KIND || secret === null) return { ...content, ...envelope };
   const links = buildUnsubscribeLinks(config, mail.to, secret, env);
   // The module factory merged the dictionaries; their shape is the module's own.
@@ -288,9 +332,17 @@ async function callProvider(provider: MailProvider, message: Parameters<MailProv
 /** A provider's answer, narrowed: anything that is not a known outcome reads as `unavailable`. */
 function readOutcome(outcome: unknown): ProviderOutcome {
   if (typeof outcome !== "object" || outcome === null) return { status: "unavailable" };
-  const { status, id, httpStatus, retryAfterSeconds } = outcome as { status?: unknown; id?: unknown; httpStatus?: unknown; retryAfterSeconds?: unknown };
+  const { status, id, threadId, messageId, httpStatus, retryAfterSeconds } = outcome as {
+    status?: unknown;
+    id?: unknown;
+    threadId?: unknown;
+    messageId?: unknown;
+    httpStatus?: unknown;
+    retryAfterSeconds?: unknown;
+  };
   if (status === "sent") {
-    return typeof id === "string" && id !== "" ? { status, id } : { status: "unavailable" };
+    if (typeof id !== "string" || id === "") return { status: "unavailable" };
+    return { status, id, ...(isProviderId(threadId) ? { threadId } : {}), ...(isProviderId(messageId) ? { messageId } : {}) };
   }
   if (typeof status === "string" && Object.hasOwn(FAILURE_CODES, status)) {
     return {
@@ -300,6 +352,11 @@ function readOutcome(outcome: unknown): ProviderOutcome {
     };
   }
   return { status: "unavailable" };
+}
+
+/** A non-empty id of at most 998 characters (a header line); anything else a provider answers is dropped. */
+function isProviderId(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && value.length <= 998;
 }
 
 /** A provider's `Retry-After` in whole seconds; anything else is dropped. */

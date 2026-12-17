@@ -141,6 +141,12 @@ export interface OutgoingMail {
    */
   readonly mailbox?: string;
   /**
+   * The provider's id of a thread to send the mail into (`SentMail.threadId` of an earlier mail), e.g. a follow-up in
+   * a Gmail conversation. Give the threading headers (`In-Reply-To`, `References`) in `headers`. A provider without
+   * threads ignores it.
+   */
+  readonly threadId?: string;
+  /**
    * `transactional` (the default) for mail the recipient needs whatever they unsubscribed from:
    * password resets, receipts, account notices. Any other kebab-case name (e.g. `newsletter`) is
    * list mail: it gets a signed unsubscribe link in a footer and the RFC 8058 headers, and is
@@ -189,6 +195,13 @@ export interface SentMail {
   readonly id: string;
   /** The provider's name, e.g. `resend`. */
   readonly provider: string;
+  /** The provider's thread id, when it has threads (Gmail): pass it as `OutgoingMail.threadId` to answer in it. */
+  readonly threadId?: string;
+  /**
+   * The `Message-ID` the mail went out with, without angle brackets, when the provider reports it. Gmail replaces the
+   * one the module writes, so a follow-up's `In-Reply-To` must use this one.
+   */
+  readonly messageId?: string;
 }
 
 /**
@@ -212,6 +225,8 @@ export interface ProviderMessage {
   readonly html: string | null;
   readonly headers: Readonly<Record<string, string>>;
   readonly idempotencyKey: string | null;
+  /** The provider thread to send into (`OutgoingMail.threadId`), only when the mail names one. */
+  readonly threadId?: string;
   /** The mail's attachments, only when it has any; given only to a provider that declares `supportsAttachments`. */
   readonly attachments?: readonly MailAttachment[];
 }
@@ -222,7 +237,7 @@ export interface ProviderMessage {
  * `retryAfterSeconds` is the wait the provider asked for (`Retry-After`), a whole number of seconds, 0 or more.
  */
 export type ProviderOutcome =
-  | { readonly status: "sent"; readonly id: string }
+  | { readonly status: "sent"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
   | { readonly status: ProviderFailureStatus; readonly httpStatus?: number; readonly retryAfterSeconds?: number };
 
 export type ProviderFailureStatus = "rejected" | "unavailable" | "refused" | "quota_exceeded";
@@ -241,4 +256,28 @@ export interface MailProvider {
    */
   readonly supportsAttachments?: boolean;
   send(message: ProviderMessage, context: { readonly signal: AbortSignal }): Promise<ProviderOutcome>;
+  /**
+   * Looks for a mail this account already sent with this idempotency key (e.g. by the `X-Entity-Ref-ID` that
+   * `buildMimeMessage` derives from it).
+   * The delivery ledger asks before it sends a delivery again (a claim taken over, a released attempt), so a provider
+   * without idempotency keys (Gmail, SMTP) does not mail twice when an earlier send's answer was lost. `unknown` when
+   * the provider cannot tell (no read access); the ledger then sends.
+   */
+  findSent?(lookup: SentMailLookup, context: { readonly signal: AbortSignal }): Promise<FindSentOutcome>;
 }
+
+/** What `MailProvider.findSent` looks for. */
+export interface SentMailLookup {
+  /** The idempotency key the mail was sent with (`ProviderMessage.idempotencyKey`). */
+  readonly idempotencyKey: string;
+  /** The recipient's address. */
+  readonly to: string;
+  /** The mail cannot have been sent before this moment. */
+  readonly sentAfter: Date;
+}
+
+/** `found` with the provider's ids, `none` when the account has no such mail, `unknown` when it cannot tell. */
+export type FindSentOutcome =
+  | { readonly status: "found"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
+  | { readonly status: "none" }
+  | { readonly status: "unknown" };

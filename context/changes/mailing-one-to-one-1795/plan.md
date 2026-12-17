@@ -34,7 +34,10 @@ All phases ticked with evidence; gates green; PR with `Closes #1795`.
 - [x] 1 Mailboxes: `mailing({ mailboxes })`, `OutgoingMail.mailbox` routing provider and sender, refusal of an
   unknown mailbox or mailbox plus sender (`tests/mailboxes.test.ts` 7/7; senders and send-mail suites green; tsc and
   ESLint clean).
-- [ ] 2 Threads and lost sends
+- [x] 2 Threads and lost sends: `OutgoingMail.threadId`, `SentMail.threadId/messageId`, `MailProvider.findSent`,
+  `findSentMail` before a retake in `deliverOnce`, Gmail thread send, opt-in `readSent` (Message-ID read back, lookup by
+  X-Entity-Ref-ID), fake provider threads. Evidence: `npx vitest run modules/mailing` 28 files / 768 tests passed,
+  `tsc -p modules/mailing` and ESLint clean.
 - [ ] 3 Reader and classification
 - [ ] 4 Outreach queue and dispatch
 - [ ] 5 Replies and jobs

@@ -45,6 +45,7 @@ const mailFields = {
   replyTo: z.string().trim().refine(isSingleAddress).optional(),
   sender: z.string().regex(SENDER_NAME).optional(),
   mailbox: z.string().regex(SENDER_NAME).optional(),
+  threadId: z.string().regex(/^[A-Za-z0-9_.:-]{1,256}$/).optional(),
   kind: z.string().refine(isMailKind).default(TRANSACTIONAL_KIND),
 };
 
@@ -89,6 +90,8 @@ export interface ValidMail {
   readonly sender: string | null;
   /** The id of a configured mailbox; null for the configured provider. Looked up by `resolveRoute`. */
   readonly mailbox: string | null;
+  /** The provider thread to send into; null for a new one. */
+  readonly threadId: string | null;
   /** `transactional` or a list kind. */
   readonly kind: string;
   readonly idempotencyKey: string | null;
@@ -111,7 +114,7 @@ export function validateMail(mail: unknown, options: unknown = {}, limits: Attac
     const fields = new Set(issues.map((issue) => (issue.path.length === 0 ? "mail" : String(issue.path[0]))));
     return { ok: false, fields: [...fields] };
   }
-  const { to, subject, text, html, headers, replyTo, sender, mailbox, kind, attachments = [] } = parsedMail.data;
+  const { to, subject, text, html, headers, replyTo, sender, mailbox, threadId, kind, attachments = [] } = parsedMail.data;
   return {
     ok: true,
     value: {
@@ -123,6 +126,7 @@ export function validateMail(mail: unknown, options: unknown = {}, limits: Attac
       replyTo: replyTo ?? null,
       sender: sender ?? null,
       mailbox: mailbox ?? null,
+      threadId: threadId ?? null,
       kind,
       idempotencyKey: parsedOptions.data.idempotencyKey ?? null,
       attachments,
