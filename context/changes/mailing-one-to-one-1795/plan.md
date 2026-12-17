@@ -48,5 +48,9 @@ All phases ticked with evidence; gates green; PR with `Closes #1795`.
   the conversation with In-Reply-To/References on the stored Message-ID, suppression check, sends through `deliverOnce`
   under `outreach:<scope>`, stale claims retaken through the ledger), `getOutreachBudget`. Evidence: outreach 22/22,
   pacing 15/15, mailboxes pacing options; full mailing suite 835+ green after the manifest update; tsc and ESLint clean.
-- [ ] 5 Replies and jobs
+- [x] 5 Replies and jobs: `syncOutreachReplies` in `/jobs` (jobs sync cursor per mailbox, a sync item per message,
+  match by conversation or quoted Message-ID, kind by rules or the app's classifier, suppression `reply` / `bounce`
+  (migration 0007 widens the source check), `onReply` in the item's transaction), `defineOutreachDispatchHandler`,
+  `defineOutreachSyncHandler`; `outreach.quoteMarkers/optOutPatterns/classifyReply/onReply`; jobs peer `^0.1.7`.
+  Evidence: outreach-replies 10/10 (incl. `runDueJobs`); full mailing suite 847/847; tsc and ESLint clean.
 - [ ] 6 Docs and gates

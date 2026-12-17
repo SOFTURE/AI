@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { isMailbox, isMailKind, isSingleAddress } from "./address.js";
 import { DEFAULT_ATTACHMENT_CONTENT_TYPES, DEFAULT_MAX_ATTACHMENTS, getContentTypeEssence, isContentType, MAX_ATTACHMENT_BYTES } from "./attachments.js";
-import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailboxReader, MailProvider, OnUnsubscribedHook } from "./contract.js";
+import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailboxReader, MailProvider, OnReplyHook, OnUnsubscribedHook, ReplyClassifier } from "./contract.js";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 /** How long a delivery claim may stay open before another sender may take it over (and send again, same key). */
@@ -115,6 +115,14 @@ export type MailboxPacing = z.output<typeof mailboxPacingSchema>;
 const outreachOptionsSchema = z.strictObject({
   /** Days after a first one-to-one mail before the same recipient may get another first mail; 0 turns it off. */
   cooldownDays: z.number().int().min(0).max(3_650).default(DEFAULT_OUTREACH_COOLDOWN_DAYS),
+  /** Extra lines that start the quoted part of a reply, e.g. the app's languages; added to `DEFAULT_QUOTE_MARKERS`. */
+  quoteMarkers: z.array(z.instanceof(RegExp)).default([]),
+  /** Extra opt-out patterns, e.g. the app's languages; added to `DEFAULT_OPT_OUT_PATTERNS`. */
+  optOutPatterns: z.array(z.instanceof(RegExp)).default([]),
+  /** Replaces the built-in reading of a reply's kind (see `ReplyClassifier`). */
+  classifyReply: z.custom<ReplyClassifier>((value) => typeof value === "function", "must be a function").optional(),
+  /** Reacts to every new reply in its transaction (see `OnReplyHook`). */
+  onReply: z.custom<OnReplyHook>((value) => typeof value === "function", "must be a function").optional(),
 });
 
 const mailboxesSchema = z

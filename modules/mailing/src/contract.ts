@@ -45,8 +45,11 @@ export type UnsubscribeErrorCode = "mailing.invalid_link";
 /** The kind of every mail that is not list mail: sent whatever the recipient unsubscribed from. */
 export const TRANSACTIONAL_KIND = "transactional";
 
-/** How an opt-out arrived: a mail client's one-click POST, the page's button, or an operator. */
-export type SuppressionSource = "one-click" | "page" | "operator";
+/**
+ * How an opt-out arrived: a mail client's one-click POST, the page's button, an operator, the recipient's own answer
+ * to a one-to-one mail (`reply`), or a delivery report saying the address does not take mail (`bounce`).
+ */
+export type SuppressionSource = "one-click" | "page" | "operator" | "reply" | "bounce";
 
 /**
  * The link an unsubscribe came through, once verified: the module's signed link, or a legacy link with the values
@@ -58,7 +61,7 @@ export type VerifiedUnsubscribeLink = { readonly scheme: "signed" } | { readonly
 export interface UnsubscribeEvent {
   /** The recipient key of the link: privacy's email key of the same address (`getEmailKey`). */
   readonly recipientKey: string;
-  readonly source: Exclude<SuppressionSource, "operator">;
+  readonly source: Extract<SuppressionSource, "one-click" | "page">;
   readonly link: VerifiedUnsubscribeLink;
 }
 
@@ -349,3 +352,38 @@ export interface MailboxReader {
 
 /** How a message in a conversation a one-to-one mail started is read: a person's answer, or one of the automatic kinds. */
 export type ReplyKind = "reply" | "auto-reply" | "bounce" | "opt-out";
+
+/** The module context a reply hook or classifier gets (`ctx.db` is the reply's transaction). */
+export type OutreachHookContext = ModuleContext<Queryable>;
+
+/** What a `ReplyClassifier` receives: the message, its text without the quoted part, and the built-in rules' guess. */
+export interface ReplyToClassify {
+  readonly message: InboundMessage;
+  readonly text: string;
+  readonly guess: ReplyKind;
+}
+
+/** Decides the kind of a reply instead of the built-in rules, e.g. with an LLM; return `guess` to keep the rules' answer. */
+export type ReplyClassifier = (reply: ReplyToClassify, ctx: OutreachHookContext) => Promise<ReplyKind>;
+
+/** What `onReply` receives about a stored reply. */
+export interface ReplyEvent {
+  readonly replyId: string;
+  readonly mailbox: string;
+  readonly kind: ReplyKind;
+  /** The one-to-one message whose conversation the reply is in. */
+  readonly messageId: string;
+  /** The scope the app gave that message. */
+  readonly scope: string;
+  /** The app's owner id of that message, when it gave one. */
+  readonly ownerId: string | null;
+  readonly receivedAt: Date;
+  /** The reply's text without the quoted part. */
+  readonly text: string;
+}
+
+/**
+ * Called for every new reply in the transaction that stores it (`ctx.db` is that transaction): a throw rolls the reply
+ * back and the next sync reads it again. Set in `mailing({ outreach: { onReply } })`.
+ */
+export type OnReplyHook = (event: ReplyEvent, ctx: OutreachHookContext) => Promise<void>;

@@ -99,7 +99,7 @@ describe("mailbox pacing", () => {
       ],
       minGapMinutes: 3,
     });
-    expect(options.outreach).toEqual({ cooldownDays: 90 });
+    expect(options.outreach).toEqual({ cooldownDays: 90, quoteMarkers: [], optOutPatterns: [] });
   });
 
   it("refuses an unknown time zone, a window that ends before it starts, a repeated weekday and a shrinking warm-up", () => {

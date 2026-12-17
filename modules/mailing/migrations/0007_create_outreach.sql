@@ -3,7 +3,12 @@
 -- dispatcher sends it in a slot of its mailbox's day; the send itself goes through the delivery ledger under the scope
 -- `outreach:<scope>`, so a message never goes out twice. The address is kept only to send and is deleted with the row
 -- (eraseOutreachRecipient); recipients are matched by recipient key.
--- Rollback: DROP TABLE mailing.outreach_replies; DROP TABLE mailing.outreach_messages; then
+-- The suppression list also learns two sources: `reply` (an opt-out in an answer, the recipient's own, which a new
+-- consent lifts) and `bounce` (a delivery report: the address takes no mail).
+-- Rollback: DROP TABLE mailing.outreach_replies; DROP TABLE mailing.outreach_messages;
+--   DELETE FROM mailing.suppressions WHERE source IN ('reply', 'bounce');
+--   ALTER TABLE mailing.suppressions DROP CONSTRAINT suppressions_source_check;
+--   ALTER TABLE mailing.suppressions ADD CONSTRAINT suppressions_source_check CHECK (source IN ('one-click', 'page', 'operator')); then
 --   DELETE FROM softure.migrations WHERE module = 'mailing' AND version = 7;
 
 CREATE TABLE outreach_messages (
@@ -68,3 +73,7 @@ CREATE TABLE outreach_replies (
 );
 
 CREATE INDEX outreach_replies_message ON outreach_replies (message_id);
+
+-- Was: CHECK (source IN ('one-click', 'page', 'operator')), unnamed in 0001.
+ALTER TABLE suppressions DROP CONSTRAINT suppressions_source_check;
+ALTER TABLE suppressions ADD CONSTRAINT suppressions_source_check CHECK (source IN ('one-click', 'page', 'operator', 'reply', 'bounce'));

@@ -64,12 +64,12 @@ export async function suppressRecipient(ctx: SuppressionContext, address: string
 }
 
 /** The opt-outs a recipient made themselves; only these can be lifted by a new consent. */
-const OWN_SOURCES: readonly SuppressionSource[] = ["one-click", "page"];
+const OWN_SOURCES: readonly SuppressionSource[] = ["one-click", "page", "reply"];
 
 /**
- * Lifts the opt-out of `address` when the recipient made it themselves (`page`, `one-click`), for a
+ * Lifts the opt-out of `address` when the recipient made it themselves (`page`, `one-click`, `reply`), for a
  * module that just recorded their new explicit consent, in that consent's transaction. An
- * `operator` row (a bounce, a complaint, a script) stays. Returns whether a row was lifted.
+ * `operator` or `bounce` row (a complaint, a script, an address that takes no mail) stays. Returns whether a row was lifted.
  * Throws on a database failure.
  */
 export async function liftSuppression(ctx: Pick<SuppressionContext, "db">, address: string): Promise<boolean> {
@@ -91,7 +91,7 @@ export async function liftSuppression(ctx: Pick<SuppressionContext, "db">, addre
 export async function unsubscribe(
   ctx: SuppressionContext,
   link: UnsubscribeLink | UnsubscribeToken | null,
-  source: Exclude<SuppressionSource, "operator">,
+  source: Extract<SuppressionSource, "one-click" | "page">,
   env: Env = process.env,
 ): Promise<Result<undefined, UnsubscribeErrorCode>> {
   const verified = await verifyLink(ctx, link, env);
