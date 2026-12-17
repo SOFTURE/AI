@@ -1,7 +1,7 @@
 {
   "name": "@softure-ai/mailing",
   "version": "0.3.0",
-  "description": "SOFTURE AI mailing module: sendMail over a provider adapter (Resend first) with plain-text and HTML bodies, sender and reply-to from config, idempotency keys, a timeout and a typed result; signed one-click unsubscribe (RFC 8058) with a suppression list for list mail; an exactly-once delivery ledger, campaigns sent from a content file by the softure-mail command, and a sender DNS check; a fake provider for tests.",
+  "description": "SOFTURE AI mailing module: sendMail over a provider adapter (Resend, the Gmail API with an OAuth connection, or SMTP from an own mailbox) with plain-text and HTML bodies, sender and reply-to from config, idempotency keys, a timeout and a typed result; signed one-click unsubscribe (RFC 8058) with a suppression list for list mail; an exactly-once delivery ledger, campaigns sent from a content file by the softure-mail command, and a sender DNS check; a fake provider for tests.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -59,6 +59,11 @@
       "@softure-ai/source": "./src/jobs/index.ts",
       "types": "./dist/jobs/index.d.ts",
       "default": "./dist/jobs/index.js"
+    },
+    "./smtp": {
+      "@softure-ai/source": "./src/smtp/index.ts",
+      "types": "./dist/smtp/index.d.ts",
+      "default": "./dist/smtp/index.js"
     }
   },
   "scripts": {

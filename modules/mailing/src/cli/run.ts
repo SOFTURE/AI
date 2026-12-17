@@ -16,7 +16,7 @@ import { TRANSACTIONAL_KIND, type OutgoingMail, type ProviderMessage } from "../
 import { getCampaignProblems, parseCampaignFile, parseRecipientList, type CampaignContent } from "../server/campaign-file.js";
 import { listConfiguredCampaignRecipients, planCampaign, sendCampaign, type CampaignSummary } from "../server/campaigns.js";
 import type { DeliveryContext, RunHaltReason } from "../server/deliveries.js";
-import { checkSenderDns, getSenderDomain, resendReturnPath, type DmarcAlignment, type DmarcExpectation, type DmarcPolicy, type DnsCheck, type ResolveCname, type ResolveMx, type ResolveTxt, type ReturnPathHost } from "../server/dns.js";
+import { checkSenderDns, getSenderDomain, GOOGLE_WORKSPACE_DNS, resendReturnPath, type DmarcAlignment, type DmarcExpectation, type DmarcPolicy, type DnsCheck, type ResolveCname, type ResolveMx, type ResolveTxt, type ReturnPathHost } from "../server/dns.js";
 import { checkImportedDeliveries, importDeliveries, type ImportedDelivery, type ImportProblem } from "../server/import-deliveries.js";
 import { formatMailPreview, maskAddress } from "../server/operator-output.js";
 import { getMailingOptions, resolveMailKind } from "../server/options.js";
@@ -68,6 +68,7 @@ export const MAIL_USAGE = `Usage:
   softure-mail test [<content-file>] [--kind <kind>] [--preview]
   softure-mail import <history-file> [--dry-run]
   softure-mail dns [--domain <domain>] [--dkim-selector <name>]... [--spf-host <host>]...
+                   [--spf-include <host>] [--google-workspace]
                    [--dmarc-policy <p>] [--dmarc-sp <p>] [--dmarc-adkim <a>] [--dmarc-aspf <a>]
                    [--reply-to <address>] [--return-path <host>]... [--resend-return-path]
                    [--inbound cloudflare]
@@ -111,6 +112,10 @@ dns       Checks SPF, DKIM and DMARC for every sender domain (default: the domai
   --spf-host <host>       where SPF is published (default the domain; repeatable;
                           Resend publishes it on send.<domain>); with several sender
                           domains, a host counts for the domain it sits under
+  --spf-include <host>    require the SPF record to include this host (include:<host>)
+  --google-workspace      check a domain that sends through Google Workspace (smtp() or
+                          gmail()): DKIM selector google, SPF include _spf.google.com,
+                          unless --dkim-selector or --spf-include says otherwise
   --dmarc-policy <p>      require at least this DMARC policy (quarantine or reject)
                           and pct=100; a weaker record fails
   --dmarc-sp <p>          require at least this subdomain policy (sp, else p)
@@ -164,6 +169,7 @@ type Command =
       readonly domain: string | undefined;
       readonly dkimSelectors: readonly string[] | undefined;
       readonly spfHosts: readonly string[] | undefined;
+      readonly spfInclude: string | undefined;
       readonly expectDmarc: DmarcExpectation | undefined;
       readonly replyTo: string | undefined;
       readonly returnPathHosts: readonly string[];
@@ -178,7 +184,7 @@ const STDIN = "-";
 const CAMPAIGN_ONLY_OPTIONS = ["recipients", "pause-ms", "resend-uncertain", "limit"] as const;
 const TEST_ONLY_OPTIONS = ["kind", "preview"] as const;
 const MAX_LIMIT = 1_000_000;
-const DNS_ONLY_OPTIONS = ["domain", "dkim-selector", "spf-host", "dmarc-policy", "dmarc-sp", "dmarc-adkim", "dmarc-aspf", "reply-to", "return-path", "resend-return-path", "inbound"] as const;
+const DNS_ONLY_OPTIONS = ["domain", "dkim-selector", "spf-host", "spf-include", "google-workspace", "dmarc-policy", "dmarc-sp", "dmarc-adkim", "dmarc-aspf", "reply-to", "return-path", "resend-return-path", "inbound"] as const;
 const COMMANDS = ["campaign", "test", "import", "dns"] as const;
 
 /** Runs the command and returns the process exit code: 0 done, 1 failed or incomplete, 2 usage error. */
@@ -228,11 +234,13 @@ function parseCommand(argv: readonly string[]): Command | string {
     if (typeof expectDmarc === "string") return expectDmarc;
     const inbound = values.inbound?.trim().toLowerCase();
     if (inbound !== undefined && inbound !== "cloudflare") return `--inbound expects cloudflare, got "${values.inbound ?? ""}"`;
+    const isGoogleWorkspace = values["google-workspace"] === true;
     return {
       kind: "dns",
       domain: values.domain,
-      dkimSelectors: values["dkim-selector"],
+      dkimSelectors: values["dkim-selector"] ?? (isGoogleWorkspace ? GOOGLE_WORKSPACE_DNS.dkimSelectors : undefined),
       spfHosts: values["spf-host"],
+      spfInclude: values["spf-include"] ?? (isGoogleWorkspace ? GOOGLE_WORKSPACE_DNS.spfInclude : undefined),
       expectDmarc,
       replyTo: values["reply-to"],
       returnPathHosts: values["return-path"] ?? [],
@@ -290,6 +298,8 @@ function parseCommandArgs(args: readonly string[]) {
       domain: { type: "string" },
       "dkim-selector": { type: "string", multiple: true },
       "spf-host": { type: "string", multiple: true },
+      "spf-include": { type: "string" },
+      "google-workspace": { type: "boolean" },
       "dmarc-policy": { type: "string" },
       "dmarc-sp": { type: "string" },
       "dmarc-adkim": { type: "string" },
@@ -420,6 +430,7 @@ async function checkDnsTarget(command: DnsCommand, target: DnsTarget, options: R
   const report = await checkSenderDns(domain, {
     ...(command.dkimSelectors === undefined ? {} : { dkimSelectors: command.dkimSelectors }),
     ...(target.spfHosts === undefined ? {} : { spfHosts: target.spfHosts }),
+    ...(command.spfInclude === undefined ? {} : { spfInclude: command.spfInclude }),
     ...(command.expectDmarc === undefined ? {} : { expectDmarc: command.expectDmarc }),
     ...(replyTo === undefined ? {} : { replyTo }),
     returnPath,

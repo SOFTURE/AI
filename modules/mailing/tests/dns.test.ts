@@ -1,5 +1,5 @@
 // The sender DNS check: SPF, DKIM and DMARC from TXT records; the reply domain's MX; the return-path hosts.
-import { checkSenderDns, getSenderDomain, resendReturnPath, type MxRecord, type ResolveCname, type ResolveMx, type ResolveTxt, type ReturnPathHost } from "@softure-ai/mailing/server";
+import { checkSenderDns, getSenderDomain, GOOGLE_WORKSPACE_DNS, resendReturnPath, type MxRecord, type ResolveCname, type ResolveMx, type ResolveTxt, type ReturnPathHost } from "@softure-ai/mailing/server";
 import { describe, expect, it } from "vitest";
 
 const SPF = "v=spf1 include:amazonses.com ~all";
@@ -54,6 +54,24 @@ describe("checkSenderDns", () => {
       returnPath: [],
       inbound: [],
     });
+  });
+
+  it("checks a Google Workspace domain: the google DKIM selector and the _spf.google.com include", async () => {
+    const workspaceSpf = "v=spf1 include:_spf.google.com ~all";
+    const resolveTxt = zone({ "example.com": [workspaceSpf], "google._domainkey.example.com": [DKIM], "_dmarc.example.com": [DMARC] });
+    const report = await checkSenderDns("example.com", { ...GOOGLE_WORKSPACE_DNS, resolveTxt });
+    expect(report.spf).toEqual({ status: "pass", finding: "found", host: "example.com", record: workspaceSpf });
+    expect(report.dkim).toEqual({ status: "pass", finding: "found", host: "google._domainkey.example.com", record: DKIM });
+  });
+
+  it.each([
+    ["an SPF record without the include", "v=spf1 include:amazonses.com ~all", "fail", "missing-include"],
+    ["a permissive record without the include", "v=spf1 +all", "fail", "missing-include"],
+    ["the include with a + qualifier and a trailing dot", "v=spf1 +include:_SPF.google.com. -all", "pass", "found"],
+    ["the include in a permissive record", "v=spf1 include:_spf.google.com +all", "warn", "permissive"],
+  ])("with spfInclude, reads %s", async (_case, record, status, finding) => {
+    const report = await checkSenderDns("example.com", { spfInclude: "_spf.google.com", resolveTxt: zone({ "example.com": [record] }) });
+    expect(report.spf).toEqual({ status, finding, host: "example.com", record });
   });
 
   it("fails all three when nothing is published", async () => {

@@ -85,6 +85,11 @@ export interface CheckSenderDnsOptions {
    * return path); DMARC accepts that in relaxed alignment.
    */
   readonly spfHosts?: readonly string[];
+  /**
+   * A host the SPF record must include (`include:<host>`), e.g. `_spf.google.com` for Google Workspace; a record
+   * without it fails as `missing-include`, since the provider's servers would fail SPF.
+   */
+  readonly spfInclude?: string;
   /** Turns a DMARC record weaker than this into a `fail` (e.g. `{ policy: "reject", adkim: "s", aspf: "s" }`). */
   readonly expectDmarc?: DmarcExpectation;
   /**
@@ -106,6 +111,16 @@ export interface CheckSenderDnsOptions {
 }
 
 export const DEFAULT_DKIM_SELECTORS: readonly string[] = ["resend"];
+
+/** Google Workspace's DKIM selector (the default when an admin generates the key) and the SPF include it asks for. */
+export const GOOGLE_WORKSPACE_DKIM_SELECTOR = "google";
+export const GOOGLE_WORKSPACE_SPF_INCLUDE = "_spf.google.com";
+
+/** The options that check a domain sending through Google Workspace (`smtp()` to smtp.gmail.com, or `gmail()`). */
+export const GOOGLE_WORKSPACE_DNS: Pick<CheckSenderDnsOptions, "dkimSelectors" | "spfInclude"> = {
+  dkimSelectors: [GOOGLE_WORKSPACE_DKIM_SELECTOR],
+  spfInclude: GOOGLE_WORKSPACE_SPF_INCLUDE,
+};
 
 /** Domain of the CNAME targets Resend publishes for its return-path hosts. */
 export const RESEND_RETURN_PATH_DOMAIN = "rmta.net";
@@ -136,7 +151,7 @@ export async function checkSenderDns(domain: string, options: CheckSenderDnsOpti
   const lookupCname = (host: string) => lookupRecords(options.resolveCname ?? resolveCnameRecords, host);
   const replyDomain = options.replyTo === undefined ? null : normalizeHost(getSenderDomain(options.replyTo));
   const [spf, dkim, dmarc, replyTo, returnPath, inbound] = await Promise.all([
-    checkSpf(lookup, options.spfHosts ?? [name]),
+    checkSpf(lookup, options.spfHosts ?? [name], options.spfInclude === undefined ? null : normalizeHost(options.spfInclude)),
     checkDkim(lookup, (options.dkimSelectors ?? DEFAULT_DKIM_SELECTORS).map((selector) => `${selector}._domainkey.${name}`)),
     checkDmarc(lookup, name, options.expectDmarc),
     replyDomain === null ? null : checkReplyPath(lookup, lookupMx, replyDomain),
@@ -191,8 +206,11 @@ function startsWithTag(record: string, tag: string): boolean {
   return record.trim().toLowerCase().startsWith(tag);
 }
 
-/** One `v=spf1` record per host; `+all` (or a bare `all`) lets anyone send as the domain. */
-async function checkSpf(lookup: Lookup, hosts: readonly string[]): Promise<DnsCheck> {
+/**
+ * One `v=spf1` record per host; `+all` (or a bare `all`) lets anyone send as the domain. With `include`, a record that
+ * does not include it fails as `missing-include`.
+ */
+async function checkSpf(lookup: Lookup, hosts: readonly string[], include: string | null): Promise<DnsCheck> {
   let lookupFailed: string | null = null;
   for (const host of hosts) {
     const answer = await lookup(host);
@@ -204,6 +222,7 @@ async function checkSpf(lookup: Lookup, hosts: readonly string[]): Promise<DnsCh
     if (records.length > 1) return { status: "fail", finding: "multiple", host, record: null };
     const record = records[0];
     if (record === undefined) continue;
+    if (include !== null && !includesHost(record, include)) return { status: "fail", finding: "missing-include", host, record };
     const permissive = /(^|\s)\+?all(\s|$)/i.test(record);
     return permissive ? { status: "warn", finding: "permissive", host, record } : { status: "pass", finding: "found", host, record };
   }
@@ -361,9 +380,17 @@ function checkInboundSpf(txt: TxtAnswer, host: string, include: string): DnsChec
   const record = records[0];
   if (record === undefined) return { status: "fail", finding: "missing", host, record: null };
   const terms = record.trim().toLowerCase().split(/\s+/);
-  const includes = terms.some((term) => term.replace(/^\+/, "").replace(/\.$/, "") === `include:${include}`);
-  if (!includes) return { status: "fail", finding: "missing-include", host, record };
+  if (!includesHost(record, include)) return { status: "fail", finding: "missing-include", host, record };
   return isStrictAll(terms) ? { status: "pass", finding: "found", host, record } : { status: "fail", finding: "weak", host, record };
+}
+
+/** Whether an SPF record has `include:<host>` (a `+` qualifier and a trailing dot allowed). */
+function includesHost(record: string, host: string): boolean {
+  return record
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .some((term) => term.replace(/^\+/, "").replace(/\.$/, "") === `include:${host}`);
 }
 
 /**

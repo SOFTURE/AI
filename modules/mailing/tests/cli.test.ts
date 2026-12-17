@@ -504,6 +504,30 @@ describe("softure-mail dns", () => {
     });
   });
 
+  it("checks a Google Workspace domain with --google-workspace", async () => {
+    records["mail.example.com"] = ["v=spf1 include:_spf.google.com ~all"];
+    records["google._domainkey.mail.example.com"] = ["p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC"];
+    try {
+      const result = await run(["dns", "--google-workspace"]);
+      expect(result.errors).toEqual([]);
+      expect(result.lines.slice(0, 3)).toEqual([
+        "sender domain mail.example.com",
+        "SPF   pass  found          mail.example.com  v=spf1 include:_spf.google.com ~all",
+        "DKIM  pass  found          google._domainkey.mail.example.com  p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC",
+      ]);
+      expect(result.code).toBe(0);
+    } finally {
+      delete records["mail.example.com"];
+      delete records["google._domainkey.mail.example.com"];
+    }
+  });
+
+  it("fails an SPF record without the host --spf-include names", async () => {
+    const result = await run(["dns", "--spf-host", "send.mail.example.com", "--spf-include", "_spf.google.com"]);
+    expect(result.code).toBe(1);
+    expect(result.errors).toEqual(["SPF   fail  missing-include send.mail.example.com  v=spf1 include:amazonses.com ~all"]);
+  });
+
   it("fails and prints failed checks as errors", async () => {
     const result = await run(["dns", "--domain", "other.example.net", "--dkim-selector", "s1"], { config: undefined });
     expect(result.code).toBe(1);

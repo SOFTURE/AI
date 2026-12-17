@@ -4,6 +4,26 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- `gmail({ getAccessToken, replaceRejectedToken?, userId?, endpoint?, fetch? })` (issue #1796): sends through the Gmail
+  API (`users.messages.send`, the whole message uploaded as `message/rfc822`) with an OAuth token of the sending
+  account, shaped for a `@softure-ai/connections` connection. A 401 gets one refresh and one retry;
+  `connections.reconnect_required` and 401/403 are `refused`, 403 `dailyLimitExceeded` and a 429 whose retry time is
+  an hour or more away `quota_exceeded`, rate limits `unavailable`. New exports `GMAIL_SEND_ENDPOINT`,
+  `GMAIL_DAILY_LIMIT_RETRY_SECONDS`, types `GmailOptions`, `GmailTokenResult`.
+- `@softure-ai/mailing/smtp` (new entry, Node only): `smtp({ host, port?, tls?, user?, password?,
+  connectionTimeoutMs?, preferIpv4?, ca?, clientName? })` sends through any SMTP server, STARTTLS (587, mandatory
+  before AUTH) or implicit TLS (465), credentials from `SMTP_USER` / `SMTP_PASSWORD`. `5.4.5` is `quota_exceeded`,
+  authentication codes `refused`, 4xx `unavailable`, 5xx before the recipient `refused`, after it `rejected`. Also
+  `readSmtpOutcome`, `parseReply`, `dotStuff`, `SMTP_USER_ENV`, `SMTP_PASSWORD_ENV`, `DEFAULT_SMTP_TIMEOUT_MS`.
+- `buildMimeMessage(message, { now? })` (with `encodeQuotedPrintable`, `encodeText`, `formatDate`, `parseMailbox`):
+  the RFC 5322 / MIME form both adapters send; the `Message-ID` and an `X-Entity-Ref-ID` header (`getEntityRefId`,
+  `ENTITY_REF_HEADER`) derive from the idempotency key. Gmail replaces `Message-ID`; `X-Entity-Ref-ID` survives it.
+- `checkSenderDns(domain, { spfInclude })` fails an SPF record without `include:<host>` as `missing-include`;
+  `GOOGLE_WORKSPACE_DNS` (selector `google`, include `_spf.google.com`) and `softure-mail dns --google-workspace` /
+  `--spf-include <host>`.
+
 ## 0.3.0
 
 - **Breaking.** The recipient key (suppressions, the delivery ledger, unsubscribe links) is no longer a plain

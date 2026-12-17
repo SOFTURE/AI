@@ -1,8 +1,8 @@
 // Public API of @softure-ai/mailing: the module factory for softure.config.ts, the provider
-// contract, the Resend adapter, types, messages and the tables. Sending, the suppression list, the
+// contract, the Resend and Gmail adapters, the MIME builder, types, messages and the tables. Sending, the suppression list, the
 // delivery ledger and campaigns are in `@softure-ai/mailing/server` (and `/next` on the registered
 // config, with the unsubscribe page and one-click route); the `softure-mail` command is in `/cli`;
-// the fake provider for tests is in `/testing`.
+// the fake provider for tests is in `/testing`; the SMTP adapter (Node only) is in `/smtp`.
 import { defineModule, resolveMigrationsDir } from "@softure-ai/core";
 import { mailingMessages } from "./messages/index.js";
 import { mailingOptionsSchema } from "./options.js";
@@ -27,6 +27,16 @@ export const mailing = defineModule({
         name: "RESEND_API_KEY",
         required: false,
         description: "API key of the resend() provider, read on every send; not needed with resend({ apiKey }) or another provider.",
+      },
+      {
+        name: "SMTP_USER",
+        required: false,
+        description: "Login of the smtp() provider, read on every send; not needed with smtp({ user }) or another provider.",
+      },
+      {
+        name: "SMTP_PASSWORD",
+        required: false,
+        description: "Password of the smtp() provider (for Google an app password), read on every send; not needed with smtp({ password }) or another provider.",
       },
       {
         name: "SOFTURE_EMAIL_KEY_SECRET",
@@ -107,5 +117,23 @@ export type {
 } from "./contract.js";
 export { getMailingErrorMessage, mailingMessages, type MailingMessages } from "./messages/index.js";
 export { DEFAULT_STALE_CLAIM_MS, DEFAULT_TIMEOUT_MS, DEFAULT_UNCERTAIN_CLAIM_MS, type MailingOptions, type MailingOptionsInput } from "./options.js";
+export {
+  buildMimeMessage,
+  encodeQuotedPrintable,
+  ENTITY_REF_HEADER,
+  getEntityRefId,
+  encodeText,
+  formatDate,
+  parseMailbox,
+  type BuildMimeOptions,
+  type MimeMessage,
+} from "./mime.js";
+export {
+  gmail,
+  GMAIL_DAILY_LIMIT_RETRY_SECONDS,
+  GMAIL_SEND_ENDPOINT,
+  type GmailOptions,
+  type GmailTokenResult,
+} from "./providers/gmail.js";
 export { readRetryAfter, resend, RESEND_API_KEY_ENV, RESEND_ENDPOINT, type ResendOptions } from "./providers/resend.js";
 export { campaigns, deliveries, mailingSchema, suppressions, type DeliveryStatus } from "./schema.js";
