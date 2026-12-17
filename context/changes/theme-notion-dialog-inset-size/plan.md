@@ -1,0 +1,36 @@
+---
+change_id: theme-notion-dialog-inset-size
+---
+
+# Plan: theme-notion-dialog-inset-size
+
+## Approach
+In `src/ui/dialog.tsx`, `DialogContent` `size` gains `"inset"`. The `full` class string applies to both `full` and
+`inset` (`(size === "full" || size === "inset")`), and `inset` adds `lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto
+lg:rounded-xl`. A comment says what it is for. Upstream deltas, parity fixture, README (dialog sizes), CHANGELOG and
+the version (minor).
+
+## Phases
+### Phase 1: inset size (TDD)
+- Tests first (red): `tests/ui/dialog.test.tsx` asserts `size="inset"` carries every `full` class (position, `h-dvh`,
+  column, scrolling, safe-area borders, footer `mt-auto`) plus the five `lg:` classes, and that `full` carries none of
+  them. Gallery case `Dialog[size=inset]` with a sticky header, fifteen fields and a sticky footer.
+- Code, deltas, parity fixture (`UPDATE_FIXTURES=1`), gallery baselines, README, CHANGELOG, version 0.64.0.
+- Evidence: in Chromium at 1280 x 720 the dialog's box is 256, 144, 768 x 432 (20% free on every side), radius 10 px,
+  it scrolls, the header's top and the footer's bottom equal the dialog's at scroll top and end; at 390 x 844 the box
+  equals the viewport.
+- Done when: `npx vitest run themes/theme-notion` passes, the gallery spec passes, typecheck, lint and build pass.
+
+### Phase 2: Design System artifact
+- Patch `DialogContent` in the artifact's `bundle.js` with the `inset` classes, add missing rules to `bundle.css`,
+  `inset` in `index.d.ts`, describe it on the Dialog card, publish, render-check.
+
+## Decisions (auto)
+- Name `inset`, not the issue's `sheet` (the theme already has `Sheet`, a side panel) nor a `desktopInset` option
+  (one more prop for one size): a new value of the existing union, like `full`.
+- Reuse `full`'s class string for `inset` so the two cannot drift below `lg`.
+- Release: a minor (a new size, no change for existing callers, no dependent range broken), bumped in this PR.
+
+## Progress
+- [ ] Phase 1: inset size (TDD)
+- [ ] Phase 2: Design System artifact
