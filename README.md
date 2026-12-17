@@ -45,7 +45,6 @@ modules/             feature modules (each one works on its own on top of the fo
   alerts/            operator alerts: deduplication by key, recovery messages, mail and webhooks, quiet hours, jobs adapters
   drafts/            approval inbox for AI-written messages: versions, revise through the model, supersede, send job, working-day reminders
   backup/            encrypted off-site copies of the nightly deploy backup (age, any S3), status, restore and verify
-  entity-resolution/ observations to entities: normalised hard keys, rule score, AI judge, reversible merges, review queue
 tools/
   marketing-kit/     materials generator: video, screenshots, OG images from JSON and a brand
   deploy/            one-VPS deploy CLI: .env.prod from secrets, release notes, verify from deploy.json
