@@ -4,8 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
-## Unreleased
+## 0.7.13
 
+- **`get_server_info` answers the app's own facts:** `serverInfoTool.facts` (optional) is read on each call and its
+  keys are added to the answer beside the build info, e.g. an app's data volume's free space. The tool's own keys win
+  over a fact of the same name; a reader that fails adds nothing and logs the error class. README.
+  - Migrate: nothing.
 - **The connected apps list is read at the moment asked:** `getTokenManagerProps({ now })` lists the OAuth grants
   unexpired at `now`, as it already computed the token statuses, instead of at the module clock's now;
   `listOAuthGrants` takes an optional `now` (default: the module clock's). A grant created at a fixed test time no

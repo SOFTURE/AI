@@ -350,6 +350,10 @@ export const createServer = createMcpServerFactory({
   "builtAt": "2026-10-29T10:00:00.000Z", "startedAt": "2026-10-29T10:05:00.000Z", "changelog": [] }
 ```
 
+- `facts` (optional) adds the app's own facts to every answer under their keys, read on each call, e.g.
+  `facts: async () => ({ disk: await readDiskFacts() })` answers `"disk": { ... }` beside the build info. The tool's
+  own keys win over a fact of the same name; a reader that fails adds nothing and logs the error class, so the build
+  info still answers.
 - The app passes the reader, so `/server` never loads `@softure-ai/ops`; `McpBuildInfo` is its `BuildInfo` by shape.
 - `changelog` appears only with a provider; a provider that fails answers `changelog: null` and logs the error
   class, as the route does. A failing `buildInfo` answers a tool error.
