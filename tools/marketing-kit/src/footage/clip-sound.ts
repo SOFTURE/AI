@@ -5,7 +5,7 @@ import type { FootageClip } from "./film.js";
 import { isSilent, readLoudnessMeasurement, type LoudnessMeasurement } from "./loudness.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
 import { runFfmpeg, runProcess } from "./process.js";
-import type { FootageProbe } from "./probe.js";
+import { getAudioMap, type FootageProbe } from "./probe.js";
 
 /**
  * Each clip's sound for the speech chain (issue #1139): read from the clip's source with the normalize step's own seek
@@ -27,7 +27,7 @@ export interface ClipSoundInput {
   clip: Pick<FootageClip, "id" | "role" | "trim">;
   /** The source as read (a URL's downloaded copy). */
   source: string;
-  probe: Pick<FootageProbe, "hasAudio">;
+  probe: Pick<FootageProbe, "hasAudio" | "audioStream">;
   /** Seconds after the trim. */
   duration: number;
 }
@@ -91,7 +91,7 @@ const toFormat = `aformat=sample_rates=${String(FOOTAGE_SAMPLE_RATE)}:channel_la
 /** The per-channel RMS pass over the trimmed clip's sound, as the source has it (no format change); writes nothing. */
 export function buildChannelMeasureArgs(input: ClipSoundInput): string[] {
   const { seek, length } = getTrimArgs(input);
-  return ["-hide_banner", "-nostats", ...seek, "-i", input.source, ...length, "-map", "0:a:0", "-vn", "-af", "astats=measure_overall=none:measure_perchannel=RMS_level", "-f", "null", "-"];
+  return ["-hide_banner", "-nostats", ...seek, "-i", input.source, ...length, "-map", getAudioMap(input.probe), "-vn", "-af", "astats=measure_overall=none:measure_perchannel=RMS_level", "-f", "null", "-"];
 }
 
 /** Each channel's RMS level in dBFS, in channel order, from `astats`' log; `-inf` (digital silence) is `-Infinity`. */
@@ -133,7 +133,7 @@ export function buildClipSoundMeasureArgs(input: ClipSoundInput & { balance?: Ch
   const { seek, length } = getTrimArgs(input);
   const fold = getChannelFoldFilter(input.balance ?? BALANCED);
   const measure = `loudnorm=I=${String(SPEECH_PRE_GAIN.target)}:TP=${String(SPEECH_PRE_GAIN.peakCeiling)}:LRA=${String(MEASURE_RANGE)}:print_format=json`;
-  return ["-hide_banner", "-nostats", ...seek, "-i", input.source, ...length, "-map", "0:a:0", "-vn", "-af", `${fold}${toFormat},${measure}`, "-f", "null", "-"];
+  return ["-hide_banner", "-nostats", ...seek, "-i", input.source, ...length, "-map", getAudioMap(input.probe), "-vn", "-af", `${fold}${toFormat},${measure}`, "-f", "null", "-"];
 }
 
 /**
@@ -190,7 +190,7 @@ export function buildClipSoundArgs(input: ClipSoundInput & { gainDb: number; out
   const codec = ["-ar", String(FOOTAGE_SAMPLE_RATE), "-ac", "2", "-c:a", input.peaks === "float" ? "pcm_f32le" : "pcm_s24le", input.output];
   const { seek, length } = getTrimArgs(input);
   if (!input.probe.hasAudio) return ["-v", "error", "-y", "-f", "lavfi", "-i", `anullsrc=r=${String(FOOTAGE_SAMPLE_RATE)}:cl=stereo`, ...length, ...codec];
-  return ["-v", "error", "-y", ...seek, "-i", input.source, ...length, "-map", "0:a:0", "-vn", "-af", `${getChannelFoldFilter(input.balance ?? BALANCED)}${toFormat},volume=${String(input.gainDb)}dB`, ...codec];
+  return ["-v", "error", "-y", ...seek, "-i", input.source, ...length, "-map", getAudioMap(input.probe), "-vn", "-af", `${getChannelFoldFilter(input.balance ?? BALANCED)}${toFormat},volume=${String(input.gainDb)}dB`, ...codec];
 }
 
 /** Where a clip's sound goes in the build folder. */
