@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.63.3
+
+- **Clips whose first audio stream has no decoder.** A clip whose first audio stream ffmpeg cannot decode (a newer
+  phone's spatial audio track, which ffprobe lists without a codec name) no longer fails the normalize step with "no
+  decoder found": `readFootageProbe` picks the first decodable audio stream (`FootageProbe.audioStream`, its position
+  among the audio streams; `getAudioMap` gives the `-map`), and normalize and the clip sound read that one. A clip
+  with no decodable audio stream counts as a clip without sound (`hasAudio: false`, silence). No change for clips
+  whose first audio stream decodes; a hand-built probe without `audioStream` still means the first stream.
+
 ## 0.63.2
 
 - Dependencies (#1774): `hyperframes` 0.10.33, `playwright` ^1.66.0.
