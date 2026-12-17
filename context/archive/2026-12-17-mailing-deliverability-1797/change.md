@@ -1,12 +1,13 @@
 ---
 change_id: mailing-deliverability-1797
 title: "mailing: deliverability (DMARC reports, blocklists, address verification, rates) (issue #1797)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1797
 branch: claude/project-thread-htmfkg
 created: 2026-12-17
 updated: 2026-12-17
+archived_at: 2026-12-17
 ---
 
 ## Intent
@@ -54,3 +55,13 @@ the section it mounts. No version bump here: the coordinator releases mailing in
   ledger writes the group when it claims a delivery.
 - The admin section is a component and a read (`DeliverabilityHealth`, `getDeliverabilityHealth`) that the admin page
   of #1804 mounts; this change ships no page of its own.
+
+## Done
+
+- `@softure-ai/mailing/deliverability`: `parseDmarcReport` / `ingestDmarcReport` / `getDmarcSummary` (XML, gzip, ZIP;
+  stored once), `checkBlocklists` with the test-entry guard and `createBlocklistCache`, `verifyAddress` with
+  `probeMailbox`, `recordBounce` / `recordReply` / `recordComplaint`, `getDeliverabilityCounts` and the grades,
+  `refreshDeliverability` with `onDeliverabilityAlert` and stored checks.
+- `mailing({ recipientGroups })`; the ledger stores the recipient's provider group (migration 0007).
+- `deliverabilityJobSchedules` and `defineDeliverabilityJobHandler` in `./jobs`; `DeliverabilityHealth` in `./next`.
+- README section, migration table, options row and limitations; CHANGELOG `## Unreleased`.

@@ -1,6 +1,6 @@
 ---
 change_id: mailing-deliverability-1797
-status: in_progress
+status: archived
 ---
 
 # Plan: mailing deliverability (issue #1797)
