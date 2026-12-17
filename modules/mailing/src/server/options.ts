@@ -1,6 +1,7 @@
 // The mailing options and routes of the running app, read from the configuration.
 import { getModule, type AnySoftureModule, type SoftureConfig } from "@softure-ai/core";
 import type { MailingOptions } from "../options.js";
+import { getSenderDomain } from "./dns.js";
 
 const MODULE_ID = "mailing";
 
@@ -35,4 +36,10 @@ export function getMailingRoutes(config: SoftureConfig): MailingRoutes {
 export function resolveMailKind(config: SoftureConfig, kind: string): string {
   const aliases = getMailingOptions(config).kindAliases ?? {};
   return Object.hasOwn(aliases, kind) ? (aliases[kind] ?? kind) : kind;
+}
+
+/** The domains of `from` and every named sender, lower-cased, each once. Throws when the app did not enable it. */
+export function getOwnDomains(config: SoftureConfig): string[] {
+  const options = getMailingOptions(config);
+  return [...new Set([options.from, ...Object.values(options.senders ?? {})].map(getSenderDomain))];
 }

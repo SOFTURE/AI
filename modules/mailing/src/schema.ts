@@ -1,6 +1,6 @@
 // Drizzle view of the module's tables (migrations/). The migrations are the source of truth; this
 // file only types the queries.
-import { integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 
 export const mailingSchema = pgSchema("mailing");
 
@@ -35,6 +35,8 @@ export const deliveries = mailingSchema.table(
     providerStatus: integer("provider_status"),
     /** When `importDeliveries` wrote the row; null for a delivery the module made. */
     importedAt: timestamp("imported_at", { withTimezone: true }),
+    /** The recipient's mailbox provider group (`getRecipientGroup`) at the claim; null for older and imported rows. */
+    recipientGroup: text("recipient_group"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [primaryKey({ columns: [table.scope, table.recipientKey] })],
@@ -42,3 +44,64 @@ export const deliveries = mailingSchema.table(
 
 /** A ledger row's state: `pending` (released for a retry), `claimed`, or a final `sent` / `rejected`. */
 export type DeliveryStatus = "pending" | "claimed" | "sent" | "rejected";
+
+export const dmarcReports = mailingSchema.table(
+  "dmarc_reports",
+  {
+    orgName: text("org_name").notNull(),
+    reportId: text("report_id").notNull(),
+    domain: text("domain").notNull(),
+    beginAt: timestamp("begin_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    policy: text("policy"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.orgName, table.reportId] })],
+);
+
+export const dmarcRecords = mailingSchema.table(
+  "dmarc_records",
+  {
+    orgName: text("org_name").notNull(),
+    reportId: text("report_id").notNull(),
+    rowIndex: integer("row_index").notNull(),
+    sourceIp: text("source_ip").notNull(),
+    messageCount: integer("message_count").notNull(),
+    disposition: text("disposition").$type<"none" | "quarantine" | "reject">().notNull(),
+    dkim: text("dkim").$type<"pass" | "fail">().notNull(),
+    spf: text("spf").$type<"pass" | "fail">().notNull(),
+    passed: boolean("passed").notNull(),
+    headerFrom: text("header_from").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.orgName, table.reportId, table.rowIndex] })],
+);
+
+/** The kinds of event an app reports about a delivery. */
+export type DeliverabilityEventKind = "bounce" | "reply" | "complaint";
+
+export const deliverabilityEvents = mailingSchema.table(
+  "deliverability_events",
+  {
+    kind: text("kind").$type<DeliverabilityEventKind>().notNull(),
+    scope: text("scope").notNull(),
+    recipientKey: text("recipient_key").notNull(),
+    recipientGroup: text("recipient_group").notNull(),
+    bounceType: text("bounce_type").$type<"hard" | "soft">(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.scope, table.recipientKey] })],
+);
+
+/** A health check's state: graded `ok` / `warn` / `bad`, `n/a` below the sample floor, `unknown` when it could not run. */
+export type CheckStatus = "ok" | "warn" | "bad" | "n/a" | "unknown";
+
+export const deliverabilityChecks = mailingSchema.table("deliverability_checks", {
+  checkId: text("check_id").primaryKey(),
+  status: text("status").$type<CheckStatus>().notNull(),
+  finding: text("finding").notNull(),
+  value: doublePrecision("value"),
+  sample: integer("sample"),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
+});

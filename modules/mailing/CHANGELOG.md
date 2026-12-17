@@ -6,6 +6,24 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `@softure-ai/mailing/deliverability` (new entry, Node only, issue #1797): DMARC aggregate reports
+  (`parseDmarcReport`, `ingestDmarcReport`, `storeDmarcReport`, `getDmarcSummary`; XML, gzip and ZIP, no DOCTYPE, a
+  10 MB unpacked cap), DNS blocklists with a test-entry guard (`checkBlocklists`, `DEFAULT_BLOCKLISTS`,
+  `createBlocklistCache`, `getQueryName`), address verification with an optional SMTP probe and catch-all detection
+  (`verifyAddress`, `probeMailbox`, `DEFAULT_DISPOSABLE_DOMAINS`), bounce / reply / complaint events (`recordBounce`,
+  `recordReply`, `recordComplaint`; a hard bounce and a complaint suppress), daily counts and rates per provider
+  group (`getDeliverabilityCounts`, `getRates`, `sumCounts`), grades (`DEFAULT_DELIVERABILITY_THRESHOLDS`,
+  `gradeCeiling`, `gradeFloor`) and `refreshDeliverability` with `onDeliverabilityAlert` and stored checks
+  (`listDeliverabilityChecks`).
+- `mailing({ recipientGroups })` and `DEFAULT_RECIPIENT_GROUPS` / `getRecipientGroup`: the ledger stores the
+  recipient's provider group with every claim (`deliveries.recipient_group`).
+- `@softure-ai/mailing/jobs`: `deliverabilityJobSchedules` (`mailing.deliverability`, every 6 hours),
+  `defineDeliverabilityJobHandler(options)`, `DELIVERABILITY_QUEUE`.
+- `@softure-ai/mailing/next`: the admin section `DeliverabilityHealth` with `getDeliverabilityHealth` and
+  `toDeliverabilityHealthRow`; copy under `messages.deliverability`.
+- Migration `0007_create_deliverability.sql`: `dmarc_reports`, `dmarc_records`, `deliverability_events`,
+  `deliverability_checks`, `deliveries.recipient_group`. The health check reads the new tables.
+
 - `gmail({ getAccessToken, replaceRejectedToken?, userId?, endpoint?, fetch? })` (issue #1796): sends through the Gmail
   API (`users.messages.send`, the whole message uploaded as `message/rfc822`) with an OAuth token of the sending
   account, shaped for a `@softure-ai/connections` connection. A 401 gets one refresh and one retry;
