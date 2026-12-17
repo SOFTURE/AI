@@ -1,12 +1,13 @@
 ---
 change_id: fix-document-gestures-first-draw
 title: "Wait for the first page draw in the DocumentViewer gesture tests"
-status: open
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-r9flzu
 created: 2026-12-17
 updated: 2026-12-17
+archived_at: 2026-12-17
 ---
 
 ## Intent
@@ -25,3 +26,7 @@ the fake engine records the width on `renderPage`, which can run after that. Thr
 ## Notes
 - research skipped: the cause is shown by the failing assertion and reproduced locally (see plan Progress).
 - frame skipped: a test race, no product question.
+
+## Done
+- `openViewer()` in the gesture tests waits for the fake engine's first page draw, so the fitted width and the draw
+  count are read after that draw; a delayed draw no longer fails the tests.

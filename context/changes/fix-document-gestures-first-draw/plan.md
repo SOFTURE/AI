@@ -12,4 +12,6 @@
   passes with it; without the delay it passes.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (06a4288): red first: with the fake engine's `renderPage` delayed by 50 ms, `npx vitest run
+  themes/theme-notion/tests/notion/document-gestures.test.tsx` failed 3 of 21 (among them the CI assertion
+  `expected 1600 to be +0`); with the wait in `openViewer()` 21 of 21 pass, delayed or not. The delay was not kept.
