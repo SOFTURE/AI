@@ -471,6 +471,16 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "          size === \"form\" && \"max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-2xl\",\n",
       ours: "          size === \"form\" && \"max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-2xl\",\n          size === \"full\" &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n",
     },
+    {
+      reason: "dialog: the `inset` size, `full` below `lg` and a popup with a fifth of the window free on every side from `lg` (#1822)",
+      upstream: "  // insets kept clear by transparent borders so the sticky header, footer and close button keep their offsets.\n  size?: \"sm\" | \"default\" | \"wide\" | \"lg\" | \"form\" | \"full\"",
+      ours: "  // insets kept clear by transparent borders so the sticky header, footer and close button keep their offsets.\n  // `inset` is `full` below `lg` and, from `lg`, a rounded popup with a fifth of the window free on every side.\n  size?: \"sm\" | \"default\" | \"wide\" | \"lg\" | \"form\" | \"full\" | \"inset\"",
+    },
+    {
+      reason: "dialog: the `inset` size, `full` below `lg` and a popup with a fifth of the window free on every side from `lg` (#1822)",
+      upstream: "          size === \"full\" &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n",
+      ours: "          (size === \"full\" || size === \"inset\") &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n          size === \"inset\" && \"lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto lg:rounded-xl\",\n",
+    },
   ],
   "dropdown-menu": [
     {

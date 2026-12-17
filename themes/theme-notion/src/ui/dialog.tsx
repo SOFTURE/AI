@@ -70,7 +70,8 @@ function DialogContent({
   // `form` is a create or edit form: `max-w-2xl` from `md`, its height by content, scrolling inside on a short screen.
   // `full` covers the whole window: a column at the top that scrolls inside, its footer at the bottom, the safe-area
   // insets kept clear by transparent borders so the sticky header, footer and close button keep their offsets.
-  size?: "sm" | "default" | "wide" | "lg" | "form" | "full"
+  // `inset` is `full` below `lg` and, from `lg`, a rounded popup with a fifth of the window free on every side.
+  size?: "sm" | "default" | "wide" | "lg" | "form" | "full" | "inset"
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -85,8 +86,9 @@ function DialogContent({
             "flex h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:h-3/4 sm:max-w-3/4 lg:h-1/2 lg:min-h-96 lg:max-w-1/2",
           size === "sm" && "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md",
           size === "form" && "max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-2xl",
-          size === "full" &&
+          (size === "full" || size === "inset") &&
             "top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto",
+          size === "inset" && "lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto lg:rounded-xl",
           className
         )}
         {...props}

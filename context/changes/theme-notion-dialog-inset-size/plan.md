@@ -32,5 +32,12 @@ the version (minor).
 - Release: a minor (a new size, no change for existing callers, no dependent range broken), bumped in this PR.
 
 ## Progress
-- [ ] Phase 1: inset size (TDD)
+- [x] Phase 1: inset size (TDD) (red first: 2 of the 3 new class tests in `tests/ui/dialog.test.tsx` failed (no
+  `inset` size); after: `npx vitest run themes/theme-notion tests/repo` 2914 passed, `deploy-workflows` re-run after
+  installing `openssh-client` in the container, 319 passed; parity fixture regenerated with `UPDATE_FIXTURES=1`, only the
+  new `Dialog[size=inset]` entry added; `visual/gallery.spec.ts -g Dialog` 48 passed with only the 4 new
+  `Dialog-size-inset-.png` baselines written, the phone ones byte-identical to `Dialog-size-full-.png`; Chromium on the
+  gallery case: 1280 x 720 the dialog is 256, 144, 768 x 432, radius 10 px, scroll height 1453, the header's top and
+  the footer's bottom equal the dialog's at scroll top and end; 390 x 844 the dialog equals the viewport, radius 0,
+  the same at both scroll ends; typecheck, ESLint, the language gate and the build passed)
 - [ ] Phase 2: Design System artifact

@@ -1543,6 +1543,21 @@ Deltas from stock shadcn:
   </DialogContent>
   ```
 
+  `size="inset"` is `full` on a phone and a tablet and, from `lg`, a popup with a fifth of the window free on every
+  side (`lg:inset-[20%]`, 60% of the window's width and height, `lg:rounded-xl`), for a long edit form that covers a
+  phone's screen but stays a popup on a desktop. It keeps `full`'s column that scrolls inside, the safe-area borders
+  and the footer at the bottom, so the sticky header and footer work the same at every width.
+
+  ```tsx
+  <DialogContent size="inset">
+    <DialogHeader sticky>…</DialogHeader>
+    <FieldGroup>…</FieldGroup>
+    <DialogFooter sticky showCloseButton closeLabel="Cancel">
+      <Button type="submit">Save</Button>
+    </DialogFooter>
+  </DialogContent>
+  ```
+
   `AlertDialogBody` holds a long confirmation (every item a bulk action sends, a result per item with a Retry): with
   a body inside, `AlertDialogContent` caps its height at the viewport's gutter (`max-h-[calc(100dvh-2rem)]`) and
   becomes a column where the header and the footer keep their height (`shrink-0`) and the body takes the rest and
