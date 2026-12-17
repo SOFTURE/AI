@@ -1,11 +1,12 @@
 ---
 change_id: jobs-rate-limit-per-key
 title: "jobs: combined rate limit (minimum gap and a rolling cap) per rate key; crawler uses it for its hourly cap"
-status: in_progress
+status: archived
 roadmap_item: null
 branch: claude/project-thread-yt1osq
 created: 2026-12-17
 updated: 2026-12-17
+archived_at: 2026-12-17
 ---
 
 ## Intent
@@ -45,3 +46,10 @@ any `perSeconds`. `@softure-ai/crawler` maps its `maxPerHour` onto it and drops 
 
 ## Notes
 - frame skipped: the owner approved the split (combined rate limit in jobs) in the project chat on 2026-12-17.
+
+## Done
+`rateLimit` takes a gap, a rolling cap or both, per queue or per rate key (`perKey`, `enqueueJob({ rateKey })`),
+enforced at the claim through `jobs.rate_gates` (SKIP LOCKED) and the claim log `jobs.rate_claims` (migration 0012).
+The crawler hands `maxPerHour` to its queue's `rateLimit` and no longer counts or pauses on its own. Tests: 5 new
+pacing tests and option/enqueue cases in jobs, the crawler's cap held at the claim and released after the hour.
+jobs 0.1.22, crawler 0.1.1.
