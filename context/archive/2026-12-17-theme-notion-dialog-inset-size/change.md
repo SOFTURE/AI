@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-dialog-inset-size
 title: "theme-notion: DialogContent gets a size with a fifth of the window free on a desktop (issue #1822)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1822
 branch: claude/project-thread-ozqzyl
 created: 2026-12-17
 updated: 2026-12-17
+archived_at: 2026-12-17
 ---
 
 ## Intent
@@ -31,3 +32,11 @@ scrolls inside, with safe-area borders and the footer pushed to the bottom.
 
 ## Notes
 - frame skipped: the issue names the problem, the target and the exact class set.
+
+## Done
+`DialogContent size="inset"` is `full` below `lg` (the whole window, a column that scrolls inside, safe-area borders,
+the footer at the bottom) and from `lg` a rounded popup with a fifth of the window free on every side
+(`lg:inset-[20%]`, 60% x 60%). Unit tests (red first), the `Dialog[size=inset]` gallery case and its 4 baselines,
+upstream deltas, parity fixture, README, CHANGELOG, version 0.64.0, the Design System artifact (DialogInset card). An
+adopting app replaces `size="full"` plus `lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto lg:rounded-xl` with
+`size="inset"`.
