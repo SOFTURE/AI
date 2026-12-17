@@ -209,6 +209,28 @@ describe("EDL v2", () => {
     expect(remapWords(cut, words, PL)).toEqual([w("Hello", 2.2, 2.6)]);
   });
 
+  it("reads a sound under a segment, checks its clip and length, and keeps its words out of the film", () => {
+    const bed = { clip: "snd", start: 2, end: 3.5, volume: 0.3 };
+    const read = readEdl({ ...edl(seg("v1", "talk", 4, 5.5)), segments: [{ ...seg("v1", "talk", 4, 5.5), bed }] });
+    expect(read.ok && read.edl.segments[0]?.bed).toEqual(bed);
+    expect(readEdl({ ...edl(seg("v1", "talk", 4, 5.5)), segments: [{ ...seg("v1", "talk", 4, 5.5), bed: { ...bed, volume: 1.5 } }] }).ok).toBe(false);
+    const clips = [{ id: "talk", duration: 6 }, { id: "snd", duration: 5 }];
+    expect(validateEdl(edl(seg("v1", "talk", 4, 5.5, { bed })), clips, "film")).toEqual([]);
+    expect(validateEdl(edl(seg("v1", "talk", 4, 5.5, { bed: { ...bed, start: 4, end: 5.5 } }), seg("v2", "talk", 0, 1, { bed: { ...bed, clip: "none", end: 3 } })), clips, "film")).toEqual([
+      "segments[0].bed.end: 5.5 s is past the clip's end (5.00 s)",
+      'segments[1].bed.clip: no clip "none" in the film',
+    ]);
+    const words = { talk: [w("trzysta", 4.2, 4.8)], snd: [w("la", 2.5, 2.8)] };
+    expect(remapWords(edl(seg("v1", "talk", 4, 5.5, { bed })), words, PL)).toEqual([w("trzysta", 0.2, 0.8)]);
+  });
+
+  it("reports a sound laid under a segment and taken away", () => {
+    const before = edl(seg("v1", "talk", 4, 5.5));
+    const after = edl(seg("v1", "talk", 4, 5.5, { bed: { clip: "snd", start: 2, end: 3.5, volume: 0.3 } }));
+    expect(diffEdl(before, after)).toEqual(["v1: snd 2–3.5 s under it at 30 %"]);
+    expect(diffEdl(after, before)).toEqual(["v1: no sound under it"]);
+  });
+
   it("reports what an edit changed in short lines", () => {
     const before = edl(seg("s1", "talk", 0, 2), seg("s2", "talk", 2, 4), seg("r1", "street", 0, 2), seg("s3", "talk", 4, 6), seg("s4", "talk", 6, 8));
     const after = edl(

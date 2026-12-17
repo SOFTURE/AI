@@ -36,6 +36,19 @@ export interface EdlAudio {
 }
 
 /**
+ * A sound laid under a segment's own sound, at its own level: a sound reel's music ducked under a spoken line, while the
+ * segment plays (and captions) its clip's words. Its span is as long as the segment.
+ */
+export interface EdlBed {
+  clip: string;
+  /** Seconds in that trimmed clip; as long as the segment. */
+  start: number;
+  end: number;
+  /** Its level under the segment's sound (0-1). */
+  volume: number;
+}
+
+/**
  * A segment's own caption box, merged over the film's (`getFootageCaptionLayout`) for the captions that start in it.
  * Px of the film's frame, as `CaptionLayout`: `bottom` anchors the box by its foot (above the frame's foot) and wins;
  * `top` alone hangs the box from that top.
@@ -71,6 +84,8 @@ export interface EdlSegment {
   /** A `fade` cut's own length in frames at 30 fps (1-30); absent: the film's `fadeFrames`. */
   fadeFrames?: number;
   audio?: EdlAudio;
+  /** A sound under the segment's own (`EdlBed`); absent: none. It never adds words or captions. */
+  bed?: EdlBed;
   /** Moves the caption box for the captions that start in this segment; absent: the film's box. */
   caption?: EdlCaption;
   /** A split screen (`split-screen.ts`): the picture is three shots stacked in bands; absent: the segment's own clip. */
@@ -138,6 +153,15 @@ export const edlSchema = z
             })
             .optional()
             .describe("Sound from another clip or span: a J- or L-cut, or b-roll over speech. Without it, the segment plays its own sound."),
+          bed: z
+            .strictObject({
+              clip: z.string().min(1).describe("The clip the sound under comes from."),
+              start: z.number().min(0).describe("Seconds in that trimmed clip where the sound under starts."),
+              end: z.number().positive().describe("Seconds in that trimmed clip where it ends; end - start equals the segment's length."),
+              volume: z.number().min(0).max(1).describe("Its level under the segment's own sound (0-1)."),
+            })
+            .optional()
+            .describe("A sound laid under the segment's own sound at its level, e.g. a sound reel's music ducked under a spoken line. It adds no words or captions. Without it, none."),
           caption: z
             .strictObject({
               bottom: z.number().min(0).optional().describe("The caption box's foot, in px above the frame's foot; anchors the box by its foot and wins over top."),
@@ -354,12 +378,13 @@ export function validateEdl(edl: Edl, clips: Pick<EdlClip, "id" | "duration">[],
     problems.push(...findCameraProblems(at, segment));
     if (segment.split !== undefined) problems.push(...findSplitProblems({ edl, index, split: segment.split, checkSpan, captionBounds }));
     if (segment.panels !== undefined) problems.push(...findPanelsProblems({ edl, index, panels: segment.panels, checkSpan, captionBounds }));
-    const { audio } = segment;
-    if (audio === undefined) return;
-    checkSpan(`${at}.audio`, audio);
     const length = r3(segment.end - segment.start);
-    const soundLength = r3(audio.end - audio.start);
-    if (Math.abs(length - soundLength) > 0.05) problems.push(`${at}.audio: ${soundLength} s of sound for ${length} s of picture (end - start must match)`);
+    for (const [field, span] of [["audio", segment.audio], ["bed", segment.bed]] as const) {
+      if (span === undefined) continue;
+      checkSpan(`${at}.${field}`, span);
+      const soundLength = r3(span.end - span.start);
+      if (Math.abs(length - soundLength) > 0.05) problems.push(`${at}.${field}: ${soundLength} s of sound for ${length} s of picture (end - start must match)`);
+    }
   });
   problems.push(...findCaptionRangeProblems(edl, captionBounds));
   return problems;
@@ -588,6 +613,12 @@ export function diffEdl(before: Edl, after: Edl): string[] {
   const [overlaysBefore, overlaysAfter] = [before.overlays ?? [], after.overlays ?? []];
   if (JSON.stringify(overlaysBefore) !== JSON.stringify(overlaysAfter)) {
     lines.push(`overlays: ${overlaysAfter.map((overlay) => overlay.kind.replace("_", " ")).join(", ") || "none"} (was ${overlaysBefore.length})`);
+  }
+  for (const segment of after.segments) {
+    const was = old.get(segment.id)?.bed;
+    const { bed } = segment;
+    if (JSON.stringify(was) === JSON.stringify(bed)) continue;
+    lines.push(bed === undefined ? `${segment.id}: no sound under it` : `${segment.id}: ${bed.clip} ${formatSpan(bed)} under it at ${String(Math.round(bed.volume * 100))} %`);
   }
   for (const segment of after.segments) {
     const was = old.get(segment.id)?.audio;

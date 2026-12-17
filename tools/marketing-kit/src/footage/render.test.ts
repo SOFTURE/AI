@@ -156,3 +156,61 @@ describe("buildCutPreviewArgs and buildLastFrameArgs", () => {
     expect(buildLastFrameArgs(edl, { street: "clips/street.mp4" }, "/last.jpg")).toEqual(["-v", "error", "-y", "-ss", "2.93", "-i", "clips/street.mp4", "-frames:v", "1", "-q:v", "2", "/last.jpg"]);
   });
 });
+
+describe("buildSpeechArgs with a sound under a segment", () => {
+  const bedded: Edl = {
+    version: 2,
+    film: "film",
+    segments: [
+      { id: "r1", clip: "street", start: 0, end: 2, transition: "cut", motion: "none", audio: { clip: "snd", start: 0, end: 2, ownVolume: 0 } },
+      { id: "v1", clip: "talk", start: 4, end: 5.5, transition: "cut", motion: "none", bed: { clip: "snd", start: 2, end: 3.5, volume: 0.3 } },
+      { id: "r2", clip: "street", start: 2, end: 3, transition: "cut", motion: "none", audio: { clip: "snd", start: 3.5, end: 4.5, ownVolume: 0.1 }, bed: { clip: "talk", start: 6, end: 7, volume: 0.25 } },
+    ],
+  };
+  const sources = { snd: "/a/snd.wav", talk: "/a/talk.wav", street: "/a/street.wav" };
+
+  it("plays the segment's own words and lays the bed under them at its volume", () => {
+    const args = buildSpeechArgs(bedded, sources, "/out/speech.wav");
+    expect(args.slice(3, 15)).toEqual(["-i", "/a/snd.wav", "-i", "/a/talk.wav", "-i", "/a/snd.wav", "-i", "/a/snd.wav", "-i", "/a/street.wav", "-i", "/a/talk.wav"]);
+    const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
+    expect(graph).toContain("[1:a]atrim=start=4:end=5.5,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1.5,atrim=end=1.5[s1]");
+    expect(graph).toContain("[2:a]atrim=start=2:end=3.5,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1.5,atrim=end=1.5,volume=0.3[b1]");
+    expect(graph).toContain("[s1][b1]amix=inputs=2:duration=first:normalize=0,afade=t=in:d=0.02,afade=t=out:st=1.48:d=0.02[a1]");
+  });
+
+  it("mixes the borrowed sound, the picture's own and the bed, three layers", () => {
+    const args = buildSpeechArgs(bedded, sources, "/out/speech.wav");
+    const graph = args[args.indexOf("-filter_complex") + 1] ?? "";
+    expect(graph).toContain("[4:a]atrim=start=2:end=3,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1,atrim=end=1,volume=0.1[o2]");
+    expect(graph).toContain("[5:a]atrim=start=6:end=7,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1,atrim=end=1,volume=0.25[b2]");
+    expect(graph).toContain("[s2][o2][b2]amix=inputs=3:duration=first:normalize=0,afade=t=in:d=0.02,afade=t=out:st=0.98:d=0.02[a2]");
+  });
+
+  it("lays the bed under a cross-faded cut, read on half the fade into its source like the segment's own sound", () => {
+    const graph = buildSpeechArgs(bedded, sources, "/out/speech.wav", { fadeSeconds: 0.04, isCrossfade: true });
+    const filter = graph[graph.indexOf("-filter_complex") + 1] ?? "";
+    expect(filter).toContain("[1:a]atrim=start=3.98:end=5.52,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1.54,atrim=end=1.54[s1]");
+    expect(filter).toContain("[2:a]atrim=start=1.98:end=3.52,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad=whole_dur=1.54,atrim=end=1.54,volume=0.3[b1]");
+    expect(filter).toContain("[s1][b1]amix=inputs=2:duration=first:normalize=0[a1]");
+    expect(filter).toContain("[s2][o2][b2]amix=inputs=3:duration=first:normalize=0[a2]");
+  });
+
+  it.runIf(hasFfmpeg)("writes a track exactly as long as the cut with a bed, with real ffmpeg", () => {
+    const dir = mkdtempSync(join(tmpdir(), "footage-bed-"));
+    try {
+      const tone = (name: string, frequency: number): string => {
+        const path = join(dir, `${name}.wav`);
+        expect(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `sine=f=${String(frequency)}:d=8:sample_rate=48000`, path]).status).toBe(0);
+        return path;
+      };
+      const files = { snd: tone("snd", 220), talk: tone("talk", 440), street: tone("street", 660) };
+      const output = join(dir, "speech.wav");
+      const run = spawnSync("ffmpeg", buildSpeechArgs(bedded, files, output), { encoding: "utf8" });
+      expect(run.stderr).toBe("");
+      const probed = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", output], { encoding: "utf8" });
+      expect(Math.abs(Number(probed.stdout) - 4.5)).toBeLessThan(0.01);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});

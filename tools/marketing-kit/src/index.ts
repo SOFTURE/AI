@@ -782,6 +782,7 @@ export {
   type BuildEdlOptions,
   type Edl,
   type EdlAudio,
+  type EdlBed,
   type EdlCaption,
   type EdlCaptionRange,
   type EdlCaptionBounds,
