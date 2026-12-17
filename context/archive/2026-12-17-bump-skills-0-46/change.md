@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-46
 title: "Bump @softure-ai/skills to 0.46.0"
-status: open
+status: archived
 roadmap_item: null
 issue: 1810
 branch: claude/project-thread-r9flzu
 created: 2026-12-17
 updated: 2026-12-17
+archived_at: 2026-12-17
 ---
 
 ## Intent
@@ -26,3 +27,10 @@ manifest resolved from npm; the other `@softure-ai/*` packages are workspaces of
 - research skipped: a devDependency bump; the release notes of 0.46.0 (SOFTURE/SKILLS release v0.46.0) add only
   `worktree.syncPush` and the doctor check `roadmap-sync-push`, which passes with the default.
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Done
+- `@softure-ai/skills` ^0.45.2 to ^0.46.0 (manifest and lock; installed, lockfile and npm latest agree).
+- `worktree.syncPush` left at its default `"token"` (master requires no status checks); no deploy key.
+- The installer left `AGENTS.md` unchanged; `context/state.json` regenerates identically.
+- The doctor exits 0, the sweep lists nothing incomplete, `doctor --audit` finds no high or critical advisory;
+  typecheck, lint (with the language gate), build and the repository tests pass.
