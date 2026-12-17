@@ -40,4 +40,9 @@ the version (minor).
   gallery case: 1280 x 720 the dialog is 256, 144, 768 x 432, radius 10 px, scroll height 1453, the header's top and
   the footer's bottom equal the dialog's at scroll top and end; 390 x 844 the dialog equals the viewport, radius 0,
   the same at both scroll ends; typecheck, ESLint, the language gate and the build passed)
-- [ ] Phase 2: Design System artifact
+- [x] Phase 2: Design System artifact (versions 1797520611-0ba6 and 1797520615-11e0: `DialogContent` takes the `full`
+  class string for `full` and `inset` and the five `lg:` classes for `inset` in the minified `bundle.js` (checked with
+  `node vm.Script`); the five `lg:` rules appended to `bundle.css` as a trailing `@layer utilities{}` inside
+  `@media (min-width:64rem)`, values from the gallery's compiled css; `inset` in `index.d.ts`; the Dialog card lists the
+  size, a new DialogInset card shows it; rendered in Chromium: 1280 x 720 the dialog is 256, 144, 768 x 432, radius
+  10 px, 390 x 844 it equals the viewport, header and footer held at the edges at scroll end, no page error)
