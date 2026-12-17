@@ -1438,6 +1438,31 @@ COPY . .
 CMD ["node", "dist/worker.js"]
 ```
 
+### Is anyone speaking? (voice activity)
+
+`detectSpeechActivity(file, { workDir, audioStream? })` tells whether a clip's sound holds speech and where, with no
+network, no paid call and no native module: ffmpeg decodes one audio stream to mono 16 kHz floats, and
+[Silero VAD](https://github.com/snakers4/silero-vad) 6.3's 16 kHz network, run in plain TypeScript from the weights in
+`models/silero-vad-16k.f32`, gives one speech probability per 32 ms. The segments are cut as Silero's own
+`get_speech_timestamps` cuts them (`SPEECH_ACTIVITY_RULES`: start at 0.5, end after 100 ms under 0.35, drop segments
+under 250 ms, pad each by 30 ms), and a clip counts as speaking (`hasSpeech`) with at least one second of speech in all.
+
+```ts
+import { detectSpeechActivity } from "@softure-ai/marketing-kit";
+
+const activity = await detectSpeechActivity("/clips/IMG_0001.mov", { workDir: "/tmp", audioStream: probe.audioStream });
+// { hasSpeech: true, speechSeconds: 8.4, speechRatio: 0.28, seconds: 29.9, segments: [{ start: 1.2, end: 4.9 }, ...], model: "silero-vad-6.3" }
+```
+
+- A 30 s clip takes about a second on one core; the network's probabilities match Silero's ONNX model to 1e-4
+  (`speech-activity.test.ts` locks them).
+- Wind, engine and street noise stay under the threshold; a steady musical tone or a hum with harmonics can pass it,
+  which the one-second rule keeps from making a whole clip speak on a short false burst.
+- `measureSpeechSamples(samples)` measures samples already decoded; `getSpeechProbabilities` and `findSpeechSegments`
+  give the steps separately. A clip with no audio stream has nothing to decode: check `FootageProbe.hasAudio` first
+  (ffmpeg fails on a missing stream and the call throws).
+- `scripts/silero-vad-weights.py` rewrites the weights file from Silero's ONNX model and prints its SHA-256.
+
 ### A fast draft before the render
 
 `renderFootageDraft` makes a free draft of a cut film with ffmpeg alone (no hyperframes, no browser), so an app can
@@ -1712,6 +1737,7 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
 | ElevenLabs | paid API | key from `ELEVENLABS_API_KEY`, only with `--commit` |
 | satori, @resvg/resvg-js | MPL-2.0 | npm dependencies, unmodified; resvg ships a prebuilt native binary per platform |
 | jpeg-js | BSD-3-Clause | npm dependency, unmodified, pure JavaScript (the photo cover's JPEG encoder) |
+| Silero VAD 6.3 weights | MIT | `models/silero-vad-16k.f32`, the 16 kHz network's weights extracted from Silero's ONNX model, unmodified, run by `speech-activity.ts`; licence in `models/LICENSE-silero-vad.txt`, credited in [NOTICE](NOTICE) |
 
 ## Limitations
 

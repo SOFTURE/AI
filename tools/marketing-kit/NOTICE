@@ -15,3 +15,11 @@ This package ships these fonts in fonts/, each under its own licence:
 - DejaVuSans-Bold-Latin.ttf: DejaVu Sans Bold, subset (fonts/LICENSE-DejaVu.txt).
 - Caveat-SemiBold-Latin.ttf: Caveat (Copyright 2014 The Caveat Project Authors), a static SemiBold instance, subset, licensed under the
   SIL Open Font License, Version 1.1 (fonts/LICENSE-Caveat.txt).
+
+This package ships the weights of Silero VAD in models/:
+
+- silero-vad-16k.f32: the 16 kHz network's weights of Silero VAD 6.3 (https://github.com/snakers4/silero-vad,
+  src/silero_vad/data/silero_vad.onnx at 446da2a), Copyright (c) 2020-present Silero Team, licensed under the MIT
+  License (models/LICENSE-silero-vad.txt). Changes: the float32 tensors are stored one after another in the order
+  src/footage/speech-activity.ts reads them (scripts/silero-vad-weights.py); src/footage/speech-activity.ts
+  reimplements the network's forward pass in TypeScript.

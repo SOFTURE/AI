@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.65.0
+
+- **Is anyone speaking?** `detectSpeechActivity(file, { workDir, audioStream? })` measures a clip's speech locally,
+  with no network, paid call or native module: Silero VAD 6.3's 16 kHz network runs in TypeScript from the weights
+  shipped in `models/` (MIT, credited in NOTICE), and gives `hasSpeech` (at least one second of speech), the speech
+  seconds and ratio, the segments and the model's name. `measureSpeechSamples`, `getSpeechProbabilities`,
+  `findSpeechSegments` and `SPEECH_ACTIVITY_RULES` expose the steps. Its probabilities match Silero's ONNX model; wind,
+  engine noise and near silence give no speech, spoken sentences do (tests on generated, CC0 sound).
+
 ## 0.64.0
 
 - **A sound under a segment.** An EDL segment may lay a second sound under its own at its own level
