@@ -90,6 +90,8 @@ describe("deliverability rates", () => {
     expect(await recordBounce(test.ctx, { to: "ada@gmail.com", scope: "outreach:1", type: "hard" })).toBe(false);
     expect(await recordBounce(test.ctx, { to: "bob@gmail.com", scope: "outreach:1", type: "hard" })).toBe(true);
     expect(await isSuppressed(test.ctx, "bob@gmail.com")).toBe(true);
+    const bounced = await test.database.client.query<{ source: string }>("SELECT source FROM mailing.suppressions WHERE recipient_key = $1", [getRecipientKey("bob@gmail.com")]);
+    expect(bounced.rows).toEqual([{ source: "bounce" }]);
     expect(await recordReply(test.ctx, { to: "ada@gmail.com", scope: "outreach:1" })).toBe(true);
     expect(await recordReply(test.ctx, { to: " ADA@gmail.com", scope: "outreach:1" })).toBe(false);
     expect(await recordComplaint(test.ctx, { to: "eve@wp.pl", scope: "outreach:2", suppress: false })).toBe(true);

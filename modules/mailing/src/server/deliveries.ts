@@ -14,7 +14,7 @@ import { DEFAULT_MAX_ATTEMPTS, DEFAULT_STALE_CLAIM_MS, DEFAULT_UNCERTAIN_CLAIM_M
 import { getRecipientGroup } from "../recipient-groups.js";
 import { deliveries } from "../schema.js";
 import { getMailingOptions, getOwnDomains } from "./options.js";
-import { resolveSender, sendMail } from "./send-mail.js";
+import { findSentMail, resolveSender, sendMail } from "./send-mail.js";
 import { isSuppressed } from "./suppressions.js";
 import { getRecipientKey } from "./unsubscribe-link.js";
 import { validateMail } from "./validate-mail.js";
@@ -81,7 +81,7 @@ export function getRunHalt(outcome: DeliveryOutcome, stopOnRetryLater: boolean):
 
 export type DeliveryOutcome =
   /** Sent now; `id` is the provider's message id. */
-  | { readonly status: "sent"; readonly id: string }
+  | { readonly status: "sent"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
   /** Refused now, for good (suppressed, rejected, invalid, or unavailable too many times). */
   | { readonly status: "rejected"; readonly reason: MailingErrorCode; readonly httpStatus?: number }
   /** An earlier run already closed this delivery; nothing was sent. */
@@ -122,11 +122,21 @@ export async function deliverOnce(ctx: DeliveryContext, delivery: Delivery, opti
   const attempt = await claimDelivery(ctx, { ...key, kind, campaignId: delivery.campaignId ?? null, recipientGroup, ...windows });
   if (attempt === null) return readClosedDelivery(ctx, key, windows.uncertainClaimMs);
 
-  const result = await sendMail(ctx, delivery.mail, { idempotencyKey: `${delivery.scope}:${recipientKey}` });
+  const idempotencyKey = `${delivery.scope}:${recipientKey}`;
   const fence = { ...key, attempt };
+  if (attempt > 1) {
+    // An earlier attempt may have reached a provider without idempotency keys: ask it before sending again.
+    const sentAfter = new Date(ctx.clock.now().getTime() - windows.uncertainClaimMs);
+    const found = await findSentMail(ctx.config, { mail: delivery.mail, idempotencyKey, sentAfter });
+    if (found.status === "found") {
+      await closeDelivery(ctx, fence, { status: "sent", providerMessageId: found.id, reason: null, providerStatus: null });
+      return { status: "sent", id: found.id, ...pickThread(found) };
+    }
+  }
+  const result = await sendMail(ctx, delivery.mail, { idempotencyKey });
   if (result.ok) {
     await closeDelivery(ctx, fence, { status: "sent", providerMessageId: result.value.id, reason: null, providerStatus: null });
-    return { status: "sent", id: result.value.id };
+    return { status: "sent", id: result.value.id, ...pickThread(result.value) };
   }
   const providerStatus = result.httpStatus ?? null;
   const httpStatus = result.httpStatus === undefined ? {} : { httpStatus: result.httpStatus };
@@ -141,6 +151,10 @@ export async function deliverOnce(ctx: DeliveryContext, delivery: Delivery, opti
   }
   await closeDelivery(ctx, fence, { status: "rejected", providerMessageId: null, reason: result.error, providerStatus });
   return { status: "rejected", reason: result.error, ...httpStatus };
+}
+
+function pickThread(sent: { readonly threadId?: string; readonly messageId?: string }): { threadId?: string; messageId?: string } {
+  return { ...(sent.threadId === undefined ? {} : { threadId: sent.threadId }), ...(sent.messageId === undefined ? {} : { messageId: sent.messageId }) };
 }
 
 /** What `deliverOnce` would do with a delivery now, read without writing or sending. */

@@ -57,9 +57,12 @@ can be imported into it, and `softure-mail` sends campaigns from a content file.
 - **Sender DNS.** `checkSenderDns(domain)` and `softure-mail dns` report SPF, DKIM and DMARC, hold DMARC to a
   required minimum, and check the reply-to domain's MX, the provider's return-path hosts and an inbound
   service (Cloudflare Email Routing).
+- **One-to-one mail.** Named mailboxes with their own provider, a paced queue per mailbox (`queueOutreach`,
+  `dispatchOutreach`), follow-ups in the conversation, replies read back (`gmailReader()`, `syncOutreachReplies`) and
+  classified, opt-outs and bounces suppressed (section below).
 - The `MailProvider` contract and three adapters: `resend()`, `gmail()` (Gmail API with an OAuth connection) and
   `smtp()` (`@softure-ai/mailing/smtp`, Node only), table below.
-- `@softure-ai/mailing/testing`: `fakeMailProvider()` and `readMailOutbox(file)`.
+- `@softure-ai/mailing/testing`: `fakeMailProvider()`, `fakeMailboxReader()` and `readMailOutbox(file)`.
 
 ```ts
 import { sendMail } from "@softure-ai/mailing/next";
@@ -613,6 +616,94 @@ await refreshDeliverability(ctx, { dns: GOOGLE_WORKSPACE_DNS, onDeliverabilityAl
   `@softure-ai/mailing/next` render the stored checks, the worst first, in the module's copy
   (`messages.deliverability`).
 
+### One-to-one mail from a mailbox: `queueOutreach`
+
+Mail one person at a time from a real account (a salesperson's Google Workspace mailbox), as a person would: a few
+mails a day inside working hours, follow-ups in the same conversation, replies read back and matched to the message
+they answer. A mailbox is a named account with its own provider; one with `pacing` takes one-to-one mail, one with a
+`reader` has its replies read.
+
+```ts
+import { gmail, gmailReader, mailing } from "@softure-ai/mailing";
+
+mailing({
+  from: "App <hello@mail.example.com>",
+  provider: resend(),
+  mailboxes: {
+    ann: {
+      from: "Ann Smith <ann@example.com>",
+      provider: gmail({ getAccessToken: () => getConnectionToken("ann"), readSent: true }),
+      reader: gmailReader({ getAccessToken: () => getConnectionToken("ann") }),
+      pacing: { timeZone: "Europe/Warsaw", window: { start: "09:00", end: "15:00" }, dailyCap: 30 },
+    },
+  },
+  outreach: { cooldownDays: 90, onReply: markLeadReplied },
+}),
+```
+
+- **Mailboxes.** `mailboxes.<id>` is `{ from, provider, reader?, pacing? }`; ids are named like senders. Any mail
+  can go out through one with `sendMail(ctx, { mailbox: "ann", ... })` (provider and sender both come from the
+  mailbox; `mailbox` together with `sender` is refused). A mail with `threadId` goes into that provider conversation:
+  `gmail()` sends it through the JSON endpoint with the thread, `fakeMailProvider({ threads: true })` echoes one.
+  `SentMail` answers `threadId` and, with `gmail({ readSent: true })`, the `messageId` Gmail actually used (it
+  replaces the one sent), read back with the `gmail.metadata` or `gmail.readonly` scope.
+- **Lost sends.** A provider with `findSent` (`gmail({ readSent: true })` searches Sent for the `X-Entity-Ref-ID`
+  of the idempotency key among mail to the recipient since the claim, at most `GMAIL_FIND_SENT_MAX` candidates) is
+  asked before `deliverOnce` retakes a claim that was already tried, so a send that went out before a crash is
+  recorded, not sent again; an unknown answer leaves the claim as it was.
+- **Pacing.** `pacing` is `{ timeZone, window: { start, end, days }, dailyCap, warmup, minGapMinutes }`: the local
+  window (default 09:00 to 16:00, Monday to Friday), mails a day once warm (1 to 2,000, first mails and follow-ups
+  together), the warm-up by days since the mailbox's first one-to-one send (`DEFAULT_WARMUP`: 5 a day for 3 days,
+  10 until day 7, 20 until day 14; `[]` for a warm account) and the minimum gap (default 3 minutes). The day's sends
+  fall on seeded, irregular slots across the window, the same for every run of that day.
+- **Queue.** `queueOutreach(ctx, { mailbox, scope, to, subject, text, html?, ownerId?, notBefore? })` stores the
+  message (the content stays in `mailing.outreach_messages` until it is sent) and answers its id. `scope` says what
+  it is about, unique per recipient (`mailing.duplicate` otherwise). A suppressed recipient is refused
+  (`mailing.suppressed`), and so is a first message to someone who got one within `outreach.cooldownDays`
+  (`mailing.recently_contacted`; 0 turns it off). A follow-up names the message it continues: `{ follows: id, scope,
+  text }` goes to the same recipient from the same mailbox, with `Re: ` and the first subject unless given, after
+  that message was sent, and is skipped (`skipIfReplied`, default true) once its conversation got a reply, an opt-out
+  or a bounce (an auto-reply does not count). `cancelOutreach(ctx, id)` cancels a queued message; the next dispatch
+  cancels its queued follow-ups. One-to-one mail carries no list footer: the
+  app writes its own line on how to opt out.
+- **Dispatch.** `dispatchOutreach(ctx, { mailbox? })` sends at most one due message per mailbox and run, under a lock
+  per mailbox, through `deliverOnce` (scope `outreach:<scope>`), so a run that dies mid-send never sends twice. A
+  follow-up goes into the first message's thread with `In-Reply-To` and `References` on its stored `Message-ID`.
+  `mailing.unavailable` and rate limits back off (Retry-After when given), a refused or over-quota mailbox halts for
+  the run and keeps the attempt, a rejected address ends the message. `getOutreachBudget(ctx, mailbox)` answers the
+  day's cap, sends, what is due now and what waits.
+- **Replies.** `syncOutreachReplies(ctx, { mailbox? })` (`@softure-ai/mailing/jobs`) reads each reader's changes
+  from a cursor kept in `@softure-ai/jobs`' sync state (the first run only stores where to start; an expired
+  cursor skips to now and reports `gap`). A message from someone else in a one-to-one conversation (by thread, or
+  by a quoted `Message-ID`) is stored once in `mailing.outreach_replies` with its text without the quoted part and
+  its kind: `reply`, `auto-reply`, `bounce` or `opt-out`. Rules decide the kind (`classifyReply`, with
+  `DEFAULT_OPT_OUT_PATTERNS` plus `outreach.optOutPatterns`, `DEFAULT_QUOTE_MARKERS` plus `outreach.quoteMarkers`),
+  or the app's `outreach.classifyReply` (an LLM, say), which gets the rules' guess. An opt-out suppresses the
+  recipient (source `reply`), a bounce too (source `bounce`). `outreach.onReply(event, ctx)` runs for every new
+  reply in the transaction that stores it; a throw leaves the cursor where it was, so the next run tries again.
+- **Jobs.** Two handlers run it from the worker; schedule them like any other queue:
+
+```ts
+// softure.config.ts
+jobs({ schedules: { "mail.outreach": { every: "1m" }, "mail.outreach-replies": { every: "5m" } } }),
+
+// src/jobs/handlers.ts
+import { defineOutreachDispatchHandler, defineOutreachSyncHandler } from "@softure-ai/mailing/jobs";
+
+export const handlers: JobHandlers = {
+  "mail.outreach": defineOutreachDispatchHandler(),
+  "mail.outreach-replies": defineOutreachSyncHandler(),
+};
+```
+
+- **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelId?, apiUrl?, fetch? })` reads the
+  history of one label (default `INBOX`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run (then
+  `hasMore`, the next run carries on). Another provider implements `MailboxReader` (`getCursor`, `listChanges`,
+  `getMessage`); `fakeMailboxReader()` (`/testing`) delivers messages in tests.
+- **Personal data.** The queue keeps the address and the content to send later; replies keep their text.
+  `exportOutreachRecipient(ctx, address)` answers both for an access request, `eraseOutreachRecipient(ctx, address)`
+  deletes the address's messages, follow-ups and replies (section 11).
+
 ## 2. Installation
 
 ```bash
@@ -654,6 +745,8 @@ mailing({
 | `testAddress` | `string` | none | The only address `softure-mail test` sends to (section 1, Test send). |
 | `kindAliases` | `Record<string, string>` | none | Alias to kind for campaign files and `softure-mail test --kind`, e.g. `{ news: "newsletter" }`. Kebab-case on both sides; an alias never names a kind another alias points at. |
 | `attachments` | `{ maxCount?, maxTotalBytes?, contentTypes? }` | `10`, `28000000`, `DEFAULT_ATTACHMENT_CONTENT_TYPES` | Limits on a mail's attachments: files 1 to 100; raw bytes in all, at most 28,000,000 (about 37.3 MB base64); the allowed content types, replacing the default list (section 1, Attachments). |
+| `mailboxes` | `Record<string, { from, provider, reader?, pacing? }>` | none | Named sending accounts with their own provider, for `sendMail({ mailbox })` and one-to-one mail (section 1, One-to-one mail). |
+| `outreach` | `{ cooldownDays?, quoteMarkers?, optOutPatterns?, classifyReply?, onReply? }` | `90`, `[]`, `[]` | One-to-one mail: days before a recipient may get another first mail (0 to 3650), extra quote markers and opt-out patterns, the app's reply classifier and its hook (section 1, One-to-one mail). |
 | `recipientGroups` | `Record<string, string[]>` | `DEFAULT_RECIPIENT_GROUPS` | The recipient's provider groups by domain, stored with every delivery for the deliverability rates; replaces the defaults (spread them to extend). `own` (the sender domains) and `other` are the module's; a group name is kebab-case, at most 32 characters. |
 | `routes` | `{ unsubscribe?, oneClick? }` | `/unsubscribe`, `/api/mailing/unsubscribe` | Where you mount the page and the route; links are built on `appOrigin` plus these paths. |
 
@@ -843,6 +936,9 @@ Schema `mailing`, applied by `softure migrate`:
 | | `mailing.dmarc_records` | primary key (`org_name`, `report_id`, `row_index`), `source_ip`, `message_count`, `disposition`, `dkim`, `spf`, `passed`, `header_from`. |
 | | `mailing.deliverability_events` | primary key (`kind`, `scope`, `recipient_key`), `kind` (`bounce`, `reply`, `complaint`), `recipient_group`, `bounce_type` (`hard`, `soft`, only for a bounce), `occurred_at`, `created_at`. |
 | | `mailing.deliverability_checks` | `check_id` (primary key: `dns:<domain>:<record>`, `blocklist:<list>:<target>`, `rate:<group>:<rate>`, `dmarc:<domain>:pass-rate`), `status`, `finding`, `value`, `sample`, `checked_at`, `changed_at`. |
+| `0008_create_outreach.sql` | `mailing.outreach_messages` | the one-to-one queue: `id`, `mailbox`, `scope` (unique with `recipient_key`), `recipient_key`, `to_address`, `owner_id`, `subject`, `text_body`, `html_body`, `follows_id` (the message it follows up, cascading), `skip_if_replied`, `status` (`queued`, `claimed`, `sent`, `rejected`, `skipped`, `cancelled`), `attempts`, `not_before`, `claimed_at`, `sent_at`, `sent_on` (the mailbox's local date), `provider_message_id`, `provider_thread_id`, `rfc_message_id`, `reason`, `created_at`. |
+| | `mailing.outreach_replies` | `id`, `mailbox`, `provider_message_id` (unique per mailbox), `message_id` (the one-to-one message, cascading), `kind` (`reply`, `auto-reply`, `bounce`, `opt-out`), `received_at`, `text_body` (without the quoted part), `created_at`. |
+| | `mailing.suppressions` | `source` also takes `reply` (an opt-out in a reply) and `bounce`. |
 
 **SQL for the app's own queries.** Reports and recipient selections read these views, never the tables,
 so a later change to the tables does not silently break them. SQL cannot compute a recipient key (the
@@ -852,7 +948,7 @@ app passes keys from `getRecipientKey`:
 | Name | What it gives |
 | --- | --- |
 | view `mailing.delivery_outcomes` | `scope`, `recipient_key`, `kind`, `campaign_id`, `status` (`pending`, `claimed`, `sent`, `rejected`), `attempts`, `claimed_at`, `finished_at`, `imported_at` |
-| view `mailing.suppressed_recipients` | `recipient_key`, `source` (`one-click`, `page`, `operator`), `created_at` |
+| view `mailing.suppressed_recipients` | `recipient_key`, `source` (`one-click`, `page`, `operator`, `reply`, `bounce`), `created_at` |
 
 ```ts
 // trials ending this week that were not told yet and did not unsubscribe
@@ -869,7 +965,7 @@ For a suppression check alone, `findSuppressedAddresses(ctx, addresses)` does th
 The views are granted like the tables (the app role reads them).
 
 The health check (`checkMailingTables`) runs `select 1 from mailing.<table> limit 0` for the suppressions, the
-campaigns, the deliveries and the deliverability tables.
+campaigns, the deliveries, the deliverability tables and the one-to-one tables.
 
 ## 6. Environment variables
 
@@ -994,6 +1090,14 @@ can match it against a known address), kept after an account is deleted because 
 mail. The delivery ledger also stores recipient keys, never addresses, and campaigns hold no
 personal data. So the module neither exports nor deletes per user (`privacy: { exports: false, deletes: false }`).
 
+One-to-one mail is different: the queue keeps the recipient's address and the message until it is sent, and the
+reply's text (without the quoted part) once it is read. These people usually have no account, so the module's privacy
+flags stay off and the app answers their requests by address: `exportOutreachRecipient(ctx, address)` returns every
+message and reply, `eraseOutreachRecipient(ctx, address)` deletes them (follow-ups and replies cascade). Erasure
+leaves the suppression list alone, and nothing remembers the cooldown afterwards: when the person also objects,
+`suppressRecipient` first. The app needs its own legal basis and notice for one-to-one mail (legitimate interest is
+usual for business contacts); the module does not decide it.
+
 ## 12. Limitations
 
 - One recipient per call; no cc or bcc.
@@ -1017,6 +1121,9 @@ personal data. So the module neither exports nor deletes per user (`privacy: { e
 - A named sender carries no reply-to of its own: pass `replyTo` on the mail. Campaigns and
   `softure-mail test` always send from `from`.
 - The display name in `from` and `senders` cannot contain commas, semicolons or quotes (no RFC 5322 quoting).
+- One-to-one mail: one message per mailbox and dispatch run, so the schedule's interval caps the pace; replies are
+  read only through a `MailboxReader` (`gmailReader()` today; no IMAP reader). A reply that neither sits in the
+  conversation nor quotes the `Message-ID` is not matched. No open or click tracking.
 - Address checks are structural (one `@`, a dot in the domain, no separators); the provider has the
   last word.
 

@@ -1,6 +1,7 @@
 // Drizzle view of the module's tables (migrations/). The migrations are the source of truth; this
 // file only types the queries.
-import { boolean, doublePrecision, integer, pgSchema, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, doublePrecision, integer, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { ReplyKind } from "./contract.js";
 
 export const mailingSchema = pgSchema("mailing");
 
@@ -104,4 +105,43 @@ export const deliverabilityChecks = mailingSchema.table("deliverability_checks",
   sample: integer("sample"),
   checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
   changedAt: timestamp("changed_at", { withTimezone: true }).notNull(),
+});
+
+/** A one-to-one message's state: waiting, being sent, or one final outcome. */
+export type OutreachStatus = "queued" | "claimed" | "sent" | "rejected" | "skipped" | "cancelled";
+
+export const outreachMessages = mailingSchema.table("outreach_messages", {
+  id: uuid("id").primaryKey(),
+  mailbox: text("mailbox").notNull(),
+  scope: text("scope").notNull(),
+  recipientKey: text("recipient_key").notNull(),
+  toAddress: text("to_address").notNull(),
+  ownerId: text("owner_id"),
+  subject: text("subject").notNull(),
+  textBody: text("text_body").notNull(),
+  htmlBody: text("html_body"),
+  followsId: uuid("follows_id"),
+  skipIfReplied: boolean("skip_if_replied").notNull(),
+  status: text("status").$type<OutreachStatus>().notNull(),
+  attempts: integer("attempts").notNull(),
+  notBefore: timestamp("not_before", { withTimezone: true }).notNull(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  sentOn: date("sent_on", { mode: "string" }),
+  providerMessageId: text("provider_message_id"),
+  providerThreadId: text("provider_thread_id"),
+  rfcMessageId: text("rfc_message_id").notNull(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const outreachReplies = mailingSchema.table("outreach_replies", {
+  id: uuid("id").primaryKey(),
+  mailbox: text("mailbox").notNull(),
+  providerMessageId: text("provider_message_id").notNull(),
+  messageId: uuid("message_id").notNull(),
+  kind: text("kind").$type<ReplyKind>().notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  textBody: text("text_body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });

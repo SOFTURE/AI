@@ -60,7 +60,7 @@ describe("gmail()", () => {
 
   it("uploads the MIME message as the token's account and answers Gmail's id", async () => {
     const { fetch, requests } = createFetch({ status: 200, body: { id: "18c0ffee", threadId: "18c0ffee", labelIds: ["SENT"] } });
-    await expect(send({ fetch })).resolves.toEqual({ status: "sent", id: "18c0ffee" });
+    await expect(send({ fetch })).resolves.toEqual({ status: "sent", id: "18c0ffee", threadId: "18c0ffee" });
 
     const [request] = requests;
     expect(request?.url).toBe("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media");
@@ -140,5 +140,59 @@ describe("gmail()", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("threads and reading sent mail", () => {
+    const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
+
+    it("sends a mail with a threadId into that thread through the JSON endpoint", async () => {
+      const { fetch, requests } = createFetch({ status: 200, body: { id: "m2", threadId: "t1" } });
+      const provider = gmail({ getAccessToken: () => Promise.resolve(ok("token-1")), fetch });
+      await expect(provider.send({ ...MESSAGE, attachments: undefined, threadId: "t1" }, { signal })).resolves.toEqual({ status: "sent", id: "m2", threadId: "t1" });
+      expect(requests[0]?.url).toBe(`${API}messages/send`);
+      const body = JSON.parse(requests[0]?.init.body as string) as { raw: string; threadId: string };
+      expect(body.threadId).toBe("t1");
+      expect(Buffer.from(body.raw, "base64url").toString("utf8")).toContain("Subject: Your weekly summary\r\n");
+      expect(new Headers(requests[0]?.init.headers).get("content-type")).toBe("application/json");
+    });
+
+    it("reads the Message-ID Gmail gave the mail when readSent is on", async () => {
+      const { fetch, requests } = createFetch(
+        { status: 200, body: { id: "m1", threadId: "t1" } },
+        { status: 200, body: { id: "m1", threadId: "t1", payload: { headers: [{ name: "Message-Id", value: "<CAG123@mail.gmail.com>" }] } } },
+      );
+      await expect(send({ fetch, readSent: true })).resolves.toEqual({ status: "sent", id: "m1", threadId: "t1", messageId: "CAG123@mail.gmail.com" });
+      expect(requests[1]?.url).toBe(`${API}messages/m1?format=metadata&metadataHeaders=Message-ID&metadataHeaders=X-Entity-Ref-ID`);
+    });
+
+    it("keeps the send as sent when the read back fails", async () => {
+      const { fetch } = createFetch({ status: 200, body: { id: "m1", threadId: "t1" } }, { status: 403, body: { error: { code: 403 } } });
+      await expect(send({ fetch, readSent: true })).resolves.toEqual({ status: "sent", id: "m1", threadId: "t1" });
+    });
+
+    it("has no findSent without readSent", () => {
+      expect("findSent" in gmail({ getAccessToken: () => Promise.resolve(ok("token-1")) })).toBe(false);
+    });
+
+    it("finds a sent mail by the X-Entity-Ref-ID of its idempotency key", async () => {
+      const wanted = getEntityRefId("summary:42");
+      const { fetch, requests } = createFetch(
+        { status: 200, body: { messages: [{ id: "a", threadId: "ta" }, { id: "b", threadId: "tb" }] } },
+        { status: 200, body: { id: "a", threadId: "ta", payload: { headers: [{ name: "X-Entity-Ref-ID", value: "other" }] } } },
+        { status: 200, body: { id: "b", threadId: "tb", payload: { headers: [{ name: "Message-ID", value: "<g@mail.gmail.com>" }, { name: "X-Entity-Ref-ID", value: wanted }] } } },
+      );
+      const provider = gmail({ getAccessToken: () => Promise.resolve(ok("token-1")), fetch, readSent: true });
+      const lookup = { idempotencyKey: "summary:42", to: "ada@example.org", sentAfter: new Date("2026-12-17T08:00:00Z") };
+      await expect(provider.findSent?.(lookup, { signal })).resolves.toEqual({ status: "found", id: "b", threadId: "tb", messageId: "g@mail.gmail.com" });
+      expect(new URL(requests[0]?.url ?? "").searchParams.get("q")).toBe("in:sent to:ada@example.org after:1797494340");
+    });
+
+    it("answers none when no sent mail matches and unknown when the folder cannot be read", async () => {
+      const lookup = { idempotencyKey: "summary:42", to: "ada@example.org", sentAfter: new Date("2026-12-17T08:00:00Z") };
+      const empty = createFetch({ status: 200, body: {} });
+      await expect(gmail({ getAccessToken: () => Promise.resolve(ok("t")), fetch: empty.fetch, readSent: true }).findSent?.(lookup, { signal })).resolves.toEqual({ status: "none" });
+      const refused = createFetch({ status: 403, body: { error: { code: 403 } } });
+      await expect(gmail({ getAccessToken: () => Promise.resolve(ok("t")), fetch: refused.fetch, readSent: true }).findSent?.(lookup, { signal })).resolves.toEqual({ status: "unknown" });
+    });
   });
 });

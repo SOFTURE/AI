@@ -1,0 +1,193 @@
+// The one-to-one queue: a message from a mailbox waits here with its content until the dispatcher sends it in a slot of
+// the mailbox's day (`dispatchOutreach`). A first message is refused for a suppressed recipient and for one contacted
+// within `outreach.cooldownDays`; a follow-up names the message whose conversation it continues and goes to the same
+// recipient from the same mailbox.
+import { randomUUID } from "node:crypto";
+import { err, ok, type Err, type ModuleContext, type Ok } from "@softure-ai/core";
+import type { Queryable } from "@softure-ai/db";
+import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { isSingleAddress, MAX_SUBJECT_LENGTH } from "../address.js";
+import type { OutreachErrorCode } from "../contract.js";
+import { getEntityRefId, parseMailbox } from "../mime.js";
+import type { MailboxOptions } from "../options.js";
+import { outreachMessages } from "../schema.js";
+import { getMailingOptions } from "./options.js";
+import { isSuppressed } from "./suppressions.js";
+import { getRecipientKey } from "./unsubscribe-link.js";
+
+export type OutreachContext = ModuleContext<Queryable>;
+
+/** The ledger scope of a one-to-one message: its own scope behind `outreach:`, apart from every other delivery. */
+export const OUTREACH_SCOPE_PREFIX = "outreach:";
+
+const SCOPE = /^[a-z0-9][a-z0-9._:-]*$/;
+/** 128, the ledger's limit, less the prefix. */
+export const MAX_OUTREACH_SCOPE_LENGTH = 128 - OUTREACH_SCOPE_PREFIX.length;
+const MAX_TEXT_LENGTH = 100_000;
+const MAX_HTML_LENGTH = 500_000;
+const MAX_OWNER_ID_LENGTH = 128;
+const DAY_MS = 86_400_000;
+const REPLY_PREFIX = /^\s*re:/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface QueueOutreachInput {
+  /** A mailbox of `mailing({ mailboxes })` that has `pacing`. */
+  readonly mailbox: string;
+  /**
+   * What the message is about, unique per recipient: lowercase letters, digits and `._:-`, at most 119 characters,
+   * e.g. `campaign-7:first`. A second message with the same scope and recipient is refused (`mailing.duplicate`).
+   */
+  readonly scope: string;
+  /** The recipient's address. A follow-up may leave it out: it goes to its first message's recipient. */
+  readonly to?: string;
+  /** Required for a first message; a follow-up defaults to `Re: ` and the first message's subject. */
+  readonly subject?: string;
+  /** The plain text body. The app writes its own sentence on how to opt out: one-to-one mail gets no list footer. */
+  readonly text: string;
+  readonly html?: string;
+  /** The app's id of what the message is about (a lead, a contact), returned with its replies. */
+  readonly ownerId?: string;
+  /** The id of the message this one follows up: it goes into that conversation, after that message was sent. */
+  readonly follows?: string;
+  /** For a follow-up: skip it when its conversation got a reply, an opt-out or a bounce. Default true. */
+  readonly skipIfReplied?: boolean;
+  /** Not sent before this time; default now. */
+  readonly notBefore?: Date;
+}
+
+export interface QueuedOutreach {
+  readonly id: string;
+}
+
+export type QueueOutreachResult = Ok<QueuedOutreach> | Err<"mailing.invalid_input" | "mailing.suppressed" | Exclude<OutreachErrorCode, "mailing.thread_replied">>;
+
+interface Parent {
+  readonly mailbox: string;
+  readonly toAddress: string;
+  readonly subject: string;
+}
+
+/** The mailbox of `mailing({ mailboxes })` with that id, when it paces one-to-one mail. */
+export function findOutreachMailbox(ctx: Pick<OutreachContext, "config">, id: string): (MailboxOptions & { readonly pacing: NonNullable<MailboxOptions["pacing"]> }) | null {
+  const mailboxes = getMailingOptions(ctx.config).mailboxes ?? {};
+  const mailbox = Object.hasOwn(mailboxes, id) ? mailboxes[id] : undefined;
+  if (mailbox?.pacing === undefined) return null;
+  return { ...mailbox, pacing: mailbox.pacing };
+}
+
+/** The ids of the mailboxes that pace one-to-one mail, in the order of the options. */
+export function listOutreachMailboxIds(ctx: Pick<OutreachContext, "config">): string[] {
+  return Object.entries(getMailingOptions(ctx.config).mailboxes ?? {})
+    .filter(([, mailbox]) => mailbox.pacing !== undefined)
+    .map(([id]) => id);
+}
+
+/** The `Message-ID` (without angle brackets) the mail of a scope and recipient goes out with from a mailbox. */
+export function getOutreachMessageId(input: { readonly scope: string; readonly recipientKey: string; readonly from: string }): string {
+  const address = parseMailbox(input.from).address;
+  const domain = address.slice(address.lastIndexOf("@") + 1);
+  return `${getEntityRefId(`${OUTREACH_SCOPE_PREFIX}${input.scope}:${input.recipientKey}`)}@${domain}`;
+}
+
+function hasValidContent(input: QueueOutreachInput): boolean {
+  if (!SCOPE.test(input.scope) || input.scope.length > MAX_OUTREACH_SCOPE_LENGTH) return false;
+  if (input.text.trim() === "" || input.text.length > MAX_TEXT_LENGTH) return false;
+  if (input.html !== undefined && input.html.length > MAX_HTML_LENGTH) return false;
+  if (input.ownerId !== undefined && (input.ownerId === "" || input.ownerId.length > MAX_OWNER_ID_LENGTH)) return false;
+  if (input.subject !== undefined && (input.subject.trim() === "" || input.subject.length > MAX_SUBJECT_LENGTH || /[\r\n]/.test(input.subject))) return false;
+  if (input.notBefore !== undefined && Number.isNaN(input.notBefore.getTime())) return false;
+  return input.follows === undefined || UUID.test(input.follows);
+}
+
+async function findParent(ctx: OutreachContext, id: string): Promise<Parent | undefined> {
+  const rows = await ctx.db
+    .select({ mailbox: outreachMessages.mailbox, toAddress: outreachMessages.toAddress, subject: outreachMessages.subject })
+    .from(outreachMessages)
+    .where(eq(outreachMessages.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+/** Whether the recipient got a first one-to-one message within the cooldown, under another scope. */
+async function isRecentlyContacted(ctx: OutreachContext, recipientKey: string, scope: string): Promise<boolean> {
+  const cooldownDays = getMailingOptions(ctx.config).outreach.cooldownDays;
+  if (cooldownDays === 0) return false;
+  const since = new Date(ctx.clock.now().getTime() - cooldownDays * DAY_MS);
+  const rows = await ctx.db
+    .select({ id: outreachMessages.id })
+    .from(outreachMessages)
+    .where(
+      and(
+        eq(outreachMessages.recipientKey, recipientKey),
+        isNull(outreachMessages.followsId),
+        ne(outreachMessages.scope, scope),
+        inArray(outreachMessages.status, ["queued", "claimed", "sent"]),
+        gt(outreachMessages.createdAt, since),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+function getFollowUpSubject(parentSubject: string): string {
+  return REPLY_PREFIX.test(parentSubject) ? parentSubject : `Re: ${parentSubject}`;
+}
+
+/**
+ * Queues a one-to-one message. Pass the caller's transaction as `ctx.db` to queue it with the app's own change. Throws
+ * on a database failure and when `SOFTURE_EMAIL_KEY_SECRET` is missing (the recipient key).
+ */
+export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachInput): Promise<QueueOutreachResult> {
+  const mailbox = findOutreachMailbox(ctx, input.mailbox);
+  if (mailbox === null || !hasValidContent(input)) return err("mailing.invalid_input");
+
+  const parent = input.follows === undefined ? undefined : await findParent(ctx, input.follows);
+  if (input.follows !== undefined && parent?.mailbox !== input.mailbox) return err("mailing.invalid_input");
+  const to = input.to?.trim() ?? parent?.toAddress;
+  if (to === undefined || !isSingleAddress(to)) return err("mailing.invalid_input");
+  const recipientKey = getRecipientKey(to);
+  if (parent !== undefined && getRecipientKey(parent.toAddress) !== recipientKey) return err("mailing.invalid_input");
+  const subject = input.subject ?? (parent === undefined ? undefined : getFollowUpSubject(parent.subject));
+  if (subject === undefined || subject.length > MAX_SUBJECT_LENGTH) return err("mailing.invalid_input");
+
+  if (await isSuppressed(ctx, to)) return err("mailing.suppressed");
+  if (parent === undefined && (await isRecentlyContacted(ctx, recipientKey, input.scope))) return err("mailing.recently_contacted");
+
+  const now = ctx.clock.now();
+  const id = randomUUID();
+  const rows = await ctx.db
+    .insert(outreachMessages)
+    .values({
+      id,
+      mailbox: input.mailbox,
+      scope: input.scope,
+      recipientKey,
+      toAddress: to,
+      ownerId: input.ownerId ?? null,
+      subject,
+      textBody: input.text,
+      htmlBody: input.html ?? null,
+      followsId: input.follows ?? null,
+      skipIfReplied: input.skipIfReplied ?? true,
+      status: "queued",
+      attempts: 0,
+      notBefore: input.notBefore ?? now,
+      rfcMessageId: getOutreachMessageId({ scope: input.scope, recipientKey, from: mailbox.from }),
+      createdAt: now,
+    })
+    .onConflictDoNothing({ target: [outreachMessages.scope, outreachMessages.recipientKey] })
+    .returning({ id: outreachMessages.id });
+  if (rows.length === 0) return err("mailing.duplicate");
+  return ok({ id });
+}
+
+/** Cancels a message still waiting in the queue; its queued follow-ups are cancelled by the next dispatch. */
+export async function cancelOutreach(ctx: OutreachContext, id: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const rows = await ctx.db
+    .update(outreachMessages)
+    .set({ status: "cancelled" })
+    .where(and(eq(outreachMessages.id, id), eq(outreachMessages.status, "queued")))
+    .returning({ id: outreachMessages.id });
+  return rows.length > 0;
+}

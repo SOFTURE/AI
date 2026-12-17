@@ -21,7 +21,7 @@ export const mailing = defineModule({
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "*?" },
     dbSchema: "mailing",
-    tables: ["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks"],
+    tables: ["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks", "outreach_messages", "outreach_replies"],
     env: [
       {
         name: "RESEND_API_KEY",
@@ -96,6 +96,14 @@ export type {
   CampaignRecipientFilter,
   CampaignRecipientSource,
   DeliveryJobErrorCode,
+  ChangesOutcome,
+  CursorOutcome,
+  FindSentOutcome,
+  InboundMessage,
+  MailboxReader,
+  MessageOutcome,
+  ReadFailure,
+  ReplyKind,
   LegacyUnsubscribe,
   LegacyUnsubscribeParams,
   MailAttachment,
@@ -103,6 +111,12 @@ export type {
   MailProvider,
   OnUnsubscribedHook,
   OutgoingMail,
+  OnReplyHook,
+  OutreachErrorCode,
+  OutreachHookContext,
+  ReplyClassifier,
+  ReplyEvent,
+  ReplyToClassify,
   ProviderFailureStatus,
   ProviderMessage,
   ProviderOutcome,
@@ -110,13 +124,27 @@ export type {
   SendMailOptions,
   SendMailResult,
   SentMail,
+  SentMailLookup,
   SuppressionSource,
   UnsubscribeErrorCode,
   UnsubscribeEvent,
   VerifiedUnsubscribeLink,
 } from "./contract.js";
 export { getMailingErrorMessage, mailingMessages, type MailingMessages } from "./messages/index.js";
-export { DEFAULT_STALE_CLAIM_MS, DEFAULT_TIMEOUT_MS, DEFAULT_UNCERTAIN_CLAIM_MS, type MailingOptions, type MailingOptionsInput } from "./options.js";
+export {
+  DEFAULT_OUTREACH_COOLDOWN_DAYS,
+  DEFAULT_STALE_CLAIM_MS,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_UNCERTAIN_CLAIM_MS,
+  DEFAULT_WARMUP,
+  type MailboxOptions,
+  type MailboxPacing,
+  type MailingOptions,
+  type MailingOptionsInput,
+  type SendWindow,
+  type WarmupStep,
+} from "./options.js";
+export { countDaysBetween, getDayCap, getDueCount, getLocalMoment, getSendSlots, getWindowMinutes, parseClockTime, type DueCountInput, type LocalMoment, type SendSlotsInput } from "./pacing.js";
 export {
   buildMimeMessage,
   encodeQuotedPrintable,
@@ -130,10 +158,14 @@ export {
 } from "./mime.js";
 export {
   gmail,
+  GMAIL_API_URL,
   GMAIL_DAILY_LIMIT_RETRY_SECONDS,
+  GMAIL_FIND_SENT_MAX,
   GMAIL_SEND_ENDPOINT,
   type GmailOptions,
   type GmailTokenResult,
 } from "./providers/gmail.js";
+export { GMAIL_HISTORY_MAX_PAGES, gmailReader, type GmailReaderOptions } from "./providers/gmail-reader.js";
+export { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, isAutoReply, isBounce, stripQuotedText } from "./replies.js";
 export { readRetryAfter, resend, RESEND_API_KEY_ENV, RESEND_ENDPOINT, type ResendOptions } from "./providers/resend.js";
 export { campaigns, deliveries, mailingSchema, suppressions, type DeliveryStatus } from "./schema.js";

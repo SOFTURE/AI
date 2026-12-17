@@ -20,6 +20,15 @@ export type MailingErrorCode =
   /** The account's sending quota is spent (HTTP 429 that is not a rate limit). Stop sending; retry when it renews. */
   | "mailing.quota_exceeded";
 
+/** Why `queueOutreach` refused a one-to-one message, beyond `mailing.invalid_input` and `mailing.suppressed`. */
+export type OutreachErrorCode =
+  /** The recipient got a first one-to-one mail within `outreach.cooldownDays` under another scope. Nothing is queued. */
+  | "mailing.recently_contacted"
+  /** A one-to-one message with this scope already exists for the recipient. */
+  | "mailing.duplicate"
+  /** The follow-up's conversation got a reply, an opt-out or a bounce, so it was skipped. */
+  | "mailing.thread_replied";
+
 /** The codes a delivery job fails or retries with that are not a provider's answer (`@softure-ai/mailing/jobs`). */
 export type DeliveryJobErrorCode =
   /** Another sender holds a fresh claim on the delivery; the job looks again once that claim could be stale. */
@@ -36,8 +45,11 @@ export type UnsubscribeErrorCode = "mailing.invalid_link";
 /** The kind of every mail that is not list mail: sent whatever the recipient unsubscribed from. */
 export const TRANSACTIONAL_KIND = "transactional";
 
-/** How an opt-out arrived: a mail client's one-click POST, the page's button, or an operator. */
-export type SuppressionSource = "one-click" | "page" | "operator";
+/**
+ * How an opt-out arrived: a mail client's one-click POST, the page's button, an operator, the recipient's own answer
+ * to a one-to-one mail (`reply`), or a delivery report saying the address does not take mail (`bounce`).
+ */
+export type SuppressionSource = "one-click" | "page" | "operator" | "reply" | "bounce";
 
 /**
  * The link an unsubscribe came through, once verified: the module's signed link, or a legacy link with the values
@@ -49,7 +61,7 @@ export type VerifiedUnsubscribeLink = { readonly scheme: "signed" } | { readonly
 export interface UnsubscribeEvent {
   /** The recipient key of the link: privacy's email key of the same address (`getEmailKey`). */
   readonly recipientKey: string;
-  readonly source: Exclude<SuppressionSource, "operator">;
+  readonly source: Extract<SuppressionSource, "one-click" | "page">;
   readonly link: VerifiedUnsubscribeLink;
 }
 
@@ -136,6 +148,17 @@ export interface OutgoingMail {
    */
   readonly sender?: string;
   /**
+   * The id of a mailbox of `mailing({ mailboxes })`, e.g. `sales`: the mail goes through that mailbox's provider and
+   * from its address. Not together with `sender`. An unknown id is `mailing.invalid_input` (`fields=mailbox`).
+   */
+  readonly mailbox?: string;
+  /**
+   * The provider's id of a thread to send the mail into (`SentMail.threadId` of an earlier mail), e.g. a follow-up in
+   * a Gmail conversation. Give the threading headers (`In-Reply-To`, `References`) in `headers`. A provider without
+   * threads ignores it.
+   */
+  readonly threadId?: string;
+  /**
    * `transactional` (the default) for mail the recipient needs whatever they unsubscribed from:
    * password resets, receipts, account notices. Any other kebab-case name (e.g. `newsletter`) is
    * list mail: it gets a signed unsubscribe link in a footer and the RFC 8058 headers, and is
@@ -184,6 +207,13 @@ export interface SentMail {
   readonly id: string;
   /** The provider's name, e.g. `resend`. */
   readonly provider: string;
+  /** The provider's thread id, when it has threads (Gmail): pass it as `OutgoingMail.threadId` to answer in it. */
+  readonly threadId?: string;
+  /**
+   * The `Message-ID` the mail went out with, without angle brackets, when the provider reports it. Gmail replaces the
+   * one the module writes, so a follow-up's `In-Reply-To` must use this one.
+   */
+  readonly messageId?: string;
 }
 
 /**
@@ -207,6 +237,8 @@ export interface ProviderMessage {
   readonly html: string | null;
   readonly headers: Readonly<Record<string, string>>;
   readonly idempotencyKey: string | null;
+  /** The provider thread to send into (`OutgoingMail.threadId`), only when the mail names one. */
+  readonly threadId?: string;
   /** The mail's attachments, only when it has any; given only to a provider that declares `supportsAttachments`. */
   readonly attachments?: readonly MailAttachment[];
 }
@@ -217,7 +249,7 @@ export interface ProviderMessage {
  * `retryAfterSeconds` is the wait the provider asked for (`Retry-After`), a whole number of seconds, 0 or more.
  */
 export type ProviderOutcome =
-  | { readonly status: "sent"; readonly id: string }
+  | { readonly status: "sent"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
   | { readonly status: ProviderFailureStatus; readonly httpStatus?: number; readonly retryAfterSeconds?: number };
 
 export type ProviderFailureStatus = "rejected" | "unavailable" | "refused" | "quota_exceeded";
@@ -236,4 +268,122 @@ export interface MailProvider {
    */
   readonly supportsAttachments?: boolean;
   send(message: ProviderMessage, context: { readonly signal: AbortSignal }): Promise<ProviderOutcome>;
+  /**
+   * Looks for a mail this account already sent with this idempotency key (e.g. by the `X-Entity-Ref-ID` that
+   * `buildMimeMessage` derives from it).
+   * The delivery ledger asks before it sends a delivery again (a claim taken over, a released attempt), so a provider
+   * without idempotency keys (Gmail, SMTP) does not mail twice when an earlier send's answer was lost. `unknown` when
+   * the provider cannot tell (no read access); the ledger then sends.
+   */
+  findSent?(lookup: SentMailLookup, context: { readonly signal: AbortSignal }): Promise<FindSentOutcome>;
 }
+
+/** What `MailProvider.findSent` looks for. */
+export interface SentMailLookup {
+  /** The idempotency key the mail was sent with (`ProviderMessage.idempotencyKey`). */
+  readonly idempotencyKey: string;
+  /** The recipient's address. */
+  readonly to: string;
+  /** The mail cannot have been sent before this moment. */
+  readonly sentAfter: Date;
+}
+
+/** `found` with the provider's ids, `none` when the account has no such mail, `unknown` when it cannot tell. */
+export type FindSentOutcome =
+  | { readonly status: "found"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
+  | { readonly status: "none" }
+  | { readonly status: "unknown" };
+
+/**
+ * A message read from a mailbox (`MailboxReader.getMessage`). Header names are lowercase and a header that repeats
+ * keeps every value; everything in it is the sender's text, so it is data, never instructions or markup to render.
+ */
+export interface InboundMessage {
+  /** The mailbox's own id of the message. */
+  readonly id: string;
+  /** The mailbox's id of the conversation the message is in, the one a sent mail's `threadId` names. */
+  readonly threadId: string;
+  readonly receivedAt: Date;
+  readonly headers: Readonly<Record<string, readonly string[]>>;
+  /** The sender's address, lowercase, without a display name; `null` when the header is missing or unreadable. */
+  readonly fromAddress: string | null;
+  readonly subject: string;
+  /** The readable text: the `text/plain` part, else the HTML part as plain text. */
+  readonly text: string;
+  /** The top part's MIME type, e.g. `multipart/report; report-type=delivery-status` for a bounce. */
+  readonly contentType: string;
+}
+
+/** Why a mailbox read failed: `unavailable` clears up on its own (retry later), `refused` needs the account fixed. */
+export type ReadFailure = {
+  readonly status: "unavailable" | "refused";
+  readonly httpStatus?: number;
+  readonly retryAfterSeconds?: number;
+};
+
+/** The mailbox's current history point, or why it could not be read. */
+export type CursorOutcome = { readonly status: "ok"; readonly cursor: string } | ReadFailure;
+
+/**
+ * The ids of the messages added since a history point, oldest first, and the point to read from next. `hasMore`: the
+ * read stopped at its page limit, so the next read from `cursor` goes on where this one stopped. `cursor_expired`: the
+ * point is too old for the mailbox; read from `getCursor` on.
+ */
+export type ChangesOutcome =
+  | { readonly status: "ok"; readonly messageIds: readonly string[]; readonly cursor: string; readonly hasMore: boolean }
+  | { readonly status: "cursor_expired" }
+  | ReadFailure;
+
+/** One message, `gone` when the mailbox no longer has it (deleted since it was listed). */
+export type MessageOutcome = { readonly status: "ok"; readonly message: InboundMessage } | { readonly status: "gone" } | ReadFailure;
+
+/**
+ * Reads what arrives in a mailbox, for the replies to one-to-one mail (`gmailReader()`; a test reader in
+ * `@softure-ai/mailing/testing`). Set per mailbox in `mailing({ mailboxes: { id: { reader } } })`.
+ */
+export interface MailboxReader {
+  /** A short name for logs, e.g. `gmail`. */
+  readonly name: string;
+  /** The current history point: a read from it sees only what arrives later. */
+  getCursor(context: { readonly signal: AbortSignal }): Promise<CursorOutcome>;
+  listChanges(cursor: string, context: { readonly signal: AbortSignal }): Promise<ChangesOutcome>;
+  getMessage(id: string, context: { readonly signal: AbortSignal }): Promise<MessageOutcome>;
+}
+
+/** How a message in a conversation a one-to-one mail started is read: a person's answer, or one of the automatic kinds. */
+export type ReplyKind = "reply" | "auto-reply" | "bounce" | "opt-out";
+
+/** The module context a reply hook or classifier gets (`ctx.db` is the reply's transaction). */
+export type OutreachHookContext = ModuleContext<Queryable>;
+
+/** What a `ReplyClassifier` receives: the message, its text without the quoted part, and the built-in rules' guess. */
+export interface ReplyToClassify {
+  readonly message: InboundMessage;
+  readonly text: string;
+  readonly guess: ReplyKind;
+}
+
+/** Decides the kind of a reply instead of the built-in rules, e.g. with an LLM; return `guess` to keep the rules' answer. */
+export type ReplyClassifier = (reply: ReplyToClassify, ctx: OutreachHookContext) => Promise<ReplyKind>;
+
+/** What `onReply` receives about a stored reply. */
+export interface ReplyEvent {
+  readonly replyId: string;
+  readonly mailbox: string;
+  readonly kind: ReplyKind;
+  /** The one-to-one message whose conversation the reply is in. */
+  readonly messageId: string;
+  /** The scope the app gave that message. */
+  readonly scope: string;
+  /** The app's owner id of that message, when it gave one. */
+  readonly ownerId: string | null;
+  readonly receivedAt: Date;
+  /** The reply's text without the quoted part. */
+  readonly text: string;
+}
+
+/**
+ * Called for every new reply in the transaction that stores it (`ctx.db` is that transaction): a throw rolls the reply
+ * back and the next sync reads it again. Set in `mailing({ outreach: { onReply } })`.
+ */
+export type OnReplyHook = (event: ReplyEvent, ctx: OutreachHookContext) => Promise<void>;

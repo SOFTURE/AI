@@ -6,6 +6,20 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- One-to-one mail from a mailbox (issue #1795), migration `0008_create_outreach.sql`. `mailing({ mailboxes })` names
+  sending accounts `{ from, provider, reader?, pacing? }`; `sendMail({ mailbox })` sends through one, `threadId` into
+  its conversation (`SentMail.threadId`, `SentMail.messageId`). `MailProvider.findSent` lets `deliverOnce` find a send
+  a crash left unrecorded before it retakes the claim; `gmail({ readSent: true })` implements it and reads back the
+  `Message-ID` Gmail used. `queueOutreach` / `cancelOutreach` / `dispatchOutreach` / `getOutreachBudget`
+  (`/server`): a paced queue (send window in the mailbox's time zone, daily cap, warm-up, minimum gap, seeded slots),
+  the `outreach.cooldownDays` cooldown, follow-ups in the conversation with `In-Reply-To` and `References`, sends
+  through the delivery ledger. Replies: `MailboxReader`, `gmailReader()`, `fakeMailboxReader()` (`/testing`),
+  `classifyReply`, `stripQuotedText`, `htmlToText`, and `syncOutreachReplies`, `defineOutreachDispatchHandler`,
+  `defineOutreachSyncHandler` in `/jobs` (cursor in `@softure-ai/jobs` sync state, peer `^0.1.7`); an opt-out or a
+  bounce suppresses the recipient (new suppression sources `reply`, `bounce`; `recordBounce` now suppresses a hard
+  bounce as `bounce`, not `operator`), `outreach.classifyReply` and
+  `outreach.onReply` hook in. `exportOutreachRecipient` / `eraseOutreachRecipient` answer a person's request by
+  address. New error codes `mailing.recently_contacted`, `mailing.duplicate`, `mailing.thread_replied`.
 - `@softure-ai/mailing/deliverability` (new entry, Node only, issue #1797): DMARC aggregate reports
   (`parseDmarcReport`, `ingestDmarcReport`, `storeDmarcReport`, `getDmarcSummary`; XML, gzip and ZIP, no DOCTYPE, a
   10 MB unpacked cap), DNS blocklists with a test-entry guard (`checkBlocklists`, `DEFAULT_BLOCKLISTS`,

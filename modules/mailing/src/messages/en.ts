@@ -9,6 +9,9 @@ export const en = {
       quota_exceeded: "We reached our sending limit for now. Try again later.",
       delivery_in_flight: "This message is being sent right now.",
       delivery_uncertain: "This message may already have been sent. Check before sending it again.",
+      recently_contacted: "This person got a first message from us recently, so nothing was queued.",
+      duplicate: "This message is already queued for this person.",
+      thread_replied: "This person already answered, so the follow-up was not sent.",
     },
   },
   footer: {

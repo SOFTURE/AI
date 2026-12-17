@@ -10,6 +10,10 @@ import type { MailProvider, ProviderMessage, ProviderOutcome } from "../contract
 /** A captured mail: what the provider received, with the id it answered. */
 export interface CapturedMail extends ProviderMessage {
   readonly id: string;
+  /** With `threads`: the thread the mail went into. */
+  readonly sentThreadId?: string;
+  /** With `threads`: the `Message-ID` the fake gave the mail, without angle brackets. */
+  readonly sentMessageId?: string;
 }
 
 export interface FakeMailProviderOptions {
@@ -22,6 +26,15 @@ export interface FakeMailProviderOptions {
    * option) to accept the mail.
    */
   readonly respond?: (message: ProviderMessage) => Exclude<ProviderOutcome, { status: "sent" }> | undefined;
+  /**
+   * Answers like a mailbox with threads (Gmail): a thread id (the mail's `threadId`, else a new one) and a
+   * `Message-ID` of its own, as Gmail replaces the one a client writes.
+   */
+  readonly threads?: boolean;
+  /** `false` behaves like Gmail or SMTP: a repeated idempotency key is sent again. Default `true` (like Resend). */
+  readonly idempotencyKeys?: boolean;
+  /** Answers `findSent` from the captured mail by idempotency key, like a mailbox that can search its sent folder. */
+  readonly findSent?: boolean;
 }
 
 export interface FakeMailProvider extends MailProvider {
@@ -55,8 +68,11 @@ export function fakeMailProvider(options: FakeMailProviderOptions = {}): FakeMai
       const refusal = options.respond?.(message);
       if (refusal !== undefined) return refusal;
 
-      const knownId = message.idempotencyKey === null ? undefined : idsByKey.get(message.idempotencyKey);
-      if (knownId !== undefined) return { status: "sent", id: knownId };
+      const knownId = message.idempotencyKey === null || options.idempotencyKeys === false ? undefined : idsByKey.get(message.idempotencyKey);
+      if (knownId !== undefined) {
+        const known = sent.find((mail) => mail.id === knownId);
+        return { status: "sent", id: knownId, ...(known === undefined ? {} : getThreadIds(known)) };
+      }
 
       counter += 1;
       const captured: CapturedMail = {
@@ -64,6 +80,7 @@ export function fakeMailProvider(options: FakeMailProviderOptions = {}): FakeMai
         headers: { ...message.headers },
         ...(message.attachments === undefined ? {} : { attachments: message.attachments.map((attachment) => ({ ...attachment, content: attachment.content.slice() })) }),
         id: `fake-${String(counter)}-${crypto.randomUUID()}`,
+        ...(options.threads === true ? { sentThreadId: message.threadId ?? `thread-${String(counter)}`, sentMessageId: `fake-${String(counter)}@mail.example.net` } : {}),
       };
       if (options.outboxFile !== undefined) {
         await appendFile(options.outboxFile, `${JSON.stringify(toOutboxLine(captured))}\n`, "utf8");
@@ -74,8 +91,23 @@ export function fakeMailProvider(options: FakeMailProviderOptions = {}): FakeMai
       }
       sent.push(captured);
       if (message.idempotencyKey !== null) idsByKey.set(message.idempotencyKey, captured.id);
-      return { status: "sent", id: captured.id };
+      return { status: "sent", id: captured.id, ...getThreadIds(captured) };
     },
+    ...(options.findSent === true
+      ? {
+          findSent(lookup) {
+            const found = sent.find((mail) => mail.idempotencyKey === lookup.idempotencyKey && mail.to === lookup.to);
+            return Promise.resolve(found === undefined ? { status: "none" as const } : { status: "found" as const, id: found.id, ...getThreadIds(found) });
+          },
+        }
+      : {}),
+  };
+}
+
+function getThreadIds(mail: CapturedMail): { threadId?: string; messageId?: string } {
+  return {
+    ...(mail.sentThreadId === undefined ? {} : { threadId: mail.sentThreadId }),
+    ...(mail.sentMessageId === undefined ? {} : { messageId: mail.sentMessageId }),
   };
 }
 

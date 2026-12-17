@@ -1,7 +1,7 @@
 // The deliverability events an app reports about mail it sent: a bounce (from a DSN, the provider's webhook or a
 // reply classifier), a reply, a spam complaint (a feedback loop). Each counts once per kind, delivery scope and
-// recipient, so a second report of the same bounce changes nothing. A hard bounce and a complaint also suppress the
-// recipient (source `operator`): mailing them again hurts the sender's reputation.
+// recipient, so a second report of the same bounce changes nothing. A hard bounce (source `bounce`) and a complaint
+// (source `operator`) also suppress the recipient: mailing them again hurts the sender's reputation.
 import type { Queryable } from "@softure-ai/db";
 import type { ModuleContext } from "@softure-ai/core";
 import { getRecipientGroup } from "../recipient-groups.js";
@@ -37,7 +37,7 @@ export interface ComplaintInput extends DeliverabilityEventInput {
 /** Records a bounce; resolves whether it was new. Throws for a malformed scope and on a database failure. */
 export async function recordBounce(ctx: DeliverabilityEventContext, input: BounceInput): Promise<boolean> {
   const recorded = await recordEvent(ctx, "bounce", input, input.type);
-  if (input.type === "hard" && input.suppress !== false) await suppressRecipient(ctx, input.to);
+  if (input.type === "hard" && input.suppress !== false) await suppressRecipient(ctx, input.to, "bounce");
   return recorded;
 }
 
