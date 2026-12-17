@@ -136,6 +136,11 @@ export interface OutgoingMail {
    */
   readonly sender?: string;
   /**
+   * The id of a mailbox of `mailing({ mailboxes })`, e.g. `sales`: the mail goes through that mailbox's provider and
+   * from its address. Not together with `sender`. An unknown id is `mailing.invalid_input` (`fields=mailbox`).
+   */
+  readonly mailbox?: string;
+  /**
    * `transactional` (the default) for mail the recipient needs whatever they unsubscribed from:
    * password resets, receipts, account notices. Any other kebab-case name (e.g. `newsletter`) is
    * list mail: it gets a signed unsubscribe link in a footer and the RFC 8058 headers, and is

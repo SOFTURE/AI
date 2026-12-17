@@ -55,15 +55,17 @@ export interface MailContext {
  * Throws only when the module is not enabled, or for list mail without `context.db`.
  */
 export async function sendMail(context: MailContext, mail: OutgoingMail, options: SendMailOptions = {}): Promise<SendMailResult> {
-  const { provider, timeoutMs, attachments: limits } = getMailingOptions(context.config);
+  const { provider: configured, timeoutMs, attachments: limits } = getMailingOptions(context.config);
 
   const validation = validateMail(mail, options, limits);
   if (!validation.ok) {
-    logFailure(provider, "mailing.invalid_input", { fields: validation.fields });
+    logFailure(configured, "mailing.invalid_input", { fields: validation.fields });
     return err("mailing.invalid_input");
   }
   const valid = validation.value;
-  if (resolveSender(context.config, valid) === null) return refuseSender(provider, valid);
+  const route = resolveRoute(context.config, valid);
+  if (route === null) return refuseRoute(configured, valid);
+  const { provider } = route;
   if (!canCarryAttachments(provider, valid)) return refuseAttachments(provider, valid);
   const secret = readUnsubscribeSecrets().current;
   if (valid.kind !== TRANSACTIONAL_KIND) {
@@ -83,13 +85,15 @@ export async function sendMail(context: MailContext, mail: OutgoingMail, options
  * code can send list mail to a real recipient past the suppression list.
  */
 export async function sendMailUnchecked(config: SoftureConfig, mail: OutgoingMail, options: SendMailOptions = {}): Promise<SendMailResult> {
-  const { provider, timeoutMs, attachments: limits } = getMailingOptions(config);
+  const { provider: configured, timeoutMs, attachments: limits } = getMailingOptions(config);
   const validation = validateMail(mail, options, limits);
   if (!validation.ok) {
-    logFailure(provider, "mailing.invalid_input", { fields: validation.fields });
+    logFailure(configured, "mailing.invalid_input", { fields: validation.fields });
     return err("mailing.invalid_input");
   }
-  if (resolveSender(config, validation.value) === null) return refuseSender(provider, validation.value);
+  const route = resolveRoute(config, validation.value);
+  if (route === null) return refuseRoute(configured, validation.value);
+  const { provider } = route;
   if (!canCarryAttachments(provider, validation.value)) return refuseAttachments(provider, validation.value);
   const secret = readUnsubscribeSecrets().current;
   const missing = validation.value.kind === TRANSACTIONAL_KIND ? null : findMissingListSecret(secret, process.env);
@@ -124,14 +128,33 @@ function canCarryAttachments(provider: MailProvider, mail: ValidMail): boolean {
  * The sender of `mail`: its named sender of `mailing({ senders })`, `from` when it names none, or `null` when the name
  * is not configured (the mail must not go out: a request cannot pick a sender the app does not have).
  */
-export function resolveSender(config: SoftureConfig, mail: Pick<ValidMail, "sender">): string | null {
-  const { from, senders = {} } = getMailingOptions(config);
-  if (mail.sender === null) return from;
-  return Object.hasOwn(senders, mail.sender) ? (senders[mail.sender] ?? null) : null;
+export function resolveSender(config: SoftureConfig, mail: Pick<ValidMail, "sender" | "mailbox">): string | null {
+  return resolveRoute(config, mail)?.from ?? null;
 }
 
-function refuseSender(provider: MailProvider, mail: ValidMail): SendMailResult {
-  logFailure(provider, "mailing.invalid_input", { fields: ["sender"], attachments: mail.attachments });
+/** Where a mail goes out: the provider and the sender address. */
+export interface MailRoute {
+  readonly provider: MailProvider;
+  readonly from: string;
+}
+
+/**
+ * The provider and sender of `mail`: its mailbox of `mailing({ mailboxes })`, else the configured provider with its
+ * named sender or `from`. `null` when the mailbox or the sender is not configured (the mail must not go out).
+ */
+export function resolveRoute(config: SoftureConfig, mail: Pick<ValidMail, "sender" | "mailbox">): MailRoute | null {
+  const { provider, from, senders = {}, mailboxes = {} } = getMailingOptions(config);
+  if (mail.mailbox !== null) {
+    const mailbox = Object.hasOwn(mailboxes, mail.mailbox) ? mailboxes[mail.mailbox] : undefined;
+    return mailbox === undefined ? null : { provider: mailbox.provider, from: mailbox.from };
+  }
+  if (mail.sender === null) return { provider, from };
+  const sender = Object.hasOwn(senders, mail.sender) ? senders[mail.sender] : undefined;
+  return sender === undefined ? null : { provider, from: sender };
+}
+
+function refuseRoute(provider: MailProvider, mail: ValidMail): SendMailResult {
+  logFailure(provider, "mailing.invalid_input", { fields: [mail.mailbox === null ? "sender" : "mailbox"], attachments: mail.attachments });
   return err("mailing.invalid_input");
 }
 
@@ -172,7 +195,7 @@ export function previewMail(config: SoftureConfig, mail: OutgoingMail, options: 
   const { env, ...sendOptions } = options;
   const validation = validateMail(mail, sendOptions, getMailingOptions(config).attachments);
   if (!validation.ok) return { ...err("mailing.invalid_input"), fields: validation.fields };
-  if (resolveSender(config, validation.value) === null) return { ...err("mailing.invalid_input"), fields: ["sender"] };
+  if (resolveSender(config, validation.value) === null) return { ...err("mailing.invalid_input"), fields: [validation.value.mailbox === null ? "sender" : "mailbox"] };
   const secret = readUnsubscribeSecrets(env).current;
   const missing = validation.value.kind === TRANSACTIONAL_KIND ? null : findMissingListSecret(secret, env);
   if (missing !== null) return { ...err("mailing.unavailable"), cause: missing };
@@ -220,8 +243,8 @@ async function checkListMail(context: MailContext, mail: ValidMail, secret: stri
  */
 function composeMessage(config: SoftureConfig, mail: ValidMail, secret: string | null, env: Env = process.env): ProviderMessage {
   const { replyTo } = getMailingOptions(config);
-  const { idempotencyKey, kind, replyTo: mailReplyTo, sender, attachments, ...content } = mail;
-  const from = resolveSender(config, { sender });
+  const { idempotencyKey, kind, replyTo: mailReplyTo, sender, mailbox, attachments, ...content } = mail;
+  const from = resolveSender(config, { sender, mailbox });
   // Every caller refused an unknown sender before composing.
   if (from === null) throw new Error("@softure-ai/mailing: composeMessage got a sender the config does not have");
   const envelope = { from, replyTo: mailReplyTo ?? replyTo ?? null, idempotencyKey, ...(attachments.length === 0 ? {} : { attachments }) };

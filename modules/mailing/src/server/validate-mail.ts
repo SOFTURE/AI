@@ -44,6 +44,7 @@ const mailFields = {
   headers: headersSchema.optional(),
   replyTo: z.string().trim().refine(isSingleAddress).optional(),
   sender: z.string().regex(SENDER_NAME).optional(),
+  mailbox: z.string().regex(SENDER_NAME).optional(),
   kind: z.string().refine(isMailKind).default(TRANSACTIONAL_KIND),
 };
 
@@ -52,6 +53,10 @@ function createMailSchema(limits: AttachmentLimits) {
     // The module writes these two on list mail; a second, unsigned copy would confuse clients.
     if (mail.kind !== TRANSACTIONAL_KIND && Object.keys(mail.headers ?? {}).some(isListMailHeader)) {
       context.addIssue({ code: "custom", path: ["headers"], message: "list mail gets its unsubscribe headers from the module" });
+    }
+    // A mailbox has its own address: a sender name on top would be ambiguous.
+    if (mail.mailbox !== undefined && mail.sender !== undefined) {
+      context.addIssue({ code: "custom", path: ["mailbox"], message: "a mail picks a mailbox or a sender, not both" });
     }
   });
 }
@@ -82,6 +87,8 @@ export interface ValidMail {
   readonly replyTo: string | null;
   /** The name of a configured sender; null for `from`. Its value is looked up in the config (`resolveSender`). */
   readonly sender: string | null;
+  /** The id of a configured mailbox; null for the configured provider. Looked up by `resolveRoute`. */
+  readonly mailbox: string | null;
   /** `transactional` or a list kind. */
   readonly kind: string;
   readonly idempotencyKey: string | null;
@@ -94,7 +101,7 @@ export type MailValidation = { readonly ok: true; readonly value: ValidMail } | 
 /**
  * Checks one mail and its send options, its attachments against `limits` (default: the module's defaults; `sendMail`
  * passes the configured ones). `fields` lists what failed (`to`, `subject`, `text`, `html`, `headers`, `replyTo`,
- * `sender` (its shape only: whether the app configured it is `resolveSender`'s check), `kind`, `attachments`, `idempotencyKey`, or `mail` when the input is not an object).
+ * `sender` and `mailbox` (their shape only: whether the app configured them is `resolveRoute`'s check), `kind`, `attachments`, `idempotencyKey`, or `mail` when the input is not an object).
  */
 export function validateMail(mail: unknown, options: unknown = {}, limits: AttachmentLimits = DEFAULT_ATTACHMENT_LIMITS): MailValidation {
   const parsedMail = getMailSchema(limits).safeParse(mail);
@@ -104,7 +111,7 @@ export function validateMail(mail: unknown, options: unknown = {}, limits: Attac
     const fields = new Set(issues.map((issue) => (issue.path.length === 0 ? "mail" : String(issue.path[0]))));
     return { ok: false, fields: [...fields] };
   }
-  const { to, subject, text, html, headers, replyTo, sender, kind, attachments = [] } = parsedMail.data;
+  const { to, subject, text, html, headers, replyTo, sender, mailbox, kind, attachments = [] } = parsedMail.data;
   return {
     ok: true,
     value: {
@@ -115,6 +122,7 @@ export function validateMail(mail: unknown, options: unknown = {}, limits: Attac
       headers: headers ?? {},
       replyTo: replyTo ?? null,
       sender: sender ?? null,
+      mailbox: mailbox ?? null,
       kind,
       idempotencyKey: parsedOptions.data.idempotencyKey ?? null,
       attachments,

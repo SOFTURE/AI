@@ -1,0 +1,41 @@
+# Plan: mailing-one-to-one-1795
+
+## Approach
+Extend mailing in place. A mailbox is a named sending account (`mailing({ mailboxes })`) with its own provider,
+sender, optional reader and optional pacing. Outreach (one-to-one) messages are stored with their content in
+`mailing.outreach_messages` and sent through `deliverOnce` with the mailbox, so the ledger keeps dedupe, claims and
+attempts. Replies are polled through the mailbox reader on a jobs sync cursor.
+
+## Phases
+1. **Mailboxes** (TDD): `mailboxes: Record<id, { provider, from, reader?, pacing? }>` in options; `OutgoingMail.mailbox`
+   selects the provider and the sender (refused as `invalid_input` when unknown); a mail without it keeps the
+   configured provider. Done when: tests for routing, unknown mailbox, `deliverOnce` with a mailbox.
+2. **Threads and lost sends** (TDD): `OutgoingMail.threadId` → `ProviderMessage.threadId`; the sent outcome and
+   `SentMail` / `DeliveryOutcome.sent` carry `threadId?` and `messageId?`; `MailProvider.findSent?` asked by
+   `deliverOnce` before a retake (attempt > 1). Gmail: JSON endpoint with `threadId` for a thread send, the real
+   `Message-ID` read after a send (403 or failure keeps the own), `findSent` by recipient search and
+   `X-Entity-Ref-ID`. Done when: provider and ledger tests.
+3. **Reader and classification** (TDD): `MailboxReader { getCursor, listChanges, getMessage }`, `gmailReader()`,
+   `InboundMessage`, `classifyReply`, quoted-text cut, linear-time HTML to text. Done when: unit tests.
+4. **Outreach queue and dispatch** (TDD): migration `0007` (`outreach_messages`, `outreach_replies`), pacing
+   (window, warm-up, seeded slots), `queueOutreach`, `cancelOutreach`, `dispatchOutreach` (one send per mailbox and
+   run under an advisory lock, follow-ups in thread, skip after a reply, suppression check, backoff from the ledger
+   outcome), `getOutreachBudget`. Done when: dispatch tests with the fake provider.
+5. **Replies and jobs** (TDD): `syncOutreachReplies` in `/jobs` (sync cursor per mailbox, `processSyncItem` per
+   message, match, classify, suppress, `onReply`), `defineOutreachDispatchHandler`, `defineOutreachSyncHandler`.
+   Done when: sync tests with a fake reader and `runDueJobs`.
+6. **Docs and gates**: README sections, CHANGELOG, version bump, recipient export and erase for outreach rows,
+   health tables. Done when: typecheck, lint, tests, build, doctor green.
+
+## Done when
+All phases ticked with evidence; gates green; PR with `Closes #1795`.
+
+## Progress
+- [x] 1 Mailboxes: `mailing({ mailboxes })`, `OutgoingMail.mailbox` routing provider and sender, refusal of an
+  unknown mailbox or mailbox plus sender (`tests/mailboxes.test.ts` 7/7; senders and send-mail suites green; tsc and
+  ESLint clean).
+- [ ] 2 Threads and lost sends
+- [ ] 3 Reader and classification
+- [ ] 4 Outreach queue and dispatch
+- [ ] 5 Replies and jobs
+- [ ] 6 Docs and gates

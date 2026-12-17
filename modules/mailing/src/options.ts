@@ -30,6 +30,20 @@ export const SENDER_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 const sendersSchema = z
   .record(z.string(), z.string().trim().refine(isMailbox, "must be an address or Name <address>, e.g. Alerts <alerts@example.com>"))
   .refine((senders) => Object.keys(senders).every((name) => SENDER_NAME.test(name)), "every name must be a letter, then letters, digits, _ or -, at most 32 characters");
+/** A name of `mailing({ mailboxes })`, the value of `OutgoingMail.mailbox`: the same shape as a sender name. */
+export const MAILBOX_ID = SENDER_NAME;
+
+const mailboxSchema = z.strictObject({
+  /** The sending account's address: `ann@example.com` or `Ann Smith <ann@example.com>`. */
+  from: z.string().trim().refine(isMailbox, "must be an address or Name <address>, e.g. Ann <ann@example.com>"),
+  /** The adapter that sends from this account, e.g. `gmail({ getAccessToken })` or `smtp({ ... })`. */
+  provider: z.custom<MailProvider>((value) => isMailProvider(value), "must be a mail provider such as gmail()"),
+});
+
+const mailboxesSchema = z
+  .record(z.string(), mailboxSchema)
+  .refine((mailboxes) => Object.keys(mailboxes).every((id) => MAILBOX_ID.test(id)), "every id must be a letter, then letters, digits, _ or -, at most 32 characters");
+
 const linkParamNames = z.array(z.string().regex(LINK_PARAM, "must be a query name: a letter, then letters, digits, _ or -, at most 32 characters"));
 
 /** Both forms of `params`, normalised to required and optional names, with the limits on all names together. */
@@ -90,6 +104,12 @@ export const mailingOptionsSchema = z.strictObject({
    * is validated like `from` and must sit on a domain the provider signs; `softure-mail dns` checks every one.
    */
   senders: sendersSchema.optional(),
+  /**
+   * Named sending accounts, each with its own provider, e.g. a person's Gmail for one-to-one mail:
+   * `{ sales: { from: "Ann <ann@example.com>", provider: gmail({ getAccessToken }) } }`. A mail picks one with
+   * `OutgoingMail.mailbox`; without it a mail goes through `provider` from `from` or a sender.
+   */
+  mailboxes: mailboxesSchema.optional(),
   /** Where replies go; may sit on another domain than `from` (DMARC does not check it). */
   replyTo: z.string().trim().refine(isSingleAddress, "must be one address, e.g. support@example.com").optional(),
   /**
