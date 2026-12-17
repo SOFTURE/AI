@@ -6,6 +6,14 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- Admin page of one-to-one mail and deliverability (issue #1804), migration `0009_create_outreach_syncs.sql`.
+  `MailingPage` (`/next`, route `panel`, default `/admin/mailing`) behind the new options `panelGuard`
+  (`{ requireRole, authorizeRole }` from `@softure-ai/auth/next`) and `panelRole` (default `admin`): per mailbox
+  today's cap, sends, due and queued messages and the last reply sync with a gap flag; the queue with a status filter
+  and Cancel (`cancelOutreachAction`, new code `mailing.not_cancellable`); the latest replies with their kind; the
+  deliverability checks. `syncOutreachReplies` stores each mailbox's last outcome in `mailing.outreach_syncs`. Reads in
+  `/server`: `getOutreachOverview`, `listOutreachQueue`, `listOutreachReplies`; parts in `/next`: `OutreachPanel`,
+  `toOutreachPanelData`, `getOutreachStatusFilter`, `getMailingContext`. Copy under `admin.*` in the messages.
 - One-to-one mail from a mailbox (issue #1795), migration `0008_create_outreach.sql`. `mailing({ mailboxes })` names
   sending accounts `{ from, provider, reader?, pacing? }`; `sendMail({ mailbox })` sends through one, `threadId` into
   its conversation (`SentMail.threadId`, `SentMail.messageId`). `MailProvider.findSent` lets `deliverOnce` find a send

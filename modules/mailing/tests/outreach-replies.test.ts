@@ -179,6 +179,27 @@ describe("syncOutreachReplies", () => {
     expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ stored: 1 });
   });
 
+  it("records how each mailbox's last sync ended, keeping the time of the last gap", async () => {
+    test = await createTestSync();
+    const read = async () =>
+      (await test.database.client.query<{ mailbox: string; outcome: string; synced_at: Date; gap_at: Date | null }>("SELECT mailbox, outcome, synced_at, gap_at FROM mailing.outreach_syncs")).rows;
+    await syncOutreachReplies(test.ctx);
+    expect(await read()).toEqual([{ mailbox: "sales", outcome: "started", synced_at: NOW, gap_at: null }]);
+    test.clock.advance(60_000);
+    test.reader.deliver({ threadId: "thread-1" });
+    test.reader.expireCursors();
+    await syncOutreachReplies(test.ctx);
+    const gapAt = new Date(NOW.getTime() + 60_000);
+    expect(await read()).toEqual([{ mailbox: "sales", outcome: "gap", synced_at: gapAt, gap_at: gapAt }]);
+    test.clock.advance(60_000);
+    test.reader.failNextRead({ status: "refused", httpStatus: 401 });
+    await syncOutreachReplies(test.ctx);
+    expect(await read()).toMatchObject([{ outcome: "refused", gap_at: gapAt }]);
+    test.clock.advance(60_000);
+    await syncOutreachReplies(test.ctx);
+    expect(await read()).toEqual([{ mailbox: "sales", outcome: "ok", synced_at: new Date(NOW.getTime() + 180_000), gap_at: gapAt }]);
+  });
+
   it("starts again from now when the stored point expired", async () => {
     test = await createTestSync();
     await syncOutreachReplies(test.ctx);

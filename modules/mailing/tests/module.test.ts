@@ -20,7 +20,7 @@ describe("the mailing module", () => {
 
   it("keeps its suppression list, campaigns, delivery ledger and one-to-one tables in the mailing schema and needs no other module", () => {
     expect(mailing.manifest.dbSchema).toBe("mailing");
-    expect(mailing.manifest.tables).toEqual(["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks", "outreach_messages", "outreach_replies"]);
+    expect(mailing.manifest.tables).toEqual(["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks", "outreach_messages", "outreach_replies", "outreach_syncs"]);
     // jobs only for the optional `@softure-ai/mailing/jobs` entry.
     expect(mailing.manifest.dependsOn).toEqual({ jobs: "*?" });
   });
@@ -32,7 +32,7 @@ describe("the mailing module", () => {
   });
 
   it("mounts the unsubscribe page at /unsubscribe and the one-click route at /api/mailing/unsubscribe, both overridable", () => {
-    expect(mailing({ from: FROM, provider: fakeMailProvider() }).routes).toEqual({ unsubscribe: "/unsubscribe", oneClick: "/api/mailing/unsubscribe" });
+    expect(mailing({ from: FROM, provider: fakeMailProvider() }).routes).toEqual({ unsubscribe: "/unsubscribe", oneClick: "/api/mailing/unsubscribe", panel: "/admin/mailing" });
     expect(mailing({ from: FROM, provider: fakeMailProvider(), routes: { unsubscribe: "/opt-out" } }).routes.unsubscribe).toBe("/opt-out");
   });
 
@@ -49,6 +49,7 @@ describe("the mailing module", () => {
       oneClickInvalidLinkStatus: 400,
       attachments: { maxCount: 10, maxTotalBytes: 28_000_000, contentTypes: [...DEFAULT_ATTACHMENT_CONTENT_TYPES] },
       outreach: { cooldownDays: 90, quoteMarkers: [], optOutPatterns: [] },
+      panelRole: "admin",
     });
     expect(DEFAULT_TIMEOUT_MS).toBe(10_000);
   });

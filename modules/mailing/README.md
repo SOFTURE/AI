@@ -703,6 +703,12 @@ export const handlers: JobHandlers = {
 - **Personal data.** The queue keeps the address and the content to send later; replies keep their text.
   `exportOutreachRecipient(ctx, address)` answers both for an access request, `eraseOutreachRecipient(ctx, address)`
   deletes the address's messages, follow-ups and replies (section 11).
+- **Admin page.** `MailingPage` (`/next`, section 4) shows, per mailbox with `pacing` or a `reader`, today's cap,
+  sends, what is due now and what waits, and the last reply sync with its outcome (every sync stores it in
+  `mailing.outreach_syncs`; a sync that found its point expired is flagged until the next gap replaces it); the queue
+  newest first with a status filter (`?status=queued`) and Cancel for a queued message (`cancelOutreachAction`); the
+  latest replies with their kind and the first 200 characters; and the deliverability checks. The reads are
+  `getOutreachOverview`, `listOutreachQueue` and `listOutreachReplies` (`/server`).
 
 ## 2. Installation
 
@@ -747,8 +753,10 @@ mailing({
 | `attachments` | `{ maxCount?, maxTotalBytes?, contentTypes? }` | `10`, `28000000`, `DEFAULT_ATTACHMENT_CONTENT_TYPES` | Limits on a mail's attachments: files 1 to 100; raw bytes in all, at most 28,000,000 (about 37.3 MB base64); the allowed content types, replacing the default list (section 1, Attachments). |
 | `mailboxes` | `Record<string, { from, provider, reader?, pacing? }>` | none | Named sending accounts with their own provider, for `sendMail({ mailbox })` and one-to-one mail (section 1, One-to-one mail). |
 | `outreach` | `{ cooldownDays?, quoteMarkers?, optOutPatterns?, classifyReply?, onReply? }` | `90`, `[]`, `[]` | One-to-one mail: days before a recipient may get another first mail (0 to 3650), extra quote markers and opt-out patterns, the app's reply classifier and its hook (section 1, One-to-one mail). |
+| `panelRole` | `string` | `admin` | The auth role that may open the admin page and cancel queued one-to-one mail (section 4). |
+| `panelGuard` | `{ requireRole, authorizeRole }` | none | The role check from `@softure-ai/auth/next`; without it the admin page is not found and its action refuses (section 4). |
 | `recipientGroups` | `Record<string, string[]>` | `DEFAULT_RECIPIENT_GROUPS` | The recipient's provider groups by domain, stored with every delivery for the deliverability rates; replaces the defaults (spread them to extend). `own` (the sender domains) and `other` are the module's; a group name is kebab-case, at most 32 characters. |
-| `routes` | `{ unsubscribe?, oneClick? }` | `/unsubscribe`, `/api/mailing/unsubscribe` | Where you mount the page and the route; links are built on `appOrigin` plus these paths. |
+| `routes` | `{ unsubscribe?, oneClick?, panel? }` | `/unsubscribe`, `/api/mailing/unsubscribe`, `/admin/mailing` | Where you mount the pages and the route; links are built on `appOrigin` plus these paths. |
 
 **Providers:**
 
@@ -918,6 +926,25 @@ their query, a 500 puts the link in that log; it is the one place it can appear.
 Call `sendMail` from server actions, route handlers (`/next`) or scripts and other modules
 (`/server`, with `{ config }` or `{ config, db }`).
 
+**The admin page** of one-to-one mail and deliverability is one more line, behind the app's role check:
+
+```ts
+// softure.config.ts
+import { authorizeRole, requireRole } from "@softure-ai/auth/next";
+mailing({ ..., panelRole: "admin", panelGuard: { requireRole, authorizeRole } }),
+```
+
+```ts
+// app/admin/mailing/page.tsx
+export { MailingPage as default } from "@softure-ai/mailing/next";
+```
+
+Without `panelGuard` the page is not found and `cancelOutreachAction` refuses every caller (`auth.forbidden`); with
+it, anyone without `panelRole` (default `admin`) gets "not found" too. The page is `routes.panel` (default
+`/admin/mailing`). An app with its own admin shell composes the parts: `getOutreachOverview`, `listOutreachQueue` and
+`listOutreachReplies` (`/server`), `toOutreachPanelData` and `OutreachPanel` (with `classNames` on its slots or
+`unstyled`), `getDeliverabilityHealth` and `DeliverabilityHealth`.
+
 ## 5. Migrations and tables
 
 Schema `mailing`, applied by `softure migrate`:
@@ -939,6 +966,7 @@ Schema `mailing`, applied by `softure migrate`:
 | `0008_create_outreach.sql` | `mailing.outreach_messages` | the one-to-one queue: `id`, `mailbox`, `scope` (unique with `recipient_key`), `recipient_key`, `to_address`, `owner_id`, `subject`, `text_body`, `html_body`, `follows_id` (the message it follows up, cascading), `skip_if_replied`, `status` (`queued`, `claimed`, `sent`, `rejected`, `skipped`, `cancelled`), `attempts`, `not_before`, `claimed_at`, `sent_at`, `sent_on` (the mailbox's local date), `provider_message_id`, `provider_thread_id`, `rfc_message_id`, `reason`, `created_at`. |
 | | `mailing.outreach_replies` | `id`, `mailbox`, `provider_message_id` (unique per mailbox), `message_id` (the one-to-one message, cascading), `kind` (`reply`, `auto-reply`, `bounce`, `opt-out`), `received_at`, `text_body` (without the quoted part), `created_at`. |
 | | `mailing.suppressions` | `source` also takes `reply` (an opt-out in a reply) and `bounce`. |
+| `0009_create_outreach_syncs.sql` | `mailing.outreach_syncs` | the last reply sync per mailbox, for the admin page: `mailbox` (primary key), `synced_at`, `outcome` (`started`, `ok`, `gap`, `unavailable`, `refused`), `gap_at` (the last sync that found its point expired). No personal data. |
 
 **SQL for the app's own queries.** Reports and recipient selections read these views, never the tables,
 so a later change to the tables does not silently break them. SQL cannot compute a recipient key (the
@@ -965,7 +993,7 @@ For a suppression check alone, `findSuppressedAddresses(ctx, addresses)` does th
 The views are granted like the tables (the app role reads them).
 
 The health check (`checkMailingTables`) runs `select 1 from mailing.<table> limit 0` for the suppressions, the
-campaigns, the deliveries, the deliverability tables and the one-to-one tables.
+campaigns, the deliveries, the deliverability tables and the one-to-one tables (sync state included).
 
 ## 6. Environment variables
 

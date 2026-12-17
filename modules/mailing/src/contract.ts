@@ -1,6 +1,6 @@
 // Result types, error codes and the provider contract of the mailing module. No user-facing copy
 // here: the UI translates codes through `messages` (docs/02-module-standard.md §6).
-import type { Err, ModuleContext, Ok } from "@softure-ai/core";
+import type { Err, ErrorCode, ModuleContext, Ok } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 
 export type MailingErrorCode =
@@ -28,6 +28,13 @@ export type OutreachErrorCode =
   | "mailing.duplicate"
   /** The follow-up's conversation got a reply, an opt-out or a bounce, so it was skipped. */
   | "mailing.thread_replied";
+
+/** The state of the admin page's cancel form: idle, done, or the code of the refusal. */
+export interface MailingPanelFormState {
+  readonly status: "idle" | "ok" | "error";
+  /** `auth.forbidden`, `mailing.not_cancellable` (the message is no longer queued), or a `safeError` code. */
+  readonly error?: ErrorCode;
+}
 
 /** The codes a delivery job fails or retries with that are not a provider's answer (`@softure-ai/mailing/jobs`). */
 export type DeliveryJobErrorCode =

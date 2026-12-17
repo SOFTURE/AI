@@ -16,5 +16,6 @@ export const checkMailingTables: HealthCheck = async (context) => {
   await db.execute(sql`select 1 from mailing.deliverability_checks limit 0`);
   await db.execute(sql`select 1 from mailing.outreach_messages limit 0`);
   await db.execute(sql`select 1 from mailing.outreach_replies limit 0`);
+  await db.execute(sql`select 1 from mailing.outreach_syncs limit 0`);
   return ok();
 };

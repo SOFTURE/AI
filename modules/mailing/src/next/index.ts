@@ -1,7 +1,22 @@
 // The Next.js adapter of @softure-ai/mailing: sending (and sending once, through the ledger) on the
-// registered configuration, the unsubscribe page with its action, and the one-click route
-// (docs/02-module-standard.md §8).
+// registered configuration, the unsubscribe page with its action, the one-click route, and the admin page of one-to-one
+// mail and deliverability with its cancel action (docs/02-module-standard.md §8).
 export { unsubscribeAction } from "./actions.js";
+export { cancelOutreachAction } from "./admin-actions.js";
+export { MailingPage, type MailingPageProps } from "./admin-page.js";
+export { getMailingContext } from "./context.js";
+export { OutreachPanel, type OutreachPanelAction, type OutreachPanelProps, type OutreachPanelSlot } from "./outreach-panel.js";
+export {
+  getOutreachStatusFilter,
+  toOutreachPanelData,
+  type OutreachPanelData,
+  type OutreachPanelFilter,
+  type OutreachPanelFormat,
+  type OutreachPanelInput,
+  type OutreachPanelMailbox,
+  type OutreachPanelMessage,
+  type OutreachPanelReply,
+} from "./outreach-panel-rows.js";
 export { deliverOnce } from "./deliver-once.js";
 export { importDeliveries } from "./import-deliveries.js";
 export { getMailingMessages } from "./messages.js";
