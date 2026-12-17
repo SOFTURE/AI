@@ -248,8 +248,7 @@ describe("refreshDeliverability", () => {
   it("reads a list that refuses the resolver as unknown and drops checks of a domain no longer sent from", async () => {
     await refreshDeliverability(test.ctx, options({ domains: ["old.example.com", "mail.example.com"], blocklists: [] }));
     const summary = await refreshDeliverability(test.ctx, options({ resolve4: tableResolver({ "dbltest.com.dbl.spamhaus.org": ["127.255.255.254"] }) }));
-    const ids = summary.checks.map((check) => check.checkId);
-    expect(ids.some((id) => id.includes("old.example.com"))).toBe(false);
+    expect(summary.checks.filter((check) => check.subject === "old.example.com")).toEqual([]);
     expect(summary.checks.find((check) => check.checkId === "blocklist:spamhaus-dbl:mail.example.com")).toMatchObject({ status: "unknown", finding: "refused" });
   });
 });
