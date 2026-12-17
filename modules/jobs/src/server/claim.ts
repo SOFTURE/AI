@@ -1,7 +1,7 @@
 // Claiming and the fenced writes of a claimed job. Every write after the claim names the claim token, so a worker
 // whose job was taken over (its lease ended) or released cannot record anything for the newer claim.
 import type { Queryable } from "@softure-ai/db";
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { Job, JobFailedEvent, QueuePausedEvent } from "../contract.js";
 import type { JobQueueOptions } from "../options.js";
 import { jobs, type JobRow } from "../schema.js";
@@ -9,7 +9,8 @@ import type { JobsContext } from "./context.js";
 import { notifyJobFailed, notifyQueuePaused, type HookOptions } from "./hooks.js";
 import { toJob } from "./job-row.js";
 import { getJobsOptions, getQueue } from "./options.js";
-import { getQueuePause, lockPacedBudget, pauseQueueForHandler, recordBreakerOutcome, type BreakerOutcome } from "./queue-state.js";
+import { getQueuePause, pauseQueueForHandler, recordBreakerOutcome, type BreakerOutcome } from "./queue-state.js";
+import { claimPaced, isDue } from "./rate-limit.js";
 import { recordRuns, type RunRecord } from "./runs.js";
 import { consoleJobsLogger } from "./logger.js";
 import { logRunEnd } from "./run-log.js";
@@ -67,8 +68,8 @@ const LEASE_EXPIRED = "jobs.lease_expired";
  * left is failed with `jobs.lease_expired` instead (and `onJobFailed` runs for it); one an operator asked to stop is
  * `cancelled`. Rows another worker is claiming at the same moment are skipped (`FOR UPDATE SKIP LOCKED`), so workers
  * never wait on each other. A claim clears the progress of the previous attempt. A paused queue claims nothing. A
- * queue with `rateLimit` claims within its budget, holding its `queue_state` row for the claim, so every worker shares
- * it. Jobs held back keep their attempts.
+ * queue with `rateLimit` claims within its budget (per rate key with `perKey`), holding the key's gate row for the
+ * claim, so every worker shares it. Jobs held back keep their attempts.
  */
 export async function claimJobs(ctx: JobsContext, input: ClaimJobsInput): Promise<ClaimedJob[]> {
   const queue = getQueue(getJobsOptions(ctx.config), input.queue);
@@ -83,19 +84,23 @@ export async function claimJobs(ctx: JobsContext, input: ClaimJobsInput): Promis
   await notifyJobFailed(ctx, expired, { logger: input.logger });
 
   const random = input.random ?? Math.random;
-  let rows: JobRow[];
-  if (queue.rateLimit === undefined) {
-    // An unpaced queue never waits on the state row: one read of the pause.
-    rows = (await getQueuePause(ctx, input.queue)) === null ? await claimDue(ctx.db, { queue: input.queue, options: queue, workerId: input.workerId, now, limit: input.limit }) : [];
+  const { rateLimit } = queue;
+  let rows: JobRow[] = [];
+  if ((await getQueuePause(ctx, input.queue)) !== null) {
+    // A paused queue claims nothing.
+  } else if (rateLimit === undefined) {
+    rows = await claimDue(ctx.db, { queue: input.queue, options: queue, workerId: input.workerId, now, limit: input.limit, rateKey: null });
   } else {
-    const { rateLimit } = queue;
-    rows = await ctx.db.transaction(async (tx) => {
-      const budget = await lockPacedBudget(tx, { queue: input.queue, rateLimit, limit: input.limit, now, random });
-      if (budget.allowed === 0) return [];
-      const claimed = await claimDue(tx, { queue: input.queue, options: queue, workerId: input.workerId, now, limit: budget.allowed });
-      await budget.spend(claimed.length);
-      return claimed;
-    });
+    rows = await ctx.db.transaction(async (tx) =>
+      claimPaced(tx, {
+        queue: input.queue,
+        rateLimit,
+        limit: input.limit,
+        now,
+        random,
+        claim: (db, paced) => claimDue(db, { queue: input.queue, options: queue, workerId: input.workerId, now, ...paced }),
+      }),
+    );
   }
 
   return rows
@@ -106,20 +111,22 @@ export async function claimJobs(ctx: JobsContext, input: ClaimJobsInput): Promis
 /** Claims up to `limit` due jobs of one queue in one statement; rows other workers are claiming are skipped. */
 async function claimDue(
   db: Queryable,
-  input: { readonly queue: string; readonly options: JobQueueOptions; readonly workerId: string; readonly now: Date; readonly limit: number },
+  input: {
+    readonly queue: string;
+    readonly options: JobQueueOptions;
+    readonly workerId: string;
+    readonly now: Date;
+    readonly limit: number;
+    /** Only jobs of this rate key; null: any. */
+    readonly rateKey: string | null;
+  },
 ): Promise<JobRow[]> {
   const { now } = input;
   const due = db
     .select({ id: jobs.id })
     .from(jobs)
     .where(
-      and(
-        eq(jobs.queue, input.queue),
-        or(
-          and(eq(jobs.status, "pending"), lte(jobs.runAt, now)),
-          and(eq(jobs.status, "running"), lte(jobs.lockedUntil, now), sql`${jobs.attempts} < ${jobs.maxAttempts}`, isNull(jobs.cancelRequestedAt)),
-        ),
-      ),
+      and(eq(jobs.queue, input.queue), input.rateKey === null ? undefined : eq(jobs.rateKey, input.rateKey), isDue(now)),
     )
     .orderBy(asc(jobs.runAt), asc(jobs.id))
     .limit(input.limit)

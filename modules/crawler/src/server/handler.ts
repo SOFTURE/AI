@@ -1,6 +1,7 @@
-// The worker side: one jobs handler per source queue. A run takes one task through the hourly cap, robots.txt, the
-// fetch under a hard time limit, the verdict on the page, the snapshot and the parser, and tells jobs what follows:
-// done, try again later without spending an attempt, a counted failure, or pause this source only.
+// The worker side: one jobs handler per source queue, whose `rateLimit` holds the source's pacing and hourly cap. A run
+// takes one task through robots.txt, the fetch under a hard time limit, the verdict on the page, the snapshot and the
+// parser, and tells jobs what follows: done, try again later without spending an attempt, a counted failure, or pause
+// this source only.
 import { err, ok, type ErrorCode, type Ok } from "@softure-ai/core";
 import {
   defineJobHandler,
@@ -11,7 +12,7 @@ import {
   type JobFailure,
   type JobHandlers,
 } from "@softure-ai/jobs";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { CrawledPage, ParseResult } from "../contract.js";
 import type { CrawlFetcher, CrawlFetchOutcome } from "../fetcher.js";
@@ -25,7 +26,6 @@ import { storeSnapshot } from "./snapshots.js";
 import { recordSourceBlock, recordSourceSuccess } from "./source-state.js";
 import { isTaskId } from "./tasks.js";
 
-const HOUR_MS = 60 * 60 * 1000;
 
 /** What a jobs handler returns. */
 type JobRunResult = Ok<unknown> | JobFailure;
@@ -94,9 +94,6 @@ async function runCrawlTask(ctx: JobHandlerContext, input: RunInput): Promise<Jo
   const [task] = await ctx.db.select().from(tasks).where(eq(tasks.id, input.taskId)).limit(1);
   if (task === undefined) return failJob("crawler.task_not_found", { expected: true });
   if (task.status !== "pending") return ok({ resultRef: task.id });
-
-  const waitSeconds = await getHourlyCapWait(ctx, source);
-  if (waitSeconds !== null) return pauseQueueLater("crawler.hourly_limit", waitSeconds);
 
   if ((source.robots ?? runtime.honoursRobots) && !(await runtime.robots.isAllowed(task.url, runtime.userAgent))) {
     await finishTask(ctx, task, { status: "unavailable", lastError: "crawler.robots_disallowed" });
@@ -202,20 +199,6 @@ async function fetchWithin(
   } finally {
     clearTimeout(timer);
   }
-}
-
-/** Seconds until the source may fetch again under `maxPerHour`, or null when it may now. */
-async function getHourlyCapWait(ctx: CrawlerContext, source: CrawlSource): Promise<number | null> {
-  if (source.maxPerHour === null) return null;
-  const now = ctx.clock.now();
-  const windowStart = new Date(now.getTime() - HOUR_MS);
-  const [row] = await ctx.db
-    .select({ count: sql<number>`count(*)::int`, oldest: sql<Date | string | null>`min(${tasks.fetchedAt})` })
-    .from(tasks)
-    .where(and(eq(tasks.source, source.name), gt(tasks.fetchedAt, windowStart)));
-  if (row === undefined || row.count < source.maxPerHour || row.oldest === null) return null;
-  const oldest = new Date(row.oldest).getTime();
-  return Math.max(1, Math.ceil((oldest + HOUR_MS - now.getTime()) / 1000));
 }
 
 /** A block: the source's streak grows, the task waits (still pending), and only this source's queue pauses. */

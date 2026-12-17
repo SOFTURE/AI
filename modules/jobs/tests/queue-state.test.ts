@@ -63,8 +63,18 @@ describe("queue options", () => {
 
   it("refuses a maxPauseSeconds below pauseSeconds, a mixed rate limit and an invalid code", () => {
     expect(() => jobs({ queues: queueOptions({ breaker: { failures: 3, pauseSeconds: 60, maxPauseSeconds: 30 } }) })).toThrow("maxPauseSeconds must be at least pauseSeconds");
-    expect(() => jobs({ queues: queueOptions({ rateLimit: { minGapMs: 1000, max: 5 } }) })).toThrow();
+    expect(() => jobs({ queues: queueOptions({ rateLimit: { minGapMs: 1000, max: 5 } }) })).toThrow("max and perSeconds go together");
+    expect(() => jobs({ queues: queueOptions({ rateLimit: { perSeconds: 60 } }) })).toThrow("max and perSeconds go together");
+    expect(() => jobs({ queues: queueOptions({ rateLimit: { perKey: true } }) })).toThrow("needs minGapMs, max with perSeconds, or both");
+    expect(() => jobs({ queues: queueOptions({ rateLimit: { jitterMs: 100, max: 5, perSeconds: 60 } }) })).toThrow("jitterMs needs minGapMs");
     expect(() => jobs({ queues: queueOptions({ breaker: { failures: 1, pauseSeconds: 60, codes: ["no-namespace"] } }) })).toThrow("must be error codes");
+  });
+
+  it("takes a gap, a cap or both in one rateLimit, paced for the whole queue unless perKey", () => {
+    const options = getJobsOptions(createConfig({ queues: queueOptions({ rateLimit: { minGapMs: 1000, max: 5, perSeconds: 60 } }) }));
+    expect(options.queues[QUEUE]?.rateLimit).toEqual({ minGapMs: 1000, jitterMs: 0, max: 5, perSeconds: 60, perKey: false });
+    const capOnly = getJobsOptions(createConfig({ queues: queueOptions({ rateLimit: { max: 5, perSeconds: 60, perKey: true } }) }));
+    expect(capOnly.queues[QUEUE]?.rateLimit).toEqual({ jitterMs: 0, max: 5, perSeconds: 60, perKey: true });
   });
 
   it("refuses pauseQueueLater seconds that are not a finite number above 0", () => {
@@ -120,6 +130,75 @@ describe("rateLimit", () => {
     expect(await claim(test, { limit: 1 })).toHaveLength(1);
     expect(await claim(test, { limit: 5 })).toHaveLength(1);
     expect(await claim(test, { limit: 5 })).toEqual([]);
+  });
+
+  it("caps claims in any window, not in a window that starts with its first claim", async () => {
+    test = await createTestJobs({ queues: queueOptions({ rateLimit: { max: 2, perSeconds: 60 } }) });
+    await enqueueMany(test, 5);
+
+    expect(await claim(test, { limit: 1 })).toHaveLength(1);
+    test.clock.advance(40 * SECOND_MS);
+    expect(await claim(test, { limit: 5 })).toHaveLength(1);
+    test.clock.advance(20 * SECOND_MS);
+    expect(await claim(test, { limit: 5 })).toHaveLength(1);
+    test.clock.advance(30 * SECOND_MS);
+    expect(await claim(test, { limit: 5 })).toEqual([]);
+    test.clock.advance(10 * SECOND_MS);
+    expect(await claim(test, { limit: 5 })).toHaveLength(1);
+  });
+
+  it("keeps the gap and the cap together", async () => {
+    test = await createTestJobs({ queues: queueOptions({ rateLimit: { minGapMs: 10_000, max: 2, perSeconds: 60 } }) });
+    await enqueueMany(test, 4);
+
+    expect(await claim(test)).toHaveLength(1);
+    expect(await claim(test)).toEqual([]);
+    test.clock.advance(10 * SECOND_MS);
+    expect(await claim(test)).toHaveLength(1);
+    test.clock.advance(10 * SECOND_MS);
+    expect(await claim(test)).toEqual([]);
+    test.clock.advance(40 * SECOND_MS);
+    expect(await claim(test)).toHaveLength(1);
+  });
+
+  it("paces every rate key on its own with perKey, and jobs without a key share one budget", async () => {
+    test = await createTestJobs({ queues: queueOptions({ rateLimit: { minGapMs: 10_000, max: 2, perSeconds: 3600, perKey: true } }) });
+    for (const rateKey of ["mailbox-a", "mailbox-a", "mailbox-a", "mailbox-b", "mailbox-b"]) {
+      await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey });
+    }
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {} });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {} });
+
+    const keysOf = (claimed: Awaited<ReturnType<typeof claim>>) => claimed.map((item) => item.job.rateKey).sort();
+    expect(keysOf(await claim(test, { limit: 10 }))).toEqual(["mailbox-a", "mailbox-b", null]);
+    expect(await claim(test, { limit: 10 })).toEqual([]);
+    test.clock.advance(10 * SECOND_MS);
+    expect(keysOf(await claim(test, { limit: 10 }))).toEqual(["mailbox-a", "mailbox-b", null]);
+    test.clock.advance(10 * SECOND_MS);
+    expect(await claim(test, { limit: 10 })).toEqual([]);
+    expect((await listJobs(test.database.db)).filter((job) => job.status === "pending").map((job) => [job.rateKey, job.attempts])).toEqual([["mailbox-a", 0]]);
+  });
+
+  it("passes over a spent key to the keys behind it, within the claim's limit", async () => {
+    test = await createTestJobs({ queues: queueOptions({ rateLimit: { max: 1, perSeconds: 3600, perKey: true } }) });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-a" });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-a" });
+    test.clock.advance(SECOND_MS);
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-b" });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-c" });
+
+    expect((await claim(test, { limit: 2 })).map((item) => item.job.rateKey)).toEqual(["host-a", "host-b"]);
+    expect((await claim(test, { limit: 2 })).map((item) => item.job.rateKey)).toEqual(["host-c"]);
+    expect(await claim(test, { limit: 2 })).toEqual([]);
+  });
+
+  it("paces a queue without perKey as one, whatever keys its jobs carry", async () => {
+    test = await createTestJobs({ queues: queueOptions({ rateLimit: { max: 1, perSeconds: 60 } }) });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-a" });
+    await enqueueJob(test.ctx, { queue: QUEUE, payload: {}, rateKey: "host-b" });
+
+    expect(await claim(test)).toHaveLength(1);
+    expect(await claim(test)).toEqual([]);
   });
 });
 

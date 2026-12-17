@@ -27,6 +27,7 @@ export const jobs = jobsSchema.table("jobs", {
   ownerId: text("owner_id"),
   resultRef: text("result_ref"),
   claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  rateKey: text("rate_key").notNull().default(""),
 });
 
 export type JobRow = typeof jobs.$inferSelect;
@@ -85,9 +86,6 @@ export type SyncItemRow = typeof syncItems.$inferSelect;
 
 export const queueState = jobsSchema.table("queue_state", {
   queue: text("queue").primaryKey(),
-  nextAllowedAt: timestamp("next_allowed_at", { withTimezone: true }),
-  windowStartedAt: timestamp("window_started_at", { withTimezone: true }),
-  windowCount: integer("window_count").notNull().default(0),
   consecutiveFailures: integer("consecutive_failures").notNull().default(0),
   lastPauseSeconds: integer("last_pause_seconds"),
   pauseSource: text("pause_source", { enum: ["breaker", "handler", "operator"] }),
@@ -103,4 +101,24 @@ export const workerHeartbeats = jobsSchema.table("worker_heartbeats", {
   workerId: text("worker_id").primaryKey(),
   beatAt: timestamp("beat_at", { withTimezone: true }),
   prunedAt: timestamp("pruned_at", { withTimezone: true }),
+});
+
+export const rateGates = jobsSchema.table(
+  "rate_gates",
+  {
+    queue: text("queue").notNull(),
+    rateKey: text("rate_key").notNull(),
+    nextAllowedAt: timestamp("next_allowed_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.queue, table.rateKey] })],
+);
+
+export type RateGateRow = typeof rateGates.$inferSelect;
+
+export const rateClaims = jobsSchema.table("rate_claims", {
+  id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+  queue: text("queue").notNull(),
+  rateKey: text("rate_key").notNull(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull(),
 });

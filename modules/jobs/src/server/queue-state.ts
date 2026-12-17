@@ -1,11 +1,10 @@
-// Per-queue state shared by every worker (`jobs.queue_state`): the pacing budget of `rateLimit`, the counter of
-// `breaker` and a pause. A paced claim holds the queue's row `FOR UPDATE` in its transaction, so two workers cannot
-// spend the same budget; the breaker's counter moves in the transaction that records an attempt.
+// Per-queue state shared by every worker (`jobs.queue_state`): the counter of `breaker` and a pause. The breaker's
+// counter moves in the transaction that records an attempt. The pacing of `rateLimit` lives in `rate-limit.ts`.
 import { err, ok, type Err, type Ok } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { eq, sql } from "drizzle-orm";
 import type { QueuePause, QueuePausedEvent } from "../contract.js";
-import type { JobQueueBreaker, JobQueueRateLimit } from "../options.js";
+import type { JobQueueBreaker } from "../options.js";
 import { queueState, type QueueStateRow } from "../schema.js";
 import type { JobsContext } from "./context.js";
 import { getJobsOptions } from "./options.js";
@@ -71,52 +70,6 @@ export async function getQueueStateSummaries(ctx: JobsContext): Promise<Map<stri
   const now = ctx.clock.now();
   const rows = await ctx.db.select().from(queueState);
   return new Map(rows.map((row) => [row.queue, { pause: toActivePause(row, now), consecutiveFailures: row.consecutiveFailures }]));
-}
-
-/** What a paced claim may take and how to record it. */
-export interface PacedBudget {
-  /** Jobs the claim may take now; 0 while the queue is paused or its budget is spent. */
-  readonly allowed: number;
-  /** Records that `claimed` jobs were taken. */
-  readonly spend: (claimed: number) => Promise<void>;
-}
-
-/**
- * Locks the queue's row for the caller's transaction (`db` must be one) and returns its budget: 0 while paused, else
- * what `rateLimit` leaves of `limit`.
- */
-export async function lockPacedBudget(
-  db: Queryable,
-  input: { readonly queue: string; readonly rateLimit: JobQueueRateLimit | undefined; readonly limit: number; readonly now: Date; readonly random: () => number },
-): Promise<PacedBudget> {
-  const { queue, rateLimit, now } = input;
-  const row = await lockRow(db, queue, now);
-  const idle: PacedBudget = { allowed: 0, spend: () => Promise.resolve() };
-  if (toActivePause(row, now) !== null) return idle;
-  if (rateLimit === undefined) return { allowed: input.limit, spend: () => Promise.resolve() };
-
-  if ("minGapMs" in rateLimit) {
-    if (row.nextAllowedAt !== null && row.nextAllowedAt.getTime() > now.getTime()) return idle;
-    return {
-      allowed: Math.min(input.limit, 1),
-      spend: async (claimed) => {
-        if (claimed === 0) return;
-        const gapMs = rateLimit.minGapMs + Math.floor(clampUnit(input.random()) * rateLimit.jitterMs);
-        await db.update(queueState).set({ nextAllowedAt: new Date(now.getTime() + gapMs), updatedAt: now }).where(eq(queueState.queue, queue));
-      },
-    };
-  }
-
-  const isWindowOver = row.windowStartedAt === null || now.getTime() >= row.windowStartedAt.getTime() + rateLimit.perSeconds * 1000;
-  const spent = isWindowOver ? 0 : row.windowCount;
-  return {
-    allowed: Math.max(Math.min(input.limit, rateLimit.max - spent), 0),
-    spend: async (claimed) => {
-      if (claimed === 0) return;
-      const set = isWindowOver ? { windowStartedAt: now, windowCount: claimed } : { windowCount: spent + claimed };
-      await db.update(queueState).set({ ...set, updatedAt: now }).where(eq(queueState.queue, queue));
-    },
-  };
 }
 
 /** How one recorded attempt moves the breaker: a success, a failure it counts, or neither. */
@@ -194,8 +147,4 @@ function toActivePause(row: QueueStateRow, now: Date): QueuePause | null {
 
 function isConfiguredQueue(ctx: JobsContext, queue: string): boolean {
   return Object.hasOwn(getJobsOptions(ctx.config).queues, queue);
-}
-
-function clampUnit(value: number): number {
-  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1 - Number.EPSILON) : 0;
 }

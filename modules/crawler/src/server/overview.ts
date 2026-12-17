@@ -14,10 +14,10 @@ export interface CrawlSourceOverview {
   readonly name: string;
   readonly queue: string;
   readonly fetcher: "http" | "browser";
-  /** `paused`: its queue is paused (a block, the hourly cap, an operator); `running`: jobs waiting or at work; else `idle`. */
+  /** `paused`: its queue is paused (a block, an operator); `running`: jobs waiting or at work; else `idle`. */
   readonly state: CrawlSourceState;
   readonly pausedUntil: Date | null;
-  /** Why the queue is paused (`crawler.blocked`, `crawler.hourly_limit`, an operator's reason); null when it is not. */
+  /** Why the queue is paused (`crawler.blocked`, an operator's reason); null when it is not. */
   readonly pauseReason: string | null;
   readonly lastBlockReason: string | null;
   readonly lastBlockAt: Date | null;

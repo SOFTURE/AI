@@ -14,9 +14,9 @@ export const MODULE_ID = "crawler";
 export const crawler = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.0",
+    version: "0.1.1",
     runtimes: ["node"],
-    dependsOn: { jobs: "^0.1.21", files: "^0.14.1", security: "^0.2.18?" },
+    dependsOn: { jobs: "^0.1.22", files: "^0.14.1", security: "^0.2.18?" },
     dbSchema: "crawler",
     tables: ["sources", "tasks"],
     env: [],

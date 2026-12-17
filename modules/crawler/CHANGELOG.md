@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.1
+
+- **The hourly cap is the jobs queue's (#1814):** `crawlerJobQueues` hands `maxPerHour` to the source queue's
+  `rateLimit` (`max` per rolling hour, beside the pacing gap), and the handler no longer counts fetches itself. A source
+  at its cap is held back at the claim: its tasks stay pending, no queue pause; the code `crawler.hourly_limit` is gone
+  (0.1.0 was never published). The cap now counts runs (claims of the source's queue), not only
+  fetches that gave a page: a robots.txt refusal or a transient failure spends its share too.
+  - Migrate: needs `@softure-ai/jobs` 0.1.22 and its migration 0012.
+
 ## 0.1.0
 
 - First version (#1798): sources with their own pacing, hourly cap, concurrency and markers (`defineCrawlSources`),

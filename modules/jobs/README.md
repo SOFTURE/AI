@@ -59,7 +59,7 @@ export default defineSoftureConfig({
 | `queues.<name>.shutdown` | `"wait"` | what a stopping worker does with the queue's running jobs: `"wait"` lets them finish within `shutdownGraceMs`, `"release"` hands them back at once with the attempt given back, for long jobs a deploy would only cut short |
 | `queues.<name>.concurrency` | `1` | jobs of the queue one worker process runs at once |
 | `queues.<name>.pool` | none | the pool (`pools`) the queue shares with other queues: one worker process runs at most the pool's `concurrency` jobs of all its queues together (§3, "Running the worker") |
-| `queues.<name>.rateLimit` | none | pacing shared by every worker: `{ minGapMs, jitterMs? }` or `{ max, perSeconds }` (§3, "Pacing and the circuit breaker") |
+| `queues.<name>.rateLimit` | none | pacing shared by every worker: a gap `{ minGapMs, jitterMs? }`, a rolling cap `{ max, perSeconds }`, or both in one object; `perKey: true` paces every rate key on its own (§3, "Pacing and the circuit breaker") |
 | `queues.<name>.breaker` | none | `{ failures, codes?, pauseSeconds, maxPauseSeconds? }`: pauses the queue after `failures` counted failures in a row (§3, "Pacing and the circuit breaker") |
 | `schedules.<queue>.every` | (one of `every`, `at`, `manual`) | how often the schedule runs: `<n>m`, `<n>h` or `<n>d`, from `1m` to `7d`, aligned to UTC (§3, "Schedules") |
 | `schedules.<queue>.at` | (one of `every`, `at`, `manual`) | local times of day the schedule runs at, `HH:MM` (`00:00` to `23:59`), each once, up to 48 |
@@ -151,6 +151,7 @@ await db.transaction(async (tx) => {
 | `queue` | a configured queue |
 | `payload` | JSON for the handler, `{}` when there is none; stored as `jsonb`, so a `Date` comes back as a string. Ids, not personal data |
 | `runAt` / `delaySeconds` | when the job is due; default now; one or the other |
+| `rateKey` | on a queue whose `rateLimit` has `perKey: true`, the key the job is paced under (a mailbox, a host); 1 to 200 characters; stored and ignored on other queues (§3, "Pacing and the circuit breaker") |
 | `dedupKey` | while a pending or running job of the queue has this key, the call returns that job (`isDuplicate: true`) instead of writing a second one; a finished job frees the key |
 | `maxAttempts` | this job's own limit instead of the queue's |
 | `origin` | what started the job, kept with it and its runs: default `app`; the schedule's runs are `schedule`, `runScheduleNow`'s `manual`; an app names its own (`webhook.stripe`), lowercase like a queue name |
@@ -483,7 +484,7 @@ jobs({
   queues: {
     "prices.fetch": {
       concurrency: 1,
-      rateLimit: { minGapMs: 30_000, jitterMs: 15_000 }, // or { max: 100, perSeconds: 3600 }
+      rateLimit: { minGapMs: 30_000, jitterMs: 15_000, max: 100, perSeconds: 3600 }, // a gap, a cap, or both
       breaker: { failures: 3, codes: ["app.rate_limited", "app.captcha"], pauseSeconds: 900, maxPauseSeconds: 6 * 3600 },
     },
   },
@@ -494,11 +495,24 @@ jobs({
 ```
 
 - **Pacing** is enforced when jobs are claimed, in the database, so every worker process (a rolling deploy, a second
-  replica, `runDueJobs`) shares one budget: the claim holds the queue's `jobs.queue_state` row (`FOR UPDATE`) while it
-  takes jobs. `{ minGapMs, jitterMs? }` claims one job, then no other until `minGapMs` plus up to `jitterMs` (at random)
-  have passed since that claim. `{ max, perSeconds }` claims at most `max` jobs per window of `perSeconds`, the window
-  starting with its first claim. The gap runs from the claim, not from the end of the run: keep `concurrency: 1` for
-  one call at a time. A worker looks again after `pollIntervalMs`, so a gap shorter than that is never reached.
+  replica, `runDueJobs`) shares one budget: the claim locks the key's `jobs.rate_gates` row while it takes jobs.
+  `minGapMs` (with `jitterMs`) claims one job, then no other until `minGapMs` plus up to `jitterMs` (at random) have
+  passed since that claim. `max` with `perSeconds` claims at most `max` jobs in any `perSeconds` (a rolling window,
+  from a log of claims in `jobs.rate_claims` pruned to the window). Give one or both: with both, a claim needs the gap
+  passed and the cap not spent. The gap runs from the claim, not from the end of the run: keep `concurrency: 1` for one
+  call at a time. A worker looks again after `pollIntervalMs`, so a gap shorter than that is never reached.
+- **Per key:** with `perKey: true` every rate key gets its own gap and cap, so one queue can pace many mailboxes or
+  hosts at once. A job's key comes from `enqueueJob({ rateKey })`; jobs without one share a budget of their own. A
+  claim takes the keys with an open budget, oldest due job first, and passes over a key another worker is claiming
+  (`SKIP LOCKED`), so a busy or spent key never holds the others back:
+
+  ```ts
+  jobs({ queues: { "mail.outreach": { concurrency: 4, rateLimit: { minGapMs: 90_000, jitterMs: 60_000, max: 30, perSeconds: 86_400, perKey: true } } } });
+  await enqueueJob(ctx, { queue: "mail.outreach", payload: { messageId }, rateKey: mailboxId });
+  ```
+
+  The limits are the queue's, the same for every key; a limit that changes per key (a mailbox's warm-up) stays with
+  the app, which can hold a job back with `retryJobLater`.
 - **The breaker** counts a queue's failed attempts in a row: retried ones and the ones that used up the attempts, not
   `failJob` and not an invalid payload (the job's own fault). With `codes`, only failures with those codes count, and
   others leave the count as it is. At `failures` the queue pauses for `pauseSeconds`. When the first run after the
@@ -981,8 +995,9 @@ any other once `retention.ownedDays` has also passed.
   calendar filters (`daysOfWeek`, `daysOfMonth`) on `at` schedules only; no cron expressions.
 - No priorities within a queue; split work into queues instead. A queue's `rateLimit` paces claims, not the calls a
   handler makes inside one run.
-- The `{ max, perSeconds }` window is fixed, not sliding: up to `2 × max` claims can fall within `perSeconds` across
-  a window's edge.
+- A cap counts claims, not successful runs: a run that fails or is retried has spent its share. Rows of a key's claim
+  log older than its window are pruned when that key is claimed again; a key never claimed again keeps at most `max`
+  small rows.
 - At-least-once delivery (§3, "Handlers run at least once").
 - PGlite has one connection, so tests run claims one after another; concurrent claiming is Postgres behaviour
   (`SKIP LOCKED`) and is not exercised in unit tests.

@@ -7,6 +7,7 @@ import { getJobsOptions, getQueue } from "./options.js";
 
 const MAX_DEDUP_KEY_LENGTH = 200;
 const MAX_OWNER_ID_LENGTH = 200;
+const MAX_RATE_KEY_LENGTH = 200;
 /** The shape of a queue name: `app`, `schedule`, `manual`, `webhook.stripe`. */
 const ORIGIN = /^[a-z][a-z0-9_.-]{0,62}$/;
 const DEFAULT_ORIGIN = "app";
@@ -31,6 +32,12 @@ export interface EnqueueJobInput {
    * existing job's id with `isDuplicate: true`. A finished job frees its key.
    */
   readonly dedupKey?: string;
+  /**
+   * The key the queue's `rateLimit` paces the job under when it has `perKey: true` (a mailbox id, a host): every key
+   * gets its own gap and cap; jobs without a key share one. 1 to 200 characters. Stored and ignored on a queue without
+   * `perKey`, so the configuration can turn it on later.
+   */
+  readonly rateKey?: string;
   /** Overrides the queue's `maxAttempts` for this job. */
   readonly maxAttempts?: number;
   /**
@@ -75,6 +82,7 @@ export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Prom
     maxAttempts: input.maxAttempts ?? queue.maxAttempts,
     runAt,
     dedupKey: input.dedupKey ?? null,
+    rateKey: input.rateKey ?? "",
     origin: input.origin ?? DEFAULT_ORIGIN,
     ownerId: input.ownerId ?? null,
     createdAt: now,
@@ -119,6 +127,9 @@ function checkInput(input: EnqueueJobInput): void {
   }
   if (input.dedupKey !== undefined && (input.dedupKey.length === 0 || input.dedupKey.length > MAX_DEDUP_KEY_LENGTH)) {
     throw new RangeError(`@softure-ai/jobs: a dedup key must have 1 to ${String(MAX_DEDUP_KEY_LENGTH)} characters`);
+  }
+  if (input.rateKey !== undefined && (input.rateKey.length === 0 || input.rateKey.length > MAX_RATE_KEY_LENGTH)) {
+    throw new RangeError(`@softure-ai/jobs: enqueueJob rateKey must have 1 to ${String(MAX_RATE_KEY_LENGTH)} characters`);
   }
   if (input.maxAttempts !== undefined && !(Number.isInteger(input.maxAttempts) && input.maxAttempts >= 1 && input.maxAttempts <= 1000)) {
     throw new RangeError("@softure-ai/jobs: enqueueJob maxAttempts must be an integer from 1 to 1000");

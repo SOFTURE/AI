@@ -38,6 +38,8 @@ export interface Job {
   readonly lockedUntil: Date | null;
   readonly lockedBy: string | null;
   readonly dedupKey: string | null;
+  /** The key a queue with `rateLimit.perKey` paces the job under (`enqueueJob({ rateKey })`); null without one. */
+  readonly rateKey: string | null;
   /** What enqueued the job: `app` (default of `enqueueJob`), `schedule`, `manual` (`runScheduleNow`) or the app's own. */
   readonly origin: string;
   /** The error code of the last failed attempt. */
