@@ -80,6 +80,19 @@ export {
   type QueueOutreachResult,
 } from "./outreach.js";
 export { eraseOutreachRecipient, exportOutreachRecipient, type OutreachRecipientData } from "./outreach-privacy.js";
+export {
+  getOutreachOverview,
+  isOutreachStatus,
+  listOutreachQueue,
+  listOutreachReplies,
+  OUTREACH_STATUSES,
+  REPLY_EXCERPT_LENGTH,
+  type ListOutreachQueueOptions,
+  type OutreachMailboxOverview,
+  type OutreachQueueItem,
+  type OutreachReplyItem,
+  type OutreachSyncState,
+} from "./outreach-admin.js";
 export { dispatchOutreach, getOutreachBudget, type OutreachBudget, type OutreachDispatch, type OutreachHalt } from "./outreach-dispatch.js";
 export { runDeliveries, type DeliveryRunInput, type DeliveryRunSummary, type RunDeliveriesOptions } from "./run-deliveries.js";
 export { previewMail, sendMail, type MailContext, type MailPreviewFailure, type MailPreviewResult, type MissingListSecret, type PreviewMailOptions } from "./send-mail.js";

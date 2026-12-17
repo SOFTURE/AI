@@ -5,10 +5,11 @@ import { getSenderDomain } from "./dns.js";
 
 const MODULE_ID = "mailing";
 
-/** The paths of the unsubscribe page and the one-click route (overridable in `mailing({ routes })`). */
+/** The paths of the unsubscribe page, the one-click route and the admin page (overridable in `mailing({ routes })`). */
 export interface MailingRoutes {
   readonly unsubscribe: string;
   readonly oneClick: string;
+  readonly panel: string;
 }
 
 /** The enabled module. Throws when the app did not enable it: sending then is a bug. */
@@ -28,7 +29,7 @@ export function getMailingOptions(config: SoftureConfig): MailingOptions {
 
 /** The module's routes, with the app's overrides. Throws when the app did not enable it. */
 export function getMailingRoutes(config: SoftureConfig): MailingRoutes {
-  // The manifest declares both routes; the factory only replaces their paths.
+  // The manifest declares every route; the factory only replaces their paths.
   return getMailingModule(config).routes as unknown as MailingRoutes;
 }
 

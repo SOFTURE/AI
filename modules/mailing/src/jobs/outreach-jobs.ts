@@ -13,6 +13,7 @@
 // bounce by a Message-ID it quotes), stores each once (a jobs sync item per message) with its kind, suppresses the
 // recipient after a bounce or an opt-out, and calls `onReply` in the same transaction. The cursor moves only after
 // every message of the batch was handled, so a failure re-reads the batch and the sync items keep it from counting twice.
+// Every sync stores how it ended per mailbox (`mailing.outreach_syncs`), which the admin page shows.
 import { randomUUID } from "node:crypto";
 import { ok } from "@softure-ai/core";
 import { defineJobHandler, skipSyncItem, type JobHandler } from "@softure-ai/jobs";
@@ -23,7 +24,7 @@ import type { InboundMessage, MailboxReader, ReadFailure, ReplyKind } from "../c
 import { parseMailbox } from "../mime.js";
 import type { MailingOptions } from "../options.js";
 import { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, stripQuotedText } from "../replies.js";
-import { outreachMessages, outreachReplies } from "../schema.js";
+import { outreachMessages, outreachReplies, outreachSyncs, type OutreachSyncOutcome } from "../schema.js";
 import { getMailingOptions } from "../server/options.js";
 import { dispatchOutreach } from "../server/outreach-dispatch.js";
 import { suppressRecipient } from "../server/suppressions.js";
@@ -68,9 +69,31 @@ export async function syncOutreachReplies(ctx: JobsContext, options: { readonly 
   const results: OutreachSync[] = [];
   for (const [id, mailbox] of Object.entries(configured.mailboxes ?? {})) {
     if (mailbox.reader === undefined || (options.mailbox !== undefined && id !== options.mailbox)) continue;
-    results.push(await syncMailbox(ctx, configured, { id, from: mailbox.from, reader: mailbox.reader }));
+    const sync = await syncMailbox(ctx, configured, { id, from: mailbox.from, reader: mailbox.reader });
+    await recordOutreachSync(ctx, sync);
+    results.push(sync);
   }
   return results;
+}
+
+function getSyncOutcome(sync: OutreachSync): OutreachSyncOutcome {
+  if (sync.failed !== null) return sync.failed;
+  if (sync.gap) return "gap";
+  return sync.started ? "started" : "ok";
+}
+
+/** Stores how the mailbox's sync ended, for the admin page; a gap keeps its time until the next gap. */
+async function recordOutreachSync(ctx: JobsContext, sync: OutreachSync): Promise<void> {
+  const now = ctx.clock.now();
+  const outcome = getSyncOutcome(sync);
+  const gapAt = outcome === "gap" ? now : null;
+  await ctx.db
+    .insert(outreachSyncs)
+    .values({ mailbox: sync.mailbox, syncedAt: now, outcome, gapAt })
+    .onConflictDoUpdate({
+      target: outreachSyncs.mailbox,
+      set: { syncedAt: now, outcome, ...(gapAt === null ? {} : { gapAt }) },
+    });
 }
 
 interface SyncedMailbox {

@@ -1,4 +1,5 @@
 // The options an app passes to `mailing({ ... })` in softure.config.ts, parsed at startup.
+import type { Err, ErrorCode, Ok } from "@softure-ai/core";
 import { z } from "zod";
 import { isMailbox, isMailKind, isSingleAddress } from "./address.js";
 import { DEFAULT_ATTACHMENT_CONTENT_TYPES, DEFAULT_MAX_ATTACHMENTS, getContentTypeEssence, isContentType, MAX_ATTACHMENT_BYTES } from "./attachments.js";
@@ -150,6 +151,18 @@ const legacyUnsubscribeSchema = z.strictObject({
 
 const HOUR_MS = 60 * 60_000;
 
+/** The role check of the admin page and its action, from `@softure-ai/auth/next`. */
+export interface MailingPanelGuard {
+  readonly requireRole: (role: string) => Promise<unknown>;
+  readonly authorizeRole: (role: string) => Promise<Ok<{ readonly id: string }> | Err<ErrorCode>>;
+}
+
+function isPanelGuard(value: unknown): value is MailingPanelGuard {
+  if (typeof value !== "object" || value === null) return false;
+  const guard = value as Partial<Record<keyof MailingPanelGuard, unknown>>;
+  return typeof guard.requireRole === "function" && typeof guard.authorizeRole === "function";
+}
+
 const mailKind = z.string().refine(isMailKind, "must be a kebab-case mail kind such as newsletter");
 
 /** Alias to kind; an alias never names a kind another alias points at, so one lookup resolves it. */
@@ -197,6 +210,13 @@ const recipientGroupsSchema = z
   .refine((groups) => !Object.hasOwn(groups, OWN_RECIPIENT_GROUP) && !Object.hasOwn(groups, OTHER_RECIPIENT_GROUP), "must not name own or other: the module sets them");
 
 export const mailingOptionsSchema = z.strictObject({
+  /** The auth role that may open the admin page (`MailingPage`) and cancel queued one-to-one mail. */
+  panelRole: z.string().min(1).default("admin"),
+  /**
+   * `{ requireRole, authorizeRole }` from `@softure-ai/auth/next`. Without it the admin page is not found and its action
+   * is refused.
+   */
+  panelGuard: z.custom<MailingPanelGuard>(isPanelGuard, "must be { requireRole, authorizeRole } from @softure-ai/auth/next").optional(),
   /**
    * The sender of every mail: `hello@example.com` or `Plan <hello@example.com>`. It must be on a
    * domain the provider signs (DKIM), or DMARC rejects the mail.

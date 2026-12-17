@@ -145,3 +145,13 @@ export const outreachReplies = mailingSchema.table("outreach_replies", {
   textBody: text("text_body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });
+
+/** How the last reply sync of a mailbox ended. */
+export type OutreachSyncOutcome = "started" | "ok" | "gap" | "unavailable" | "refused";
+
+export const outreachSyncs = mailingSchema.table("outreach_syncs", {
+  mailbox: text("mailbox").primaryKey(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+  outcome: text("outcome").$type<OutreachSyncOutcome>().notNull(),
+  gapAt: timestamp("gap_at", { withTimezone: true }),
+});
