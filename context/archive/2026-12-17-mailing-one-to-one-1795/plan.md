@@ -53,4 +53,8 @@ All phases ticked with evidence; gates green; PR with `Closes #1795`.
   (migration 0007 widens the source check), `onReply` in the item's transaction), `defineOutreachDispatchHandler`,
   `defineOutreachSyncHandler`; `outreach.quoteMarkers/optOutPatterns/classifyReply/onReply`; jobs peer `^0.1.7`.
   Evidence: outreach-replies 10/10 (incl. `runDueJobs`); full mailing suite 847/847; tsc and ESLint clean.
-- [ ] 6 Docs and gates
+- [x] 6 Docs and gates: README (one-to-one section, options, migrations, health, GDPR, limitations), CHANGELOG
+  Unreleased, `exportOutreachRecipient` / `eraseOutreachRecipient` (`tests/outreach-privacy.test.ts` 4/4), example
+  app migration e2e list. No version bump (release pipeline). Evidence: `npx vitest run modules/mailing` 35 files /
+  851 passed; `tsc -p modules/mailing`, ESLint, `lint:language`, `npm run build -w modules/mailing` and
+  `npx softure-skills doctor` green.
