@@ -17,4 +17,6 @@ the doctor, the audit and the gates.
   `doctor --sweep --json` lists nothing under `incomplete`; `doctor --audit` is clean; typecheck, lint and build pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (63123c9): skills 0.46.0 installed (manifest, lockfile, npm latest agree); installer left AGENTS.md
+  unchanged; `npx softure-skills state` left state.json unchanged; sweep: 0 incomplete; doctor exit 0; doctor --audit:
+  no high or critical advisory; typecheck, lint (language gate included), build and tests/repo pass.
