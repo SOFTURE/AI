@@ -632,6 +632,25 @@ export {
   type SoundWord,
 } from "./footage/sound-map.js";
 export {
+  buildSpeechDecodeArgs,
+  createSileroStepper,
+  detectSpeechActivity,
+  findSpeechSegments,
+  getSpeechProbabilities,
+  loadSileroWeights,
+  measureSpeechSamples,
+  readSileroWeights,
+  SILERO_WEIGHT_COUNT,
+  SILERO_WEIGHTS_FILE,
+  SPEECH_ACTIVITY_MODEL,
+  SPEECH_ACTIVITY_RULES,
+  type DetectSpeechOptions,
+  type SileroStepper,
+  type SileroWeights,
+  type SpeechActivity,
+  type SpeechSegment,
+} from "./footage/speech-activity.js";
+export {
   AUDIO_WINDOW_SECONDS,
   CLIPPED_MIN_SECONDS,
   CLIPPED_PEAK_DBFS,
