@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.64.0
+
+- **A dialog with a fifth of the window free on a desktop.** `DialogContent size="inset"` covers the window below `lg`,
+  as `full`, and from `lg` is a rounded popup with 20% of the window free on every side (60% of its width and height),
+  keeping `full`'s column that scrolls inside, the safe-area borders and the footer at the bottom. README "`dialog`,
+  `alert-dialog`".
+  - Migrate: nothing. To adopt: an app that adds `lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto lg:rounded-xl` to
+    `size="full"` sets `size="inset"` and drops those classes.
+
 ## 0.63.0
 
 - **An upload's summary.** `UploadSummary` takes the `UploadList`'s items and draws, over the list, the files done out

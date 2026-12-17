@@ -41,7 +41,7 @@ describe("DialogContent", () => {
   });
 });
 
-function renderSizedDialog(size?: "sm" | "default" | "wide" | "lg" | "form" | "full") {
+function renderSizedDialog(size?: "sm" | "default" | "wide" | "lg" | "form" | "full" | "inset") {
   render(
     <Dialog open>
       <DialogContent {...(size === undefined ? {} : { size })}>
@@ -152,6 +152,26 @@ describe("DialogContent size", () => {
         "p-6",
       ]),
     );
+  });
+
+  it("keeps every full-size class at the inset size, so it covers the window below lg", () => {
+    const full = renderSizedDialog("full");
+    cleanup();
+    const inset = renderSizedDialog("inset");
+
+    expect(inset).toEqual(expect.arrayContaining(full));
+  });
+
+  it("leaves a fifth of the window free on every side of an inset dialog from lg, rounded, its height between the insets", () => {
+    const classes = renderSizedDialog("inset");
+
+    expect(classes).toEqual(expect.arrayContaining(["lg:inset-[20%]", "lg:h-auto", "lg:max-h-none", "lg:w-auto", "lg:rounded-xl"]));
+  });
+
+  it("keeps the full size free of the inset size's lg classes", () => {
+    const classes = renderSizedDialog("full");
+
+    expect(classes.filter((name) => name.startsWith("lg:"))).toEqual([]);
   });
 
   it("lets the app's className override a size's class", () => {
