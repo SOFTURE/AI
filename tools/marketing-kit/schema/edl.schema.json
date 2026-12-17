@@ -168,6 +168,40 @@
             ],
             "additionalProperties": false
           },
+          "bed": {
+            "description": "A sound laid under the segment's own sound at its level, e.g. a sound reel's music ducked under a spoken line. It adds no words or captions. Without it, none.",
+            "type": "object",
+            "properties": {
+              "clip": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The clip the sound under comes from."
+              },
+              "start": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Seconds in that trimmed clip where the sound under starts."
+              },
+              "end": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Seconds in that trimmed clip where it ends; end - start equals the segment's length."
+              },
+              "volume": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Its level under the segment's own sound (0-1)."
+              }
+            },
+            "required": [
+              "clip",
+              "start",
+              "end",
+              "volume"
+            ],
+            "additionalProperties": false
+          },
           "caption": {
             "description": "Moves the caption box for the captions that start in this segment (px of the film's frame). Without it, the film's caption box.",
             "type": "object",

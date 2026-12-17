@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.64.0
+
+- **A sound under a segment.** An EDL segment may lay a second sound under its own at its own level
+  (`bed: { clip, start, end, volume }`, type `EdlBed`): for example a sound reel's music ducked under a line spoken
+  by the picture's clip, which keeps its own words and captions. `buildSpeechArgs` mixes it in both cut modes, so the
+  draft and the render agree; `validateEdl` checks its clip, end and length like `audio`; `diffEdl` names it. A bed
+  adds no words to the film. EDLs without it are unchanged.
+
 ## 0.63.3
 
 - **Clips whose first audio stream has no decoder.** A clip whose first audio stream ffmpeg cannot decode (a newer

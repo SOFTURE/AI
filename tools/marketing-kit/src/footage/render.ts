@@ -30,7 +30,8 @@ export function getSpeechCutOptions(edit: Pick<FootageEdit, "cutAudioFadeMs" | "
 
 /**
  * The speech track: every segment's sound cut from its sound span (its own clip's, or `audio`'s: a J/L-cut or b-roll
- * over speech) and joined in order; `audio.ownVolume` keeps the picture clip's own sound under it. Each cut fades over
+ * over speech) and joined in order; `audio.ownVolume` keeps the picture clip's own sound under it, and `bed` lays another
+ * sound under the segment at its volume (a sound reel's music ducked under a spoken line). Each cut fades over
  * `fadeSeconds`: a short dip, or with `isCrossfade` a cross-fade centred on the cut. Either way the track is exactly
  * the cut's length and every word stays under its picture.
  */
@@ -59,6 +60,7 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
     const sound = getSoundSpan(segment);
     const duration = r3(segment.end - segment.start);
     const own = segment.audio?.ownVolume ?? 0;
+    const { bed } = segment;
     if (isCrossfade) {
       // Half the fade on each side of the cut, read on into the source; where the source starts too late, silence.
       const head = index === 0 ? 0 : half;
@@ -71,28 +73,42 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
         return `[${input}:a]atrim=start=${r4(span.start - lead)}:end=${r4(span.start + duration + tail)},${format}${delay},apad=whole_dur=${length},atrim=end=${length}`;
       };
       const input = addInput(sound.clip);
-      if (own <= 0) {
+      if (own <= 0 && bed === undefined) {
         parts.push(`${extend(input, sound)}[a${index}]`);
         return;
       }
-      const ownInput = addInput(segment.clip);
+      const layers = [`s${index}`];
       parts.push(`${extend(input, sound)}[s${index}]`);
-      parts.push(`${extend(ownInput, segment)},volume=${own}[o${index}]`);
-      parts.push(`[s${index}][o${index}]amix=inputs=2:duration=first:normalize=0[a${index}]`);
+      if (own > 0) {
+        parts.push(`${extend(addInput(segment.clip), segment)},volume=${own}[o${index}]`);
+        layers.push(`o${index}`);
+      }
+      if (bed !== undefined) {
+        parts.push(`${extend(addInput(bed.clip), bed)},volume=${bed.volume}[b${index}]`);
+        layers.push(`b${index}`);
+      }
+      parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0[a${index}]`);
       return;
     }
     const fades = `afade=t=in:d=${fadeSeconds},afade=t=out:st=${r3(Math.max(0, duration - fadeSeconds))}:d=${fadeSeconds}`;
     const input = addInput(sound.clip);
     // A borrowed span may be a few milliseconds longer than the picture: it is cut to the picture's length.
     const fit = segment.audio === undefined ? "" : `,atrim=end=${duration}`;
-    if (own <= 0) {
+    if (own <= 0 && bed === undefined) {
       parts.push(`${cut(input, sound, duration)}${fit},${fades}[a${index}]`);
       return;
     }
-    const ownInput = addInput(segment.clip);
+    const layers = [`s${index}`];
     parts.push(`${cut(input, sound, duration)},atrim=end=${duration}[s${index}]`);
-    parts.push(`${cut(ownInput, segment, duration)},atrim=end=${duration},volume=${own}[o${index}]`);
-    parts.push(`[s${index}][o${index}]amix=inputs=2:duration=first:normalize=0,${fades}[a${index}]`);
+    if (own > 0) {
+      parts.push(`${cut(addInput(segment.clip), segment, duration)},atrim=end=${duration},volume=${own}[o${index}]`);
+      layers.push(`o${index}`);
+    }
+    if (bed !== undefined) {
+      parts.push(`${cut(addInput(bed.clip), bed, duration)},atrim=end=${duration},volume=${bed.volume}[b${index}]`);
+      layers.push(`b${index}`);
+    }
+    parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0,${fades}[a${index}]`);
   });
   if (isCrossfade) {
     let joined = "a0";
