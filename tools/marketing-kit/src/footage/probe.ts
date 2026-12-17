@@ -28,7 +28,14 @@ export interface FootageProbe {
   pixelFormat: string | null;
   colorTransfer: string | null;
   hdr: HdrKind | null;
+  /** Whether the clip has an audio stream ffmpeg can decode. */
   hasAudio: boolean;
+  /**
+   * The position among the clip's audio streams (`0:a:N`) of the one the pipeline reads: the first one ffmpeg can
+   * decode, so a newer phone's spatial audio track ahead of its stereo track is skipped. Set by `readFootageProbe`
+   * when `hasAudio`; absent means the first audio stream (a probe an app builds by hand).
+   */
+  audioStream?: number;
   /** When and where the clip was shot, from the container's tags (`readFootageRecording`); set by `readFootageProbe`. */
   recording?: FootageRecording;
 }
@@ -67,6 +74,25 @@ function readRotation(stream: z.infer<typeof streamSchema>): number {
   return Number.isFinite(tag) ? normalizeRotation(-tag) : 0;
 }
 
+/** Codec names ffprobe uses for a track the demuxer maps to no codec. */
+const NO_CODEC_NAMES = new Set(["none", "unknown"]);
+
+/** Whether ffmpeg can decode a stream: ffprobe names its codec (it leaves the name out for a track it maps to no codec). */
+function isDecodable(stream: z.infer<typeof streamSchema>): boolean {
+  return stream.codec_name !== undefined && !NO_CODEC_NAMES.has(stream.codec_name);
+}
+
+/** The position among the audio streams of the first one ffmpeg can decode; null when none can be. */
+function findAudioStream(streams: readonly z.infer<typeof streamSchema>[]): number | null {
+  const position = streams.filter((stream) => stream.codec_type === "audio").findIndex(isDecodable);
+  return position < 0 ? null : position;
+}
+
+/** ffmpeg's `-map` for the clip's audio stream in input `input` (default 0): `0:a:<audioStream>`, the first without one. */
+export function getAudioMap(probe: Pick<FootageProbe, "audioStream">, input = 0): string {
+  return `${String(input)}:a:${String(probe.audioStream ?? 0)}`;
+}
+
 function readHdr(stream: z.infer<typeof streamSchema>): HdrKind | null {
   const isDolbyVision = stream.side_data_list?.some((entry) => /dovi|dolby vision/i.test(entry.side_data_type ?? "")) ?? false;
   if (isDolbyVision) return "dolby-vision";
@@ -86,6 +112,7 @@ export function readFootageProbe(json: unknown): ProbeResult {
   if (!Number.isFinite(duration) || duration <= 0) return { ok: false, error: "no duration" };
   const rotation = readRotation(video);
   const isTurned = rotation === 90 || rotation === 270;
+  const audioStream = findAudioStream(streams);
   return {
     ok: true,
     probe: {
@@ -99,7 +126,8 @@ export function readFootageProbe(json: unknown): ProbeResult {
       pixelFormat: video.pix_fmt ?? null,
       colorTransfer: video.color_transfer ?? null,
       hdr: readHdr(video),
-      hasAudio: streams.some((stream) => stream.codec_type === "audio"),
+      hasAudio: audioStream !== null,
+      ...(audioStream === null ? {} : { audioStream }),
       recording: readFootageRecording(json),
     },
   };

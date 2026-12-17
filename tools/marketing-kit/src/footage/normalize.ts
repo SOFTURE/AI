@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 
 import type { ClipFit, FootageClip } from "./film.js";
-import { getTrimmedDuration, type FootageProbe, type HdrKind } from "./probe.js";
+import { getAudioMap, getTrimmedDuration, type FootageProbe, type HdrKind } from "./probe.js";
 import { runFfmpeg, type FfmpegRunOptions } from "./process.js";
 import { ensureToneMapLut, getToneMapTransfer, HABLE_STAGES } from "./tonemap-lut.js";
 
@@ -142,7 +142,7 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
     "-map",
     "[v]",
     "-map",
-    probe.hasAudio ? "0:a:0" : "1:a",
+    probe.hasAudio ? getAudioMap(probe) : "1:a",
     "-c:v",
     "libx264",
     "-preset",

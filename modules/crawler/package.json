@@ -1,0 +1,97 @@
+{
+  "name": "@softure-ai/crawler",
+  "version": "0.1.0",
+  "description": "SOFTURE AI crawler module: paced fetching of public pages, one jobs queue per source with its own pacing, hourly cap and concurrency, block detection that pauses only that source with a growing pause, gone pages told apart from transient failures, gzipped page snapshots in files with dedupe and expiry, re-parsing stored pages without fetching again, an SSRF-guarded HTTP fetcher that honours robots.txt, an optional Playwright fetcher with a persistent profile per source, and an admin page.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SOFTURE/AI.git",
+    "directory": "modules/crawler"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "migrations",
+    "module.json"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "exports": {
+    ".": {
+      "@softure-ai/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "@softure-ai/source": "./src/server/index.ts",
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./browser": {
+      "@softure-ai/source": "./src/browser/index.ts",
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
+    },
+    "./next": {
+      "@softure-ai/source": "./src/next/index.ts",
+      "types": "./dist/next/index.d.ts",
+      "default": "./dist/next/index.js"
+    },
+    "./ui": {
+      "@softure-ai/source": "./src/ui/index.ts",
+      "types": "./dist/ui/index.d.ts",
+      "default": "./dist/ui/index.js"
+    },
+    "./testing": {
+      "@softure-ai/source": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@softure-ai/core": "^0.2.11",
+    "@softure-ai/db": "^0.1.19",
+    "@softure-ai/files": "^0.14.1",
+    "@softure-ai/jobs": "^0.1.21",
+    "@softure-ai/security": "^0.2.18",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@softure-ai/ui": "^0.3.0",
+    "drizzle-orm": "^0.45.2",
+    "next": "^16.0.0",
+    "playwright": "^1.50.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@softure-ai/ui": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@softure-ai/ui": "^0.3.0",
+    "playwright": "^1.66.0"
+  }
+}

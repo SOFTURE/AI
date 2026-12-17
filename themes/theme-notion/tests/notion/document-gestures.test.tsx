@@ -103,6 +103,8 @@ async function openViewer() {
     />,
   );
   await waitFor(() => expect(document.querySelector('[data-slot="document-viewer-page"]')).not.toBeNull());
+  // The page element exists before its first draw; the tests read the fitted width from that draw.
+  await waitFor(() => expect(engine.widths.length).toBeGreaterThan(0));
   const area = document.querySelector<HTMLElement>('[data-slot="document-viewer-body"]');
   const content = document.querySelector<HTMLElement>('[data-slot="document-viewer-pages-area"]');
   if (area === null || content === null) throw new Error("the viewer has no body");

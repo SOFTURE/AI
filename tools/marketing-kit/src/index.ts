@@ -567,6 +567,7 @@ export {
   MIN_CLIP_SECONDS,
   describeProbe,
   findFootageProblems,
+  getAudioMap,
   getTrimmedDuration,
   normalizeRotation,
   probeFile,
