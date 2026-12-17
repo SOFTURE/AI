@@ -96,7 +96,14 @@ export type {
   CampaignRecipientFilter,
   CampaignRecipientSource,
   DeliveryJobErrorCode,
+  ChangesOutcome,
+  CursorOutcome,
   FindSentOutcome,
+  InboundMessage,
+  MailboxReader,
+  MessageOutcome,
+  ReadFailure,
+  ReplyKind,
   LegacyUnsubscribe,
   LegacyUnsubscribeParams,
   MailAttachment,
@@ -132,10 +139,14 @@ export {
 } from "./mime.js";
 export {
   gmail,
+  GMAIL_API_URL,
   GMAIL_DAILY_LIMIT_RETRY_SECONDS,
+  GMAIL_FIND_SENT_MAX,
   GMAIL_SEND_ENDPOINT,
   type GmailOptions,
   type GmailTokenResult,
 } from "./providers/gmail.js";
+export { GMAIL_HISTORY_MAX_PAGES, gmailReader, type GmailReaderOptions } from "./providers/gmail-reader.js";
+export { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, isAutoReply, isBounce, stripQuotedText } from "./replies.js";
 export { readRetryAfter, resend, RESEND_API_KEY_ENV, RESEND_ENDPOINT, type ResendOptions } from "./providers/resend.js";
 export { campaigns, deliveries, mailingSchema, suppressions, type DeliveryStatus } from "./schema.js";

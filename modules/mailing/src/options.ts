@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { isMailbox, isMailKind, isSingleAddress } from "./address.js";
 import { DEFAULT_ATTACHMENT_CONTENT_TYPES, DEFAULT_MAX_ATTACHMENTS, getContentTypeEssence, isContentType, MAX_ATTACHMENT_BYTES } from "./attachments.js";
-import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailProvider, OnUnsubscribedHook } from "./contract.js";
+import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailboxReader, MailProvider, OnUnsubscribedHook } from "./contract.js";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 /** How long a delivery claim may stay open before another sender may take it over (and send again, same key). */
@@ -38,6 +38,8 @@ const mailboxSchema = z.strictObject({
   from: z.string().trim().refine(isMailbox, "must be an address or Name <address>, e.g. Ann <ann@example.com>"),
   /** The adapter that sends from this account, e.g. `gmail({ getAccessToken })` or `smtp({ ... })`. */
   provider: z.custom<MailProvider>((value) => isMailProvider(value), "must be a mail provider such as gmail()"),
+  /** Reads the account's replies, e.g. `gmailReader({ getAccessToken })`. Without it, replies are not read. */
+  reader: z.custom<MailboxReader>((value) => isMailboxReader(value), "must be a mailbox reader such as gmailReader()").optional(),
 });
 
 const mailboxesSchema = z
@@ -75,6 +77,18 @@ function isMailProvider(value: unknown): value is MailProvider {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as { name?: unknown; send?: unknown };
   return typeof candidate.name === "string" && candidate.name !== "" && typeof candidate.send === "function";
+}
+
+function isMailboxReader(value: unknown): value is MailboxReader {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<Record<keyof MailboxReader, unknown>>;
+  return (
+    typeof candidate.name === "string" &&
+    candidate.name !== "" &&
+    typeof candidate.getCursor === "function" &&
+    typeof candidate.listChanges === "function" &&
+    typeof candidate.getMessage === "function"
+  );
 }
 
 const attachmentsOptionsSchema = z.strictObject({

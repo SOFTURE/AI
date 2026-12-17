@@ -52,7 +52,7 @@ export interface GmailOptions {
 const RETRYABLE_TOKEN_ERRORS: ReadonlySet<string> = new Set(["connections.refresh_failed", "connections.refresh_in_progress"]);
 
 /** 403 reasons that are a request rate, not the account: retry later. */
-const RATE_REASONS: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
+export const RATE_REASONS: ReadonlySet<string> = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
 
 /** 403 reasons that are a spent quota of the Google Cloud project. */
 const QUOTA_REASONS: ReadonlySet<string> = new Set(["dailyLimitExceeded", "quotaExceeded"]);
@@ -91,11 +91,14 @@ export function gmail(options: GmailOptions): MailProvider {
   };
 }
 
-type AuthorizedAnswer = { readonly status: "answered"; readonly response: Response } | { readonly status: "token_failure"; readonly outcome: ProviderOutcome };
-type AuthorizedCall = (request: (accessToken: string) => Promise<Response>) => Promise<AuthorizedAnswer>;
+export type AuthorizedAnswer = { readonly status: "answered"; readonly response: Response } | { readonly status: "token_failure"; readonly outcome: ProviderOutcome };
+export type AuthorizedCall = (request: (accessToken: string) => Promise<Response>) => Promise<AuthorizedAnswer>;
+
+/** The token callbacks of `GmailOptions`, shared by the sender and the reader. */
+export type GmailTokenOptions = Pick<GmailOptions, "getAccessToken" | "replaceRejectedToken">;
 
 /** Runs a request with the account's token: on a 401, one replaced token and one retry. */
-function createAuthorizedCall(options: GmailOptions): AuthorizedCall {
+export function createAuthorizedCall(options: GmailTokenOptions): AuthorizedCall {
   return async (request) => {
     const token = await options.getAccessToken();
     if (!token.ok) return { status: "token_failure", outcome: readTokenFailure(token.error) };
@@ -108,7 +111,7 @@ function createAuthorizedCall(options: GmailOptions): AuthorizedCall {
   };
 }
 
-interface SendRequest {
+export interface SendRequest {
   readonly url: string;
   readonly method: "GET" | "POST";
   readonly contentType?: string;
@@ -117,7 +120,7 @@ interface SendRequest {
   readonly signal: AbortSignal;
 }
 
-async function sendRequest(fetchImpl: typeof fetch, request: SendRequest): Promise<Response> {
+export async function sendRequest(fetchImpl: typeof fetch, request: SendRequest): Promise<Response> {
   return fetchImpl(request.url, {
     method: request.method,
     headers: { Authorization: `Bearer ${request.accessToken}`, ...(request.contentType === undefined ? {} : { "Content-Type": request.contentType }) },
@@ -248,7 +251,7 @@ async function readOutcome(response: Response): Promise<ProviderOutcome> {
 const RETRY_AFTER_TEXT = /Retry after (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2}))/;
 
 /** The first error `reason` and the retry time in the message, nothing else of Gmail's error body. */
-function readError(payload: unknown): { readonly reason: string | null; readonly retryAt: number | null } {
+export function readError(payload: unknown): { readonly reason: string | null; readonly retryAt: number | null } {
   const error = readObject(payload, "error");
   const errors = error === null ? undefined : (error as Record<string, unknown>).errors;
   const first: unknown = Array.isArray(errors) ? errors[0] : null;

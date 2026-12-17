@@ -281,3 +281,62 @@ export type FindSentOutcome =
   | { readonly status: "found"; readonly id: string; readonly threadId?: string; readonly messageId?: string }
   | { readonly status: "none" }
   | { readonly status: "unknown" };
+
+/**
+ * A message read from a mailbox (`MailboxReader.getMessage`). Header names are lowercase and a header that repeats
+ * keeps every value; everything in it is the sender's text, so it is data, never instructions or markup to render.
+ */
+export interface InboundMessage {
+  /** The mailbox's own id of the message. */
+  readonly id: string;
+  /** The mailbox's id of the conversation the message is in, the one a sent mail's `threadId` names. */
+  readonly threadId: string;
+  readonly receivedAt: Date;
+  readonly headers: Readonly<Record<string, readonly string[]>>;
+  /** The sender's address, lowercase, without a display name; `null` when the header is missing or unreadable. */
+  readonly fromAddress: string | null;
+  readonly subject: string;
+  /** The readable text: the `text/plain` part, else the HTML part as plain text. */
+  readonly text: string;
+  /** The top part's MIME type, e.g. `multipart/report; report-type=delivery-status` for a bounce. */
+  readonly contentType: string;
+}
+
+/** Why a mailbox read failed: `unavailable` clears up on its own (retry later), `refused` needs the account fixed. */
+export type ReadFailure = {
+  readonly status: "unavailable" | "refused";
+  readonly httpStatus?: number;
+  readonly retryAfterSeconds?: number;
+};
+
+/** The mailbox's current history point, or why it could not be read. */
+export type CursorOutcome = { readonly status: "ok"; readonly cursor: string } | ReadFailure;
+
+/**
+ * The ids of the messages added since a history point, oldest first, and the point to read from next. `hasMore`: the
+ * read stopped at its page limit, so the next read from `cursor` goes on where this one stopped. `cursor_expired`: the
+ * point is too old for the mailbox; read from `getCursor` on.
+ */
+export type ChangesOutcome =
+  | { readonly status: "ok"; readonly messageIds: readonly string[]; readonly cursor: string; readonly hasMore: boolean }
+  | { readonly status: "cursor_expired" }
+  | ReadFailure;
+
+/** One message, `gone` when the mailbox no longer has it (deleted since it was listed). */
+export type MessageOutcome = { readonly status: "ok"; readonly message: InboundMessage } | { readonly status: "gone" } | ReadFailure;
+
+/**
+ * Reads what arrives in a mailbox, for the replies to one-to-one mail (`gmailReader()`; a test reader in
+ * `@softure-ai/mailing/testing`). Set per mailbox in `mailing({ mailboxes: { id: { reader } } })`.
+ */
+export interface MailboxReader {
+  /** A short name for logs, e.g. `gmail`. */
+  readonly name: string;
+  /** The current history point: a read from it sees only what arrives later. */
+  getCursor(context: { readonly signal: AbortSignal }): Promise<CursorOutcome>;
+  listChanges(cursor: string, context: { readonly signal: AbortSignal }): Promise<ChangesOutcome>;
+  getMessage(id: string, context: { readonly signal: AbortSignal }): Promise<MessageOutcome>;
+}
+
+/** How a message in a conversation a one-to-one mail started is read: a person's answer, or one of the automatic kinds. */
+export type ReplyKind = "reply" | "auto-reply" | "bounce" | "opt-out";

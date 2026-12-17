@@ -38,7 +38,10 @@ All phases ticked with evidence; gates green; PR with `Closes #1795`.
   `findSentMail` before a retake in `deliverOnce`, Gmail thread send, opt-in `readSent` (Message-ID read back, lookup by
   X-Entity-Ref-ID), fake provider threads. Evidence: `npx vitest run modules/mailing` 28 files / 768 tests passed,
   `tsc -p modules/mailing` and ESLint clean.
-- [ ] 3 Reader and classification
+- [x] 3 Reader and classification: `MailboxReader` contract (`getCursor`, `listChanges` with `hasMore`, `getMessage`),
+  `gmailReader()` (history of a label, page limit resumes from the last record, charset decoding, 404 as expired point
+  or gone), `classifyReply` / `stripQuotedText` / `htmlToText` (linear), `mailboxes.<id>.reader`, `fakeMailboxReader`.
+  Evidence: replies, gmail-reader and fake-reader suites 30/30; full mailing suite green; tsc and ESLint clean.
 - [ ] 4 Outreach queue and dispatch
 - [ ] 5 Replies and jobs
 - [ ] 6 Docs and gates
