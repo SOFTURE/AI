@@ -11,8 +11,9 @@ import { and, eq, gte, lt, or, sql, type SQL } from "drizzle-orm";
 import { isMailKind } from "../address.js";
 import { HALTING_ERROR_CODES, TRANSACTIONAL_KIND, type MailingErrorCode, type OutgoingMail } from "../contract.js";
 import { DEFAULT_MAX_ATTEMPTS, DEFAULT_STALE_CLAIM_MS, DEFAULT_UNCERTAIN_CLAIM_MS } from "../options.js";
+import { getRecipientGroup } from "../recipient-groups.js";
 import { deliveries } from "../schema.js";
-import { getMailingOptions } from "./options.js";
+import { getMailingOptions, getOwnDomains } from "./options.js";
 import { findSentMail, resolveSender, sendMail } from "./send-mail.js";
 import { isSuppressed } from "./suppressions.js";
 import { getRecipientKey } from "./unsubscribe-link.js";
@@ -117,7 +118,8 @@ export async function deliverOnce(ctx: DeliveryContext, delivery: Delivery, opti
 
   const recipientKey = getRecipientKey(delivery.mail.to);
   const key = { scope: delivery.scope, recipientKey };
-  const attempt = await claimDelivery(ctx, { ...key, kind, campaignId: delivery.campaignId ?? null, ...windows });
+  const recipientGroup = getRecipientGroup(delivery.mail.to, { groups: getMailingOptions(ctx.config).recipientGroups, ownDomains: getOwnDomains(ctx.config) });
+  const attempt = await claimDelivery(ctx, { ...key, kind, campaignId: delivery.campaignId ?? null, recipientGroup, ...windows });
   if (attempt === null) return readClosedDelivery(ctx, key, windows.uncertainClaimMs);
 
   const idempotencyKey = `${delivery.scope}:${recipientKey}`;
@@ -236,7 +238,7 @@ interface DeliveryKey {
  * the attempt number that fences the outcome, or `null` when the row is closed, claimed by someone
  * else, or uncertain.
  */
-async function claimDelivery(ctx: DeliveryContext, claim: DeliveryKey & ClaimWindows & { readonly kind: string; readonly campaignId: string | null }): Promise<number | null> {
+async function claimDelivery(ctx: DeliveryContext, claim: DeliveryKey & ClaimWindows & { readonly kind: string; readonly campaignId: string | null; readonly recipientGroup: string }): Promise<number | null> {
   const now = ctx.clock.now();
   const staleBefore = new Date(now.getTime() - claim.staleClaimMs);
   const uncertainBefore = new Date(now.getTime() - claim.uncertainClaimMs);
@@ -245,7 +247,7 @@ async function claimDelivery(ctx: DeliveryContext, claim: DeliveryKey & ClaimWin
     : and(lt(deliveries.claimedAt, staleBefore), gte(deliveries.claimedAt, uncertainBefore));
   const rows = await ctx.db
     .insert(deliveries)
-    .values({ scope: claim.scope, recipientKey: claim.recipientKey, kind: claim.kind, campaignId: claim.campaignId, status: "claimed", attempts: 1, claimedAt: now, createdAt: now })
+    .values({ scope: claim.scope, recipientKey: claim.recipientKey, kind: claim.kind, campaignId: claim.campaignId, recipientGroup: claim.recipientGroup, status: "claimed", attempts: 1, claimedAt: now, createdAt: now })
     .onConflictDoUpdate({
       target: [deliveries.scope, deliveries.recipientKey],
       set: { status: "claimed", attempts: sql`${deliveries.attempts} + 1`, claimedAt: now },

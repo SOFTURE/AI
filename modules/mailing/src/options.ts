@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { isMailbox, isMailKind, isSingleAddress } from "./address.js";
 import { DEFAULT_ATTACHMENT_CONTENT_TYPES, DEFAULT_MAX_ATTACHMENTS, getContentTypeEssence, isContentType, MAX_ATTACHMENT_BYTES } from "./attachments.js";
+import { isRecipientGroup, OTHER_RECIPIENT_GROUP, OWN_RECIPIENT_GROUP } from "./recipient-groups.js";
 import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailboxReader, MailProvider, OnReplyHook, OnUnsubscribedHook, ReplyClassifier } from "./contract.js";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -190,6 +191,11 @@ const attachmentsOptionsSchema = z.strictObject({
     .default([...DEFAULT_ATTACHMENT_CONTENT_TYPES]),
 });
 
+const recipientGroupsSchema = z
+  .record(z.string(), z.array(z.string().trim().toLowerCase().min(1)).min(1))
+  .refine((groups) => Object.keys(groups).every(isRecipientGroup), "every group name must be kebab-case, at most 32 characters, e.g. free-mail")
+  .refine((groups) => !Object.hasOwn(groups, OWN_RECIPIENT_GROUP) && !Object.hasOwn(groups, OTHER_RECIPIENT_GROUP), "must not name own or other: the module sets them");
+
 export const mailingOptionsSchema = z.strictObject({
   /**
    * The sender of every mail: `hello@example.com` or `Plan <hello@example.com>`. It must be on a
@@ -258,6 +264,12 @@ export const mailingOptionsSchema = z.strictObject({
   uncertainClaimMs: z.number().int().min(60_000).max(30 * 24 * HOUR_MS).default(DEFAULT_UNCERTAIN_CLAIM_MS),
   /** Limits on attachments: count, total size and allowed content types. Defaults fit Resend's 40 MB cap. */
   attachments: attachmentsOptionsSchema.prefault({}),
+  /**
+   * The recipient's mailbox provider groups, by domain, that the ledger stores with every delivery for the
+   * deliverability rates; replaces `DEFAULT_RECIPIENT_GROUPS` (spread it to extend). `own` and `other` are set by
+   * the module.
+   */
+  recipientGroups: recipientGroupsSchema.optional(),
 }).refine((options) => options.uncertainClaimMs > options.staleClaimMs, { message: "must be more than staleClaimMs", path: ["uncertainClaimMs"] });
 
 export type MailingOptionsInput = z.input<typeof mailingOptionsSchema>;

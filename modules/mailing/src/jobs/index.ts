@@ -11,6 +11,7 @@ export {
   type DeliveryJobResult,
   type EnqueueDeliveryInput,
 } from "./delivery-job.js";
+export { DELIVERABILITY_QUEUE, defineDeliverabilityJobHandler, deliverabilityJobSchedules } from "./deliverability-job.js";
 export {
   defineOutreachDispatchHandler,
   defineOutreachSyncHandler,

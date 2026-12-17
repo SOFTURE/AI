@@ -64,6 +64,6 @@ suppressions and jobs-based delivery; `@softure-ai/jobs` already has sync cursor
 reader and pacing; thread sends and `findSent` for keyless providers (`gmail({ readSent: true })`); a paced queue
 (`queueOutreach`, `cancelOutreach`, `dispatchOutreach`, `getOutreachBudget`) with cooldown, warm-up and follow-ups in
 the conversation; reply sync (`gmailReader()`, `syncOutreachReplies`, jobs handlers) with classification, opt-out and
-bounce suppression and an `onReply` hook; export and erasure by address. Migration `0007_create_outreach.sql`.
+bounce suppression and an `onReply` hook; export and erasure by address. Migration `0008_create_outreach.sql`.
 README, CHANGELOG (Unreleased). Mailing suite 851/851.
 

@@ -19,6 +19,7 @@ export function toJob(row: JobRow): Job {
     lockedUntil: row.lockedUntil,
     lockedBy: row.lockedBy,
     dedupKey: row.dedupKey,
+    rateKey: row.rateKey === "" ? null : row.rateKey,
     origin: row.origin,
     lastError: row.lastError,
     createdAt: row.createdAt,

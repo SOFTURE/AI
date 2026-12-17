@@ -11,3 +11,11 @@ export { UNSUBSCRIBE_STATUS_PARAM, type UnsubscribeStatus } from "./params.js";
 export { getUnsubscribeRoute, postUnsubscribeRoute } from "./route.js";
 export { runDeliveries } from "./run-deliveries.js";
 export { sendMail } from "./send-mail.js";
+export {
+  DeliverabilityHealth,
+  getDeliverabilityHealth,
+  toDeliverabilityHealthRow,
+  type DeliverabilityHealthProps,
+  type DeliverabilityHealthRow,
+  type DeliverabilityHealthSlot,
+} from "./deliverability-health.js";

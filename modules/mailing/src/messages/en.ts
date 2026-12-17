@@ -29,4 +29,21 @@ export const en = {
     invalidBody: "Open the link from the email again, the whole of it. If it still fails, reply to the email and ask us to stop.",
     failed: "We could not save that. Try again in a moment.",
   },
+  deliverability: {
+    title: "Deliverability",
+    lead: "Whether receivers trust the sending domain: DNS, blocklists, bounce and complaint rates, DMARC reports.",
+    empty: "No checks yet. They appear after the first deliverability refresh.",
+    status: { ok: "OK", warn: "Warning", bad: "Problem", "n/a": "Too few mails", unknown: "Unknown" },
+    area: { dns: "DNS", blocklist: "Blocklist", rate: "Rate", dmarc: "DMARC" },
+    heading: {
+      dns: "{name} of {subject}",
+      blocklist: "{subject} on {name}",
+      rate: "{name} rate, {subject}",
+      dmarc: "DMARC pass rate of {subject}",
+    },
+    value: "{value} of {sample}",
+    finding: "Finding: {finding}",
+    checkedAt: "Checked {time}",
+    changedAt: "Status since {time}",
+  },
 };

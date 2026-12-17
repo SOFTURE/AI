@@ -20,7 +20,7 @@ describe("the mailing module", () => {
 
   it("keeps its suppression list, campaigns, delivery ledger and one-to-one tables in the mailing schema and needs no other module", () => {
     expect(mailing.manifest.dbSchema).toBe("mailing");
-    expect(mailing.manifest.tables).toEqual(["suppressions", "campaigns", "deliveries", "outreach_messages", "outreach_replies"]);
+    expect(mailing.manifest.tables).toEqual(["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks", "outreach_messages", "outreach_replies"]);
     // jobs only for the optional `@softure-ai/mailing/jobs` entry.
     expect(mailing.manifest.dependsOn).toEqual({ jobs: "*?" });
   });

@@ -21,7 +21,7 @@ export const mailing = defineModule({
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "*?" },
     dbSchema: "mailing",
-    tables: ["suppressions", "campaigns", "deliveries", "outreach_messages", "outreach_replies"],
+    tables: ["suppressions", "campaigns", "deliveries", "dmarc_reports", "dmarc_records", "deliverability_events", "deliverability_checks", "outreach_messages", "outreach_replies"],
     env: [
       {
         name: "RESEND_API_KEY",

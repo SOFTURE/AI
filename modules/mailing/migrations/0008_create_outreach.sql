@@ -9,7 +9,7 @@
 --   DELETE FROM mailing.suppressions WHERE source IN ('reply', 'bounce');
 --   ALTER TABLE mailing.suppressions DROP CONSTRAINT suppressions_source_check;
 --   ALTER TABLE mailing.suppressions ADD CONSTRAINT suppressions_source_check CHECK (source IN ('one-click', 'page', 'operator')); then
---   DELETE FROM softure.migrations WHERE module = 'mailing' AND version = 7;
+--   DELETE FROM softure.migrations WHERE module = 'mailing' AND version = 8;
 
 CREATE TABLE outreach_messages (
   id uuid PRIMARY KEY,

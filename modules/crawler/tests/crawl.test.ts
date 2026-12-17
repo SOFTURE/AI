@@ -1,5 +1,5 @@
 import { err, ok } from "@softure-ai/core";
-import { defineCrawlSources, pageUnavailable, type CrawledPage, type CrawlSources } from "@softure-ai/crawler";
+import { crawlerJobQueues, defineCrawlSources, pageUnavailable, type CrawledPage, type CrawlSources } from "@softure-ai/crawler";
 import { enqueueCrawl, getCrawlerOverview, getCrawlTask, readSnapshot, reparseSource } from "@softure-ai/crawler/server";
 import { getQueuePause } from "@softure-ai/jobs/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -247,7 +247,7 @@ describe("robots.txt and the hourly cap", () => {
     expect(test.server.requests).toEqual(["/robots.txt"]);
   });
 
-  it("pauses a source at its hourly cap until the oldest fetch leaves the hour", async () => {
+  it("holds a source at its hourly cap until its oldest claim leaves the hour, without a pause", async () => {
     const test = await setUp(() =>
       defineCrawlSources({ maps: { fetcher: "browser", robots: false, pacing: { minGapMs: 1 }, maxPerHour: 1, parse: readTitle } }),
     );
@@ -261,10 +261,21 @@ describe("robots.txt and the hourly cap", () => {
     test.clock.advance(10 * SECOND_MS);
     await test.run();
 
-    const pause = await getQueuePause(test.ctx, "crawl.maps");
-    expect(pause).toEqual({ source: "handler", reason: "crawler.hourly_limit", until: new Date(NOW.getTime() + SECOND_MS + HOUR_MS) });
+    expect(await getQueuePause(test.ctx, "crawl.maps")).toBeNull();
     expect(await getTask(test, second)).toMatchObject({ status: "pending", fetchedAt: null });
     expect(test.browser.requests).toEqual(["https://maps.example/a"]);
+
+    test.clock.advance(HOUR_MS - 10 * SECOND_MS);
+    await test.run();
+    expect(await getTask(test, second)).toMatchObject({ status: "done" });
+    expect(test.browser.requests).toEqual(["https://maps.example/a", "https://maps.example/b"]);
+  });
+
+  it("hands the pacing and the hourly cap to the source's jobs queue", () => {
+    const sources = defineCrawlSources({ maps: { pacing: { minGapMs: 20_000, jitterMs: 5000 }, maxPerHour: 120, parse: readTitle } });
+    expect(crawlerJobQueues(sources)["crawl.maps"]?.rateLimit).toEqual({ minGapMs: 20_000, jitterMs: 5000, max: 120, perSeconds: 3600 });
+    const uncapped = defineCrawlSources({ maps: { pacing: { minGapMs: 20_000 }, parse: readTitle } });
+    expect(crawlerJobQueues(uncapped)["crawl.maps"]?.rateLimit).toEqual({ minGapMs: 20_000, jitterMs: 0 });
   });
 });
 

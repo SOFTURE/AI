@@ -190,20 +190,30 @@ const ERROR_CODE = /^[^\s.]\S{0,98}\.\S{1,100}$/;
 /** The longest pause the breaker grows to by default: 16 times its first pause, at most a week. */
 const DEFAULT_MAX_PAUSE_FACTOR = 16;
 
-const rateLimitSchema = z.union([
-  z.strictObject({
-    /** The shortest gap between two claims of the queue, across every worker. */
-    minGapMs: z.number().int().min(1).max(DAY_SECONDS * 1000),
-    /** Up to this much is added to each gap at random, so the calls do not tick like a clock. */
+const rateLimitSchema = z
+  .strictObject({
+    /** The shortest gap between two claims, across every worker. */
+    minGapMs: z.number().int().min(1).max(DAY_SECONDS * 1000).optional(),
+    /** Up to this much is added to each gap at random, so the calls do not tick like a clock. Only with `minGapMs`. */
     jitterMs: z.number().int().min(0).max(60 * MINUTE_MS).default(0),
-  }),
-  z.strictObject({
-    /** At most this many claims of the queue per window, across every worker. */
-    max: z.number().int().min(1).max(100_000),
-    /** The window's length; a window starts with its first claim. */
-    perSeconds: z.number().int().min(1).max(DAY_SECONDS),
-  }),
-]);
+    /** At most this many claims in any `perSeconds` (a rolling window), across every worker. */
+    max: z.number().int().min(1).max(100_000).optional(),
+    /** The rolling window of `max`. */
+    perSeconds: z.number().int().min(1).max(DAY_SECONDS).optional(),
+    /** Every rate key (`enqueueJob({ rateKey })`) gets its own gap and cap; jobs without a key share one. Default false. */
+    perKey: z.boolean().default(false),
+  })
+  .superRefine((limit, context) => {
+    if (limit.minGapMs === undefined && limit.max === undefined) {
+      context.addIssue({ code: "custom", message: "needs minGapMs, max with perSeconds, or both" });
+    }
+    if ((limit.max === undefined) !== (limit.perSeconds === undefined)) {
+      context.addIssue({ code: "custom", path: [limit.max === undefined ? "max" : "perSeconds"], message: "max and perSeconds go together" });
+    }
+    if (limit.jitterMs > 0 && limit.minGapMs === undefined) {
+      context.addIssue({ code: "custom", path: ["jitterMs"], message: "jitterMs needs minGapMs" });
+    }
+  });
 
 const breakerSchema = z
   .strictObject({
@@ -246,8 +256,9 @@ const queueSchema = z
   /** Jobs of this queue one worker process runs at the same time. */
   concurrency: z.number().int().min(1).max(100).default(1),
   /**
-   * Pacing shared by every worker, enforced when jobs are claimed: `{ minGapMs, jitterMs? }` keeps a gap between two
-   * claims, `{ max, perSeconds }` allows at most `max` claims per window. A job held back keeps its attempts.
+   * Pacing shared by every worker, enforced when jobs are claimed: `minGapMs` (with `jitterMs`) keeps a gap between two
+   * claims, `max` with `perSeconds` allows at most `max` claims in any `perSeconds`; either or both. With `perKey`
+   * every rate key is paced on its own. A job held back keeps its attempts.
    */
   rateLimit: rateLimitSchema.optional(),
   /**

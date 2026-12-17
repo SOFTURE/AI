@@ -31,6 +31,8 @@ export type BrowserResourceType = (typeof BROWSER_RESOURCE_TYPES)[number];
 
 export type CrawlParser<TResult = unknown> = (page: CrawledPage, task: CrawlTask) => ParseResult<TResult> | Promise<ParseResult<TResult>>;
 
+const HOUR_SECONDS = 60 * 60;
+
 const markerList = z.array(z.string().trim().min(1).max(200)).max(100);
 const statusList = z.array(z.number().int().min(100).max(599)).max(50);
 
@@ -44,7 +46,7 @@ const sourceSchema = z.strictObject({
       jitterMs: z.number().int().min(0).max(60 * 60 * 1000).default(0),
     })
     .default({ minGapMs: 10_000, jitterMs: 5000 }),
-  /** The most fetches of the source in any hour; null: only the pacing limits it. */
+  /** The most runs (claims of the source's jobs queue) in any hour; null: only the pacing limits it. */
   maxPerHour: z.number().int().min(1).max(100_000).nullable().default(null),
   /** Fetches of the source one worker runs at once. */
   concurrency: z.number().int().min(1).max(32).default(1),
@@ -147,7 +149,7 @@ type JobQueuesInput = NonNullable<JobsOptionsInput["queues"]>;
 
 /**
  * The jobs queues of the sources, to spread into `jobs({ queues: { ...crawlerJobQueues(sources) } })`: one queue per
- * source (`crawl.<source>`) with its pacing and concurrency. The job's attempts cover the task's own failures and its
+ * source (`crawl.<source>`) with its pacing, hourly cap (`maxPerHour`, a rolling hour) and concurrency. The job's attempts cover the task's own failures and its
  * transient retries; the crawler fails the job when the task's own limits are used. The lease covers one fetch.
  */
 export function crawlerJobQueues(sources: CrawlSources): JobQueuesInput {
@@ -158,7 +160,11 @@ export function crawlerJobQueues(sources: CrawlSources): JobQueuesInput {
       maxAttempts: source.maxAttempts + source.transientRetries + 1,
       backoff: { baseSeconds: 30, maxSeconds: 3600 },
       leaseSeconds: Math.max(60, Math.ceil(source.timeoutMs / 1000) * 2),
-      rateLimit: { minGapMs: source.pacing.minGapMs, jitterMs: source.pacing.jitterMs },
+      rateLimit: {
+        minGapMs: source.pacing.minGapMs,
+        jitterMs: source.pacing.jitterMs,
+        ...(source.maxPerHour === null ? {} : { max: source.maxPerHour, perSeconds: HOUR_SECONDS }),
+      },
       shutdown: "release",
     };
   }

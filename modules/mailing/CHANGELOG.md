@@ -6,7 +6,7 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
-- One-to-one mail from a mailbox (issue #1795), migration `0007_create_outreach.sql`. `mailing({ mailboxes })` names
+- One-to-one mail from a mailbox (issue #1795), migration `0008_create_outreach.sql`. `mailing({ mailboxes })` names
   sending accounts `{ from, provider, reader?, pacing? }`; `sendMail({ mailbox })` sends through one, `threadId` into
   its conversation (`SentMail.threadId`, `SentMail.messageId`). `MailProvider.findSent` lets `deliverOnce` find a send
   a crash left unrecorded before it retakes the claim; `gmail({ readSent: true })` implements it and reads back the
@@ -16,9 +16,28 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   through the delivery ledger. Replies: `MailboxReader`, `gmailReader()`, `fakeMailboxReader()` (`/testing`),
   `classifyReply`, `stripQuotedText`, `htmlToText`, and `syncOutreachReplies`, `defineOutreachDispatchHandler`,
   `defineOutreachSyncHandler` in `/jobs` (cursor in `@softure-ai/jobs` sync state, peer `^0.1.7`); an opt-out or a
-  bounce suppresses the recipient (new suppression sources `reply`, `bounce`), `outreach.classifyReply` and
+  bounce suppresses the recipient (new suppression sources `reply`, `bounce`; `recordBounce` now suppresses a hard
+  bounce as `bounce`, not `operator`), `outreach.classifyReply` and
   `outreach.onReply` hook in. `exportOutreachRecipient` / `eraseOutreachRecipient` answer a person's request by
   address. New error codes `mailing.recently_contacted`, `mailing.duplicate`, `mailing.thread_replied`.
+- `@softure-ai/mailing/deliverability` (new entry, Node only, issue #1797): DMARC aggregate reports
+  (`parseDmarcReport`, `ingestDmarcReport`, `storeDmarcReport`, `getDmarcSummary`; XML, gzip and ZIP, no DOCTYPE, a
+  10 MB unpacked cap), DNS blocklists with a test-entry guard (`checkBlocklists`, `DEFAULT_BLOCKLISTS`,
+  `createBlocklistCache`, `getQueryName`), address verification with an optional SMTP probe and catch-all detection
+  (`verifyAddress`, `probeMailbox`, `DEFAULT_DISPOSABLE_DOMAINS`), bounce / reply / complaint events (`recordBounce`,
+  `recordReply`, `recordComplaint`; a hard bounce and a complaint suppress), daily counts and rates per provider
+  group (`getDeliverabilityCounts`, `getRates`, `sumCounts`), grades (`DEFAULT_DELIVERABILITY_THRESHOLDS`,
+  `gradeCeiling`, `gradeFloor`) and `refreshDeliverability` with `onDeliverabilityAlert` and stored checks
+  (`listDeliverabilityChecks`).
+- `mailing({ recipientGroups })` and `DEFAULT_RECIPIENT_GROUPS` / `getRecipientGroup`: the ledger stores the
+  recipient's provider group with every claim (`deliveries.recipient_group`).
+- `@softure-ai/mailing/jobs`: `deliverabilityJobSchedules` (`mailing.deliverability`, every 6 hours),
+  `defineDeliverabilityJobHandler(options)`, `DELIVERABILITY_QUEUE`.
+- `@softure-ai/mailing/next`: the admin section `DeliverabilityHealth` with `getDeliverabilityHealth` and
+  `toDeliverabilityHealthRow`; copy under `messages.deliverability`.
+- Migration `0007_create_deliverability.sql`: `dmarc_reports`, `dmarc_records`, `deliverability_events`,
+  `deliverability_checks`, `deliveries.recipient_group`. The health check reads the new tables.
+
 - `gmail({ getAccessToken, replaceRejectedToken?, userId?, endpoint?, fetch? })` (issue #1796): sends through the Gmail
   API (`users.messages.send`, the whole message uploaded as `message/rfc822`) with an OAuth token of the sending
   account, shaped for a `@softure-ai/connections` connection. A 401 gets one refresh and one retry;

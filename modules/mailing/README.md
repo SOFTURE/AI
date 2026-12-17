@@ -554,6 +554,68 @@ error. It reports each check as `pass`, `warn` or `fail`, exiting 1 on any `fail
 It cannot see whether the provider signs with the published key. The function takes `resolveTxt`, `resolveMx` and
 `resolveCname` for tests; by default it asks the system resolver.
 
+### Deliverability: `@softure-ai/mailing/deliverability`
+
+Node only (the SMTP probe opens sockets). What happens after a send, for an app that cold-mails from its own domain:
+
+```ts
+import {
+  ingestDmarcReport,
+  verifyAddress,
+  recordBounce,
+  recordReply,
+  recordComplaint,
+  refreshDeliverability,
+} from "@softure-ai/mailing/deliverability";
+
+await ingestDmarcReport(ctx, attachmentBytes); // XML, .gz or .zip; { status: "stored" | "duplicate" } or an error code
+await verifyAddress("office@example.org", { smtpProbe: { clientName: "mail.example.com", mailFrom: "probe@mail.example.com" } });
+await recordBounce(ctx, { to, scope, type: "hard" }); // a hard bounce and a complaint also suppress the recipient
+await recordReply(ctx, { to, scope });
+await refreshDeliverability(ctx, { dns: GOOGLE_WORKSPACE_DNS, onDeliverabilityAlert });
+```
+
+- **DMARC aggregate reports** (`rua=`): `parseDmarcReport(bytes)` reads plain XML, gzip and ZIP (the first `.xml`
+  entry, stored or deflated) into the reporter, report id, period, published policy and one record per source (IP,
+  count, disposition, the evaluated DKIM and SPF results, header from, the raw auth results). It reads no DOCTYPE
+  (no entity can expand) and caps the unpacked size (10 MB, `maxBytes`); errors are `mailing.report_unreadable`,
+  `mailing.report_invalid` and `mailing.report_too_large`. `ingestDmarcReport` stores a report and its rows once per
+  reporter and report id. The app feeds the attachment from wherever it gets it (a mailbox sync, an inbound
+  webhook, a file). `getDmarcSummary(ctx, { from, to, domain? })` answers per UTC day the messages, the passed ones,
+  the pass rate and the failing sources, most messages first.
+- **Blocklists**: `checkBlocklists({ ips, domains, blocklists?, cache? })` asks Spamhaus ZEN (IPs), Spamhaus DBL and
+  SURBL (domains) by default (`DEFAULT_BLOCKLISTS`; pass your own list, a Spamhaus DQS zone for example). Each list's
+  test entry is asked first through the same resolver: a list that answers it with a refusal
+  (`127.255.255.x`, SURBL's `127.0.0.1`, an answer outside `127.0.0.0/8`) or not at all makes every target `unknown`,
+  never `clean`. Spamhaus refuses public resolvers (8.8.8.8, 1.1.1.1): run it where the system resolver is your own.
+  `createBlocklistCache({ ttlMs })` keeps trusted answers; an `unknown` one is never kept.
+- **Address verification**: `verifyAddress(address, options)` answers `deliverable`, `undeliverable`, `risky` or
+  `unknown` with a finding: `syntax`, `null-mx`, `no-mail-server` (no MX and no A or AAAA), `disposable`
+  (`DEFAULT_DISPOSABLE_DOMAINS` or `disposableDomains`), `dns-error`, `mail-server` (MX found, not probed), and with
+  `smtpProbe` `mailbox-accepted`, `mailbox-rejected`, `catch-all` (a random address was accepted too), `temporary`
+  (4xx, greylisting) or `probe-failed`. A DNS or SMTP hiccup is `unknown`, never `undeliverable`. The probe says
+  EHLO, MAIL FROM and RCPT TO, never DATA; many hosts block port 25, so it is off unless `smtpProbe` is passed.
+- **Rates**: the ledger stores each delivery's recipient provider group (`gmail`, `outlook`, `icloud`, `yahoo`,
+  `free-mail`, `own` for the app's sender domains, `other`; `mailing({ recipientGroups })` replaces the map, spread
+  `DEFAULT_RECIPIENT_GROUPS` to extend it). The app reports `recordBounce` (`hard` / `soft`), `recordReply` and
+  `recordComplaint` with the delivery's scope; each counts once per kind, scope and recipient. A hard bounce and a
+  complaint also suppress the recipient (`suppress: false` to skip). `getDeliverabilityCounts(ctx, { from, to })`
+  answers sends, bounces, replies and complaints per local day and group; `getRates` divides them by the sends.
+- **Grades**: `DEFAULT_DELIVERABILITY_THRESHOLDS`: bounces warn at 2% and are bad at 5%, complaints warn at 0.1% and
+  are bad at 0.3% (Google's limits), replies warn under 1% (never bad), the DMARC pass rate warns under 98% and is bad
+  under 90%; below `minSample` (50 sends or messages) a grade is `n/a`.
+- **Refresh**: `refreshDeliverability(ctx, options)` checks every sender domain's DNS (`checkSenderDns` with
+  `options.dns`), the blocklists (a `listed` or `clean` answer is reused for `blocklistTtlMs`, 6 hours), the rates of
+  the last `windowDays` (7) per group and in total, and the DMARC pass rate per domain, and stores each as a check
+  (`ok`, `warn`, `bad`, `n/a`, `unknown`; `listDeliverabilityChecks`). A check that turns `bad` calls
+  `onDeliverabilityAlert(alert, ctx)` once, before anything is stored, so a failing hook fails the run and the next
+  run alerts again. Checks of a domain no longer sent from are dropped.
+- **Schedule**: `jobs({ schedules: { ...deliverabilityJobSchedules } })` (every 6 hours) with
+  `handlers: { [DELIVERABILITY_QUEUE]: defineDeliverabilityJobHandler(options) }` from `@softure-ai/mailing/jobs`.
+- **Admin section**: `getDeliverabilityHealth(ctx, messages)` and `<DeliverabilityHealth rows messages />` from
+  `@softure-ai/mailing/next` render the stored checks, the worst first, in the module's copy
+  (`messages.deliverability`).
+
 ### One-to-one mail from a mailbox: `queueOutreach`
 
 Mail one person at a time from a real account (a salesperson's Google Workspace mailbox), as a person would: a few
@@ -685,6 +747,7 @@ mailing({
 | `attachments` | `{ maxCount?, maxTotalBytes?, contentTypes? }` | `10`, `28000000`, `DEFAULT_ATTACHMENT_CONTENT_TYPES` | Limits on a mail's attachments: files 1 to 100; raw bytes in all, at most 28,000,000 (about 37.3 MB base64); the allowed content types, replacing the default list (section 1, Attachments). |
 | `mailboxes` | `Record<string, { from, provider, reader?, pacing? }>` | none | Named sending accounts with their own provider, for `sendMail({ mailbox })` and one-to-one mail (section 1, One-to-one mail). |
 | `outreach` | `{ cooldownDays?, quoteMarkers?, optOutPatterns?, classifyReply?, onReply? }` | `90`, `[]`, `[]` | One-to-one mail: days before a recipient may get another first mail (0 to 3650), extra quote markers and opt-out patterns, the app's reply classifier and its hook (section 1, One-to-one mail). |
+| `recipientGroups` | `Record<string, string[]>` | `DEFAULT_RECIPIENT_GROUPS` | The recipient's provider groups by domain, stored with every delivery for the deliverability rates; replaces the defaults (spread them to extend). `own` (the sender domains) and `other` are the module's; a group name is kebab-case, at most 32 characters. |
 | `routes` | `{ unsubscribe?, oneClick? }` | `/unsubscribe`, `/api/mailing/unsubscribe` | Where you mount the page and the route; links are built on `appOrigin` plus these paths. |
 
 **Providers:**
@@ -868,7 +931,12 @@ Schema `mailing`, applied by `softure migrate`:
 | `0004_allow_imported_deliveries.sql` | `mailing.deliveries` | `imported_at` (set by `importDeliveries`, only on `sent`/`rejected` rows); `provider_message_id` only on `sent` rows, and required there unless the row was imported. |
 | `0005_add_sql_surface.sql` | functions and views | the SQL surface below. |
 | `0006_drop_address_key_functions.sql` | functions | drops `mailing.recipient_key`, `mailing.is_suppressed` and `mailing.was_delivered`: the recipient key needs `SOFTURE_EMAIL_KEY_SECRET`, which SQL does not have. Rows written before keep their old keys and match no address. |
-| `0007_create_outreach.sql` | `mailing.outreach_messages` | the one-to-one queue: `id`, `mailbox`, `scope` (unique with `recipient_key`), `recipient_key`, `to_address`, `owner_id`, `subject`, `text_body`, `html_body`, `follows_id` (the message it follows up, cascading), `skip_if_replied`, `status` (`queued`, `claimed`, `sent`, `rejected`, `skipped`, `cancelled`), `attempts`, `not_before`, `claimed_at`, `sent_at`, `sent_on` (the mailbox's local date), `provider_message_id`, `provider_thread_id`, `rfc_message_id`, `reason`, `created_at`. |
+| `0007_create_deliverability.sql` | `mailing.deliveries` | `recipient_group` (the recipient's provider group at the claim; null for older and imported rows). |
+| | `mailing.dmarc_reports` | primary key (`org_name`, `report_id`), `domain`, `begin_at`, `end_at`, `policy`, `received_at`. |
+| | `mailing.dmarc_records` | primary key (`org_name`, `report_id`, `row_index`), `source_ip`, `message_count`, `disposition`, `dkim`, `spf`, `passed`, `header_from`. |
+| | `mailing.deliverability_events` | primary key (`kind`, `scope`, `recipient_key`), `kind` (`bounce`, `reply`, `complaint`), `recipient_group`, `bounce_type` (`hard`, `soft`, only for a bounce), `occurred_at`, `created_at`. |
+| | `mailing.deliverability_checks` | `check_id` (primary key: `dns:<domain>:<record>`, `blocklist:<list>:<target>`, `rate:<group>:<rate>`, `dmarc:<domain>:pass-rate`), `status`, `finding`, `value`, `sample`, `checked_at`, `changed_at`. |
+| `0008_create_outreach.sql` | `mailing.outreach_messages` | the one-to-one queue: `id`, `mailbox`, `scope` (unique with `recipient_key`), `recipient_key`, `to_address`, `owner_id`, `subject`, `text_body`, `html_body`, `follows_id` (the message it follows up, cascading), `skip_if_replied`, `status` (`queued`, `claimed`, `sent`, `rejected`, `skipped`, `cancelled`), `attempts`, `not_before`, `claimed_at`, `sent_at`, `sent_on` (the mailbox's local date), `provider_message_id`, `provider_thread_id`, `rfc_message_id`, `reason`, `created_at`. |
 | | `mailing.outreach_replies` | `id`, `mailbox`, `provider_message_id` (unique per mailbox), `message_id` (the one-to-one message, cascading), `kind` (`reply`, `auto-reply`, `bounce`, `opt-out`), `received_at`, `text_body` (without the quoted part), `created_at`. |
 | | `mailing.suppressions` | `source` also takes `reply` (an opt-out in a reply) and `bounce`. |
 
@@ -896,8 +964,8 @@ const { rows } = await db.query(
 For a suppression check alone, `findSuppressedAddresses(ctx, addresses)` does this in one call.
 The views are granted like the tables (the app role reads them).
 
-The health check (`checkMailingTables`) runs `select 1 from mailing.<table> limit 0` for the three
-tables, and for `mailing.outreach_messages` and `mailing.outreach_replies`.
+The health check (`checkMailingTables`) runs `select 1 from mailing.<table> limit 0` for the suppressions, the
+campaigns, the deliveries, the deliverability tables and the one-to-one tables.
 
 ## 6. Environment variables
 
@@ -1041,7 +1109,9 @@ usual for business contacts); the module does not decide it.
 - Exactly-once ends where the provider's idempotency window ends: a sender that dies after the
   provider accepted a mail and before the outcome was written leaves an `uncertain` claim once
   `uncertainClaimMs` passes; retaking it (`retakeUncertain`) may send that mail twice. No delivery,
-  bounce or complaint webhooks yet.
+  bounce or complaint webhooks yet: the app reports bounces, replies and complaints (`recordBounce`, ...).
+- Deliverability rates count events on the day they happened and sends on the day they went out; a bounce of
+  yesterday's mail counts today. The default free-mail and disposable lists are short; pass maintained ones.
 - Campaigns have no personalisation, scheduling or markdown: the body is sent as written.
 - Suppression is global per address: no per-list preferences. A person comes back in through a
   module's explicit consent (`liftSuppression`, e.g. a confirmed waitlist sign-up); an operator row is

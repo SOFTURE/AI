@@ -42,7 +42,7 @@ All phases ticked with evidence; gates green; PR with `Closes #1795`.
   `gmailReader()` (history of a label, page limit resumes from the last record, charset decoding, 404 as expired point
   or gone), `classifyReply` / `stripQuotedText` / `htmlToText` (linear), `mailboxes.<id>.reader`, `fakeMailboxReader`.
   Evidence: replies, gmail-reader and fake-reader suites 30/30; full mailing suite green; tsc and ESLint clean.
-- [x] 4 Outreach queue and dispatch: migration `0007_create_outreach.sql` (`outreach_messages`, `outreach_replies`),
+- [x] 4 Outreach queue and dispatch: migration `0008_create_outreach.sql` (`outreach_messages`, `outreach_replies`),
   `mailboxes.<id>.pacing` (time zone, window, warm-up, daily cap, gap) and `outreach.cooldownDays`, pure pacing,
   `queueOutreach` / `cancelOutreach`, `dispatchOutreach` (advisory lock per mailbox, one send per run, follow-ups in
   the conversation with In-Reply-To/References on the stored Message-ID, suppression check, sends through `deliverOnce`
