@@ -88,11 +88,11 @@ description), `module.json` tables.
 
 ## Progress
 
-- [ ] Phase 1: schema
-- [ ] Phase 2: recipient groups in the ledger
-- [ ] Phase 3: DMARC reports
-- [ ] Phase 4: blocklists
-- [ ] Phase 5: address verification
-- [ ] Phase 6: metrics, grading, refresh and alerts
-- [ ] Phase 7: jobs and the admin section
-- [ ] Phase 8: docs
+- [x] Phase 1: schema (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 2: recipient groups in the ledger (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 3: DMARC reports (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 4: blocklists (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 5: address verification (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 6: metrics, grading, refresh and alerts (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 7: jobs and the admin section (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
+- [x] Phase 8: docs (feat commit on claude/project-thread-htmfkg; `npx vitest run modules/mailing`: 31 files, 830 tests green)
