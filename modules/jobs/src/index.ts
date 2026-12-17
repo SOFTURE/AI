@@ -15,11 +15,11 @@ export const MODULE_ID = "jobs";
 export const jobs = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.21",
+    version: "0.1.22",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: "jobs",
-    tables: ["jobs", "queue_state", "runs", "schedules", "sync_cursors", "sync_items", "worker_heartbeats"],
+    tables: ["jobs", "queue_state", "rate_claims", "rate_gates", "runs", "schedules", "sync_cursors", "sync_items", "worker_heartbeats"],
     env: [],
     switches: [],
     routes: { panel: "/admin/jobs" },

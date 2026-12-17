@@ -16,7 +16,6 @@ export type CrawlerErrorCode =
   | "crawler.invalid_meta"
   | "crawler.task_not_found"
   | "crawler.blocked"
-  | "crawler.hourly_limit"
   | "crawler.unavailable"
   | "crawler.robots_disallowed"
   | "crawler.http_error"

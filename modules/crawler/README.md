@@ -105,7 +105,7 @@ A source (`defineCrawlSources`; names are lowercase letters, digits, `_` and `-`
 | --- | --- | --- |
 | `fetcher` | `http` | `http` or `browser` (needs `fetchers.browser` in the worker) |
 | `pacing` | `{ minGapMs: 10000, jitterMs: 5000 }` | jobs `rateLimit`: after a fetch, none until `minGapMs` plus up to `jitterMs` |
-| `maxPerHour` | none | fetches that gave a page in any hour; at the cap the queue pauses (`crawler.hourly_limit`) until the oldest leaves the hour |
+| `maxPerHour` | none | runs of the source in any hour, the cap of its jobs queue's `rateLimit` (a rolling hour, beside the pacing); at the cap the tasks wait pending until the oldest run leaves the hour |
 | `concurrency` | `1` | fetches of the source one worker runs at once |
 | `maxAttempts` | `3` | counted failures before the task is `failed` |
 | `transientRetries` | `5` | transient failures retried without counting |
@@ -214,8 +214,8 @@ they are.
 
 ## 10. Hooks
 
-None of its own. `jobs({ onQueuePaused })` sees every block (`crawl.<source>`, code `crawler.blocked`) and hourly
-cap (`crawler.hourly_limit`): send an operator alert from there.
+None of its own. `jobs({ onQueuePaused })` sees every block (`crawl.<source>`, code `crawler.blocked`): send an
+operator alert from there. The hourly cap pauses nothing; it holds the tasks back at the claim.
 
 ## 11. GDPR
 
@@ -228,7 +228,8 @@ privacy contributor decides what of its results to export or delete; snapshots e
 - Parsers of specific sites and matching the results to companies are the app's (or another package's) job.
 - The Playwright fetcher opens any URL the browser reaches; the SSRF guard covers the HTTP fetcher only. Give the
   browser only URLs of the source's own site.
-- The hourly cap counts fetches that gave a page (the task's `fetchedAt`); a refreshed task counts once.
+- The hourly cap counts runs (claims of the source's queue), so a robots.txt refusal or a transient failure spends its
+  share too.
 - A robots.txt that answers 5xx or cannot be read allows everything (RFC 9309 reads 5xx as "disallow all").
 - Node only (Playwright, `node:zlib`).
 

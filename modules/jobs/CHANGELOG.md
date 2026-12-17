@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.22
+
+- **A gap and a cap together, per rate key (#1814):** a queue's `rateLimit` takes `minGapMs` (with `jitterMs`),
+  `max` with `perSeconds`, or both in one object; `perKey: true` gives every rate key its own budget, and
+  `enqueueJob({ rateKey })` (1 to 200 characters) sets a job's key. Jobs without a key share one budget; a busy or spent
+  key never holds the others back. `Job.rateKey` carries it (null without one).
+- **The cap is a rolling window:** at most `max` claims in any `perSeconds`, from a claim log (`jobs.rate_claims`),
+  where it used to be a window that started with its first claim (up to `2 × max` across its edge).
+- Migration 0012: `jobs.rate_key`, the tables `rate_gates` and `rate_claims`; the pacing columns of `queue_state`
+  (`next_allowed_at`, `window_started_at`, `window_count`) are dropped.
+  - Migrate: run the migration. The pacing state is not carried over, so right after it a paced queue may claim once
+    more than its gap or cap would have allowed. Code that read `rateLimit` from `getJobsOptions` sees one object with
+    optional `minGapMs`, `max`, `perSeconds` and `jitterMs` (default 0) and `perKey`, instead of one of two shapes.
+
 ## 0.1.21
 
 - **The browser hooks carry no full zod:** `useJobStatus` and `useJobsChange` (`/react`) check their answers with
