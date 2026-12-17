@@ -78,3 +78,35 @@ describe("mailboxes", () => {
     }
   });
 });
+
+describe("mailbox pacing", () => {
+  const provider = fakeMailProvider();
+  const create = (pacing: Record<string, unknown>) => () => mailing({ from: FROM, provider, mailboxes: { sales: { from: ANN, provider, pacing: pacing as never } } });
+
+  it("fills the window, the warm-up and the gap with their defaults", () => {
+    const options = mailing({ from: FROM, provider, mailboxes: { sales: { from: ANN, provider, pacing: { timeZone: "Europe/Warsaw", dailyCap: 30 } } } }).options as {
+      mailboxes: Record<string, { pacing: unknown }>;
+      outreach: unknown;
+    };
+    expect(options.mailboxes.sales?.pacing).toEqual({
+      timeZone: "Europe/Warsaw",
+      window: { start: "09:00", end: "16:00", days: [1, 2, 3, 4, 5] },
+      dailyCap: 30,
+      warmup: [
+        { untilDay: 3, cap: 5 },
+        { untilDay: 7, cap: 10 },
+        { untilDay: 14, cap: 20 },
+      ],
+      minGapMinutes: 3,
+    });
+    expect(options.outreach).toEqual({ cooldownDays: 90 });
+  });
+
+  it("refuses an unknown time zone, a window that ends before it starts, a repeated weekday and a shrinking warm-up", () => {
+    expect(create({ timeZone: "Mars/Olympus", dailyCap: 5 })).toThrow(/IANA time zone/);
+    expect(create({ timeZone: "UTC", dailyCap: 5, window: { start: "16:00", end: "09:00" } })).toThrow(/must be after start/);
+    expect(create({ timeZone: "UTC", dailyCap: 5, window: { start: "09:00", end: "16:00", days: [1, 1] } })).toThrow(/each weekday once/);
+    expect(create({ timeZone: "UTC", dailyCap: 5, warmup: [{ untilDay: 7, cap: 5 }, { untilDay: 3, cap: 9 }] })).toThrow(/untilDay must grow/);
+    expect(create({ timeZone: "UTC", dailyCap: 0 })).toThrow(/dailyCap/);
+  });
+});

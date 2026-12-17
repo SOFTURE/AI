@@ -33,6 +33,69 @@ const sendersSchema = z
 /** A name of `mailing({ mailboxes })`, the value of `OutgoingMail.mailbox`: the same shape as a sender name. */
 export const MAILBOX_ID = SENDER_NAME;
 
+/** Days a recipient is left alone after a first one-to-one mail before another first mail may be queued. */
+export const DEFAULT_OUTREACH_COOLDOWN_DAYS = 90;
+
+/** One step of a warm-up: before day `untilDay` (days since the mailbox's first one-to-one send) the cap is `cap`. */
+export interface WarmupStep {
+  readonly untilDay: number;
+  readonly cap: number;
+}
+
+/** The warm-up of a new mailbox: caps by days since its first one-to-one send (day 0 is that day). */
+export const DEFAULT_WARMUP: readonly WarmupStep[] = [
+  { untilDay: 3, cap: 5 },
+  { untilDay: 7, cap: 10 },
+  { untilDay: 14, cap: 20 },
+];
+
+const CLOCK_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    // Intl throws a RangeError for a name it does not know: the option is refused.
+    return false;
+  }
+}
+
+const sendWindowSchema = z
+  .strictObject({
+    /** `HH:MM`, local. */
+    start: z.string().regex(CLOCK_TIME, "must be HH:MM"),
+    /** `HH:MM`, local, after `start`. */
+    end: z.string().regex(CLOCK_TIME, "must be HH:MM"),
+    /** ISO weekdays, 1 (Monday) to 7 (Sunday). Default Monday to Friday. */
+    days: z
+      .array(z.number().int().min(1).max(7))
+      .min(1)
+      .refine((days) => new Set(days).size === days.length, "must name each weekday once")
+      .default([1, 2, 3, 4, 5]),
+  })
+  .refine((window) => window.end > window.start, { message: "must be after start", path: ["end"] });
+
+/** The local hours and weekdays a mailbox sends one-to-one mail in. */
+export type SendWindow = z.output<typeof sendWindowSchema>;
+
+const warmupSchema = z
+  .array(z.strictObject({ untilDay: z.number().int().min(1).max(365), cap: z.number().int().min(1).max(2_000) }))
+  .refine((steps) => steps.every((step, index) => index === 0 || step.untilDay > (steps[index - 1]?.untilDay ?? 0)), "untilDay must grow step by step");
+
+const mailboxPacingSchema = z.strictObject({
+  /** The IANA time zone of the send window and of the day the cap counts, e.g. `Europe/Warsaw`. */
+  timeZone: z.string().refine(isTimeZone, "must be an IANA time zone such as Europe/Warsaw"),
+  /** When one-to-one mail goes out. Default 09:00 to 16:00, Monday to Friday. */
+  window: sendWindowSchema.prefault({ start: "09:00", end: "16:00" }),
+  /** One-to-one mails a day once the mailbox is warm, first mails and follow-ups together. */
+  dailyCap: z.number().int().min(1).max(2_000),
+  /** The warm-up steps; `[]` for a mailbox that is already warm. Default `DEFAULT_WARMUP`. */
+  warmup: warmupSchema.default([...DEFAULT_WARMUP]),
+  /** At least this many minutes between two sends. Default 3. */
+  minGapMinutes: z.number().int().min(0).max(240).default(3),
+});
+
 const mailboxSchema = z.strictObject({
   /** The sending account's address: `ann@example.com` or `Ann Smith <ann@example.com>`. */
   from: z.string().trim().refine(isMailbox, "must be an address or Name <address>, e.g. Ann <ann@example.com>"),
@@ -40,6 +103,18 @@ const mailboxSchema = z.strictObject({
   provider: z.custom<MailProvider>((value) => isMailProvider(value), "must be a mail provider such as gmail()"),
   /** Reads the account's replies, e.g. `gmailReader({ getAccessToken })`. Without it, replies are not read. */
   reader: z.custom<MailboxReader>((value) => isMailboxReader(value), "must be a mailbox reader such as gmailReader()").optional(),
+  /** Paces one-to-one mail (`queueOutreach`) from this account. Without it the mailbox takes no one-to-one mail. */
+  pacing: mailboxPacingSchema.optional(),
+});
+
+/** A mailbox of `mailing({ mailboxes })`, parsed. */
+export type MailboxOptions = z.output<typeof mailboxSchema>;
+/** The pacing of a mailbox, parsed. */
+export type MailboxPacing = z.output<typeof mailboxPacingSchema>;
+
+const outreachOptionsSchema = z.strictObject({
+  /** Days after a first one-to-one mail before the same recipient may get another first mail; 0 turns it off. */
+  cooldownDays: z.number().int().min(0).max(3_650).default(DEFAULT_OUTREACH_COOLDOWN_DAYS),
 });
 
 const mailboxesSchema = z
@@ -124,6 +199,8 @@ export const mailingOptionsSchema = z.strictObject({
    * `OutgoingMail.mailbox`; without it a mail goes through `provider` from `from` or a sender.
    */
   mailboxes: mailboxesSchema.optional(),
+  /** One-to-one mail from the mailboxes (`queueOutreach`): the cooldown between first mails to one recipient. */
+  outreach: outreachOptionsSchema.prefault({}),
   /** Where replies go; may sit on another domain than `from` (DMARC does not check it). */
   replyTo: z.string().trim().refine(isSingleAddress, "must be one address, e.g. support@example.com").optional(),
   /**

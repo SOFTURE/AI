@@ -20,6 +20,15 @@ export type MailingErrorCode =
   /** The account's sending quota is spent (HTTP 429 that is not a rate limit). Stop sending; retry when it renews. */
   | "mailing.quota_exceeded";
 
+/** Why `queueOutreach` refused a one-to-one message, beyond `mailing.invalid_input` and `mailing.suppressed`. */
+export type OutreachErrorCode =
+  /** The recipient got a first one-to-one mail within `outreach.cooldownDays` under another scope. Nothing is queued. */
+  | "mailing.recently_contacted"
+  /** A one-to-one message with this scope already exists for the recipient. */
+  | "mailing.duplicate"
+  /** The follow-up's conversation got a reply, an opt-out or a bounce, so it was skipped. */
+  | "mailing.thread_replied";
+
 /** The codes a delivery job fails or retries with that are not a provider's answer (`@softure-ai/mailing/jobs`). */
 export type DeliveryJobErrorCode =
   /** Another sender holds a fresh claim on the delivery; the job looks again once that claim could be stale. */

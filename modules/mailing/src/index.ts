@@ -21,7 +21,7 @@ export const mailing = defineModule({
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "*?" },
     dbSchema: "mailing",
-    tables: ["suppressions", "campaigns", "deliveries"],
+    tables: ["suppressions", "campaigns", "deliveries", "outreach_messages", "outreach_replies"],
     env: [
       {
         name: "RESEND_API_KEY",
@@ -111,6 +111,7 @@ export type {
   MailProvider,
   OnUnsubscribedHook,
   OutgoingMail,
+  OutreachErrorCode,
   ProviderFailureStatus,
   ProviderMessage,
   ProviderOutcome,
@@ -125,7 +126,20 @@ export type {
   VerifiedUnsubscribeLink,
 } from "./contract.js";
 export { getMailingErrorMessage, mailingMessages, type MailingMessages } from "./messages/index.js";
-export { DEFAULT_STALE_CLAIM_MS, DEFAULT_TIMEOUT_MS, DEFAULT_UNCERTAIN_CLAIM_MS, type MailingOptions, type MailingOptionsInput } from "./options.js";
+export {
+  DEFAULT_OUTREACH_COOLDOWN_DAYS,
+  DEFAULT_STALE_CLAIM_MS,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_UNCERTAIN_CLAIM_MS,
+  DEFAULT_WARMUP,
+  type MailboxOptions,
+  type MailboxPacing,
+  type MailingOptions,
+  type MailingOptionsInput,
+  type SendWindow,
+  type WarmupStep,
+} from "./options.js";
+export { countDaysBetween, getDayCap, getDueCount, getLocalMoment, getSendSlots, getWindowMinutes, parseClockTime, type DueCountInput, type LocalMoment, type SendSlotsInput } from "./pacing.js";
 export {
   buildMimeMessage,
   encodeQuotedPrintable,

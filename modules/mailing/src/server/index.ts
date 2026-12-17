@@ -66,6 +66,20 @@ export {
 export { addHtmlFooter, addTextFooter, getListUnsubscribeHeaders, SIGNATURE_SEPARATOR } from "./list-mail.js";
 export { formatMailPreview, maskAddress, redactUnsubscribeSignatures } from "./operator-output.js";
 export { getMailingModule, getMailingOptions, getMailingRoutes, resolveMailKind, type MailingRoutes } from "./options.js";
+export {
+  cancelOutreach,
+  findOutreachMailbox,
+  getOutreachMessageId,
+  listOutreachMailboxIds,
+  MAX_OUTREACH_SCOPE_LENGTH,
+  OUTREACH_SCOPE_PREFIX,
+  queueOutreach,
+  type OutreachContext,
+  type QueuedOutreach,
+  type QueueOutreachInput,
+  type QueueOutreachResult,
+} from "./outreach.js";
+export { dispatchOutreach, getOutreachBudget, type OutreachBudget, type OutreachDispatch, type OutreachHalt } from "./outreach-dispatch.js";
 export { runDeliveries, type DeliveryRunInput, type DeliveryRunSummary, type RunDeliveriesOptions } from "./run-deliveries.js";
 export { previewMail, sendMail, type MailContext, type MailPreviewFailure, type MailPreviewResult, type MissingListSecret, type PreviewMailOptions } from "./send-mail.js";
 export { findSuppressedAddresses, isSuppressed, liftSuppression, suppressRecipient, unsubscribe, type SuppressionContext } from "./suppressions.js";
