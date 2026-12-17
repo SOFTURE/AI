@@ -57,11 +57,15 @@ describe("planReleaseTags", () => {
     });
   });
 
-  it("plans the 38 public packages of this repository, core first", () => {
+  it("plans every public package of this repository, core first", () => {
     const packages = readReleasePackages(REPO_ROOT);
     const core = packages.find((entry) => entry.name === "@softure-ai/core");
     const plan = planReleaseTags(packages, ["all"]);
-    expect(plan.ok && plan.tags.length).toBe(38);
+    // Counted from the workspaces, not written down: parallel pull requests that each add a package would otherwise
+    // each move a fixed number and turn master red when both merge.
+    const publicPackages = packages.filter((entry) => (entry.manifest as { private?: boolean }).private !== true);
+    expect(publicPackages.length).toBeGreaterThanOrEqual(40);
+    expect(plan.ok && plan.tags.length).toBe(publicPackages.length);
     expect(plan.ok && plan.tags[0]).toBe(`core@${String(core?.manifest.version)}`);
   });
 });

@@ -1,0 +1,13 @@
+{
+  "id": "crawler",
+  "version": "0.1.0",
+  "runtimes": ["node"],
+  "dependsOn": { "jobs": "^0.1.21", "files": "^0.14.1", "security": "^0.2.18?" },
+  "dbSchema": "crawler",
+  "tables": ["sources", "tasks"],
+  "env": [],
+  "switches": [],
+  "routes": { "panel": "/admin/crawler" },
+  "mount": [{ "kind": "page", "path": "app/admin/crawler/page.tsx", "export": "CrawlerPage" }],
+  "privacy": { "exports": false, "deletes": false }
+}

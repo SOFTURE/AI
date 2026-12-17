@@ -1,0 +1,17 @@
+{
+  "id": "drafts",
+  "version": "0.1.0",
+  "runtimes": ["node", "workers"],
+  "dependsOn": { "jobs": "^0.1.21" },
+  "dbSchema": "drafts",
+  "tables": ["drafts", "versions"],
+  "env": [],
+  "switches": [],
+  "routes": { "inbox": "/drafts", "counts": "/api/softure/drafts/counts" },
+  "mount": [
+    { "kind": "page", "path": "app/drafts/page.tsx", "export": "DraftsPage" },
+    { "kind": "page", "path": "app/drafts/[id]/page.tsx", "export": "DraftPage" },
+    { "kind": "route-handler", "path": "app/api/softure/drafts/counts/route.ts", "export": "draftCountsRoute" }
+  ],
+  "privacy": { "exports": false, "deletes": false }
+}
