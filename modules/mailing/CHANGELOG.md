@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- Role and placeholder addresses (issue #1837). `verifyAddress` answers the new findings `placeholder`
+  (`undeliverable`, right after `syntax` and without a DNS lookup) and `role` (`risky`, after `disposable`; the SMTP
+  probe is not run for it). `isRoleAddress` and `isPlaceholderAddress` (`/deliverability`) answer from the text alone;
+  `DEFAULT_ROLE_LOCAL_PARTS`, `DEFAULT_PLACEHOLDER_LOCAL_PARTS`, `DEFAULT_PLACEHOLDER_DOMAINS` and the options
+  `roleLocalParts`, `placeholderLocalParts`, `placeholderDomains` replace the lists. An app that switches on
+  `AddressFinding` exhaustively handles the two new values.
+
 ## 0.3.1
 
 - Admin page of one-to-one mail and deliverability (issue #1804), migration `0009_create_outreach_syncs.sql`.

@@ -1,7 +1,17 @@
 // Address verification: syntax, MX and the A fallback, null MX, disposable domains, resolver errors, and the SMTP
-// probe against a local server (accepted, rejected, catch-all, greylisted, silent).
+// probe against a local server (accepted, rejected, catch-all, greylisted, silent); role and placeholder addresses.
 import { createServer, type Server, type Socket } from "node:net";
-import { probeMailbox, verifyAddress, type AddressVerification, type VerifyAddressOptions } from "@softure-ai/mailing/deliverability";
+import {
+  DEFAULT_PLACEHOLDER_DOMAINS,
+  DEFAULT_PLACEHOLDER_LOCAL_PARTS,
+  DEFAULT_ROLE_LOCAL_PARTS,
+  isPlaceholderAddress,
+  isRoleAddress,
+  probeMailbox,
+  verifyAddress,
+  type AddressVerification,
+  type VerifyAddressOptions,
+} from "@softure-ai/mailing/deliverability";
 import type { MxRecord } from "@softure-ai/mailing/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { tableResolver } from "./deliverability-support.js";
@@ -47,6 +57,140 @@ describe("verifyAddress without the probe", () => {
     ],
   ])("verifies %s", async (_case, address, options, expected) => {
     expect(await verifyAddress(address, options)).toEqual(expected);
+  });
+});
+
+/** A resolver that fails the test when asked: the check must decide without DNS. */
+function noLookup(): Promise<never> {
+  throw new Error("verifyAddress asked DNS for an address it should have decided without a lookup");
+}
+
+const NO_DNS = { resolveMx: noLookup, resolve4: noLookup, resolve6: noLookup };
+const NO_PROBE = { probe: noLookup };
+
+describe("verifyAddress with role addresses", () => {
+  it("lists the data-protection, technical and no-reply local parts by default", () => {
+    expect(DEFAULT_ROLE_LOCAL_PARTS).toEqual([
+      "abuse",
+      "do-not-reply",
+      "donotreply",
+      "dpo",
+      "gdpr",
+      "hostmaster",
+      "iod",
+      "mailer-daemon",
+      "no-reply",
+      "no_reply",
+      "noreply",
+      "postmaster",
+      "privacy",
+      "rodo",
+      "webmaster",
+    ]);
+  });
+
+  it.each(DEFAULT_ROLE_LOCAL_PARTS.map((localPart) => [localPart]))("marks %s@ as a risky role address with its mail server", async (localPart) => {
+    expect(await verifyAddress(`${localPart}@example.org`, MX)).toEqual({ status: "risky", finding: "role", mailServer: "mx1.example.org" });
+  });
+
+  it.each([["info"], ["contact"], ["office"], ["biuro"], ["ada.lovelace"]])("keeps %s@ deliverable", async (localPart) => {
+    expect(await verifyAddress(`${localPart}@example.org`, MX)).toEqual({ status: "deliverable", finding: "mail-server", mailServer: "mx1.example.org" });
+  });
+
+  it("matches the local part in any case and without a +tag", async () => {
+    expect(await verifyAddress("NoReply+invoice-42@Example.org", MX)).toEqual({ status: "risky", finding: "role", mailServer: "mx1.example.org" });
+  });
+
+  it("replaces the default list with roleLocalParts", async () => {
+    const options = { ...MX, roleLocalParts: ["Sales"] };
+    expect(await verifyAddress("sales@example.org", options)).toEqual({ status: "risky", finding: "role", mailServer: "mx1.example.org" });
+    expect(await verifyAddress("iod@example.org", options)).toEqual({ status: "deliverable", finding: "mail-server", mailServer: "mx1.example.org" });
+  });
+
+  it("keeps a domain that takes no mail undeliverable", async () => {
+    const nullMx = { resolveMx: tableResolver({ "nomail.example": [{ exchange: "", priority: 0 }] }) };
+    expect(await verifyAddress("iod@nomail.example", nullMx)).toEqual({ status: "undeliverable", finding: "null-mx", mailServer: null });
+    const none = { resolveMx: tableResolver<MxRecord>({}), resolve4: tableResolver<string>({}), resolve6: tableResolver<string>({}) };
+    expect(await verifyAddress("iod@gone.example", none)).toEqual({ status: "undeliverable", finding: "no-mail-server", mailServer: null });
+    expect(await verifyAddress("iod@example.org", { resolveMx: tableResolver({ "example.org": "ESERVFAIL" }) })).toEqual({ status: "unknown", finding: "dns-error", mailServer: null });
+  });
+
+  it("reports a disposable domain before the role", async () => {
+    const options = { resolveMx: tableResolver({ "mailinator.com": [{ exchange: "mail.mailinator.com", priority: 1 }] }) };
+    expect(await verifyAddress("noreply@mailinator.com", options)).toEqual({ status: "risky", finding: "disposable", mailServer: "mail.mailinator.com" });
+  });
+
+  it("does not probe a role mailbox", async () => {
+    expect(await verifyAddress("abuse@example.org", { ...MX, ...NO_PROBE, smtpProbe: PROBE })).toEqual({ status: "risky", finding: "role", mailServer: "mx1.example.org" });
+  });
+});
+
+describe("verifyAddress with placeholder addresses", () => {
+  it("lists template local parts and domains by default", () => {
+    expect(DEFAULT_PLACEHOLDER_LOCAL_PARTS).toEqual(["email", "example", "john.doe", "name", "test", "user", "your", "your.email", "your.name", "youremail", "yourname"]);
+    expect(DEFAULT_PLACEHOLDER_DOMAINS).toEqual(["domain.com", "yourcompany.com", "yourdomain.com", "your-domain.com"]);
+  });
+
+  it.each(DEFAULT_PLACEHOLDER_LOCAL_PARTS.map((localPart) => [localPart]))("marks %s@ undeliverable without a lookup", async (localPart) => {
+    expect(await verifyAddress(`${localPart}@example.org`, NO_DNS)).toEqual({ status: "undeliverable", finding: "placeholder", mailServer: null });
+  });
+
+  it.each(DEFAULT_PLACEHOLDER_DOMAINS.map((domain) => [domain]))("marks an address at %s undeliverable without a lookup", async (domain) => {
+    expect(await verifyAddress(`ada@${domain.toUpperCase()}`, NO_DNS)).toEqual({ status: "undeliverable", finding: "placeholder", mailServer: null });
+  });
+
+  it("marks the template address name@domain.com", async () => {
+    expect(await verifyAddress(" name@domain.com ", NO_DNS)).toEqual({ status: "undeliverable", finding: "placeholder", mailServer: null });
+  });
+
+  it("replaces the default lists with placeholderLocalParts and placeholderDomains", async () => {
+    const options = { ...MX, placeholderLocalParts: ["Ada"], placeholderDomains: ["Example.org."] };
+    expect(await verifyAddress("ada@example.net", { ...options, ...NO_DNS })).toEqual({ status: "undeliverable", finding: "placeholder", mailServer: null });
+    expect(await verifyAddress("grace@example.org", { ...options, ...NO_DNS })).toEqual({ status: "undeliverable", finding: "placeholder", mailServer: null });
+    expect(await verifyAddress("example@domain.com", { resolveMx: tableResolver({ "domain.com": [{ exchange: "mx.domain.com", priority: 1 }] }), placeholderLocalParts: [], placeholderDomains: [] })).toEqual({
+      status: "deliverable",
+      finding: "mail-server",
+      mailServer: "mx.domain.com",
+    });
+  });
+
+  it("reports a malformed address as syntax first", async () => {
+    expect(await verifyAddress("example@", NO_DNS)).toEqual({ status: "undeliverable", finding: "syntax", mailServer: null });
+  });
+});
+
+describe("isRoleAddress and isPlaceholderAddress", () => {
+  it.each<[string, boolean]>([
+    ["iod@example.org", true],
+    ["RODO@example.org", true],
+    ["no-reply+x@example.org", true],
+    ["info@example.org", false],
+    ["ada@example.org", false],
+    ["iod", false],
+    ["", false],
+  ])("isRoleAddress(%j) is %s", (address, expected) => {
+    expect(isRoleAddress(address)).toBe(expected);
+  });
+
+  it("takes roleLocalParts", () => {
+    expect(isRoleAddress("sales@example.org", { roleLocalParts: ["sales"] })).toBe(true);
+    expect(isRoleAddress("iod@example.org", { roleLocalParts: ["sales"] })).toBe(false);
+  });
+
+  it.each<[string, boolean]>([
+    ["example@acme.test", true],
+    ["Your.Name@acme.test", true],
+    ["ada@yourdomain.com", true],
+    ["ada@acme.test", false],
+    ["iod@acme.test", false],
+    ["example", false],
+  ])("isPlaceholderAddress(%j) is %s", (address, expected) => {
+    expect(isPlaceholderAddress(address)).toBe(expected);
+  });
+
+  it("takes placeholderLocalParts and placeholderDomains", () => {
+    expect(isPlaceholderAddress("ada@acme.test", { placeholderDomains: ["acme.test"] })).toBe(true);
+    expect(isPlaceholderAddress("example@acme.test", { placeholderLocalParts: [] })).toBe(false);
   });
 });
 
