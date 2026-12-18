@@ -132,6 +132,19 @@ describe("saveFile", () => {
     expect(chunksRead).toBe(3);
   });
 
+  it("refuses a save that would leave less than the free-space floor, writing nothing, and saves again once room is back", async () => {
+    test = await createTestFiles({ files: { health: { minFreeBytes: 1000 } } });
+    test.storage.setCheck({ isWritable: true, freeBytes: 999 });
+    expect(await saveFile(test.ctx, { ownerId: ALICE, body: chunked("hello"), name: "a" })).toEqual({ ok: false, error: "files.storage_full" });
+    expect(test.storage.objects().size).toBe(0);
+    expect(await listRows(test.database)).toEqual([]);
+
+    test.storage.setCheck({ isWritable: true, freeBytes: 1000 });
+    expect((await saveFile(test.ctx, { ownerId: ALICE, body: chunked("hello"), name: "a" })).ok).toBe(true);
+    test.storage.setCheck({ isWritable: true, freeBytes: null });
+    expect((await saveFile(test.ctx, { ownerId: ALICE, body: chunked("hello"), name: "b" })).ok).toBe(true);
+  });
+
   it("keeps an owner within the quota, counting only live files", async () => {
     test = await createTestFiles({ files: { quotaBytesPerOwner: 10 } });
     expect(

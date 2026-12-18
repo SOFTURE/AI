@@ -17,6 +17,7 @@ import type { FilesContext } from "./context.js";
 import { deleteFile, findFile, UUID_PATTERN } from "./files.js";
 import { readLinkKeyring } from "./keys.js";
 import { getFilesOptions } from "./options.js";
+import { hasStorageRoom } from "./storage-room.js";
 import { sumOwnerBytes } from "./queries.js";
 import { saveFile, validateFileDescription } from "./save.js";
 import { signUploadPath } from "./upload-tokens.js";
@@ -42,7 +43,7 @@ export interface CreateUploadInput {
 
 export type CreateUploadResult =
   | Ok<CreatedUpload>
-  | Err<"files.invalid_input" | "files.too_large" | "files.quota_exceeded" | "files.content_type_not_allowed" | "files.too_many_uploads" | FilesKeyErrorCode>;
+  | Err<"files.invalid_input" | "files.too_large" | "files.quota_exceeded" | "files.content_type_not_allowed" | "files.too_many_uploads" | "files.storage_full" | FilesKeyErrorCode>;
 
 /** Opens an upload session for `ownerId` and answers the URL the client sends the chunks to. */
 export async function createUpload(ctx: FilesContext, input: CreateUploadInput): Promise<CreateUploadResult> {
@@ -61,6 +62,8 @@ export async function createUpload(ctx: FilesContext, input: CreateUploadInput):
   if (!isValid) return err("files.invalid_input");
   if (input.size > options.maxFileBytes) return err("files.too_large");
   if (!isContentTypeAllowed(described.value.contentType, options.uploads.contentTypes)) return err("files.content_type_not_allowed");
+  // The whole file and the free-space floor must fit before a session opens (`health.lowSpace`).
+  if (!(await hasStorageRoom(options, input.size))) return err("files.storage_full");
   const keyring = readLinkKeyring(ctx.env ?? process.env);
   if (!keyring.ok) return keyring;
 

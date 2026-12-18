@@ -1,5 +1,7 @@
 // The module's readiness probe for `GET /api/health` of `@softure-ai/ops`: the table answers (`softure migrate`
-// ran), and the storage takes a write and keeps at least `health.minFreeBytes` free when its driver can tell.
+// ran) and the storage takes a write. Under `health.minFreeBytes` free the app stays healthy by default
+// (`health.lowSpace: "refuse-writes"`): saves and uploads are refused instead (`hasStorageRoom`), so a full disk never
+// takes the reads down with it. `"unhealthy"` keeps the old answer, `files.storage_low_space`.
 import { err, ok, type HealthCheck } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { sql } from "drizzle-orm";
@@ -15,6 +17,8 @@ export const checkFilesHealth: HealthCheck = async (context) => {
   const check = await options.storage.check?.();
   if (check === undefined) return ok();
   if (!check.isWritable) return err("files.storage_unwritable");
-  if (check.freeBytes !== null && check.freeBytes < options.health.minFreeBytes) return err("files.storage_low_space");
+  if (options.health.lowSpace === "unhealthy" && check.freeBytes !== null && check.freeBytes < options.health.minFreeBytes) {
+    return err("files.storage_low_space");
+  }
   return ok();
 };
