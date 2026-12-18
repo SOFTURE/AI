@@ -25,6 +25,7 @@ import { payments, refundFailures } from "../schema.js";
 import { readStripeWebhook, type FailedRefund, type PaidCheckout, type StripeWebhookError } from "../stripe-webhook.js";
 import { notifyAccessChanged, type AccessChangeInput } from "./access-changed.js";
 import { changeEntitlement, findEntitlementRecord, type BillingContext } from "./entitlements.js";
+import { appendFeedEvents, getAccessFeedEvent, type FeedEventInput } from "./feed.js";
 import { getBillingOptions, getEntitlementPolicy } from "./options.js";
 import { applyPlan, getBillingPlans } from "./plans.js";
 import { giveBackDays, hasActiveManualLifetime, hasPaidLifetimePayment, lockEntitlementRow, takeBackGrant } from "./take-back.js";
@@ -97,7 +98,13 @@ export async function recordPayment(ctx: BillingContext, input: RecordPaymentInp
     // A plan grant always adds a period of at least a day, or lifetime access.
     if (payment === undefined || grant === null) throw new Error(`@softure-ai/billing: the paid plan "${input.planId}" was granted but its payment row or grant is missing`);
     await tx.update(payments).set(getGrantColumns(grant)).where(eq(payments.id, payment.id));
-    return ok({ status: "granted", entitlement: applied.value.entitlement });
+    const { entitlement } = applied.value;
+    const money = { amount: input.amount, currency: input.currency, provider: input.provider, providerReference: input.checkoutId };
+    await appendFeedEvents(tx, [
+      { userId: input.userId, type: "payment.recorded", occurredAt: now, planId: input.planId, money },
+      getAccessFeedEvent({ accountId: input.userId, change: "granted", planId: input.planId, entitlement }, now),
+    ]);
+    return ok({ status: "granted", entitlement });
   });
   if (recorded.ok && recorded.value.status === "granted") {
     await notifyAccessChanged(ctx, { accountId: input.userId, change: "granted", planId: input.planId, entitlement: recorded.value.entitlement });
@@ -109,18 +116,28 @@ export async function recordPayment(ctx: BillingContext, input: RecordPaymentInp
 interface ChangedOutcome {
   readonly outcome: PaymentOutcome;
   readonly change: AccessChangeInput | null;
+  /** The money events the change made, in order; its access change is appended after them. */
+  readonly events: readonly FeedEventInput[];
 }
 
-/** Runs a payment change in one transaction, then reports its access change to the app's hook. */
+/**
+ * Runs a payment change in one transaction that ends by appending its feed events, then reports its access change
+ * to the app's hook.
+ */
 async function runPaymentChange(ctx: BillingContext, run: (tx: Queryable) => Promise<ChangedOutcome>): Promise<Ok<PaymentOutcome>> {
-  const { outcome, change } = await ctx.db.transaction(run);
+  const { outcome, change } = await ctx.db.transaction(async (tx) => {
+    const changed = await run(tx);
+    const now = ctx.clock.now();
+    await appendFeedEvents(tx, [...changed.events, ...(changed.change === null ? [] : [getAccessFeedEvent(changed.change, now)])]);
+    return changed;
+  });
   if (change !== null) await notifyAccessChanged(ctx, change);
   return ok(outcome);
 }
 
 /** The outcome alone, for a delivery that changed no access. */
 function getUnchanged(outcome: PaymentOutcome): ChangedOutcome {
-  return { outcome, change: null };
+  return { outcome, change: null, events: [] };
 }
 
 export interface RefundPaymentInput {
@@ -191,7 +208,10 @@ export async function refundPayment(ctx: BillingContext, input: RefundPaymentInp
 
     const state = { reported: input.amountRefunded ?? payment.amount, observedAt: input.observedAt ?? now };
     const applied = await applyChargeState({ ...ctx, db: tx }, { payment, state, now });
-    if (applied !== null) return { outcome: applied, change: { accountId: userId, change: "refunded", planId: payment.planId, entitlement: applied.entitlement } };
+    if (applied !== null) {
+      const { outcome, event } = applied;
+      return { outcome, change: { accountId: userId, change: "refunded", planId: payment.planId, entitlement: outcome.entitlement }, events: [event] };
+    }
     await keepNewerChargeState(tx, payment, state);
     return getUnchanged({ status: "duplicate" });
   });
@@ -199,8 +219,11 @@ export async function refundPayment(ctx: BillingContext, input: RefundPaymentInp
 
 type PaymentRow = typeof payments.$inferSelect;
 
-/** What applying a charge state changed. */
-type AppliedRefund = Extract<PaymentOutcome, { readonly status: "refunded" | "partially_refunded" }>;
+/** What applying a charge state changed, and the feed event of the money it newly counts as refunded. */
+interface AppliedRefund {
+  readonly outcome: Extract<PaymentOutcome, { readonly status: "refunded" | "partially_refunded" }>;
+  readonly event: FeedEventInput;
+}
 
 /** A charge's refunded total as the provider reported it, before any correction, and when it was taken. */
 interface ChargeState {
@@ -255,7 +278,14 @@ async function applyChargeState(ctx: BillingContext, { payment, state, now }: Ap
       .set({ grantedUntil, takenBackDays: payment.takenBackDays + days })
       .where(eq(payments.id, payment.id));
   }
-  return { status: isFull ? "refunded" : "partially_refunded", entitlement };
+  const event: FeedEventInput = {
+    userId,
+    type: "payment.refunded",
+    occurredAt: now,
+    planId: payment.planId,
+    money: { amount: (isFull ? payment.amount : total) - payment.refundedAmount, currency: payment.currency, provider: payment.provider, providerReference: payment.checkoutId },
+  };
+  return { outcome: { status: isFull ? "refunded" : "partially_refunded", entitlement }, event };
 }
 
 /**
@@ -333,12 +363,20 @@ export async function failRefund(ctx: BillingContext, input: FailRefundInput): P
     const restoredAmount = isCounted ? Math.min(input.amount, payment.refundedAmount) : 0;
     const restored = restoredAmount === 0 ? null : await restoreRefund(txCtx, { payment, restoredAmount, now });
     const kept = await applyKeptChargeState(txCtx, payment.id, now);
-    const entitlement = kept?.entitlement ?? restored ?? (await readEntitlement(txCtx, userId, now));
+    const entitlement = kept?.outcome.entitlement ?? restored ?? (await readEntitlement(txCtx, userId, now));
     // A kept refund applied after the restore decides where access ends; a restore alone gives access back.
     const change = kept !== null ? "refunded" : restored !== null ? "granted" : null;
+    const failed: FeedEventInput = {
+      userId,
+      type: "refund.failed",
+      occurredAt: now,
+      planId: payment.planId,
+      money: { amount: input.amount, currency: payment.currency, provider: payment.provider, providerReference: payment.checkoutId },
+    };
     return {
       outcome: { status: "refund_failed", entitlement },
       change: change === null ? null : { accountId: userId, change, planId: payment.planId, entitlement },
+      events: kept === null ? [failed] : [failed, kept.event],
     };
   });
 }

@@ -72,6 +72,7 @@ export {
   billingPrivacyContributor,
   deleteBillingUserData,
   exportBillingUserData,
+  type BillingFeedEventData,
   type BillingManualGrantData,
   type BillingPaymentData,
   type BillingPaymentRequestData,
@@ -91,3 +92,21 @@ export {
   type RecordPaymentRequestInput,
 } from "./requests.js";
 export { assertAdminRoleDeclared, assertPaymentSetup, PAYMENT_BUCKET } from "./setup.js";
+export {
+  BILLING_FEED_DEFAULT_LIMIT,
+  BILLING_FEED_MAX_LIMIT,
+  BILLING_FEED_SCOPE,
+  decodeFeedCursor,
+  encodeFeedCursor,
+  getFeedPlans,
+  isBillingAdmin,
+  MANUAL_PROVIDER,
+  readBillingFeed,
+  type BillingFeedEvent,
+  type BillingFeedPage,
+  type FeedEventType,
+  type FeedInvoice,
+  type FeedPlan,
+  type ReadBillingFeedError,
+  type ReadBillingFeedInput,
+} from "./feed.js";

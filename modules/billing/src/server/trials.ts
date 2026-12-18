@@ -10,6 +10,7 @@ import type { Entitlement, TrialExtensionErrorCode } from "../contract.js";
 import { applyEntitlementEvent, resolveEntitlement } from "../entitlement.js";
 import { entitlements, trialExtensions } from "../schema.js";
 import { notifyAccessChanged } from "./access-changed.js";
+import { appendFeedEvents, getAccessFeedEvent } from "./feed.js";
 import { findEntitlementRecord, pinEntitlementRow, type BillingContext } from "./entitlements.js";
 import { getEntitlementPolicy } from "./options.js";
 import { lockEntitlementRow } from "./take-back.js";
@@ -66,7 +67,10 @@ export async function extendTrialManually(ctx: BillingContext, input: ExtendTria
       .values({ userId: input.userId, extendedBy: input.adminId, extendedAt: now, previousEndsAt: record.trialEndsAt, endsAt: next.value.trialEndsAt })
       .returning();
     if (row === undefined) throw new Error("@softure-ai/billing: recording a trial extension returned no row");
-    return ok({ extensionId: row.id, entitlement: resolveEntitlement(next.value, now, getEntitlementPolicy(ctx.config)), trialEndsAt: next.value.trialEndsAt });
+    const entitlement = resolveEntitlement(next.value, now, getEntitlementPolicy(ctx.config));
+    const { trialEndsAt } = next.value;
+    await appendFeedEvents(tx, [getAccessFeedEvent({ accountId: input.userId, change: "trial_extended", planId: null, entitlement, trialEndsAt }, now)]);
+    return ok({ extensionId: row.id, entitlement, trialEndsAt });
   });
   if (!extended.ok) return extended;
   const { extensionId, entitlement, trialEndsAt } = extended.value;

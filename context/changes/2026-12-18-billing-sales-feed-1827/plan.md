@@ -21,7 +21,8 @@ Serve it from `@softure-ai/billing/feed` behind `requireApiToken` with `billing:
 - New tests red before, green after; typecheck, ESLint, language gate, build and CI green; 0.13.0 on npm.
 
 ## Progress
-- [ ] 1 Table and writers
-- [ ] 2 Reader and privacy
-- [ ] 3 Routes
-- [ ] 4 Docs and version
+- [x] 1 Table and writers (`tests/feed.test.ts` writers and backfill: 7 tests)
+- [x] 2 Reader and privacy (`tests/feed.test.ts` reader and privacy: 9 tests; `tests/privacy.test.ts` updated)
+- [x] 3 Routes (`tests/feed-route.test.ts`: 7 tests with a real mcp-access API token)
+- [x] 4 Docs and version (README §1, §2, §4 "Sales feed for other systems", §5, §11; CHANGELOG 0.13.0; version in
+  package.json, module.json, the manifest)

@@ -9,7 +9,9 @@ import { createAccount, createTestBilling, NOW, readRow, type TestBilling } from
 const PAID_END = new Date("2026-11-30T23:00:00Z");
 /** The end of a trial extended through 31 October (Warsaw). */
 const TRIAL_EXTENDED = new Date("2026-10-31T23:00:00Z");
-const EMPTY = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [] };
+const EMPTY = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [], feedEvents: [] };
+/** A feed event's fields that are null unless its kind sets them. */
+const NO_FEED_FIELDS = { planId: null, amount: null, currency: null, provider: null, providerReference: null, invoiceName: null, invoiceTaxId: null, invoiceAddress: null, endsAt: null };
 const INVOICE = { name: "Ada Lovelace Ltd", taxId: null, address: "1 Analytical Way, London" };
 const PRICE = { amount: 2900, currency: "PLN" };
 
@@ -59,6 +61,12 @@ describe("the billing privacy contributor", () => {
       trialExtensions: [{ extendedAt: later.toISOString(), previousEndsAt: "2026-10-16T22:00:00.000Z", endsAt: TRIAL_EXTENDED.toISOString() }],
       // October in Warsaw.
       usage: [{ meter: "ai-calls", period: "month", periodStart: "2026-09-30T22:00:00.000Z", used: 3, updatedAt: NOW.toISOString() }],
+      // What the sales feed hands to other systems about ada: the manual sale and the access changes.
+      feedEvents: [
+        { ...NO_FEED_FIELDS, type: "payment.recorded", occurredAt: later.toISOString(), planId: "monthly", amount: 2900, currency: "PLN", provider: "manual", providerReference: expect.any(String) as unknown },
+        { ...NO_FEED_FIELDS, type: "access.granted", occurredAt: later.toISOString(), planId: "monthly", endsAt: "2026-12-31T23:00:00.000Z" },
+        { ...NO_FEED_FIELDS, type: "access.trial_extended", occurredAt: later.toISOString(), endsAt: TRIAL_EXTENDED.toISOString() },
+      ],
     });
   });
 
@@ -86,6 +94,8 @@ describe("the billing privacy contributor", () => {
     expect(eveExtensions.rows).toEqual([{ extended_by: null }]);
     expect(await test.database.client.query("SELECT 1 FROM billing.trial_extensions WHERE user_id = $1", [adaId])).toMatchObject({ rows: [] });
     expect(await test.database.client.query("SELECT user_id, used::int AS used FROM billing.usage")).toMatchObject({ rows: [{ user_id: eveId, used: 2 }] });
+    const feed = await test.database.client.query<{ user_id: string }>("SELECT DISTINCT user_id FROM billing.feed_events");
+    expect(feed.rows).toEqual([{ user_id: eveId }]);
     expect(await readRow(test, adaId)).toBeUndefined();
     expect(await getEntitlement(test.ctx, adaId)).toBeNull();
     // Eve's own month, then the month ada granted her on top.

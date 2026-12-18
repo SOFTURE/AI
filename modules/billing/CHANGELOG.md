@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`billing@x.y.z`).
 
+## 0.13.0
+
+- A read-only sales feed for other systems (issue #1827): `@softure-ai/billing/feed` serves `billingFeedRoute`
+  (`GET /api/billing/feed?after=<cursor>&limit=<n>`: payments, refunds, failed refunds and access changes oldest first
+  by an opaque cursor, each with a stable id, the account's e-mail, the invoice details of a manual payment and the
+  channel from the new `billing({ getAccountChannel })`) and `billingPlansRoute` (the plans and prices), behind an API
+  token of `@softure-ai/mcp-access` with the `billing:feed` scope whose account holds `adminRole`. Server functions
+  `readBillingFeed`, `getFeedPlans`, `isBillingAdmin` (`/server`). The privacy export lists the feed events
+  (`feedEvents`) and the erase removes them.
+  - Migrate: run the migrations (`0014` creates `billing.feed_events` and backfills the money events already
+    recorded). To serve the feed: add `@softure-ai/mcp-access` 0.7.11 or later with
+    `apiTokens: { scopes: [{ name: "billing:feed", access: "read", ... }] }`, the `api` and `api-token` buckets, and
+    mount the two routes (README §4, "Sales feed for other systems"). An app that does not serve it changes nothing.
+  - An app that compares billing's whole privacy export in a test gets the new `feedEvents` key.
+
 ## 0.12.0
 
 - `createTestEntitlement` (`@softure-ai/billing/testing`) takes `trialEndsAt` and `paidUntil` as an ISO 8601 string

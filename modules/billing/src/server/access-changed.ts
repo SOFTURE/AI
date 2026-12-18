@@ -20,6 +20,11 @@ function getPaidEnd(entitlement: Entitlement): Date | null {
   return entitlement.status === "paid" ? entitlement.endsAt : null;
 }
 
+/** The end of the access a change is about: the new trial end of a trial extension, otherwise paid access' end. */
+export function getAccessEndsAt(input: AccessChangeInput): Date | null {
+  return input.change === "trial_extended" ? (input.trialEndsAt ?? null) : getPaidEnd(input.entitlement);
+}
+
 /**
  * Calls the app's `onAccessChanged`, if any, with the committed change. Call it after the transaction resolved,
  * never inside it. A throw or a rejection is logged by the change's kind and the error's label (never its message,
@@ -29,7 +34,7 @@ export async function notifyAccessChanged(ctx: BillingContext, input: AccessChan
   const hook = getBillingOptions(ctx.config).onAccessChanged;
   if (hook === undefined) return;
   const { accountId, change, planId, entitlement } = input;
-  const endsAt = change === "trial_extended" ? (input.trialEndsAt ?? null) : getPaidEnd(entitlement);
+  const endsAt = getAccessEndsAt(input);
   try {
     await hook({ accountId, change, planId, endsAt, entitlement }, ctx);
   } catch (error) {

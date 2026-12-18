@@ -29,11 +29,11 @@ export const BILLING_RATE_LIMIT_BUCKETS = {
 export const billing = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.12.0",
+    version: "0.13.0",
     runtimes: ["node", "workers"],
-    dependsOn: { security: "^0.2.0", auth: "^0.2.0", mailing: "^0.3.0?", ops: "^0.2.0?", jobs: "^0.1.1?" },
+    dependsOn: { security: "^0.2.0", auth: "^0.2.0", mailing: "^0.3.0?", ops: "^0.2.0?", jobs: "^0.1.1?", "mcp-access": "^0.7.11?" },
     dbSchema: "billing",
-    tables: ["entitlements", "payments", "payment_requests", "manual_grants", "trial_extensions", "usage"],
+    tables: ["entitlements", "payments", "payment_requests", "manual_grants", "trial_extensions", "usage", "feed_events"],
     env: [
       {
         name: "STRIPE_SECRET_KEY",
@@ -87,6 +87,7 @@ export {
   type AccessChange,
   type AccessChangedEvent,
   type OnAccessChanged,
+  type GetAccountChannel,
   type PaymentFormState,
   type PaymentGrant,
   type PeriodUnit,

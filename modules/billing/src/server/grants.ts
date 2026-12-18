@@ -13,6 +13,7 @@ import { findPlan, LIFETIME_GRANT_PLAN_ID } from "../plans.js";
 import { entitlements, manualGrants, paymentRequests, payments, trialExtensions } from "../schema.js";
 import { notifyAccessChanged } from "./access-changed.js";
 import { changeEntitlement, findEntitlementRecord, pinEntitlementRow, type BillingContext } from "./entitlements.js";
+import { appendFeedEvents, getAccessFeedEvent, MANUAL_PROVIDER, readFeedInvoice, type FeedEventInput, type FeedInvoice } from "./feed.js";
 import { getGrantColumns, readGrant } from "./payments.js";
 import { applyPlan, getBillingPlans, type AppliedPlan } from "./plans.js";
 import { findOpenRequest, getClosedRequestColumns, readPrice } from "./requests.js";
@@ -108,7 +109,14 @@ async function recordManualGrant(ctx: BillingContext, input: RecordManualGrantIn
     // The price the grant is for: what its request quoted, else the plan's price now; none for a
     // lifetime granted without a plan.
     let price: PlanPrice | null = target.kind === "plan" ? target.plan.price : null;
+    let invoice: FeedInvoice | null = null;
     if (input.requestId !== undefined) {
+      // The invoice details for the feed, read before the close below clears them; the update re-checks the request.
+      const [open] = await tx
+        .select({ invoiceName: paymentRequests.invoiceName, invoiceTaxId: paymentRequests.invoiceTaxId, invoiceAddress: paymentRequests.invoiceAddress })
+        .from(paymentRequests)
+        .where(and(eq(paymentRequests.id, input.requestId), eq(paymentRequests.userId, input.userId), eq(paymentRequests.status, "open")));
+      invoice = open === undefined ? null : readFeedInvoice(open);
       const [closed] = await tx
         .update(paymentRequests)
         .set(getClosedRequestColumns("granted", now))
@@ -145,7 +153,16 @@ async function recordManualGrant(ctx: BillingContext, input: RecordManualGrantIn
       })
       .returning();
     if (row === undefined) throw new Error("@softure-ai/billing: recording a manual grant returned no row");
-    return ok({ grantId: row.id, entitlement: applied.value.entitlement });
+    const { entitlement } = applied.value;
+    // A grant with a price is a sale; lifetime access given without a plan only changes access.
+    const events: FeedEventInput[] = [];
+    if (price !== null) {
+      const money = { amount: price.amount, currency: price.currency, provider: MANUAL_PROVIDER, providerReference: row.id };
+      events.push({ userId: input.userId, type: "payment.recorded", occurredAt: now, planId, money, invoice });
+    }
+    events.push(getAccessFeedEvent({ accountId: input.userId, change: "granted", planId, entitlement }, now));
+    await appendFeedEvents(tx, events);
+    return ok({ grantId: row.id, entitlement });
   });
   if (granted.ok) await notifyAccessChanged(ctx, { accountId: input.userId, change: "granted", planId, entitlement: granted.value.entitlement });
   return granted;
@@ -199,6 +216,13 @@ export async function revokeManualGrant(ctx: BillingContext, input: RevokeManual
         hasOtherLifetime: async () => (await hasActiveManualLifetime(tx, found.userId, revoked.id)) || (await hasPaidLifetimePayment(tx, found.userId)),
       },
     );
+    const events: FeedEventInput[] = [];
+    if (revoked.amount !== null && revoked.currency !== null) {
+      const money = { amount: revoked.amount, currency: revoked.currency, provider: MANUAL_PROVIDER, providerReference: revoked.id };
+      events.push({ userId: found.userId, type: "payment.refunded", occurredAt: now, planId: revoked.planId, money });
+    }
+    events.push(getAccessFeedEvent({ accountId: found.userId, change: "refunded", planId: revoked.planId, entitlement }, now));
+    await appendFeedEvents(tx, events);
     return ok({ userId: found.userId, planId: revoked.planId, entitlement });
   });
   if (!taken.ok) return taken;

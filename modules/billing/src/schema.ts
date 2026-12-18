@@ -2,8 +2,8 @@
 // 0002_create_payments.sql, 0003_record_payment_grants.sql, 0004_create_requests_and_grants.sql,
 // 0005_record_refunded_amounts.sql, 0006_record_request_handover_and_prices.sql,
 // 0007_record_failed_refunds.sql, 0008_record_request_handover_claims.sql,
-// 0009_record_pending_charge_states.sql, 0010_record_trial_extensions_and_index_foreign_keys.sql and
-// 0011_create_usage.sql).
+// 0009_record_pending_charge_states.sql, 0010_record_trial_extensions_and_index_foreign_keys.sql,
+// 0011_create_usage.sql and 0014_create_feed_events.sql).
 // The migrations are the source of truth; this file only types the queries.
 import { bigint, boolean, integer, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
@@ -107,3 +107,22 @@ export const usage = billingSchema.table(
   },
   (table) => [primaryKey({ columns: [table.userId, table.meter, table.period, table.periodStart] })],
 );
+
+export const FEED_EVENT_TYPES = ["payment.recorded", "payment.refunded", "refund.failed", "access.granted", "access.refunded", "access.trial_extended"] as const;
+
+export const feedEvents = billingSchema.table("feed_events", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  id: uuid("id").notNull().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  type: text("type", { enum: FEED_EVENT_TYPES }).notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  planId: text("plan_id"),
+  amount: bigint("amount", { mode: "number" }),
+  currency: text("currency"),
+  provider: text("provider"),
+  providerReference: text("provider_reference"),
+  invoiceName: text("invoice_name"),
+  invoiceTaxId: text("invoice_tax_id"),
+  invoiceAddress: text("invoice_address"),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+});
