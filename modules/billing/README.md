@@ -1,7 +1,7 @@
 # @softure-ai/billing
 
 **Depends on:** core, db, ui, security, auth (mailing optional, for `@softure-ai/billing/mailing`; jobs optional, for
-`@softure-ai/billing/jobs`).
+`@softure-ai/billing/jobs`; mcp-access optional, for `@softure-ai/billing/feed`).
 
 Decides whether an account may still write: a trial every account starts with, paid access (dated
 or lifetime) and a read-only state once both end, or a free tier without an end (`free`, for a
@@ -82,6 +82,10 @@ import of what the old system knew (`import-entitlements`) and a pin step for de
   `billing.entitlement_state(user_id, ...)` answer what `getEntitlement()` answers, for an app's own SQL
   (recipient selection, reports); `getEntitlementStatesSql(ctx)` (`/server`) fills in the app's trial policy (see
   "Entitlement state in SQL" in §5).
+- **A sales feed for another system** (`@softure-ai/billing/feed`): `billingFeedRoute` serves every recorded payment,
+  refund, failed refund, manual grant, revoke and trial extension, oldest first with a cursor that never skips an
+  event, and `billingPlansRoute` the plans with their prices, both behind an API token of `@softure-ai/mcp-access`
+  with the `billing:feed` scope and the admin role (see "Sales feed" in §4).
 - **Test fixtures** (`@softure-ai/billing/testing`): `createTestEntitlement()` writes an account's row and
   `setTestEntitlementState()` puts it in a named state at the clock's instant, so tests never insert into
   `billing.entitlements` by hand (see "Test fixtures" in §5).
@@ -735,6 +739,85 @@ older than `trial.days` read-only at once. Three tools, in this order, keep thei
 
 Both scripts take `{ clock? }` for tests, like the plan scripts.
 
+**Sales feed.** Another system that sells the app (an outbound tool moving a contacted company to "customer") reads
+the app's sales from two `GET` routes instead of an endpoint of the app's own. Every recorded change appends one event
+to `billing.sales_events` in the change's own transaction (migration `0014`), so the feed holds exactly what
+committed; a refusal or a repeated webhook delivery appends nothing. Install `@softure-ai/mcp-access` (an optional
+peer, needed only for these routes), declare the scope and mount the routes:
+
+```ts
+// softure.config.ts
+security({ buckets: { ...AUTH_RATE_LIMIT_BUCKETS, ...MCP_RATE_LIMIT_BUCKETS, ...API_TOKEN_RATE_LIMIT_BUCKETS, ...BILLING_RATE_LIMIT_BUCKETS } }),
+mcpAccess({
+  serverName: "acme",
+  apiTokens: { scopes: [{ name: BILLING_FEED_SCOPE, access: "read", description: { en: "Reads the app's sales." } }] },
+}),
+billing({
+  plans,
+  // Optional: the account's acquisition channel, e.g. what auth's onChannel stored.
+  feed: { getAccountChannel: (accountId, ctx) => findChannel(ctx, accountId) },
+}),
+```
+
+```ts
+// app/api/billing/feed/route.ts
+export { billingFeedRoute as GET } from "@softure-ai/billing/feed";
+// app/api/billing/plans/route.ts
+export { billingPlansRoute as GET } from "@softure-ai/billing/feed";
+```
+
+An admin (the account holding `adminRole`) issues an API token with the `billing:feed` scope on the token page, and
+the other system keeps it as a secret:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "https://app.example.com/api/billing/feed?limit=100"
+curl -H "Authorization: Bearer $TOKEN" "https://app.example.com/api/billing/feed?after=$CURSOR"
+curl -H "Authorization: Bearer $TOKEN" "https://app.example.com/api/billing/plans"
+```
+
+- **Checks, in order:** the per-address count (bucket `api`) before any lookup, the token (hashed lookup; revoked,
+  expired and MCP tokens fail), the per-token count (`api-token`), the scope, then the token's account must hold
+  `adminRole` now (a token is personal; only an admin's sees every account). Then the query: only `after` (a cursor,
+  at most 64 characters) and `limit` (1 to 500, default 100), each at most once; the plans route takes none.
+- **Answers:** `200 { events, cursor, hasMore }`; `400 feed_query_invalid` or `feed_cursor_invalid`; `401
+  api_token_missing` or `api_token_invalid`; `403 api_scope_missing` (with `missingScopes`) or `feed_forbidden`; `429`
+  with `Retry-After`; `503 feed_unavailable` (logged by the error's label, never the token). Every answer is
+  `Cache-Control: no-store`.
+- **Paging:** pass `cursor` as `after`. `hasMore: true` means read on now; otherwise poll later with the same cursor
+  (an empty page returns the cursor it was given). Events come in commit order: an event whose transaction is still
+  open waits, even if a later one committed, so the cursor never passes it. The feed therefore lags by the longest
+  transaction open on the database server (a long `pg_dump` holds it back until it ends). Event ids are stable, so
+  re-reading from an older cursor is safe.
+- **An event:**
+
+  ```json
+  {
+    "id": "6f1c…", "type": "payment.recorded", "occurredAt": "2026-10-03T08:00:00.000Z",
+    "accountId": "84ca…", "email": "ada@example.com", "planId": "monthly",
+    "amount": 2900, "currency": "PLN", "provider": "stripe", "providerRef": "cs_live_…",
+    "access": { "status": "paid", "endsAt": "2026-11-16T23:00:00.000Z" },
+    "invoice": null, "channel": "linkedin"
+  }
+  ```
+
+  | `type` | When | `amount` | `providerRef` |
+  | --- | --- | --- | --- |
+  | `payment.recorded` | a provider checkout is paid | charged | the checkout id |
+  | `payment.partially_refunded`, `payment.refunded` | a refund step; `refunded` when the payment is refunded in full | refunded by this step | the checkout id |
+  | `refund.failed` | a refund billing had counted fails | given back | the checkout id |
+  | `grant.recorded` | an admin grants a plan or lifetime | the price granted for; null for lifetime without a plan | the grant id (`provider: "manual"`) |
+  | `grant.revoked` | an admin revokes a grant | the grant's price | the grant id |
+  | `trial.extended` | an admin extends a trial | null | null |
+
+  Amounts are in the currency's minor unit. Per payment, the refund events minus `refund.failed` equal the refunded
+  total. `access` is where the account stood after the change (`trial`, `paid`, `free` or `read_only`, and its end;
+  null for an event backfilled from before `0014`). A trial or paid period running out is not an event: read
+  `access.endsAt`. `email` is the account's address now. `invoice` (`{ name, taxId, address }`) is set on a
+  `grant.recorded` that answered an invoice request. `channel` comes from `feed.getAccountChannel` (asked once per
+  account on a page; a throw or anything but a string of up to 200 characters reads as null and is logged by label).
+- **Privacy:** the feed is a transfer between the app and a system the owner runs for the same purpose (selling the
+  app). It carries what an invoice needs and nothing about use. An erased account's events leave the feed with it.
+
 **A payment provider** (`PaymentProvider` from the root entry) has a `name`, says whether the page
 collects invoice details (`collectsInvoiceDetails`) and whether it hands requests to the owner
 instead of sending the buyer to a checkout (`handsOverRequests`: billing then stores the request
@@ -891,6 +974,13 @@ foreign key.
 
 A grant and the request it closes share a transaction; a grant and a revoke take the account, then
 the entitlement, then their row (a conditional update), the order of a refund.
+
+**Sales events.** `migrations/0014_create_sales_events.sql` creates `billing.sales_events`, the ledger of the sales
+feed (see "Sales feed" in §4): one row per recorded change (`seq` identity, `id` uuid, `tx_id` the writing
+transaction, `user_id` referencing `auth.users(id)` `ON DELETE CASCADE`, `type`, `occurred_at`, `plan_id`, `amount`,
+`currency`, `provider`, `provider_ref`, `access_status`, `access_ends_at`, `invoice_name`, `invoice_tax_id`,
+`invoice_address`), indexed by `(tx_id, seq)` for paging. It backfills what was stored before: one `payment.recorded`
+per payment, its net refunded amount as one refund event, every manual grant and revoke, every trial extension.
 
 **Entitlement state in SQL.** `migrations/0012_create_entitlement_state_functions.sql` creates two functions, the
 stable contract for an app's own SQL: a change to the package's rules or tables keeps their names and columns, so
@@ -1084,8 +1174,10 @@ billing({
   plans granted to it by hand (`planId`, `grantedAt`, the grant, `status`, `revokedAt`, `amount`,
   `currency`) and the trials extended for it by hand (`extendedAt`, `previousEndsAt`, `endsAt`).
   Which admin granted, revoked or extended is the admin's data and stays out of the account's export.
-  Its usage ledger, oldest month first (`meter`, `period`, `periodStart`, `used`, `updatedAt`).
-- Deletion: the row, the payments (their failed refunds with them), the requests, the manual grants, the trial extensions and the usage ledger, and the foreign keys remove
+  Its usage ledger, oldest month first (`meter`, `period`, `periodStart`, `used`, `updatedAt`). Its sales feed
+  events in the feed's order (`type`, `occurredAt`, `planId`, `amount`, `currency`, `provider`, `providerRef`, the
+  invoice details of a granted request).
+- Deletion: the row, the payments (their failed refunds with them), the requests, the manual grants, the trial extensions, the usage ledger and the sales feed events, and the foreign keys remove
   them with the account too; an erased admin's id is cleared from the grants and extensions they made.
   Stripe keeps its own record of each payment (the controller's accounting record there).
 - Reminder mail: what was sent is in `mailing.deliveries` under a recipient key (never the
@@ -1093,7 +1185,8 @@ billing({
   is deleted (see its README §11), when the id no longer points at anyone.
 - Retention: invoice details are personal data the app needs only until the request is handled,
   so granting or dismissing it erases them, and `expireStaleRequests` erases them from a request
-  nobody asked again for in `requests.expireAfterDays` days (30 by default). What `onRequest` delivered (the mail to the owner) and
+  nobody asked again for in `requests.expireAfterDays` days (30 by default). A granted request's details stay on its
+  `grant.recorded` sales event (the invoice record the feed hands on) until the account is erased. What `onRequest` delivered (the mail to the owner) and
   the issued invoice are the app's and the owner's own records.
 
 ## 12. Limitations

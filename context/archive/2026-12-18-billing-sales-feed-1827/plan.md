@@ -66,6 +66,15 @@ null), `channel` (from `billing({ feed: { getAccountChannel } })`, else null).
 - Release: minor 0.13.0 (a migration and a new entry), bumped in this PR.
 
 ## Progress
-- [ ] Phase 1: ledger and writers (TDD)
-- [ ] Phase 2: reader and routes (TDD)
-- [ ] Phase 3: security review, docs, release
+- [x] Phase 1: ledger and writers (TDD) (`tests/sales-events.test.ts` 16 passed: one event per change inside its
+  transaction, none on refusals or repeats, refund invariant sum(refunds) - sum(failures) = `refunded_amount`, backfill
+  re-run over stored rows; a request stored before 0006's printable CHECK no longer blocks a grant: red without
+  `readFeedInvoice`, green with it; privacy and module tests updated)
+- [x] Phase 2: reader and routes (TDD) (`tests/feed-route.test.ts` 8 passed: 401 missing/unknown/revoked token, 403
+  `api_scope_missing` and `feed_forbidden`, 14 malformed queries 400, forged cursors 400, 429 before any lookup, 503
+  without detail or secret in the log, plans in order; `tests/sales-feed-order.test.ts` on a local postgres 16 with
+  `SOFTURE_TEST_POSTGRES_URL`: 2 passed, and the hold-back test fails with the horizon removed)
+- [x] Phase 3: security review, docs, release (independent security review of the diff: no finding; README §1, §4
+  "Sales feed", §5, §11; CHANGELOG 0.13.0; manifest `tables`, optional `mcp-access` in `dependsOn`; typecheck, ESLint,
+  language gate, `npx vitest run modules/billing tests/repo` green except `deploy-workflows`, which needs
+  `ssh-keygen` absent from the container and is not reached by this change)

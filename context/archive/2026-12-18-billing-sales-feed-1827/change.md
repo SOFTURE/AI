@@ -1,12 +1,13 @@
 ---
 change_id: billing-sales-feed-1827
 title: "billing: read-only sales feed and plans endpoints behind a scoped API token (issue #1827)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1827
 branch: claude/project-thread-ig0elx
 created: 2026-12-18
 updated: 2026-12-18
+archived_at: 2026-12-18
 ---
 
 ## Intent
@@ -34,3 +35,11 @@ records to another system, safely: these are payment records, so the endpoint mu
 
 ## Notes
 - frame skipped: the issue states the problem, the consumer and the acceptance.
+
+## Done
+`@softure-ai/billing` 0.13.0: `billing.sales_events` (migration 0014, with a backfill) records every payment, refund
+step, failed refund, manual grant, revoke and trial extension in the change's own transaction; `listSalesEvents`
+pages it oldest first by `(tx_id, seq)` below the snapshot horizon, so no event is skipped; `billingFeedRoute` and
+`billingPlansRoute` (`@softure-ai/billing/feed`) serve it behind an mcp-access API token with the `billing:feed` scope
+and `adminRole`. An adopting app installs `@softure-ai/mcp-access`, declares the scope and mounts the two routes
+(README §4, "Sales feed").
