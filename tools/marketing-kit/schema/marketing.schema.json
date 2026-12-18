@@ -2964,6 +2964,27 @@
               "description": "Seconds between this kind and its neighbours (0-60)."
             }
           },
+          "overlayVoiceSentences": {
+            "description": "A voice laid under changing pictures: its sentences in film seconds (first word's start to last word's end); a text overlay may run across the cuts between shots inside one of them.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          },
           "captionPreset": {
             "description": "Keeps a 9:16 film's captions inside a platform's safe zone: reels, shorts, tiktok or all; without it, layout decides.",
             "type": "string",
