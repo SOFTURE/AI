@@ -303,6 +303,10 @@ What you get:
 
   A stable key the span already has is kept. Before an app runs a version with this, query `http.status_code`
   (e.g. `span.http.status_code >= 500` in Tempo). `traces: { stableHttpAttributes: false }` turns it off.
+- The query string never reaches the trace store: a server span whose `http.target` has one (e.g. an RSC navigation,
+  `/?place=...&_rsc=...`) ends with `http.target` cut to its path and `url.query=REDACTED`, as `node:http` spans do,
+  because a query can carry names a user typed or reset and unsubscribe tokens. This holds with
+  `stableHttpAttributes: false` too.
 - `onRequestError` logs one error record per failed request with `http.request.method`, `url.path` (without the
   query string, which can carry tokens), `next.route`, `next.route_type`, `next.render_source` (when Next.js passes
   it) and the error. Request headers are never logged.

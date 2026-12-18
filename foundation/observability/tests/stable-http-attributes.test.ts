@@ -8,10 +8,10 @@ import { getPath, StableHttpAttributesProcessor } from "../src/node/stable-http-
 import { resetObservabilityForTests } from "../src/node/start.js";
 import { startOtlpReceiver, type OtlpReceiver } from "./otlp-receiver.js";
 
-function createTracer() {
+function createTracer(options?: { copyStableNames: boolean }) {
   const exporter = new InMemorySpanExporter();
   const provider = new TracerProvider({
-    spanProcessors: [new StableHttpAttributesProcessor(), new SimpleSpanProcessor({ exporter })],
+    spanProcessors: [new StableHttpAttributesProcessor(options), new SimpleSpanProcessor({ exporter })],
   });
   return { tracer: provider.getTracer("test"), exporter };
 }
@@ -30,8 +30,9 @@ describe("StableHttpAttributesProcessor", () => {
     expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({
       "http.method": "GET",
       "http.request.method": "GET",
-      "http.target": "/orders?token=secret",
+      "http.target": "/orders",
       "url.path": "/orders",
+      "url.query": "REDACTED",
       "http.status_code": 503,
       "http.response.status_code": 503,
     });
@@ -59,6 +60,65 @@ describe("StableHttpAttributesProcessor", () => {
     span.end();
 
     expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({ "http.method": "POST", "http.status_code": 201 });
+  });
+
+  it("drops the query string of a server span's http.target", () => {
+    const { tracer, exporter } = createTracer();
+
+    tracer.startSpan("GET", { kind: SpanKind.SERVER, attributes: { "http.target": "/x?name=secret" } }).end();
+
+    const attributes = exporter.getFinishedSpans()[0]?.attributes;
+    expect(attributes).toEqual({ "http.target": "/x", "url.path": "/x", "url.query": "REDACTED" });
+    expect(JSON.stringify(attributes)).not.toContain("secret");
+  });
+
+  it("drops the query string when the stable names are not copied", () => {
+    const { tracer, exporter } = createTracer({ copyStableNames: false });
+
+    const span = tracer.startSpan("GET", {
+      kind: SpanKind.SERVER,
+      attributes: { "http.method": "GET", "http.target": "/x?name=secret", "url.query": "name=secret" },
+    });
+    span.setAttribute("http.status_code", 200);
+    span.end();
+
+    expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({
+      "http.method": "GET",
+      "http.target": "/x",
+      "url.path": "/x",
+      "url.query": "REDACTED",
+      "http.status_code": 200,
+    });
+  });
+
+  it("keeps the form of a full-URL target and only drops its query", () => {
+    const { tracer, exporter } = createTracer();
+
+    tracer
+      .startSpan("GET", { kind: SpanKind.SERVER, attributes: { "http.target": "http://example.com/a?token=secret" } })
+      .end();
+
+    expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({
+      "http.target": "http://example.com/a",
+      "url.path": "/a",
+      "url.query": "REDACTED",
+    });
+  });
+
+  it("leaves a target without a query as it is and sets no url.query", () => {
+    const { tracer, exporter } = createTracer();
+
+    tracer.startSpan("GET", { kind: SpanKind.SERVER, attributes: { "http.target": "/orders" } }).end();
+
+    expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({ "http.target": "/orders", "url.path": "/orders" });
+  });
+
+  it("leaves the query of a client span's http.target alone", () => {
+    const { tracer, exporter } = createTracer();
+
+    tracer.startSpan("fetch", { kind: SpanKind.CLIENT, attributes: { "http.target": "/x?a=1" } }).end();
+
+    expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({ "http.target": "/x?a=1" });
   });
 
   it("adds nothing to a server span without HTTP attributes", () => {
@@ -103,7 +163,10 @@ describe("traces.stableHttpAttributes", () => {
   function endServerSpan(): void {
     trace
       .getTracer("next.js")
-      .startSpan("GET /orders", { kind: SpanKind.SERVER, attributes: { "http.method": "GET" } })
+      .startSpan("GET /orders", {
+        kind: SpanKind.SERVER,
+        attributes: { "http.method": "GET", "http.target": "/orders?place=secret" },
+      })
       .end();
   }
 
@@ -114,7 +177,9 @@ describe("traces.stableHttpAttributes", () => {
     endServerSpan();
     await handle?.forceFlush();
 
-    expect(receiver.bodyOf("/v1/traces").includes("http.request.method")).toBe(true);
+    const body = receiver.bodyOf("/v1/traces");
+    expect(body.includes("http.request.method")).toBe(true);
+    expect(body.includes("secret")).toBe(false);
   });
 
   it("is off when registerObservability gets false", async () => {
@@ -131,6 +196,7 @@ describe("traces.stableHttpAttributes", () => {
     const body = receiver.bodyOf("/v1/traces");
     expect(body.includes("GET /orders")).toBe(true);
     expect(body.includes("http.request.method")).toBe(false);
+    expect(body.includes("secret")).toBe(false);
   });
 
   it("is off by default in startObservability", async () => {
@@ -143,5 +209,6 @@ describe("traces.stableHttpAttributes", () => {
     const body = receiver.bodyOf("/v1/traces");
     expect(body.includes("GET /orders")).toBe(true);
     expect(body.includes("http.request.method")).toBe(false);
+    expect(body.includes("secret")).toBe(false);
   });
 });

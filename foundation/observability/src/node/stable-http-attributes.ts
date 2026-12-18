@@ -9,13 +9,29 @@ const STABLE_NAMES = [
 
 const LEGACY_TARGET = "http.target";
 const STABLE_PATH = "url.path";
+const STABLE_QUERY = "url.query";
+const REDACTED = "REDACTED";
+
+export type StableHttpAttributesOptions = {
+  /** Copy the legacy attributes onto their stable names. Default `true`; the query string is dropped either way. */
+  copyStableNames?: boolean;
+};
 
 /**
  * Copies the legacy HTTP server attributes Next.js still emits (`http.status_code`, `http.method`, `http.target`) onto
  * their stable names while the span is still writable, so queries on `http.response.status_code` match. The legacy
  * keys stay; a stable key the span already has is kept. `url.path` never carries the query string.
+ *
+ * A server span's `http.target` loses its query string, and the span gets `url.query=REDACTED`, as `node:http` spans
+ * do: a query can carry names a user typed or reset and unsubscribe tokens.
  */
 export class StableHttpAttributesProcessor implements SpanProcessor {
+  private readonly isCopyingStableNames: boolean;
+
+  constructor(options: StableHttpAttributesOptions = {}) {
+    this.isCopyingStableNames = options.copyStableNames ?? true;
+  }
+
   onStart(): void {
     // Nothing to do: Next.js sets the status code only just before the span ends.
   }
@@ -24,15 +40,17 @@ export class StableHttpAttributesProcessor implements SpanProcessor {
     if (span.kind !== SpanKind.SERVER) {
       return;
     }
-    for (const [legacy, stable] of STABLE_NAMES) {
-      const value = span.attributes[legacy];
-      if (value !== undefined && span.attributes[stable] === undefined) {
-        span.setAttribute(stable, value);
-      }
-    }
     const target = span.attributes[LEGACY_TARGET];
-    if (typeof target === "string" && span.attributes[STABLE_PATH] === undefined) {
-      span.setAttribute(STABLE_PATH, getPath(target));
+    const hasQuery = typeof target === "string" && target.includes("?");
+    if (this.isCopyingStableNames || hasQuery) {
+      copyStablePath(span, target);
+    }
+    if (this.isCopyingStableNames) {
+      copyStableNames(span);
+    }
+    if (hasQuery) {
+      span.setAttribute(LEGACY_TARGET, target.slice(0, target.indexOf("?")));
+      span.setAttribute(STABLE_QUERY, REDACTED);
     }
   }
 
@@ -46,6 +64,21 @@ export class StableHttpAttributesProcessor implements SpanProcessor {
 
   shutdown(): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+function copyStableNames(span: Span): void {
+  for (const [legacy, stable] of STABLE_NAMES) {
+    const value = span.attributes[legacy];
+    if (value !== undefined && span.attributes[stable] === undefined) {
+      span.setAttribute(stable, value);
+    }
+  }
+}
+
+function copyStablePath(span: Span, target: unknown): void {
+  if (typeof target === "string" && span.attributes[STABLE_PATH] === undefined) {
+    span.setAttribute(STABLE_PATH, getPath(target));
   }
 }
 

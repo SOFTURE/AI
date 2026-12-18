@@ -104,7 +104,8 @@ export type TraceOptions = {
   /**
    * Copies the legacy HTTP server attributes onto their stable names when a server span ends: `http.status_code` to
    * `http.response.status_code`, `http.method` to `http.request.method`, `http.target` to `url.path` (without the
-   * query). The legacy keys stay. Default `false`; the Next.js adapter defaults it to `true`.
+   * query). The legacy keys stay. Default `false`; the Next.js adapter defaults it to `true`. A server span's
+   * `http.target` loses its query string (`url.query=REDACTED`) whatever this is set to.
    */
   stableHttpAttributes?: boolean;
 };

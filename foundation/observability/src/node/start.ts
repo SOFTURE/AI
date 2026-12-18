@@ -151,7 +151,7 @@ function register(options: ObservabilityOptions): Registration {
         : [
             ...serverSpanMetrics,
             ...requestDbTime,
-            ...(options.traces?.stableHttpAttributes === true ? [new StableHttpAttributesProcessor()] : []),
+            new StableHttpAttributesProcessor({ copyStableNames: options.traces?.stableHttpAttributes === true }),
             new BatchSpanProcessor({
               exporter: new OTLPTraceExporter({
                 url: config.traces.url,
