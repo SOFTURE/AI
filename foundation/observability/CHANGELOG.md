@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.16
+
+- **Next.js server spans no longer carry the query string.** Next.js's own server span keeps the request's query in
+  the legacy `http.target` (e.g. `/?place=...&_rsc=...`), so whatever an app put in its URL reached the trace store.
+  The span now ends with `http.target` cut to its path and `url.query=REDACTED`, as `node:http` spans do, whether
+  `traces.stableHttpAttributes` is on or off. README "Next.js".
+  - Migrate: nothing. A trace query that matched on the query part of `http.target` matches nothing from now on.
+
 ## 0.8.15
 
 - **Query spans carry their row count.** With `instrumentations: { pg: true }` every query span records
