@@ -9,7 +9,7 @@ import { createAccount, createTestBilling, NOW, readRow, type TestBilling } from
 const PAID_END = new Date("2026-11-30T23:00:00Z");
 /** The end of a trial extended through 31 October (Warsaw). */
 const TRIAL_EXTENDED = new Date("2026-10-31T23:00:00Z");
-const EMPTY = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [] };
+const EMPTY = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [], salesEvents: [] };
 const INVOICE = { name: "Ada Lovelace Ltd", taxId: null, address: "1 Analytical Way, London" };
 const PRICE = { amount: 2900, currency: "PLN" };
 
@@ -59,6 +59,11 @@ describe("the billing privacy contributor", () => {
       trialExtensions: [{ extendedAt: later.toISOString(), previousEndsAt: "2026-10-16T22:00:00.000Z", endsAt: TRIAL_EXTENDED.toISOString() }],
       // October in Warsaw.
       usage: [{ meter: "ai-calls", period: "month", periodStart: "2026-09-30T22:00:00.000Z", used: 3, updatedAt: NOW.toISOString() }],
+      // The sales feed's events: the grant (not the open request, which it did not answer) and the extension.
+      salesEvents: [
+        { type: "grant.recorded", occurredAt: later.toISOString(), planId: "monthly", amount: 2900, currency: "PLN", provider: "manual", providerRef: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, invoiceName: null, invoiceTaxId: null, invoiceAddress: null },
+        { type: "trial.extended", occurredAt: later.toISOString(), planId: null, amount: null, currency: null, provider: null, providerRef: null, invoiceName: null, invoiceTaxId: null, invoiceAddress: null },
+      ],
     });
   });
 

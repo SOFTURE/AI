@@ -2,7 +2,7 @@
 import { isLocale } from "@softure-ai/core";
 import { z } from "zod";
 import { parseDay } from "./calendar.js";
-import { PERIOD_UNITS, type OnAccessChanged, type PlanPeriod } from "./contract.js";
+import { PERIOD_UNITS, type GetAccountChannel, type OnAccessChanged, type PlanPeriod } from "./contract.js";
 import { isPaymentProvider, type PaymentProvider } from "./payment.js";
 import { isSupportedCurrency } from "./price.js";
 
@@ -158,6 +158,13 @@ export const billingOptionsSchema = z.strictObject({
    * event; a throw is logged and never fails the change.
    */
   onAccessChanged: z.custom<OnAccessChanged>((value) => typeof value === "function", "must be a function").optional(),
+  /** The sales feed (`billingFeedRoute` in `@softure-ai/billing/feed`). */
+  feed: z
+    .strictObject({
+      /** The account's acquisition channel, added to each event; without it every event's `channel` is null. */
+      getAccountChannel: z.custom<GetAccountChannel>((value) => typeof value === "function", "must be a function").optional(),
+    })
+    .prefault({}),
 }).superRefine((options, context) => {
   const { payment } = options;
   if (payment?.checkPrice === undefined) return;

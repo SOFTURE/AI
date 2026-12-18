@@ -26,6 +26,7 @@ describe("the billing module", () => {
       plans: [],
       partialRefunds: "pro_rata",
       adminRole: "admin",
+      feed: {},
     });
     expect(getBillingRoutes(createConfig())).toEqual({ payment: "/payment", admin: "/admin/billing" });
     expect(getBillingRoutes(createConfig({ routes: { payment: "/pricing", admin: "/staff/billing" } }))).toEqual({ payment: "/pricing", admin: "/staff/billing" });

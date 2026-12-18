@@ -150,6 +150,13 @@ export interface AccessChangedEvent {
  */
 export type OnAccessChanged = (event: AccessChangedEvent, ctx: ModuleContext<Queryable>) => void | Promise<void>;
 
+/**
+ * The acquisition channel of an account for the sales feed (`billing({ feed: { getAccountChannel } })`), e.g. what
+ * auth's `onChannel` stored for it; null when it has none. Called once per account on a feed page; a throw is logged
+ * and read as null.
+ */
+export type GetAccountChannel = (accountId: string, ctx: ModuleContext<Queryable>) => string | null | Promise<string | null>;
+
 /** Copy per locale (any BCP 47 tag); a locale without its own text falls back to its language, then `en`. */
 export type LocalizedText = CoreLocalizedText;
 

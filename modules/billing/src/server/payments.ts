@@ -27,6 +27,7 @@ import { notifyAccessChanged, type AccessChangeInput } from "./access-changed.js
 import { changeEntitlement, findEntitlementRecord, type BillingContext } from "./entitlements.js";
 import { getBillingOptions, getEntitlementPolicy } from "./options.js";
 import { applyPlan, getBillingPlans } from "./plans.js";
+import { recordSalesEvent } from "./sales-events.js";
 import { giveBackDays, hasActiveManualLifetime, hasPaidLifetimePayment, lockEntitlementRow, takeBackGrant } from "./take-back.js";
 import { isUserId } from "./user-id.js";
 
@@ -97,6 +98,15 @@ export async function recordPayment(ctx: BillingContext, input: RecordPaymentInp
     // A plan grant always adds a period of at least a day, or lifetime access.
     if (payment === undefined || grant === null) throw new Error(`@softure-ai/billing: the paid plan "${input.planId}" was granted but its payment row or grant is missing`);
     await tx.update(payments).set(getGrantColumns(grant)).where(eq(payments.id, payment.id));
+    await recordSalesEvent(tx, {
+      userId: input.userId,
+      type: "payment.recorded",
+      occurredAt: now,
+      planId: input.planId,
+      price: { amount: input.amount, currency: input.currency },
+      provider: { name: input.provider, ref: input.checkoutId },
+      entitlement: applied.value.entitlement,
+    });
     return ok({ status: "granted", entitlement: applied.value.entitlement });
   });
   if (recorded.ok && recorded.value.status === "granted") {
@@ -255,6 +265,16 @@ async function applyChargeState(ctx: BillingContext, { payment, state, now }: Ap
       .set({ grantedUntil, takenBackDays: payment.takenBackDays + days })
       .where(eq(payments.id, payment.id));
   }
+  await recordSalesEvent(ctx.db, {
+    userId,
+    type: isFull ? "payment.refunded" : "payment.partially_refunded",
+    occurredAt: now,
+    planId: payment.planId,
+    // What this step refunds: the rest of the amount for a full refund.
+    price: { amount: (isFull ? payment.amount : total) - payment.refundedAmount, currency: payment.currency },
+    provider: { name: payment.provider, ref: payment.checkoutId },
+    entitlement,
+  });
   return { status: isFull ? "refunded" : "partially_refunded", entitlement };
 }
 
@@ -332,6 +352,18 @@ export async function failRefund(ctx: BillingContext, input: FailRefundInput): P
     const isCounted = seenAt !== null && input.refundCreatedAt <= seenAt && seenAt < input.failedAt;
     const restoredAmount = isCounted ? Math.min(input.amount, payment.refundedAmount) : 0;
     const restored = restoredAmount === 0 ? null : await restoreRefund(txCtx, { payment, restoredAmount, now });
+    if (restoredAmount > 0) {
+      // Before the kept state below, which records its own refund: the feed keeps the order of what happened.
+      await recordSalesEvent(tx, {
+        userId,
+        type: "refund.failed",
+        occurredAt: now,
+        planId: payment.planId,
+        price: { amount: restoredAmount, currency: payment.currency },
+        provider: { name: payment.provider, ref: payment.checkoutId },
+        entitlement: restored ?? (await readEntitlement(txCtx, userId, now)),
+      });
+    }
     const kept = await applyKeptChargeState(txCtx, payment.id, now);
     const entitlement = kept?.entitlement ?? restored ?? (await readEntitlement(txCtx, userId, now));
     // A kept refund applied after the restore decides where access ends; a restore alone gives access back.

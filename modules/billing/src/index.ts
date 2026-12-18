@@ -33,7 +33,7 @@ export const billing = defineModule({
     runtimes: ["node", "workers"],
     dependsOn: { security: "^0.2.0", auth: "^0.2.0", mailing: "^0.3.0?", ops: "^0.2.0?", jobs: "^0.1.1?" },
     dbSchema: "billing",
-    tables: ["entitlements", "payments", "payment_requests", "manual_grants", "trial_extensions", "usage"],
+    tables: ["entitlements", "payments", "payment_requests", "manual_grants", "trial_extensions", "usage", "sales_events"],
     env: [
       {
         name: "STRIPE_SECRET_KEY",
@@ -86,6 +86,7 @@ export {
   type PaymentFormErrorCode,
   type AccessChange,
   type AccessChangedEvent,
+  type GetAccountChannel,
   type OnAccessChanged,
   type PaymentFormState,
   type PaymentGrant,
@@ -166,7 +167,7 @@ export {
 } from "./usage.js";
 export { CURRENCY_MINOR_UNIT_DIGITS } from "./currency-digits.js";
 export { formatPrice, getMinorUnitDigits, isSupportedCurrency } from "./price.js";
-export { billingSchema, entitlements, manualGrants, paymentRequests, payments, trialExtensions, usage } from "./schema.js";
+export { billingSchema, entitlements, manualGrants, paymentRequests, payments, SALES_EVENT_TYPES, salesEvents, trialExtensions, usage } from "./schema.js";
 export { getCheckoutSessionParams, stripe, STRIPE_API_BASE, STRIPE_SECRET_KEY_ENV, STRIPE_TIMEOUT_MS, type StripeOptions } from "./stripe.js";
 export {
   describeStripePriceProblem,

@@ -12,6 +12,7 @@ import { entitlements, trialExtensions } from "../schema.js";
 import { notifyAccessChanged } from "./access-changed.js";
 import { findEntitlementRecord, pinEntitlementRow, type BillingContext } from "./entitlements.js";
 import { getEntitlementPolicy } from "./options.js";
+import { recordSalesEvent } from "./sales-events.js";
 import { lockEntitlementRow } from "./take-back.js";
 import { isUserId } from "./user-id.js";
 
@@ -66,7 +67,9 @@ export async function extendTrialManually(ctx: BillingContext, input: ExtendTria
       .values({ userId: input.userId, extendedBy: input.adminId, extendedAt: now, previousEndsAt: record.trialEndsAt, endsAt: next.value.trialEndsAt })
       .returning();
     if (row === undefined) throw new Error("@softure-ai/billing: recording a trial extension returned no row");
-    return ok({ extensionId: row.id, entitlement: resolveEntitlement(next.value, now, getEntitlementPolicy(ctx.config)), trialEndsAt: next.value.trialEndsAt });
+    const entitlement = resolveEntitlement(next.value, now, getEntitlementPolicy(ctx.config));
+    await recordSalesEvent(tx, { userId: input.userId, type: "trial.extended", occurredAt: now, planId: null, price: null, provider: null, entitlement });
+    return ok({ extensionId: row.id, entitlement, trialEndsAt: next.value.trialEndsAt });
   });
   if (!extended.ok) return extended;
   const { extensionId, entitlement, trialEndsAt } = extended.value;
