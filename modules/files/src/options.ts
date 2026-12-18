@@ -88,15 +88,23 @@ export const filesOptionsSchema = z.strictObject({
     .default({ chunkBytes: 64 * MIB, ttlSeconds: DAY_SECONDS, maxOpenPerOwner: 20, contentTypes: null }),
   health: z
     .strictObject({
-      /** Below this many free bytes (when the driver can tell) the health check fails. */
+      /**
+       * The floor of free bytes (when the driver can tell): a save or an upload that would leave less is refused with
+       * `files.storage_full` before it writes anything.
+       */
       minFreeBytes: z
         .number()
         .int()
         .min(0)
         .max(Number.MAX_SAFE_INTEGER)
         .default(1024 * MIB),
+      /**
+       * What the health check does under the floor: `"refuse-writes"` (default) stays healthy, so reads keep working
+       * while new writes are refused; `"unhealthy"` fails it with `files.storage_low_space`, as before 0.15.0.
+       */
+      lowSpace: z.enum(["refuse-writes", "unhealthy"]).default("refuse-writes"),
     })
-    .default({ minFreeBytes: 1024 * MIB }),
+    .default({ minFreeBytes: 1024 * MIB, lowSpace: "refuse-writes" }),
 });
 
 export type FilesOptionsInput = z.input<typeof filesOptionsSchema>;

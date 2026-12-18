@@ -61,7 +61,8 @@ sandbox, a phone behind a proxy with a body limit) uploads through a signed URL 
   `fileIds` when at most 10 went; `createFilesJobHandlers({ logger: createLogger("files") })` sends it through
   `@softure-ai/observability` instead of the console.
 - **A privacy contributor** (the export lists the owner's files, the deletion removes them) and **a health check**
-  (the table answers, storage takes a write, free space above `health.minFreeBytes`).
+  (the table answers, storage takes a write; under `health.minFreeBytes` free it stays healthy and new saves and
+  uploads are refused with `files.storage_full`, or it fails with `health.lowSpace: "unhealthy"`).
 - **`/testing`**: an in-memory driver, a fixed link keyring, `fetchFileLink` (status, headers and bytes of a link,
   with a range or `HEAD`), `readFileLinkExpiry`, and `startSlowLink` (a slow, far-away link in front of an upload
   route, for uploads tested on a phone's network).
@@ -101,7 +102,8 @@ files({
 | `links.maxTtlSeconds` | 7 days | the longest lifetime `createFileLink` grants |
 | `links.disposition` | `attachment` | `attachment` (a download) or `inline` (shown by the browser) |
 | `logger` | the console | where the upload route logs a chunk it could not store (ERROR) or a body the client cut (INFO): `createLogger("files")` from `@softure-ai/observability`, or any object with `info`, `warn` and `error`; most log backends do not collect the console |
-| `health.minFreeBytes` | 1 GiB | the health check fails below this many free bytes (local disk only) |
+| `health.minFreeBytes` | 1 GiB | the free-space floor (local disk only): a save or an upload that would leave less is refused with `files.storage_full` |
+| `health.lowSpace` | `"refuse-writes"` | under the floor the health check stays healthy (reads keep working); `"unhealthy"` fails it with `files.storage_low_space` |
 | `uploads.chunkBytes` | 64 MiB | the bytes of one upload request; keep it under the edge's body limit (Cloudflare: 100 MB on Free and Pro, 200 MB on Business) |
 | `uploads.ttlSeconds` | 1 day | how long an upload session and its URL work (at most 7 days); `createUpload` may ask for less |
 | `uploads.maxOpenPerOwner` | 20 | sessions one owner may have open at once, enough for a batch from a phone (`files.too_many_uploads`) |

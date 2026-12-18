@@ -99,17 +99,33 @@ describe("the files health check", () => {
     });
   });
 
-  it("fails when the storage takes no write or runs low on space", async () => {
+  it("fails when the storage takes no write", async () => {
     test.storage.setCheck({ isWritable: false, freeBytes: 10_000 });
     expect(await checkFilesHealth(test.ctx)).toEqual({
       ok: false,
       error: "files.storage_unwritable",
     });
+  });
+
+  it("stays healthy under the free-space floor by default, so reads keep working while writes are refused", async () => {
     test.storage.setCheck({ isWritable: true, freeBytes: 999 });
-    expect(await checkFilesHealth(test.ctx)).toEqual({
-      ok: false,
-      error: "files.storage_low_space",
-    });
+    expect(await checkFilesHealth(test.ctx)).toEqual({ ok: true, value: undefined });
+    test.storage.setCheck({ isWritable: true, freeBytes: 0 });
+    expect(await checkFilesHealth(test.ctx)).toEqual({ ok: true, value: undefined });
+  });
+
+  it("fails under the floor with lowSpace unhealthy, and passes at the floor exactly", async () => {
+    const unhealthy = await createTestFiles({ files: { health: { minFreeBytes: 1000, lowSpace: "unhealthy" } } });
+    try {
+      unhealthy.storage.setCheck({ isWritable: true, freeBytes: 999 });
+      expect(await checkFilesHealth(unhealthy.ctx)).toEqual({ ok: false, error: "files.storage_low_space" });
+      unhealthy.storage.setCheck({ isWritable: true, freeBytes: 1000 });
+      expect(await checkFilesHealth(unhealthy.ctx)).toEqual({ ok: true, value: undefined });
+      unhealthy.storage.setCheck({ isWritable: true, freeBytes: null });
+      expect(await checkFilesHealth(unhealthy.ctx)).toEqual({ ok: true, value: undefined });
+    } finally {
+      await unhealthy.database.close();
+    }
   });
 
   it("throws when the table is missing (migrations not run)", async () => {

@@ -590,11 +590,20 @@ await refreshDeliverability(ctx, { dns: GOOGLE_WORKSPACE_DNS, onDeliverabilityAl
   never `clean`. Spamhaus refuses public resolvers (8.8.8.8, 1.1.1.1): run it where the system resolver is your own.
   `createBlocklistCache({ ttlMs })` keeps trusted answers; an `unknown` one is never kept.
 - **Address verification**: `verifyAddress(address, options)` answers `deliverable`, `undeliverable`, `risky` or
-  `unknown` with a finding: `syntax`, `null-mx`, `no-mail-server` (no MX and no A or AAAA), `disposable`
-  (`DEFAULT_DISPOSABLE_DOMAINS` or `disposableDomains`), `dns-error`, `mail-server` (MX found, not probed), and with
+  `unknown` with a finding: `syntax`, `placeholder` (a sample address from a page template, decided without DNS),
+  `null-mx`, `no-mail-server` (no MX and no A or AAAA), `disposable` (`DEFAULT_DISPOSABLE_DOMAINS` or
+  `disposableDomains`), `role` (`risky`: a data-protection, technical or no-reply mailbox such as `iod@`, `rodo@`,
+  `abuse@`, `noreply@`; the probe skips it), `dns-error`, `mail-server` (MX found, not probed), and with
   `smtpProbe` `mailbox-accepted`, `mailbox-rejected`, `catch-all` (a random address was accepted too), `temporary`
   (4xx, greylisting) or `probe-failed`. A DNS or SMTP hiccup is `unknown`, never `undeliverable`. The probe says
   EHLO, MAIL FROM and RCPT TO, never DATA; many hosts block port 25, so it is off unless `smtpProbe` is passed.
+- **Role and placeholder addresses**: `isRoleAddress(address, { roleLocalParts? })` and
+  `isPlaceholderAddress(address, { placeholderLocalParts?, placeholderDomains? })` answer from the text alone, so an
+  app can rank several addresses of one business and prefer a person's or the generic contact address (`info@`,
+  `contact@`, `office@` are not role addresses). The local part matches in any case and without a `+tag`. Each option
+  replaces its default list (`DEFAULT_ROLE_LOCAL_PARTS`, `DEFAULT_PLACEHOLDER_LOCAL_PARTS`,
+  `DEFAULT_PLACEHOLDER_DOMAINS`; spread a default to extend it) and `verifyAddress` takes the same options. RFC 2606
+  domains (`example.org`) are not placeholders by default.
 - **Rates**: the ledger stores each delivery's recipient provider group (`gmail`, `outlook`, `icloud`, `yahoo`,
   `free-mail`, `own` for the app's sender domains, `other`; `mailing({ recipientGroups })` replaces the map, spread
   `DEFAULT_RECIPIENT_GROUPS` to extend it). The app reports `recordBounce` (`hard` / `soft`), `recordReply` and

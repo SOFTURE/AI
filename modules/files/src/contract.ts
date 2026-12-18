@@ -15,7 +15,9 @@ export type FilesSaveErrorCode =
   /** The file is larger than `maxFileBytes`. */
   | "files.too_large"
   /** Saving it would take the owner above `quotaBytesPerOwner`. */
-  | "files.quota_exceeded";
+  | "files.quota_exceeded"
+  /** The storage would keep less than `health.minFreeBytes` free; nothing was written. */
+  | "files.storage_full";
 
 /** Why a file could not be read, deleted or linked. */
 export type FilesLookupErrorCode =

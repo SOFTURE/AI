@@ -1,26 +1,30 @@
-// Address verification before a first mail: is the address well-formed, does its domain take mail (MX, or the A
-// host when there is no MX; a null MX takes none), is it a throwaway domain, and, when the app enables the SMTP
-// probe, does the server accept the mailbox. A DNS or SMTP hiccup is `unknown`, never `undeliverable`: dropping a
+// Address verification before a first mail: is the address well-formed, is it a placeholder from a page template,
+// does its domain take mail (MX, or the A
+// host when there is no MX; a null MX takes none), is it a throwaway domain, is it a role mailbox, and, when the app
+// enables the SMTP probe, does the server accept the mailbox. A DNS or SMTP hiccup is `unknown`, never `undeliverable`: dropping a
 // real lead on a timeout costs more than one bounce.
 import { resolve4 as resolve4Records, resolve6 as resolve6Records, resolveMx as resolveMxRecords } from "node:dns/promises";
 import { isSingleAddress } from "../address.js";
 import { getAddressDomain } from "../recipient-groups.js";
 import type { MxRecord } from "../server/dns.js";
+import { isPlaceholderAddress, isRoleAddress, type PlaceholderAddressOptions, type RoleAddressOptions } from "./address-kind.js";
 import { probeMailbox, type SmtpProbeOptions, type SmtpProbeResult } from "./smtp-probe.js";
 
 export type AddressVerdict = "deliverable" | "undeliverable" | "risky" | "unknown";
 
 /**
- * Why: `syntax` (not one address), `null-mx` (the domain takes no mail), `no-mail-server` (no MX and no A or AAAA),
- * `disposable` (a throwaway domain), `dns-error`, `mail-server` (MX found, the mailbox not probed),
+ * Why: `syntax` (not one address), `placeholder` (a sample address from a page template), `null-mx` (the domain takes no mail), `no-mail-server` (no MX and no A or AAAA),
+ * `disposable` (a throwaway domain), `role` (a data-protection, technical or no-reply mailbox), `dns-error`, `mail-server` (MX found, the mailbox not probed),
  * `mailbox-accepted`, `mailbox-rejected`, `catch-all` (the server accepts any address), `temporary` (4xx,
  * greylisting), `probe-failed` (no connection or a timeout).
  */
 export type AddressFinding =
   | "syntax"
+  | "placeholder"
   | "null-mx"
   | "no-mail-server"
   | "disposable"
+  | "role"
   | "dns-error"
   | "mail-server"
   | "mailbox-accepted"
@@ -59,7 +63,7 @@ export const DEFAULT_DISPOSABLE_DOMAINS: readonly string[] = [
   "yopmail.com",
 ];
 
-export interface VerifyAddressOptions {
+export interface VerifyAddressOptions extends RoleAddressOptions, PlaceholderAddressOptions {
   /** Replaces `DEFAULT_DISPOSABLE_DOMAINS`. */
   readonly disposableDomains?: readonly string[];
   /** Probes the mailbox over SMTP (port 25) when set; off by default. */
@@ -79,6 +83,7 @@ type Answer<T> = { readonly kind: "records"; readonly records: T[] } | { readonl
 export async function verifyAddress(address: string, options: VerifyAddressOptions = {}): Promise<AddressVerification> {
   const trimmed = address.trim();
   if (!isSingleAddress(trimmed)) return { status: "undeliverable", finding: "syntax", mailServer: null };
+  if (isPlaceholderAddress(trimmed, options)) return { status: "undeliverable", finding: "placeholder", mailServer: null };
   const domain = getAddressDomain(trimmed);
   const disposable = (options.disposableDomains ?? DEFAULT_DISPOSABLE_DOMAINS).some((listed) => listed.toLowerCase() === domain);
   const server = await findMailServer(domain, options);
@@ -86,6 +91,7 @@ export async function verifyAddress(address: string, options: VerifyAddressOptio
   if (server.kind === "null-mx") return { status: "undeliverable", finding: "null-mx", mailServer: null };
   if (server.kind === "none") return { status: "undeliverable", finding: "no-mail-server", mailServer: null };
   if (disposable) return { status: "risky", finding: "disposable", mailServer: server.host };
+  if (isRoleAddress(trimmed, options)) return { status: "risky", finding: "role", mailServer: server.host };
   if (options.smtpProbe === undefined) return { status: "deliverable", finding: "mail-server", mailServer: server.host };
   const probe = await (options.probe ?? probeMailbox)(server.host, trimmed, options.smtpProbe);
   return { ...readProbe(probe), mailServer: server.host };

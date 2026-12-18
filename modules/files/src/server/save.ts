@@ -14,6 +14,7 @@ import type { FileBody, FileStorage } from "../storage.js";
 import { getStorageKey, toStoredFile, type FilesContext } from "./context.js";
 import { DEFAULT_CONTENT_TYPE, normalizeContentType, sanitizeFileName } from "./names.js";
 import { getFilesOptions } from "./options.js";
+import { hasStorageRoom } from "./storage-room.js";
 import { isLive, sumOwnerBytes } from "./queries.js";
 
 const MAX_OWNER_ID_LENGTH = 200;
@@ -71,6 +72,8 @@ export async function saveFile(ctx: FilesContext, input: SaveFileInput): Promise
   const now = ctx.clock.now();
   const fields = validateFields(input, now, options.defaultTtlSeconds);
   if (!fields.ok) return fields;
+  // Under the free-space floor nothing is written: the storage stays readable (`health.lowSpace`).
+  if (!(await hasStorageRoom(options, 0))) return err("files.storage_full");
 
   const remaining = options.quotaBytesPerOwner === null ? Infinity : options.quotaBytesPerOwner - (await sumOwnerBytes(ctx.db, input.ownerId, now));
   if (remaining < 0) return err("files.quota_exceeded");
