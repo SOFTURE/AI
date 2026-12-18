@@ -147,7 +147,21 @@ export {
   type SendWindow,
   type WarmupStep,
 } from "./options.js";
-export { countDaysBetween, getDayCap, getDueCount, getLocalMoment, getSendSlots, getWindowMinutes, parseClockTime, type DueCountInput, type LocalMoment, type SendSlotsInput } from "./pacing.js";
+export {
+  countDaysBetween,
+  getDayCap,
+  getDayOff,
+  getDueCount,
+  getLocalMoment,
+  getSendSlots,
+  getWindowMinutes,
+  parseClockTime,
+  type DayOff,
+  type DayOffInput,
+  type DueCountInput,
+  type LocalMoment,
+  type SendSlotsInput,
+} from "./pacing.js";
 export {
   buildMimeMessage,
   encodeQuotedPrintable,

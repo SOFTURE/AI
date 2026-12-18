@@ -208,8 +208,26 @@ describe("dispatchOutreach", () => {
     for (const to of ["a@example.org", "b@example.org", "c@example.org"]) await queue(test, { to });
     for (let run = 0; run < 3; run += 1) await dispatchOutreach(test.ctx);
     expect(test.provider.sent).toHaveLength(2);
-    expect(await getOutreachBudget(test.ctx, "sales")).toEqual({ mailbox: "sales", date: "2026-12-16", dayCap: 2, sentToday: 2, dueNow: 0, queued: 1 });
+    expect(await getOutreachBudget(test.ctx, "sales")).toEqual({ mailbox: "sales", date: "2026-12-16", dayOff: null, dayCap: 2, sentToday: 2, dueNow: 0, queued: 1 });
     expect(await getOutreachBudget(test.ctx, "support")).toBeNull();
+  });
+
+  it("sends nothing on a holiday inside the window, answers cap 0 with the reason, and sends the next working day", async () => {
+    test = await createTestOutreach({ pacing: { holidays: ["2026-12-16"] } });
+    await queue(test);
+    expect(await dispatchOutreach(test.ctx)).toEqual([{ mailbox: "sales", sent: null, rejected: 0, skipped: 0, halted: null }]);
+    expect(test.provider.sent).toEqual([]);
+    expect(await getOutreachBudget(test.ctx, "sales")).toEqual({ mailbox: "sales", date: "2026-12-16", dayOff: "holiday", dayCap: 0, sentToday: 0, dueNow: 0, queued: 1 });
+    test.clock.advance(24 * 60 * 60 * 1000);
+    const [result] = await dispatchOutreach(test.ctx);
+    expect(result?.sent).not.toBeNull();
+    expect(test.provider.sent).toHaveLength(1);
+    expect(await getOutreachBudget(test.ctx, "sales")).toMatchObject({ date: "2026-12-17", dayOff: null, dayCap: 50, sentToday: 1 });
+  });
+
+  it("answers cap 0 with the weekday as the reason outside the window's days", async () => {
+    test = await createTestOutreach({ pacing: { window: { start: "08:00", end: "13:00", days: [1, 2] } } });
+    expect(await getOutreachBudget(test.ctx, "sales")).toEqual({ mailbox: "sales", date: "2026-12-16", dayOff: "weekday", dayCap: 0, sentToday: 0, dueNow: 0, queued: 0 });
   });
 
   it("sends a follow-up into its first message's conversation, answering the Message-ID the provider gave it", async () => {

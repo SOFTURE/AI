@@ -52,6 +52,14 @@ export const DEFAULT_WARMUP: readonly WarmupStep[] = [
 ];
 
 const CLOCK_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether a text is a real `YYYY-MM-DD` day (not `2026-02-30`). */
+function isCalendarDay(value: string): boolean {
+  if (!CALENDAR_DAY.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 function isTimeZone(value: string): boolean {
   try {
@@ -96,6 +104,11 @@ const mailboxPacingSchema = z.strictObject({
   warmup: warmupSchema.default([...DEFAULT_WARMUP]),
   /** At least this many minutes between two sends. Default 3. */
   minGapMinutes: z.number().int().min(0).max(240).default(3),
+  /**
+   * Days with no one-to-one mail, `YYYY-MM-DD` local to `timeZone` (public holidays, one-off days off); the same
+   * format as `@softure-ai/drafts` `workingDays.holidays`. The warm-up's day count goes on through them. Default `[]`.
+   */
+  holidays: z.array(z.string().refine(isCalendarDay, "must be a YYYY-MM-DD day")).max(1_000).default([]),
 });
 
 const mailboxSchema = z.strictObject({

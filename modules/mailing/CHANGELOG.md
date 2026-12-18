@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- Holidays in one-to-one pacing (issue #1836): `mailboxes.<id>.pacing.holidays` (`YYYY-MM-DD` days local to
+  `pacing.timeZone`, the same list as `@softure-ai/drafts` `workingDays.holidays`) get no send slots, so
+  `dispatchOutreach` sends nothing on them; the warm-up's day count is unaffected. `getOutreachBudget` answers the new
+  `dayOff` (`"weekday"`, `"holiday"` or `null`) and `dayCap: 0` on a day off, weekends included (before, a weekend
+  showed the warm cap with nothing due). The admin page says why (`admin.mailboxes.dayOff`, `dayOffReason`). New
+  pure helper `getDayOff`.
+
 ## 0.3.1
 
 - Admin page of one-to-one mail and deliverability (issue #1804), migration `0009_create_outreach_syncs.sql`.

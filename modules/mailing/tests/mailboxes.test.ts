@@ -98,6 +98,7 @@ describe("mailbox pacing", () => {
         { untilDay: 14, cap: 20 },
       ],
       minGapMinutes: 3,
+      holidays: [],
     });
     expect(options.outreach).toEqual({ cooldownDays: 90, quoteMarkers: [], optOutPatterns: [] });
   });
@@ -108,5 +109,15 @@ describe("mailbox pacing", () => {
     expect(create({ timeZone: "UTC", dailyCap: 5, window: { start: "09:00", end: "16:00", days: [1, 1] } })).toThrow(/each weekday once/);
     expect(create({ timeZone: "UTC", dailyCap: 5, warmup: [{ untilDay: 7, cap: 5 }, { untilDay: 3, cap: 9 }] })).toThrow(/untilDay must grow/);
     expect(create({ timeZone: "UTC", dailyCap: 0 })).toThrow(/dailyCap/);
+  });
+
+  it("takes holidays as YYYY-MM-DD days and refuses any other form", () => {
+    const options = mailing({ from: FROM, provider, mailboxes: { sales: { from: ANN, provider, pacing: { timeZone: "UTC", dailyCap: 5, holidays: ["2026-12-24", "2027-01-01"] } } } }).options as {
+      mailboxes: Record<string, { pacing: { holidays: unknown } }>;
+    };
+    expect(options.mailboxes.sales?.pacing.holidays).toEqual(["2026-12-24", "2027-01-01"]);
+    expect(create({ timeZone: "UTC", dailyCap: 5, holidays: ["24.12.2026"] })).toThrow(/YYYY-MM-DD day/);
+    expect(create({ timeZone: "UTC", dailyCap: 5, holidays: ["2026-02-30"] })).toThrow(/YYYY-MM-DD day/);
+    expect(create({ timeZone: "UTC", dailyCap: 5, holidays: ["2026-12-24T00:00:00Z"] })).toThrow(/YYYY-MM-DD day/);
   });
 });

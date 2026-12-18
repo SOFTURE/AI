@@ -127,7 +127,7 @@ describe("the admin read API", () => {
       {
         mailbox: "sales",
         from: "Ann <ann@sales.example.com>",
-        budget: { mailbox: "sales", date: "2026-12-16", dayCap: 20, sentToday: 0, dueNow: expect.any(Number) as number, queued: 1 },
+        budget: { mailbox: "sales", date: "2026-12-16", dayOff: null, dayCap: 20, sentToday: 0, dueNow: expect.any(Number) as number, queued: 1 },
         readsReplies: true,
         sync: null,
       },
@@ -167,7 +167,7 @@ describe("toOutreachPanelData", () => {
           {
             mailbox: "sales",
             from: "ann@example.com",
-            budget: { mailbox: "sales", date: "2026-12-16", dayCap: 20, sentToday: 3, dueNow: 1, queued: 4 },
+            budget: { mailbox: "sales", date: "2026-12-16", dayOff: null, dayCap: 20, sentToday: 3, dueNow: 1, queued: 4 },
             readsReplies: true,
             sync: { syncedAt: NOW, outcome: "ok", gapAt: NOW },
           },
@@ -219,6 +219,27 @@ describe("toOutreachPanelData", () => {
     expect(data.filters[0]).toEqual({ label: "All", href: "/admin/mailing", isCurrent: false });
     expect(data.replies).toEqual([
       { id: "r-1", heading: "bob@example.org, c:first", kind: "bounce", kindLabel: "Bounce", excerpt: "Address not found", details: ["Received Dec 16, 2026, 8:00 AM in sales"] },
+    ]);
+  });
+
+  it("says why a day off sends nothing instead of the cap", () => {
+    const mailbox = { from: "ann@example.com", readsReplies: false, sync: null } as const;
+    const budget = { date: "2026-12-24", dayCap: 0, sentToday: 0, dueNow: 0, queued: 3 } as const;
+    const data = toOutreachPanelData(
+      {
+        mailboxes: [
+          { ...mailbox, mailbox: "sales", budget: { ...budget, mailbox: "sales", dayOff: "holiday" } },
+          { ...mailbox, mailbox: "ops", budget: { ...budget, mailbox: "ops", dayOff: "weekday" } },
+        ],
+        queue: [],
+        replies: [],
+        status: null,
+      },
+      format,
+    );
+    expect(data.mailboxes.map((item) => item.details[0])).toEqual([
+      "Today (2026-12-24): no sending, a holiday; 3 queued",
+      "Today (2026-12-24): no sending, outside the window's weekdays; 3 queued",
     ]);
   });
 

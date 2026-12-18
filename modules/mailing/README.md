@@ -651,11 +651,14 @@ mailing({
   of the idempotency key among mail to the recipient since the claim, at most `GMAIL_FIND_SENT_MAX` candidates) is
   asked before `deliverOnce` retakes a claim that was already tried, so a send that went out before a crash is
   recorded, not sent again; an unknown answer leaves the claim as it was.
-- **Pacing.** `pacing` is `{ timeZone, window: { start, end, days }, dailyCap, warmup, minGapMinutes }`: the local
-  window (default 09:00 to 16:00, Monday to Friday), mails a day once warm (1 to 2,000, first mails and follow-ups
+- **Pacing.** `pacing` is `{ timeZone, window: { start, end, days }, dailyCap, warmup, minGapMinutes, holidays }`: the
+  local window (default 09:00 to 16:00, Monday to Friday), mails a day once warm (1 to 2,000, first mails and follow-ups
   together), the warm-up by days since the mailbox's first one-to-one send (`DEFAULT_WARMUP`: 5 a day for 3 days,
   10 until day 7, 20 until day 14; `[]` for a warm account) and the minimum gap (default 3 minutes). The day's sends
-  fall on seeded, irregular slots across the window, the same for every run of that day.
+  fall on seeded, irregular slots across the window, the same for every run of that day. `holidays` (default `[]`)
+  lists `YYYY-MM-DD` days local to `timeZone` with no one-to-one mail at all, public holidays and one-off days off
+  alike; it takes the same list as `@softure-ai/drafts` `workingDays.holidays`, so an app keeps one calendar. The
+  warm-up's day count goes on through them.
 - **Queue.** `queueOutreach(ctx, { mailbox, scope, to, subject, text, html?, ownerId?, notBefore? })` stores the
   message (the content stays in `mailing.outreach_messages` until it is sent) and answers its id. `scope` says what
   it is about, unique per recipient (`mailing.duplicate` otherwise). A suppressed recipient is refused
@@ -671,7 +674,8 @@ mailing({
   follow-up goes into the first message's thread with `In-Reply-To` and `References` on its stored `Message-ID`.
   `mailing.unavailable` and rate limits back off (Retry-After when given), a refused or over-quota mailbox halts for
   the run and keeps the attempt, a rejected address ends the message. `getOutreachBudget(ctx, mailbox)` answers the
-  day's cap, sends, what is due now and what waits.
+  day's cap, sends, what is due now and what waits; on a day off `dayCap` is 0 and `dayOff` says why (`"weekday"`
+  outside `window.days`, `"holiday"`).
 - **Replies.** `syncOutreachReplies(ctx, { mailbox? })` (`@softure-ai/mailing/jobs`) reads each reader's changes
   from a cursor kept in `@softure-ai/jobs`' sync state (the first run only stores where to start; an expired
   cursor skips to now and reports `gap`). A message from someone else in a one-to-one conversation (by thread, or
