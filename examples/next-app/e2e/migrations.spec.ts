@@ -27,6 +27,7 @@ test("the page lists the ledger and the module migrations applied by softure mig
     "billing 11 create_usage (applied)",
     "billing 12 create_entitlement_state_functions (applied)",
     "billing 13 add_free_tier_to_entitlement_states (applied)",
+    "billing 14 create_feed_events (applied)",
     "blog 1 create_articles (applied)",
     "feature-switches 1 create_switches (applied)",
     "guestbook 1 create_entries (applied)",
