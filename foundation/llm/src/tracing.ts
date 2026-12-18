@@ -6,6 +6,17 @@ export const STRUCTURED_SPAN_NAME = "llm.generate_structured";
 export const TEXT_SPAN_NAME = "llm.generate_text";
 export const STREAM_CHAT_SPAN_NAME = "llm.stream_chat";
 export const EMBED_SPAN_NAME = "llm.embed_texts";
+export const TOOL_CALL_EVENT_NAME = "gen_ai.tool.call";
+
+/** The parts of a finished step's content the span reads: tool calls and their errors. */
+export interface TracedStep {
+  readonly content: readonly {
+    readonly type: string;
+    readonly toolCallId?: string;
+    readonly toolName?: string;
+    readonly providerExecuted?: boolean;
+  }[];
+}
 
 /** The global tracer: a no-op until the app starts an OpenTelemetry SDK (e.g. @softure-ai/observability). */
 export function getDefaultTracer(): Tracer {
@@ -45,6 +56,27 @@ export function endCallSpan(
   if (outcome.costSource !== undefined && outcome.costSource !== null) span.setAttribute("softure.llm.cost_source", outcome.costSource);
   span.setStatus(outcome.code === "ok" ? { code: SpanStatusCode.OK } : { code: SpanStatusCode.ERROR, message: outcome.code });
   span.end();
+}
+
+/**
+ * Adds the step count and one event per tool call (name, call id, step, who ran it, `ok` or `error`) to the span.
+ * Never records a tool's input or output.
+ */
+export function recordSteps(span: Span, steps: readonly TracedStep[]): void {
+  span.setAttribute("softure.llm.steps", steps.length);
+  steps.forEach((step, index) => {
+    const failedCallIds = new Set(step.content.filter((part) => part.type === "tool-error").map((part) => part.toolCallId));
+    for (const part of step.content) {
+      if (part.type !== "tool-call") continue;
+      span.addEvent(TOOL_CALL_EVENT_NAME, {
+        "gen_ai.tool.name": part.toolName ?? "",
+        "gen_ai.tool.call.id": part.toolCallId ?? "",
+        "softure.llm.step": index + 1,
+        "softure.llm.tool.provider_executed": part.providerExecuted === true,
+        "softure.llm.tool.outcome": failedCallIds.has(part.toolCallId) ? "error" : "ok",
+      });
+    }
+  });
 }
 
 /** Ends the span of a call that threw an error the package does not map to a code (a bug). */

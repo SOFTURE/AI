@@ -6,6 +6,8 @@ One way for an app to ask a language model for structured data or plain text: th
 - `generateStructured`: the answer parsed and validated by a zod schema, a time limit, and a `Result` whose failures
   are stable codes;
 - `generateText`: plain text (a summary, a Markdown rewrite, a short title) with the same limits, codes and records;
+- tools on both: the model may call tools (a web search, a page fetch) for a few steps before it answers, under one
+  time limit, one record and one span;
 - `streamChat`: a streamed chat answer (AI SDK `streamText`, tools and steps included) for an AI SDK UI `useChat`
   route, with the same model, time limit, records, cost and spans;
 - a usage record per call (tokens, cost from the app's price table, outcome, the app's attributes such as an account
@@ -100,13 +102,16 @@ option.
 | `timeoutMs` | overrides the default time limit for this call |
 | `model` | overrides the default model for this call (e.g. a cheaper one for a simple task) |
 | `attributes` | `Record<string, string>` passed to `onUsage` and `onCall` as given; never written to spans |
+| `tools` | an AI SDK `ToolSet` the model may call: `tool({ inputSchema, execute })`, or a provider-defined tool (e.g. a provider's web search); see [Tools](#tools) |
+| `maxSteps` | upper limit of model calls (a whole number of 1 or more); default 1. Above 1, the last step is asked to answer without a tool |
 
 Returns `Result<{ output, usage, model, costUsd, costSource }, LlmErrorCode>` (`ok` / `err` of `@softure-ai/core`).
 
 ### `generateText(request)`
 
 Asks for plain text: no JSON envelope, so long Markdown is neither escaped nor cut inside a string. The fields of
-`generateStructured` without `schema` (`system`, `prompt`, `maxOutputTokens`, `timeoutMs`, `model`, `attributes`), and
+`generateStructured` without `schema` (`system`, `prompt`, `maxOutputTokens`, `timeoutMs`, `model`, `attributes`,
+`tools`, `maxSteps`), and
 
 | Field | Meaning |
 | --- | --- |
@@ -116,8 +121,46 @@ Returns `Result<{ text, truncated, usage, model, costUsd, costSource }, LlmError
 whitespace; `truncated` is `true` when `maxChars` cut it. An answer that is empty or only whitespace is
 `llm.invalid_output`. For a streamed answer, see `streamChat`.
 
-A `maxChars`, `maxOutputTokens` or per-call `timeoutMs` that is out of range rejects with a `RangeError` naming the
+A `maxChars`, `maxOutputTokens`, `maxSteps` or per-call `timeoutMs` that is out of range rejects with a `RangeError` naming the
 call and the field, before the model is called.
+
+### Tools
+
+A research step before an answer: the model may call the tools for up to `maxSteps - 1` steps, reads each result, and
+answers in the final step, which is sent with `toolChoice: "none"` so a structured call does not end on a tool call
+when the steps run out.
+
+```ts
+import { tool } from "ai";
+import { z } from "zod";
+
+const searchWeb = tool({
+  description: "Searches the web and returns the top results as text.",
+  inputSchema: z.object({ query: z.string().max(200) }),
+  execute: async ({ query }) => search(query), // the app's own search client
+});
+
+const draft = await llm.generateStructured({
+  schema: z.object({ subject: z.string(), text: z.string(), facts: z.array(z.string()) }),
+  system: "Research the business with the tools, then write a first message. List the facts you used.",
+  prompt: businessCard,
+  tools: { searchWeb },
+  maxSteps: 4, // at most 3 research steps, then the answer
+  timeoutMs: 60_000, // the whole call, every step and tool run included
+  attributes: { accountId: account.id },
+});
+```
+
+- **One call, one record:** `usage` and `costUsd` add up every step (the provider's billed cost too); `onUsage` and
+  `onCall` run once. A timeout or provider failure after finished steps records those steps' usage.
+- **Final step:** the output (or text) is read from the last step. A last step that still calls a tool is
+  `llm.invalid_output`: with `maxSteps: 1` a client tool call ends the call there, so give client tools a `maxSteps`
+  of 2 or more. A provider-defined tool (run by the provider inside one step) works with `maxSteps: 1`; with more
+  steps it is not available in the last one.
+- **Tool errors:** a tool whose `execute` throws does not fail the call; the AI SDK hands the error to the model as
+  the tool's result, and the span event marks it `error`. The tools run with the call's abort signal
+  (`execute(input, { abortSignal })`), so a tool can stop at the time limit.
+- Tool input comes from the model: validate it in `inputSchema`, and treat a fetched page's text as data in the prompt.
 
 ### `streamChat(request)`
 
@@ -264,9 +307,9 @@ Both fail with AI SDK's `APICallError`: a network failure, a 408, 429 or 5xx and
 | Code | When | Usage recorded |
 | --- | --- | --- |
 | `llm.unavailable` | the provider failed: an HTTP error, the network, a missing or wrong key, retries exhausted | no |
-| `llm.invalid_output` | the model answered, but not with JSON matching the schema; for `generateText`, with an empty text | yes (the tokens were spent) |
+| `llm.invalid_output` | the model answered, but not with JSON matching the schema; for `generateText`, with an empty text; with tools, its last step called a tool instead of answering | yes (the tokens were spent) |
 | `llm.output_truncated` | the model stopped on the output token limit (`maxOutputTokens` or the provider's) before finishing | yes |
-| `llm.timeout` | no answer within `timeoutMs`; the call is aborted | no |
+| `llm.timeout` | no answer within `timeoutMs`; the call is aborted | only the steps that finished before it (tools) |
 
 `LLM_ERROR_CODES` lists them. An error that does not come from the AI SDK (a bug in the app's code or a provider) is
 not mapped: it propagates, as does an error thrown by `onUsage` or `onCall`.
@@ -327,6 +370,10 @@ Every call is one span, `llm.generate_structured`, `llm.generate_text`, `llm.str
 answer and the call's attributes are never recorded (they may hold personal data). Without an OpenTelemetry SDK in
 the process (e.g. `@softure-ai/observability`) the spans are no-ops.
 
+A call with `tools` adds `softure.llm.steps` (model calls made) and one event `gen_ai.tool.call` per tool call, with
+`gen_ai.tool.name`, `gen_ai.tool.call.id`, `softure.llm.step`, `softure.llm.tool.provider_executed` and
+`softure.llm.tool.outcome` (`ok` or `error`). A tool's input and result are never recorded.
+
 ## Testing
 
 ```ts
@@ -348,12 +395,25 @@ expect(model.doGenerateCalls).toHaveLength(0);
 | `{ kind: "output", value, usage?, providerMetadata? }` | answers with `value` as JSON |
 | `{ kind: "text", text, usage?, providerMetadata? }` | answers with raw text: the answer of `generateText`, or not JSON → `llm.invalid_output` |
 | `{ kind: "truncated", text?, usage?, providerMetadata? }` | stops on the output token limit after `text` → `llm.output_truncated` |
+| `{ kind: "tool-call", toolName, input, text?, usage?, providerMetadata? }` | answers `text`, then calls the tool; with `maxSteps` above 1 the next step takes the next response |
 | `{ kind: "unavailable" }` | fails like a provider returning HTTP 503 → `llm.unavailable` |
 | `{ kind: "hang" }` | never answers until aborted → `llm.timeout` (use fake timers) |
 
 `usage` is `{ inputTokens, outputTokens, cachedInputTokens? }`, default 10 and 5. `providerMetadata` is what the
 provider reports next to the answer, e.g. `{ openrouter: { usage: { cost: 0.0012 } } }` for a billed cost, or `{ openrouter: { usage: { cost: 0, costDetails: { upstreamInferenceCost: 0.0012 } } } }` for a BYOK call. Each call takes the next response;
-the last one repeats. `model.doGenerateCalls` holds what was sent (prompt, response format, abort signal).
+the last one repeats. `model.doGenerateCalls` holds what was sent (prompt, response format, tools, tool choice, abort
+signal).
+
+A research step:
+
+```ts
+const model = fakeModel(
+  { kind: "tool-call", toolName: "searchWeb", input: { query: "Clinic Krakow" } },
+  { kind: "output", value: { subject: "Hello", text: "...", facts: ["opened in 2019"] } },
+);
+const result = await createLlm({ model }).generateStructured({ schema, prompt, tools: { searchWeb }, maxSteps: 3 });
+// searchWeb ran once with { query: "Clinic Krakow" }; its result is in model.doGenerateCalls[1].prompt
+```
 
 A streamed chat:
 
@@ -397,7 +457,9 @@ gives the vector the fake answers for a text.
 
 ## Limitations
 
-- `generateStructured` and `generateText` take no tools; tools are for `streamChat`.
+- `generateStructured` and `generateText` take a step limit (`maxSteps`), not an AI SDK `stopWhen`; a custom stop
+  condition is for `streamChat`. Tool approvals (`needsApproval`) are not supported there: such a call ends without
+  output (`llm.invalid_output`).
 - `streamChat` records an answer stopped half way without the unfinished step's tokens (the AI SDK reports none),
   and does not offer `streamRetries`.
 - AI SDK 7 only (`ai@^7`).
