@@ -6,6 +6,12 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- Holidays in one-to-one pacing (issue #1836): `mailboxes.<id>.pacing.holidays` (`YYYY-MM-DD` days local to
+  `pacing.timeZone`, the same list as `@softure-ai/drafts` `workingDays.holidays`) get no send slots, so
+  `dispatchOutreach` sends nothing on them; the warm-up's day count is unaffected. `getOutreachBudget` answers the new
+  `dayOff` (`"weekday"`, `"holiday"` or `null`) and `dayCap: 0` on a day off, weekends included (before, a weekend
+  showed the warm cap with nothing due). The admin page says why (`admin.mailboxes.dayOff`, `dayOffReason`). New
+  pure helper `getDayOff`.
 - Role and placeholder addresses (issue #1837). `verifyAddress` answers the new findings `placeholder`
   (`undeliverable`, right after `syntax` and without a DNS lookup) and `role` (`risky`, after `disposable`; the SMTP
   probe is not run for it). `isRoleAddress` and `isPlaceholderAddress` (`/deliverability`) answer from the text alone;

@@ -96,10 +96,10 @@ type AdminCopy = MailingMessages["admin"];
 
 function toMailbox(mailbox: OutreachMailboxOverview, copy: AdminCopy, formatTime: (value: Date) => string): OutreachPanelMailbox {
   const { budget, sync } = mailbox;
-  const budgetLine =
-    budget === null
-      ? copy.mailboxes.noPacing
-      : formatMessage(copy.mailboxes.budget, { date: budget.date, sent: budget.sentToday, cap: budget.dayCap, due: budget.dueNow, queued: budget.queued });
+  let budgetLine: string;
+  if (budget === null) budgetLine = copy.mailboxes.noPacing;
+  else if (budget.dayOff !== null) budgetLine = formatMessage(copy.mailboxes.dayOff, { date: budget.date, reason: copy.mailboxes.dayOffReason[budget.dayOff], queued: budget.queued });
+  else budgetLine = formatMessage(copy.mailboxes.budget, { date: budget.date, sent: budget.sentToday, cap: budget.dayCap, due: budget.dueNow, queued: budget.queued });
   let syncLine: string;
   if (!mailbox.readsReplies) syncLine = copy.mailboxes.noReader;
   else if (sync === null) syncLine = copy.mailboxes.neverSynced;

@@ -110,10 +110,29 @@ export function getSendSlots(input: SendSlotsInput): number[] {
   return offsets.map((offset, index) => offset + index * minGapMinutes);
 }
 
+/** Why a day sends no one-to-one mail: its weekday is outside `window.days`, or it is one of `holidays`. */
+export type DayOff = "weekday" | "holiday";
+
+export interface DayOffInput {
+  readonly moment: LocalMoment;
+  readonly window: SendWindow;
+  /** `YYYY-MM-DD` days with no sending, local. */
+  readonly holidays: readonly string[];
+}
+
+/** Why the moment's local day sends nothing, or `null` on a sending day. */
+export function getDayOff(input: DayOffInput): DayOff | null {
+  if (!input.window.days.includes(input.moment.weekday)) return "weekday";
+  if (input.holidays.includes(input.moment.date)) return "holiday";
+  return null;
+}
+
 export interface DueCountInput {
   readonly mailboxId: string;
   readonly moment: LocalMoment;
   readonly window: SendWindow;
+  /** `YYYY-MM-DD` days with no sending, local. */
+  readonly holidays: readonly string[];
   readonly dayCap: number;
   readonly minGapMinutes: number;
   /** Messages already sent (or claimed) on the local date. */
@@ -121,12 +140,12 @@ export interface DueCountInput {
 }
 
 /**
- * How many messages may go out now: the day's slots that already passed, less what the day used. 0 outside the
- * window's days and hours.
+ * How many messages may go out now: the day's slots that already passed, less what the day used. 0 on a day off
+ * (outside the window's days, or a holiday) and outside the window's hours.
  */
 export function getDueCount(input: DueCountInput): number {
   const { moment, window } = input;
-  if (!window.days.includes(moment.weekday)) return 0;
+  if (getDayOff({ moment, window, holidays: input.holidays }) !== null) return 0;
   const sinceOpen = moment.minute - parseClockTime(window.start);
   const windowMinutes = getWindowMinutes(window);
   if (sinceOpen < 0 || sinceOpen >= windowMinutes) return 0;

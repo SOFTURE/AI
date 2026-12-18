@@ -39,6 +39,11 @@ export const en = {
       title: "Mailboxes",
       empty: "No mailbox sends or reads one-to-one mail yet.",
       budget: "Today ({date}): {sent} of {cap} sent, {due} due now, {queued} queued",
+      dayOff: "Today ({date}): no sending, {reason}; {queued} queued",
+      dayOffReason: {
+        weekday: "outside the window's weekdays",
+        holiday: "a holiday",
+      },
       noPacing: "Takes no one-to-one mail",
       noReader: "Replies are not read",
       neverSynced: "Replies not read yet",

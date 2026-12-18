@@ -1,5 +1,5 @@
 // Pacing: the local moment, the warm-up cap, the day's slots and how many messages are due now.
-import { countDaysBetween, getDayCap, getDueCount, getLocalMoment, getSendSlots, type SendWindow } from "@softure-ai/mailing";
+import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, getSendSlots, type SendWindow } from "@softure-ai/mailing";
 import { describe, expect, it } from "vitest";
 
 const WINDOW: SendWindow = { start: "08:00", end: "13:00", days: [1, 2, 3, 4] };
@@ -85,7 +85,7 @@ describe("getSendSlots", () => {
 });
 
 describe("getDueCount", () => {
-  const base = { mailboxId: "sales", window: WINDOW, dayCap: 10, minGapMinutes: 3, usedToday: 0 };
+  const base = { mailboxId: "sales", window: WINDOW, holidays: [] as string[], dayCap: 10, minGapMinutes: 3, usedToday: 0 };
   const slots = getSendSlots({ mailboxId: "sales", date: "2026-12-16", count: 10, windowMinutes: 300, minGapMinutes: 3 });
 
   it("is 0 before the window opens, at its end and on days off", () => {
@@ -101,7 +101,24 @@ describe("getDueCount", () => {
     expect(getDueCount({ ...base, usedToday: 9, moment: { date: "2026-12-16", weekday: 3, minute } })).toBe(0);
   });
 
+  it("is 0 all day on a holiday inside the window, and counts as usual the next working day", () => {
+    const holidays = ["2026-12-16"];
+    expect(getDueCount({ ...base, holidays, moment: { date: "2026-12-16", weekday: 3, minute: 12 * 60 + 59 } })).toBe(0);
+    expect(getDueCount({ ...base, holidays, moment: { date: "2026-12-17", weekday: 4, minute: 12 * 60 + 59 } })).toBe(10);
+  });
+
   it("lets the whole cap out by the last minute of the window", () => {
     expect(getDueCount({ ...base, moment: { date: "2026-12-16", weekday: 3, minute: 12 * 60 + 59 } })).toBe(10);
+  });
+});
+
+describe("getDayOff", () => {
+  it("names a weekday outside the window, then a holiday, else null", () => {
+    const holidays = ["2026-12-16", "2026-12-19"];
+    expect(getDayOff({ window: WINDOW, holidays, moment: { date: "2026-12-16", weekday: 3, minute: 600 } })).toBe("holiday");
+    expect(getDayOff({ window: WINDOW, holidays, moment: { date: "2026-12-19", weekday: 6, minute: 600 } })).toBe("weekday");
+    expect(getDayOff({ window: WINDOW, holidays, moment: { date: "2026-12-18", weekday: 5, minute: 600 } })).toBe("weekday");
+    expect(getDayOff({ window: WINDOW, holidays, moment: { date: "2026-12-17", weekday: 4, minute: 600 } })).toBeNull();
+    expect(getDayOff({ window: WINDOW, holidays: [], moment: { date: "2026-12-16", weekday: 3, minute: 600 } })).toBeNull();
   });
 });

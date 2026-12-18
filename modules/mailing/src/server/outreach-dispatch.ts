@@ -6,7 +6,7 @@
 // asked for the mail before it is sent again.
 import { and, count, eq, min, or, sql } from "drizzle-orm";
 import { TRANSACTIONAL_KIND, type MailingErrorCode, type OutgoingMail } from "../contract.js";
-import { countDaysBetween, getDayCap, getDueCount, getLocalMoment } from "../pacing.js";
+import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, type DayOff } from "../pacing.js";
 import { deliveries, outreachMessages } from "../schema.js";
 import { deliverOnce, type HaltingErrorCode } from "./deliveries.js";
 import { getMailingOptions } from "./options.js";
@@ -135,7 +135,7 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         ),
       );
     const { pacing } = mailbox;
-    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0 });
+    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0 });
     if (due === 0) return null;
     const rows = await tx.execute<{ id: string }>(sql`
       select m.id from mailing.outreach_messages as m
@@ -289,6 +289,9 @@ export interface OutreachBudget {
   readonly mailbox: string;
   /** The local date in the mailbox's time zone. */
   readonly date: string;
+  /** Why the day sends nothing (its weekday is outside the window, or a holiday), or `null` on a sending day. */
+  readonly dayOff: DayOff | null;
+  /** The day's cap: 0 on a day off, else the warm-up step's cap or `dailyCap`. */
   readonly dayCap: number;
   readonly sentToday: number;
   /** Messages the dispatcher may send now (it sends one per run). */
@@ -314,8 +317,9 @@ export async function getOutreachBudget(ctx: OutreachContext, id: string): Promi
     .where(eq(outreachMessages.mailbox, id));
   const row = rows[0];
   const sentToday = row?.sentToday ?? 0;
-  const dayCap = await readDay(ctx.db, { id, mailbox, date: moment.date });
   const { pacing } = mailbox;
-  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0) });
-  return { mailbox: id, date: moment.date, dayCap, sentToday, dueNow, queued: row?.queued ?? 0 };
+  const dayOff = getDayOff({ moment, window: pacing.window, holidays: pacing.holidays });
+  const dayCap = dayOff === null ? await readDay(ctx.db, { id, mailbox, date: moment.date }) : 0;
+  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0) });
+  return { mailbox: id, date: moment.date, dayOff, dayCap, sentToday, dueNow, queued: row?.queued ?? 0 };
 }
