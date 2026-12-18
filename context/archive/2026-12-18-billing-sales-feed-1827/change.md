@@ -1,12 +1,13 @@
 ---
 change_id: billing-sales-feed-1827
 title: "billing: read-only sales feed for other systems behind a scoped API token (issue #1827)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1827
 branch: claude/project-thread-xtvk36
 created: 2026-12-18
 updated: 2026-12-18
+archived_at: 2026-12-18
 ---
 
 ## Intent
@@ -47,3 +48,9 @@ read-only endpoint that hands them to another system, behind a scoped API token 
 
 ## Notes
 - frame skipped: the issue states the problem and the consumer; the shape follows existing billing records.
+
+## Done
+`@softure-ai/billing/feed` (`billingFeedRoute`, `billingPlansRoute`) and `billing.feed_events` ship in 0.13.0. Tests:
+every writer's events and none for repeats or refusals, the backfill, paging exactly once in order with re-reads, cursor
+and limit refusals, the channel resolver, admin detection, export and erase, and the routes (401, 403 scope, 403
+non-admin, 400, 200 pages and plans, 503).
