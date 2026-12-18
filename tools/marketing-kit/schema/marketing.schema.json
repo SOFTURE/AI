@@ -2972,11 +2972,13 @@
               "properties": {
                 "start": {
                   "type": "number",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "The sentence's first word's start, in film seconds."
                 },
                 "end": {
                   "type": "number",
-                  "minimum": 0
+                  "minimum": 0,
+                  "description": "The sentence's last word's end, in film seconds."
                 }
               },
               "required": [

@@ -609,7 +609,7 @@ const footageSchema = z
       .optional()
       .describe("A kind's own spacing in place of overlayMinSpacing (e.g. punch_in: 0); two neighbours keep the smaller of their kinds' spacings."),
     overlayVoiceSentences: z
-      .array(z.object({ start: z.number().min(0), end: z.number().min(0) }).refine((span) => span.end > span.start, "a sentence ends after it starts"))
+      .array(z.object({ start: z.number().min(0).describe("The sentence's first word's start, in film seconds."), end: z.number().min(0).describe("The sentence's last word's end, in film seconds.") }).refine((span) => span.end > span.start, "a sentence ends after it starts"))
       .optional()
       .describe("A voice laid under changing pictures: its sentences in film seconds (first word's start to last word's end); a text overlay may run across the cuts between shots inside one of them."),
     captionPreset: z
