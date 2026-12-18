@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_QUERY_TEXT_LENGTH, scrubQueryText, summarizeQuery } from "../src/node/pg-queries.js";
+import { countReturnedRows, MAX_QUERY_TEXT_LENGTH, scrubQueryText, summarizeQuery } from "../src/node/pg-queries.js";
 
 describe("scrubQueryText", () => {
   it("replaces string literals, with doubled quotes inside, by a question mark", () => {
@@ -85,5 +85,31 @@ describe("summarizeQuery", () => {
 
   it("never takes a table name from a literal", () => {
     expect(summarizeQuery("select 'from secrets' as x")).toEqual({ operation: "SELECT", summary: "SELECT" });
+  });
+});
+
+describe("countReturnedRows", () => {
+  it("counts the rows a result returned", () => {
+    expect(countReturnedRows({ rows: [{ id: 1 }, { id: 2 }], rowCount: 2 })).toBe(2);
+    expect(countReturnedRows({ rows: [], rowCount: 0 })).toBe(0);
+  });
+
+  it("counts no returned row for a write without RETURNING, whatever it changed", () => {
+    expect(countReturnedRows({ command: "UPDATE", rows: [], rowCount: 12 })).toBe(0);
+  });
+
+  it("falls back to rowCount for a result without rows", () => {
+    expect(countReturnedRows({ rowCount: 5 })).toBe(5);
+  });
+
+  it("sums the results of a multi-statement query", () => {
+    expect(countReturnedRows([{ rows: [{}, {}], rowCount: 2 }, { rows: [], rowCount: null }, { rows: [{}] }])).toBe(3);
+  });
+
+  it("says nothing for a result without a count", () => {
+    expect(countReturnedRows({ command: "BEGIN", rowCount: null })).toBeUndefined();
+    expect(countReturnedRows([])).toBeUndefined();
+    expect(countReturnedRows(undefined)).toBeUndefined();
+    expect(countReturnedRows("rows")).toBeUndefined();
   });
 });

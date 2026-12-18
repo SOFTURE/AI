@@ -35,7 +35,7 @@ let pg: typeof Pg;
 let pool: Pg.Pool;
 
 beforeAll(async () => {
-  database = await startFakePostgres();
+  database = await startFakePostgres({ rowsFor: (statement) => (statement.includes(`"trips"`) ? 3 : 0) });
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 });
 
@@ -119,6 +119,27 @@ describe("pg query spans", () => {
       "db.collection.name": "reels",
     });
     expect(database.statements).toContain(`select "title" from "reels" where "id" = $1 and "secret" = 'hunter2'`);
+  });
+
+  it("records how many rows each query returned, never their values", async () => {
+    const request = startRequest();
+
+    await inRequest(request, async () => {
+      await pool.query(`select "n" from "trips"`);
+      await pool.query(`select "n" from "trips" where "owner" = $1`, ["owner-7"]);
+      await pool.query(`select "n" from "reels"`);
+      await pool.query(`update "clips" set "score" = $1`, [3]);
+    });
+    request.end();
+
+    const rows = querySpans().map((span) => [span.attributes["db.query.text"], span.attributes["db.response.returned_rows"]]);
+    expect(rows).toEqual([
+      [`select "n" from "trips"`, 3],
+      [`select "n" from "trips" where "owner" = $1`, 3],
+      [`select "n" from "reels"`, 0],
+      [`update "clips" set "score" = $1`, 0],
+    ]);
+    expect(JSON.stringify(querySpans().map((span) => span.attributes))).not.toContain("owner-7");
   });
 
   it("makes no span for a query outside any span, and no connect span", async () => {
