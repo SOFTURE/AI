@@ -28,3 +28,8 @@
   green; released on npm.
 
 ## Progress
+- [x] Phases 1-3: fix, tests, README (f36bda2). `tests/stable-http-attributes.test.ts` 7 tests red before the fix (5 new,
+  2 OTLP tests extended with a query), 16 green after.
+- [x] Release bump: observability 0.8.16 (patch, D4).
+- Gates: `npm run typecheck` exit 0; ESLint on the changed files clean; `npm run lint:language` exit 0; observability
+  suite 25 files, 368 tests passed; `npm run build -w @softure-ai/observability` exit 0.

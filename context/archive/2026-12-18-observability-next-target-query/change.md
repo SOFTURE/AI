@@ -1,12 +1,13 @@
 ---
 change_id: observability-next-target-query
 title: "observability: Next.js server spans drop the query string from http.target (issue #1833)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1833
 branch: claude/project-thread-u1lg9w
 created: 2026-12-18
 updated: 2026-12-18
+archived_at: 2026-12-18
 ---
 
 ## Intent
@@ -27,3 +28,8 @@ ends with `http.target` cut to its path and `url.query=REDACTED`, as the `node:h
 
 ## Notes
 - frame skipped: the issue names the gap, the cause and the wanted shape.
+
+## Done
+- A Next.js server span ends with `http.target` cut to its path and `url.query=REDACTED` when the request had a
+  query, with `traces.stableHttpAttributes` on or off; no query value reaches the trace store.
+- Released as `@softure-ai/observability` 0.8.16.
