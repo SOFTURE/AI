@@ -76,6 +76,7 @@ export {
   type BillingPaymentData,
   type BillingPaymentRequestData,
   type BillingRefundFailureData,
+  type BillingSalesEventData,
   type BillingTrialExtensionData,
   type BillingUsageData,
   type BillingUserData,
@@ -90,4 +91,19 @@ export {
   type OpenPaymentRequest,
   type RecordPaymentRequestInput,
 } from "./requests.js";
+export {
+  decodeSalesCursor,
+  encodeSalesCursor,
+  listSalesEvents,
+  MANUAL_PROVIDER,
+  SALES_FEED_DEFAULT_LIMIT,
+  SALES_FEED_MAX_CURSOR_LENGTH,
+  SALES_FEED_MAX_LIMIT,
+  type ListSalesEventsError,
+  type ListSalesEventsInput,
+  type SalesEvent,
+  type SalesEventPage,
+  type SalesEventType,
+  type SalesInvoice,
+} from "./sales-events.js";
 export { assertAdminRoleDeclared, assertPaymentSetup, PAYMENT_BUCKET } from "./setup.js";

@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`billing@x.y.z`).
 
+## 0.13.0
+
+- A sales feed for another system (issue #1827): `billingFeedRoute` and `billingPlansRoute` in the new entry
+  `@softure-ai/billing/feed` serve every recorded payment, refund step, failed refund, manual grant, revoke and trial
+  extension, oldest first with a cursor that never skips an event committed late, and the plans with their prices.
+  Both need an API token of `@softure-ai/mcp-access` (new optional peer `^0.7.13`) with the scope `billing:feed`
+  held by an account with `adminRole`. New `listSalesEvents` (`/server`), `billing({ feed: { getAccountChannel } })`,
+  the export and erasure of the account's events. Migration `0014` creates `billing.sales_events` and backfills the
+  stored history.
+  - Migrate: run `softure migrate`. To serve the feed, install `@softure-ai/mcp-access`, declare `BILLING_FEED_SCOPE`
+    in `mcpAccess({ apiTokens: { scopes } })` with `access: "read"`, add `API_TOKEN_RATE_LIMIT_BUCKETS` to
+    `security({ buckets })` and mount the routes (README §4, "Sales feed"). An app that does not changes nothing else.
+
 ## 0.12.0
 
 - `createTestEntitlement` (`@softure-ai/billing/testing`) takes `trialEndsAt` and `paidUntil` as an ISO 8601 string

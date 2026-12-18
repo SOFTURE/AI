@@ -2,10 +2,11 @@
 // 0002_create_payments.sql, 0003_record_payment_grants.sql, 0004_create_requests_and_grants.sql,
 // 0005_record_refunded_amounts.sql, 0006_record_request_handover_and_prices.sql,
 // 0007_record_failed_refunds.sql, 0008_record_request_handover_claims.sql,
-// 0009_record_pending_charge_states.sql, 0010_record_trial_extensions_and_index_foreign_keys.sql and
-// 0011_create_usage.sql).
+// 0009_record_pending_charge_states.sql, 0010_record_trial_extensions_and_index_foreign_keys.sql,
+// 0011_create_usage.sql and 0014_create_sales_events.sql).
 // The migrations are the source of truth; this file only types the queries.
-import { bigint, boolean, integer, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, boolean, customType, integer, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const billingSchema = pgSchema("billing");
 
@@ -107,3 +108,35 @@ export const usage = billingSchema.table(
   },
   (table) => [primaryKey({ columns: [table.userId, table.meter, table.period, table.periodStart] })],
 );
+
+/** A 64-bit transaction id (`xid8`), read as its decimal text: it can pass `Number.MAX_SAFE_INTEGER`. */
+const xid8 = customType<{ data: string; driverData: string }>({ dataType: () => "xid8" });
+
+export const SALES_EVENT_TYPES = [
+  "payment.recorded",
+  "payment.refunded",
+  "payment.partially_refunded",
+  "refund.failed",
+  "grant.recorded",
+  "grant.revoked",
+  "trial.extended",
+] as const;
+
+export const salesEvents = billingSchema.table("sales_events", {
+  seq: bigint("seq", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+  id: uuid("id").notNull().defaultRandom(),
+  txId: xid8("tx_id").notNull().default(sql`pg_current_xact_id()`),
+  userId: uuid("user_id").notNull(),
+  type: text("type", { enum: SALES_EVENT_TYPES }).notNull(),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+  planId: text("plan_id"),
+  amount: bigint("amount", { mode: "number" }),
+  currency: text("currency"),
+  provider: text("provider"),
+  providerRef: text("provider_ref"),
+  accessStatus: text("access_status", { enum: ["trial", "paid", "free", "read_only"] }),
+  accessEndsAt: timestamp("access_ends_at", { withTimezone: true }),
+  invoiceName: text("invoice_name"),
+  invoiceTaxId: text("invoice_tax_id"),
+  invoiceAddress: text("invoice_address"),
+});

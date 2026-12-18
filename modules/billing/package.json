@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/billing",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "SOFTURE AI billing module: trial, paid and read-only entitlements from a pure state machine, billing.entitlements apart from auth.users, a write guard for server actions, access badge and notice components with date and day-count formatters, a privacy contributor, reminder mail before access ends over @softure-ai/mailing, manual invoice requests handed to the owner once and expired after a configurable age, grant-plan, revoke-grant, extend-trial and read-only entitlement-status ops scripts, import-entitlements and pin-trials ops scripts for accounts that exist before billing is turned on, and usage limits per access state and plan with an atomic monthly quota ledger.",
   "license": "MIT",
   "type": "module",
@@ -52,6 +52,11 @@
       "types": "./dist/next/index.d.ts",
       "default": "./dist/next/index.js"
     },
+    "./feed": {
+      "@softure-ai/source": "./src/feed/index.ts",
+      "types": "./dist/feed/index.d.ts",
+      "default": "./dist/feed/index.js"
+    },
     "./scripts": {
       "@softure-ai/source": "./src/scripts/index.ts",
       "types": "./dist/scripts/index.d.ts",
@@ -82,12 +87,14 @@
   "peerDependencies": {
     "@softure-ai/jobs": "^0.1.1",
     "@softure-ai/mailing": "^0.3.0",
+    "@softure-ai/mcp-access": "^0.7.13",
     "@softure-ai/ui": "^0.3.0",
     "drizzle-orm": "^0.45.2",
     "next": "^16.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {
+    "@softure-ai/mcp-access": "^0.7.13",
     "@softure-ai/ui": "^0.3.0"
   },
   "peerDependenciesMeta": {
@@ -95,6 +102,9 @@
       "optional": true
     },
     "@softure-ai/mailing": {
+      "optional": true
+    },
+    "@softure-ai/mcp-access": {
       "optional": true
     }
   },
@@ -105,6 +115,7 @@
       "./jobs",
       "./mailing",
       "./next",
+      "./feed",
       "./ui"
     ]
   }

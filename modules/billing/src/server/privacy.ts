@@ -8,7 +8,7 @@ import { users } from "@softure-ai/auth";
 import { ok, type ModuleContext, type Ok, type PrivacyContributor } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { asc, eq } from "drizzle-orm";
-import { entitlements, manualGrants, paymentRequests, payments, refundFailures, trialExtensions, usage } from "../schema.js";
+import { entitlements, manualGrants, paymentRequests, payments, refundFailures, salesEvents, trialExtensions, usage } from "../schema.js";
 import { isUserId } from "./user-id.js";
 
 /** One provider payment, as it appears in an export. */
@@ -86,6 +86,21 @@ export interface BillingUsageData {
   readonly updatedAt: Date;
 }
 
+/** One event of the sales feed, as it appears in an export. */
+export interface BillingSalesEventData {
+  readonly type: string;
+  readonly occurredAt: Date;
+  readonly planId: string | null;
+  /** In the currency's minor unit. */
+  readonly amount: number | null;
+  readonly currency: string | null;
+  readonly provider: string | null;
+  readonly providerRef: string | null;
+  readonly invoiceName: string | null;
+  readonly invoiceTaxId: string | null;
+  readonly invoiceAddress: string | null;
+}
+
 /** What billing holds about one user, as it appears in their export. */
 export interface BillingUserData {
   readonly entitlement: {
@@ -107,9 +122,11 @@ export interface BillingUserData {
   readonly trialExtensions: readonly BillingTrialExtensionData[];
   /** Oldest period first, then by meter. */
   readonly usage: readonly BillingUsageData[];
+  /** The sales feed's events about the account, in the feed's order. */
+  readonly salesEvents: readonly BillingSalesEventData[];
 }
 
-const EMPTY_USER_DATA: BillingUserData = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [] };
+const EMPTY_USER_DATA: BillingUserData = { entitlement: null, payments: [], refundFailures: [], paymentRequests: [], manualGrants: [], trialExtensions: [], usage: [], salesEvents: [] };
 
 export async function exportBillingUserData(context: ModuleContext, userId: string): Promise<Ok<BillingUserData>> {
   if (!isUserId(userId)) return ok(EMPTY_USER_DATA);
@@ -196,6 +213,22 @@ export async function exportBillingUserData(context: ModuleContext, userId: stri
     .from(usage)
     .where(eq(usage.userId, userId))
     .orderBy(asc(usage.periodStart), asc(usage.meter), asc(usage.period));
+  const eventRows = await db
+    .select({
+      type: salesEvents.type,
+      occurredAt: salesEvents.occurredAt,
+      planId: salesEvents.planId,
+      amount: salesEvents.amount,
+      currency: salesEvents.currency,
+      provider: salesEvents.provider,
+      providerRef: salesEvents.providerRef,
+      invoiceName: salesEvents.invoiceName,
+      invoiceTaxId: salesEvents.invoiceTaxId,
+      invoiceAddress: salesEvents.invoiceAddress,
+    })
+    .from(salesEvents)
+    .where(eq(salesEvents.userId, userId))
+    .orderBy(asc(salesEvents.txId), asc(salesEvents.seq));
   return ok({
     entitlement: row ?? null,
     payments: paymentRows,
@@ -204,6 +237,7 @@ export async function exportBillingUserData(context: ModuleContext, userId: stri
     manualGrants: grantRows,
     trialExtensions: extensionRows,
     usage: usageRows,
+    salesEvents: eventRows,
   });
 }
 
@@ -221,6 +255,8 @@ export async function deleteBillingUserData(context: ModuleContext, userId: stri
   await db.delete(paymentRequests).where(eq(paymentRequests.userId, userId));
   await db.delete(trialExtensions).where(eq(trialExtensions.userId, userId));
   await db.delete(usage).where(eq(usage.userId, userId));
+  // The account's sales events leave the feed with it.
+  await db.delete(salesEvents).where(eq(salesEvents.userId, userId));
   return ok();
 }
 
