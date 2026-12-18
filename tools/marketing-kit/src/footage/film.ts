@@ -107,6 +107,12 @@ export interface FootageTransitions {
 /** The frame difference (0-1) from which an `auto` jump cut fades instead of zooming. */
 export const DEFAULT_AUTO_THRESHOLD = 0.08;
 
+/** A sentence of the film's voice in film seconds: its first word's start to its last word's end. */
+export interface VoiceSentenceSpan {
+  start: number;
+  end: number;
+}
+
 export interface FootageFilm {
   id: string;
   title: string;
@@ -180,6 +186,13 @@ export interface FootageFilm {
    * keeps `overlayMinSpacing`.
    */
   overlaySpacingByKind?: Partial<Record<OverlayKind, number>>;
+  /**
+   * The sentences of a voice laid under changing pictures (a voiceover film: every segment shows a clip and takes its
+   * sound from the recording), in film seconds from each sentence's first word to its last. A text overlay
+   * (`VOICE_SPANNING_KINDS`) may run on across the cuts between shots that fall inside one of them, as long as every cut
+   * it crosses lies inside the same sentence. Absent or empty: an overlay stays inside one shot (`findShotBreak`).
+   */
+  overlayVoiceSentences?: VoiceSentenceSpan[];
   /** The cut's look: zoom size, fade length, Ken Burns, the end card's whoosh. Absent fields take `DEFAULT_EDIT`. */
   edit?: Partial<FootageEdit>;
   /** The closing card after the last segment (`FootageEndCard`); null: the film ends with its last segment. */

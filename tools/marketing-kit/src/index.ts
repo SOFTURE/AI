@@ -213,6 +213,9 @@ export {
   PUNCH_IN_EASE_SECONDS,
   PUNCH_IN_SCALES,
   findShotBreak,
+  findOverlayRoomEnd,
+  findVoiceCutSentence,
+  VOICE_SPANNING_KINDS,
   formatOverlayNumber,
   LIST_CHIP_GAP_EM,
   LIST_CHIP_BADGE_EM,
@@ -532,6 +535,7 @@ export {
   type LogoFootageEndCard,
   type FootageSpeech,
   type FootageTransitions,
+  type VoiceSentenceSpan,
   type MusicSource,
 } from "./footage/film.js";
 export {

@@ -2,7 +2,7 @@ import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, type CaptionLayout } from ".
 import type { TimedWord } from "../voice/voiceover.js";
 import { applySegmentCaption, CAPTION_SAFE_ZONES } from "./captions.js";
 import { getEdlDuration, getSegmentStarts, findSegmentAt, type Edl } from "./edl.js";
-import { getFootageEdit, type FootageFilm } from "./film.js";
+import { getFootageEdit, type FootageFilm, type VoiceSentenceSpan } from "./film.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import {
   DEFAULT_OVERLAY_TYPING_SPEED,
@@ -373,7 +373,7 @@ export type ResolvedOverlay =
 export type ResolvedOverlaysResult = { ok: true; overlays: ResolvedOverlay[] } | { ok: false; problems: string[] };
 
 export interface ResolveOverlaysInput {
-  film: Pick<FootageFilm, "captions" | "captionMaxLines" | "format" | "captionPreset" | "edit" | "overlayMinSpacing" | "overlaySpacingByKind">;
+  film: Pick<FootageFilm, "captions" | "captionMaxLines" | "format" | "captionPreset" | "edit" | "overlayMinSpacing" | "overlaySpacingByKind" | "overlayVoiceSentences">;
   edl: Edl;
   /** The film's words in film time (`remapWords`). */
   words: TimedWord[];
@@ -774,19 +774,90 @@ export function findShotBreak(edl: Pick<Edl, "segments">, index: number): string
 }
 
 /**
- * The film seconds an overlay starting in `segment` may reach: on across every jump cut inside one shot
- * (`findShotBreak`) until `end`, then the first cut that breaks the shot with its reason. A punch-in zooms its own
- * segment's picture, so it never crosses a cut.
+ * The kinds that may run on across the cuts between shots under one sentence of a voice (`overlayVoiceSentences`):
+ * text cards whose place does not depend on what the picture shows. A punch-in or a shrink works on its segment's
+ * picture, and an arrow, a highlight, a sticker or an object box points at something in one shot.
  */
-function findShotSpan(edl: Edl, starts: readonly number[], at: { segment: number; end: number; kind: OverlayKind }): { last: number; end: number; reason: string } {
+export const VOICE_SPANNING_KINDS: readonly OverlayKind[] = ["keyword", "lower_third", "list", "search_bar", "place_card", "counter", "date_stamp", "note"];
+
+/** How close to a sentence's edge a cut may fall and still count as inside it: one frame at 30 fps. */
+const SENTENCE_EDGE_SECONDS = 1 / 30;
+
+/** Whether two neighbouring segments keep the same caption box. */
+function isSameCaptionBox(segment: Edl["segments"][number], previous: Edl["segments"][number]): boolean {
+  return segment.caption?.bottom === previous.caption?.bottom && segment.caption?.top === previous.caption?.top;
+}
+
+/**
+ * The sentence of the voice (its index in `sentences`) that the cut starting segment `index` falls inside, or null:
+ * the cut is past the first word's start and before the last word's end, neither side is a split screen or panels,
+ * and both sides keep the same caption box. Only such a cut changes nothing but the picture under a running sentence.
+ */
+export function findVoiceCutSentence(edl: Pick<Edl, "segments">, index: number, sentences: readonly VoiceSentenceSpan[]): number | null {
+  const segment = edl.segments[index];
+  const previous = edl.segments[index - 1];
+  if (segment === undefined || previous === undefined) return null;
+  if ([segment, previous].some((side) => side.split !== undefined || side.panels !== undefined) || !isSameCaptionBox(segment, previous)) return null;
+  // The cut's film second: the lengths of the segments before it.
+  const at = r3(edl.segments.slice(0, index).reduce((sum, before) => sum + before.end - before.start, 0));
+  const found = sentences.findIndex((sentence) => at > sentence.start + SENTENCE_EDGE_SECONDS && at < sentence.end - SENTENCE_EDGE_SECONDS);
+  return found === -1 ? null : found;
+}
+
+/** What a shot span walks with: the overlay's first segment, its end (Infinity: as far as it may go) and how it may cross. */
+interface ShotWalk {
+  segment: number;
+  end: number;
+  kind: OverlayKind;
+  /** The voice's sentences when the overlay may cross cuts under one of them; empty: it may not. */
+  sentences: readonly VoiceSentenceSpan[];
+}
+
+/**
+ * Whether an overlay may cross the cut starting segment `index`: null for a jump cut inside one shot, the index of
+ * the voice's sentence the cut falls inside when it is the sentence of every cut crossed so far (`sentence`, null for
+ * none yet), else why it stops there.
+ */
+function findCrossing(edl: Edl, index: number, sentences: readonly VoiceSentenceSpan[], sentence: number | null): string | number | null {
+  const reason = findShotBreak(edl, index);
+  if (reason === null || sentences.length === 0) return reason;
+  const segment = edl.segments[index];
+  const previous = edl.segments[index - 1];
+  // The cut's end, or moved captions: no sentence lets an overlay past them.
+  if (segment === undefined || previous === undefined || !isSameCaptionBox(segment, previous)) return reason;
+  const inside = findVoiceCutSentence(edl, index, sentences);
+  if (inside === null) return `${reason}, between sentences of the voice`;
+  return sentence === null || inside === sentence ? inside : `${reason}, under another sentence of the voice`;
+}
+
+/**
+ * The film seconds an overlay starting in `segment` may reach: on across every jump cut inside one shot
+ * (`findShotBreak`) and, for a text overlay over a voice (`VOICE_SPANNING_KINDS`), across every cut between shots that
+ * falls inside the same sentence of the voice (`findVoiceCutSentence`), until `end`, then the first cut that stops it
+ * with its reason. A punch-in zooms its own segment's picture, so it never crosses a cut.
+ */
+function findShotSpan(edl: Edl, starts: readonly number[], at: ShotWalk): { last: number; end: number; reason: string } {
   const getEnd = (index: number): number => r3((starts[index] as number) + ((edl.segments[index]?.end ?? 0) - (edl.segments[index]?.start ?? 0)));
   const own = at.kind === "punch_in" ? "a punch-in stays in its segment" : at.kind === "shrink" ? "a shrink stays in its segment" : null;
   let last = at.segment;
+  let sentence: number | null = null;
   for (;;) {
-    const reason = own ?? findShotBreak(edl, last + 1);
-    if (reason !== null || at.end <= getEnd(last) + 0.01) return { last, end: getEnd(last), reason: reason ?? "" };
+    if (at.end <= getEnd(last) + 0.01) return { last, end: getEnd(last), reason: "" };
+    const crossing: string | number | null = own ?? findCrossing(edl, last + 1, at.sentences, sentence);
+    if (typeof crossing === "string") return { last, end: getEnd(last), reason: crossing };
+    if (crossing !== null) sentence = crossing;
     last += 1;
   }
+}
+
+/**
+ * The film second an overlay of `kind` starting at film second `start` may reach before a cut stops it (the cut's end
+ * at the latest): across jump cuts inside one shot and, with `sentences` and a kind in `VOICE_SPANNING_KINDS`, across
+ * the cuts between shots inside one sentence of the voice, as `resolveEdlOverlays` lets it.
+ */
+export function findOverlayRoomEnd(edl: Edl, input: { start: number; kind: OverlayKind; sentences?: readonly VoiceSentenceSpan[] }): number {
+  const sentences = VOICE_SPANNING_KINDS.includes(input.kind) ? (input.sentences ?? []) : [];
+  return findShotSpan(edl, getSegmentStarts(edl), { segment: findSegmentAt(edl, input.start), end: Number.POSITIVE_INFINITY, kind: input.kind, sentences }).end;
 }
 
 /**
@@ -832,7 +903,8 @@ export function resolveEdlOverlays(input: ResolveOverlaysInput): ResolvedOverlay
     }
     // A progress mark sits in a corner of the frame, as a title does at the top: it may stay across cuts.
     if (!isTitleBand(overlay.kind) && overlay.kind !== "progress") {
-      const shot = findShotSpan(edl, starts, { segment, end, kind: overlay.kind });
+      const sentences = overlay.panel === undefined && VOICE_SPANNING_KINDS.includes(overlay.kind) ? (film.overlayVoiceSentences ?? []) : [];
+      const shot = findShotSpan(edl, starts, { segment, end, kind: overlay.kind, sentences });
       if (end > shot.end + 0.01) {
         const inside = shot.last === segment ? `segment "${segmentId}"` : `segments "${segmentId}" to "${edl.segments[shot.last]?.id ?? ""}"`;
         problems.push(`${at}: runs ${r1(end - shot.end)} s past the cut at ${shot.end} s (${shot.reason}); keep it inside ${inside} (${segmentStart}-${shot.end} s) or shorten it`);

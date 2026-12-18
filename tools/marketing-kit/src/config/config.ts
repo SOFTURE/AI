@@ -258,6 +258,7 @@ function resolveFootage(data: MarketingJson, at: (relative: string) => string): 
       ...(film.captionPreset === undefined ? {} : { captionPreset: film.captionPreset }),
       ...(film.overlayMinSpacing === undefined ? {} : { overlayMinSpacing: film.overlayMinSpacing }),
       ...(film.overlaySpacingByKind === undefined ? {} : { overlaySpacingByKind: film.overlaySpacingByKind }),
+      ...(film.overlayVoiceSentences === undefined ? {} : { overlayVoiceSentences: film.overlayVoiceSentences }),
       ...(film.captionMaxLines === undefined ? {} : { captionMaxLines: film.captionMaxLines }),
       ...(film.captionKeepWithNext === undefined ? {} : { captionKeepWithNext: film.captionKeepWithNext }),
       ...(film.captionMaxWords === undefined ? {} : { captionMaxWords: film.captionMaxWords }),
