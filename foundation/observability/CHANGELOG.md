@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.15
 
 - **Query spans carry their row count.** With `instrumentations: { pg: true }` every query span records
   `db.response.returned_rows` (`rows.length`, summed over a multi-statement query; `rowCount` only for a result
