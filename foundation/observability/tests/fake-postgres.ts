@@ -8,17 +8,23 @@ export type FakePostgres = {
   close(): Promise<void>;
 };
 
+export type FakePostgresOptions = {
+  /** How many rows (one text column, `n`) a statement answers with; no rows and no row description by default. */
+  rowsFor?: (statement: string) => number;
+};
+
 /**
  * Just enough of the PostgreSQL wire protocol for `pg` to connect without a password and run queries, simple and
- * extended: every query answers with no rows. Tests only.
+ * extended: every query answers with the rows `rowsFor` gives it, by default none. Tests only.
  */
-export async function startFakePostgres(): Promise<FakePostgres> {
+export async function startFakePostgres(options: FakePostgresOptions = {}): Promise<FakePostgres> {
+  const rowsFor = options.rowsFor ?? (() => 0);
   const statements: string[] = [];
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    serve(socket, statements);
+    serve(socket, statements, rowsFor);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -32,10 +38,11 @@ export async function startFakePostgres(): Promise<FakePostgres> {
   };
 }
 
-function serve(socket: Socket, statements: string[]): void {
+function serve(socket: Socket, statements: string[], rowsFor: (statement: string) => number): void {
   let buffer = Buffer.alloc(0);
   let isStarted = false;
-  let pending: string[] = [];
+  let pending: Buffer[] = [];
+  let parsed = "";
   socket.on("data", (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
     for (;;) {
@@ -55,22 +62,25 @@ function serve(socket: Socket, statements: string[]): void {
       const body = buffer.subarray(5, length + 1);
       buffer = buffer.subarray(length + 1);
       if (type === "Q") {
-        statements.push(readCString(body, 0));
-        socket.write(Buffer.concat([message("C", cString("SELECT 0")), message("Z", Buffer.from("I"))]));
+        const statement = readCString(body, 0);
+        statements.push(statement);
+        const rows = rowsFor(statement);
+        const description = rows > 0 ? [rowDescription()] : [];
+        socket.write(Buffer.concat([...description, ...dataRows(rows), message("Z", Buffer.from("I"))]));
       } else if (type === "P") {
         // Parse: statement name, then the text.
         const name = readCString(body, 0);
-        statements.push(readCString(body, Buffer.byteLength(name) + 1));
-        pending.push("1");
+        parsed = readCString(body, Buffer.byteLength(name) + 1);
+        statements.push(parsed);
+        pending.push(message("1", Buffer.alloc(0)));
       } else if (type === "B") {
-        pending.push("2");
+        pending.push(message("2", Buffer.alloc(0)));
       } else if (type === "D") {
-        pending.push("n");
+        pending.push(rowsFor(parsed) > 0 ? rowDescription() : message("n", Buffer.alloc(0)));
       } else if (type === "E") {
-        pending.push("C");
+        pending.push(...dataRows(rowsFor(parsed)));
       } else if (type === "S") {
-        const replies = pending.map((reply) => (reply === "C" ? message("C", cString("SELECT 0")) : message(reply, Buffer.alloc(0))));
-        socket.write(Buffer.concat([...replies, message("Z", Buffer.from("I"))]));
+        socket.write(Buffer.concat([...pending, message("Z", Buffer.from("I"))]));
         pending = [];
       } else if (type === "X") {
         socket.end();
@@ -80,6 +90,21 @@ function serve(socket: Socket, statements: string[]): void {
   });
 }
 
+/** One text column named `n`. */
+function rowDescription(): Buffer {
+  const field = Buffer.concat([cString("n"), int32(0), int16(0), int32(25), int16(-1), int32(-1), int16(0)]);
+  return message("T", Buffer.concat([int16(1), field]));
+}
+
+/** `count` rows whose one column holds the row's number, then the command tag. */
+function dataRows(count: number): Buffer[] {
+  const rows = Array.from({ length: count }, (_unused, index) => {
+    const value = Buffer.from(String(index + 1));
+    return message("D", Buffer.concat([int16(1), int32(value.length), value]));
+  });
+  return [...rows, message("C", cString(`SELECT ${String(count)}`))];
+}
+
 function message(type: string, body: Buffer): Buffer {
   return Buffer.concat([Buffer.from(type), int32(body.length + 4), body]);
 }
@@ -87,6 +112,12 @@ function message(type: string, body: Buffer): Buffer {
 function int32(value: number): Buffer {
   const buffer = Buffer.alloc(4);
   buffer.writeInt32BE(value);
+  return buffer;
+}
+
+function int16(value: number): Buffer {
+  const buffer = Buffer.alloc(2);
+  buffer.writeInt16BE(value);
   return buffer;
 }
 

@@ -64,12 +64,34 @@ export function describeQuerySpan(span: Span, text: string): void {
   }
 }
 
+/**
+ * How many rows a query returned (`db.response.returned_rows`): the length of its `rows`, else its `rowCount` (a
+ * result without rows), summed over the results of a multi-statement query. An `UPDATE` without `RETURNING` returns
+ * none, whatever it changed. `undefined` when the result says nothing.
+ */
+export function countReturnedRows(result: unknown): number | undefined {
+  if (Array.isArray(result)) {
+    const counts = result.map(countReturnedRows).filter((count) => count !== undefined);
+    return counts.length === 0 ? undefined : counts.reduce((sum, count) => sum + count, 0);
+  }
+  if (typeof result !== "object" || result === null) return undefined;
+  if ("rows" in result && Array.isArray(result.rows)) return result.rows.length;
+  if ("rowCount" in result && typeof result.rowCount === "number") return result.rowCount;
+  return undefined;
+}
+
 const PG_CONFIG: PgInstrumentationConfig = {
   requireParentSpan: true,
   ignoreConnectSpans: true,
   enhancedDatabaseReporting: false,
   requestHook: (span, { query }) => {
     describeQuerySpan(span, query.text);
+  },
+  responseHook: (span, { data }) => {
+    const rows = countReturnedRows(data);
+    if (rows !== undefined) {
+      span.setAttribute("db.response.returned_rows", rows);
+    }
   },
 };
 
@@ -89,7 +111,8 @@ export type PgInstrumentationTarget = {
 
 /**
  * Query spans for the `pg` driver: one client span per query, only under an active span (a traced request or job),
- * without connect spans, named and described by `describeQuerySpan`. Bound values are never recorded. Returns the
+ * without connect spans, named and described by `describeQuerySpan`, with the count of returned rows. Bound values
+ * and returned values are never recorded. Returns the
  * function that turns them off again.
  */
 export function startPgInstrumentation(target: PgInstrumentationTarget): () => void {

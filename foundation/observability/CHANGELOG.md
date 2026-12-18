@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.15
+
+- **Query spans carry their row count.** With `instrumentations: { pg: true }` every query span records
+  `db.response.returned_rows` (`rows.length`, summed over a multi-statement query; `rowCount` only for a result
+  without rows), never the rows themselves. README "Database queries".
+- **`traceStage` and `traceStageSync` span the stages of a request** (root entry): an active span per stage, so its
+  queries nest under it, with `stage.outcome` (`ok`, `refused` for `{ ok: false }`, `error`, `control_flow` for a
+  Next.js redirect or not-found), `stage.items` for a returned list, and an error recorded by its class only. README
+  "Stages of a request".
+  - Migrate: nothing. An app with its own stage helper can replace it with `traceStage` and drop its copy.
+
 ## 0.8.14
 
 - **0.8.13 again, published.** The 0.8.13 release stopped at the test gate (an unrelated `mcp-access` test
