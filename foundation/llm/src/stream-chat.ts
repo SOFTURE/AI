@@ -5,7 +5,7 @@ import { streamText, type LanguageModelUsage, type ProviderMetadata, type ToolSe
 import type { CostSource, LlmCallHook, LlmOutcome, LlmUsage, ModelPricing, UsageRecord } from "./contract.js";
 import type { LlmModel } from "./create-llm.js";
 import { endCallSpan, startCallSpan, STREAM_CHAT_SPAN_NAME } from "./tracing.js";
-import { readProviderCostUsd, resolveCost, toLlmUsage } from "./usage.js";
+import { resolveCost, sumProviderCost, sumUsage, toLlmUsage } from "./usage.js";
 
 type SdkStreamOptions<TOOLS extends ToolSet> = Parameters<typeof streamText<TOOLS>>[0];
 type SdkStreamResult<TOOLS extends ToolSet> = ReturnType<typeof streamText<TOOLS>>;
@@ -189,23 +189,4 @@ function toSpanOutcome(end: ChatEnd, costUsd: number | null, costSource: CostSou
 
 function isTimeout(reason: unknown): boolean {
   return typeof reason === "object" && reason !== null && "name" in reason && reason.name === TIMEOUT_ERROR_NAME;
-}
-
-/** The usage of several model calls added up, or `null` for none. */
-function sumUsage(usages: readonly LanguageModelUsage[]): LlmUsage | null {
-  if (usages.length === 0) return null;
-  return usages.map(toLlmUsage).reduce((total, usage) => ({
-    inputTokens: total.inputTokens + usage.inputTokens,
-    outputTokens: total.outputTokens + usage.outputTokens,
-    totalTokens: total.totalTokens + usage.totalTokens,
-    cachedInputTokens: total.cachedInputTokens + usage.cachedInputTokens,
-    reasoningTokens: total.reasoningTokens + usage.reasoningTokens,
-  }));
-}
-
-/** The provider's billed USD over the steps that reported one, or `null` when none did. */
-function sumProviderCost(steps: readonly Pick<StepLike, "providerMetadata">[]): number | null {
-  const costs = steps.map((step) => readProviderCostUsd(step.providerMetadata)).filter((cost): cost is number => cost !== null);
-  if (costs.length === 0) return null;
-  return costs.reduce((total, cost) => total + cost, 0);
 }

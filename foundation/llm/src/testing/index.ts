@@ -31,6 +31,11 @@ export type FakeResponse =
   | ({ readonly kind: "text"; readonly text: string } & FakeAnswerDetails)
   /** Stops on the output token limit after `text` (default empty), to provoke `llm.output_truncated`. */
   | ({ readonly kind: "truncated"; readonly text?: string } & FakeAnswerDetails)
+  /**
+   * Answers `text` (default none), then calls the tool `toolName` with `input`; with `maxSteps` above 1 the call's next
+   * step takes the next response.
+   */
+  | ({ readonly kind: "tool-call"; readonly toolName: string; readonly input: unknown; readonly text?: string } & FakeAnswerDetails)
   /** Fails like a provider returning HTTP 503 (`llm.unavailable`). */
   | { readonly kind: "unavailable" }
   /** Never answers; ends only when the call is aborted (`llm.timeout`). */
@@ -41,7 +46,7 @@ export interface FakeModelOptions {
   readonly provider?: string;
 }
 
-/** An AI SDK model; `doGenerateCalls` lists what each call sent (prompt, response format, abort signal). */
+/** An AI SDK model; `doGenerateCalls` lists what each call sent (prompt, response format, tools, tool choice, abort signal). */
 export type FakeModel = MockLanguageModelV4;
 
 /**
@@ -64,7 +69,7 @@ export function fakeModel(...args: [FakeModelOptions | FakeResponse, ...FakeResp
       const response = responses[Math.min(callCount, responses.length - 1)];
       callCount += 1;
       // `responses` is non-empty and the index is clamped to it.
-      return answer(response!, options.modelId ?? DEFAULT_MODEL_ID, abortSignal);
+      return answer(response!, { modelId: options.modelId ?? DEFAULT_MODEL_ID, callNumber: callCount, abortSignal });
     },
   });
 }
@@ -73,7 +78,11 @@ function isResponse(value: FakeModelOptions | FakeResponse): value is FakeRespon
   return "kind" in value;
 }
 
-async function answer(response: FakeResponse, modelId: string, abortSignal: AbortSignal | undefined) {
+async function answer(
+  response: FakeResponse,
+  call: { readonly modelId: string; readonly callNumber: number; readonly abortSignal: AbortSignal | undefined },
+) {
+  const { modelId, abortSignal } = call;
   switch (response.kind) {
     case "output":
       return toResult(JSON.stringify(response.value), modelId, response);
@@ -81,6 +90,8 @@ async function answer(response: FakeResponse, modelId: string, abortSignal: Abor
       return toResult(response.text, modelId, response);
     case "truncated":
       return toResult(response.text ?? "", modelId, response, "length");
+    case "tool-call":
+      return toToolCallResult(response, modelId, call.callNumber);
     case "unavailable":
       throw new APICallError({
         message: "fakeModel: the provider is unavailable",
@@ -99,7 +110,12 @@ async function answer(response: FakeResponse, modelId: string, abortSignal: Abor
   }
 }
 
-function toResult(text: string, modelId: string, details: FakeAnswerDetails, finishReason: "stop" | "length" = "stop") {
+function toResult(
+  text: string,
+  modelId: string,
+  details: FakeAnswerDetails,
+  finishReason: "stop" | "length" | "tool-calls" = "stop",
+) {
   const usage = details.usage ?? DEFAULT_USAGE;
   const cached = usage.cachedInputTokens ?? 0;
   return {
@@ -113,6 +129,17 @@ function toResult(text: string, modelId: string, details: FakeAnswerDetails, fin
     response: { modelId },
     warnings: [],
   };
+}
+
+function toToolCallResult(response: Extract<FakeResponse, { kind: "tool-call" }>, modelId: string, callNumber: number) {
+  const base = toResult(response.text ?? "", modelId, response, "tool-calls");
+  const toolCall = {
+    type: "tool-call" as const,
+    toolCallId: `call-${String(callNumber)}`,
+    toolName: response.toolName,
+    input: JSON.stringify(response.input),
+  };
+  return { ...base, content: [...(response.text === undefined ? [] : base.content), toolCall] };
 }
 
 function toError(reason: unknown): Error {

@@ -1,6 +1,16 @@
 import { err, ok, systemClock, type Clock, type Result } from "@softure-ai/core";
 import type { Tracer } from "@opentelemetry/api";
-import { AISDKError, generateText as sdkGenerateText, NoObjectGeneratedError, Output, type LanguageModel, type ToolSet } from "ai";
+import {
+  AISDKError,
+  generateText as sdkGenerateText,
+  isStepCount,
+  NoObjectGeneratedError,
+  Output,
+  ToolChoiceViolationError,
+  type LanguageModel,
+  type LanguageModelUsage,
+  type ToolSet,
+} from "ai";
 import type { z } from "zod";
 import type {
   CostSource,
@@ -16,12 +26,14 @@ import {
   endCallSpan,
   failCallSpan,
   getDefaultTracer,
+  recordSteps,
   startCallSpan,
   STRUCTURED_SPAN_NAME,
   TEXT_SPAN_NAME,
+  type TracedStep,
 } from "./tracing.js";
 import { startStreamChat, type ChatRequest, type ChatStream } from "./stream-chat.js";
-import { readProviderCostUsd, resolveCost, toLlmUsage } from "./usage.js";
+import { resolveCost, sumProviderCost, sumUsage, toLlmUsage } from "./usage.js";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -61,6 +73,16 @@ interface BaseRequest {
   readonly model?: LlmModel;
   /** Passed to `onUsage` and `onCall` as given (e.g. `{ accountId }`); never written to spans. */
   readonly attributes?: Readonly<Record<string, string>>;
+  /**
+   * Tools the model may call (an AI SDK `ToolSet`: `tool({ ... })` with `execute`, or a provider-defined tool such as
+   * a provider's web search). Without them no tools are sent.
+   */
+  readonly tools?: ToolSet;
+  /**
+   * Upper limit of model calls (steps), a whole number of 1 or more. Default 1. Above 1 the model may call tools and
+   * read their results for `maxSteps - 1` steps; the last step is asked to answer without calling a tool.
+   */
+  readonly maxSteps?: number;
 }
 
 export interface StructuredRequest<T> extends BaseRequest {
@@ -84,6 +106,13 @@ export interface Llm {
 }
 
 type SdkResult = Awaited<ReturnType<typeof sdkGenerateText>>;
+
+/** The parts of a finished step the records and the span read. */
+interface FinishedStep extends TracedStep {
+  readonly usage: LanguageModelUsage;
+  readonly providerMetadata: unknown;
+  readonly response: { readonly modelId: string };
+}
 
 /** `providerCostUsd`: the USD the provider reported for an answer, `null` when it reported none. */
 type CallOutcome<T> =
@@ -137,18 +166,26 @@ export function createLlm(options: LlmOptions): Llm {
     const { request } = call;
     assertTimeout(request.timeoutMs, `${call.operation}: timeoutMs`);
     assertPositiveInteger(request.maxOutputTokens, `${call.operation}: maxOutputTokens`);
+    assertPositiveInteger(request.maxSteps, `${call.operation}: maxSteps`);
     const model = request.model ?? options.model;
     const { provider, modelId } = model;
     const span = startCallSpan(tracer, call.spanName, { provider, model: modelId });
     const startedAt = clock.now();
 
+    const finishedSteps: FinishedStep[] = [];
     let outcome: CallOutcome<T>;
     try {
-      outcome = await callModel(call, model, request.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS, options.maxRetries);
+      outcome = await callModel(call, {
+        model,
+        timeoutMs: request.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        maxRetries: options.maxRetries,
+        finishedSteps,
+      });
     } catch (error) {
       failCallSpan(span, error);
       throw error;
     }
+    if (request.tools !== undefined) recordSteps(span, finishedSteps);
 
     // Measured once, so neither hook's own time counts towards the other's record.
     const durationMs = clock.now().getTime() - startedAt.getTime();
@@ -249,11 +286,17 @@ export function createLlm(options: LlmOptions): Llm {
 /** Runs the AI SDK call under a time limit. Rejects only with an error that is not the AI SDK's (a bug). */
 async function callModel<T>(
   call: ModelCall<T>,
-  model: LlmModel,
-  timeoutMs: number,
-  maxRetries: number | undefined,
+  settings: {
+    readonly model: LlmModel;
+    readonly timeoutMs: number;
+    readonly maxRetries: number | undefined;
+    /** Filled with every step that finished, also when the call fails or times out later. */
+    readonly finishedSteps: FinishedStep[];
+  },
 ): Promise<CallOutcome<T>> {
   const { request } = call;
+  const { model, timeoutMs, maxRetries, finishedSteps } = settings;
+  const maxSteps = request.maxSteps ?? 1;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<{ readonly kind: "timed_out" }>((resolve) => {
@@ -271,6 +314,10 @@ async function callModel<T>(
     ...(request.maxOutputTokens === undefined ? {} : { maxOutputTokens: request.maxOutputTokens }),
     abortSignal: controller.signal,
     ...(maxRetries === undefined ? {} : { maxRetries }),
+    ...toToolSettings(request.tools, maxSteps),
+    onStepEnd: (step) => {
+      finishedSteps.push(step);
+    },
   }).then(
     (value) => ({ kind: "resolved", value }),
     (error: unknown) => ({ kind: "rejected", error }),
@@ -283,18 +330,50 @@ async function callModel<T>(
     clearTimeout(timer);
   }
 
-  if (settled.kind === "timed_out" || controller.signal.aborted) return { kind: "timed_out" };
-  if (settled.kind === "rejected") return classifyFailure(settled.error);
+  if (settled.kind === "timed_out" || controller.signal.aborted) return withFinishedSteps({ kind: "timed_out" }, finishedSteps);
+  if (settled.kind === "rejected") return withFinishedSteps(classifyFailure(settled.error), finishedSteps);
 
   const answer = settled.value;
   const answeredModel = answer.response.modelId;
   const usage = toLlmUsage(answer.totalUsage);
-  const providerCostUsd = readProviderCostUsd(answer.providerMetadata);
+  const providerCostUsd = sumProviderCost(answer.steps);
   const answered = { model: answeredModel, usage, providerCostUsd };
   if (answer.finishReason === "length") return { kind: "failed", code: "llm.output_truncated", ...answered };
+  // The last step called a tool instead of answering, so there is no output to read.
+  if (answer.finishReason === "tool-calls") return { kind: "failed", code: "llm.invalid_output", ...answered };
   const read = call.readAnswer(answer);
   if (!read.ok) return { kind: "failed", code: read.code, ...answered };
   return { kind: "answered", output: read.value, ...answered };
+}
+
+/** The AI SDK settings for the request's tools: none without tools; the last of several steps may not call one. */
+function toToolSettings(tools: ToolSet | undefined, maxSteps: number) {
+  if (tools === undefined) return {};
+  const lastStepIndex = maxSteps - 1;
+  return {
+    tools,
+    stopWhen: isStepCount(maxSteps),
+    ...(maxSteps > 1
+      ? { prepareStep: ({ stepNumber }: { stepNumber: number }) => (stepNumber === lastStepIndex ? { toolChoice: "none" as const } : undefined) }
+      : {}),
+  };
+}
+
+/**
+ * A timeout or provider failure after steps finished keeps their model, usage and provider cost, so the tokens spent
+ * before it are recorded; a timeout becomes a failure with `llm.timeout`.
+ */
+function withFinishedSteps<T>(outcome: CallOutcome<T>, steps: readonly FinishedStep[]): CallOutcome<T> {
+  if (outcome.kind === "answered" || steps.length === 0) return outcome;
+  if (outcome.kind === "failed" && outcome.usage !== undefined) return outcome;
+  const code = outcome.kind === "timed_out" ? "llm.timeout" : outcome.code;
+  return {
+    kind: "failed",
+    code,
+    model: steps.at(-1)?.response.modelId,
+    usage: sumUsage(steps.map((step) => step.usage)) ?? undefined,
+    providerCostUsd: sumProviderCost(steps),
+  };
 }
 
 function classifyFailure(error: unknown): CallOutcome<never> {
@@ -302,6 +381,8 @@ function classifyFailure(error: unknown): CallOutcome<never> {
     const code = error.finishReason === "length" ? "llm.output_truncated" : "llm.invalid_output";
     return { kind: "failed", code, model: error.response?.modelId, usage: toLlmUsage(error.usage) };
   }
+  // The last allowed step called a tool although it was asked to answer.
+  if (ToolChoiceViolationError.isInstance(error)) return { kind: "failed", code: "llm.invalid_output" };
   if (error instanceof DOMException && error.name === "TimeoutError") return { kind: "timed_out" };
   if (AISDKError.isInstance(error)) return { kind: "failed", code: "llm.unavailable" };
   throw error;

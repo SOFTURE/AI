@@ -57,6 +57,25 @@ export function resolveCost(input: {
   return { costUsd: null, costSource: null };
 }
 
+/** The usage of several model calls (steps) added up, or `null` for none. */
+export function sumUsage(usages: readonly LanguageModelUsage[]): LlmUsage | null {
+  if (usages.length === 0) return null;
+  return usages.map(toLlmUsage).reduce((total, usage) => ({
+    inputTokens: total.inputTokens + usage.inputTokens,
+    outputTokens: total.outputTokens + usage.outputTokens,
+    totalTokens: total.totalTokens + usage.totalTokens,
+    cachedInputTokens: total.cachedInputTokens + usage.cachedInputTokens,
+    reasoningTokens: total.reasoningTokens + usage.reasoningTokens,
+  }));
+}
+
+/** The provider's billed USD over the steps that reported one, or `null` when none did. */
+export function sumProviderCost(steps: readonly { readonly providerMetadata: unknown }[]): number | null {
+  const costs = steps.map((step) => readProviderCostUsd(step.providerMetadata)).filter((cost): cost is number => cost !== null);
+  if (costs.length === 0) return null;
+  return costs.reduce((total, cost) => total + cost, 0);
+}
+
 function isCostUsd(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }

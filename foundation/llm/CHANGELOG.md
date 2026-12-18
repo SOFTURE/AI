@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.4.2
+
+- **Tools in `generateStructured` and `generateText`** (#1835): `tools` (an AI SDK `ToolSet`, provider-defined tools
+  included) and `maxSteps` (default 1, the behaviour so far). The model may call tools for `maxSteps - 1` steps; the
+  last step is sent with `toolChoice: "none"` and the output is read from it. The time limit covers every step; usage
+  and the provider's billed cost add up over the steps in one record; a last step that still calls a tool is
+  `llm.invalid_output`. A timeout or provider failure after finished steps now records their usage.
+- Spans of a call with tools: `softure.llm.steps` and an event `gen_ai.tool.call` per tool call (name, id, step,
+  provider-executed, `ok` / `error`), never the input or result.
+- `fakeModel()`: a `{ kind: "tool-call", toolName, input, text? }` response.
+- Calls without `tools` send and record what they did before.
+
 ## 0.4.1
 
 - Dependencies (#1692): `ai` 7.1.0 (was 7.0.183, pinned exactly) and `@opentelemetry/sdk-trace` ~3.1.2.
