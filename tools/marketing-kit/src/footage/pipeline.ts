@@ -269,21 +269,45 @@ function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): str
   return JSON.stringify({ version: NORMALIZE_VERSION, source: resolve(source), size: stat.size, mtime: stat.mtimeMs, trim: clip.trim, fit: clip.fit, frame });
 }
 
+/** What `prepareFootage` takes: the run's options it reads, and the frame its clips are normalized to. */
+export type PrepareFootageOptions = Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir" | "onFfmpegFailure"> & {
+  /**
+   * The frame every clip is normalized to: the film's format's frame (`getFrame`) by default. A smaller frame of the same
+   * shape (`getStudyFrame`) makes light copies for a step that only looks at and listens to the clips (contact sheets,
+   * motion, transcripts) before the cut is known; a draft or a render prepares the clips its cut uses at the film's own
+   * frame later. The frame is part of the stamp and of the shared cache's key, so the two never stand in for each other.
+   */
+  frame?: Frame;
+};
+
+/** The width of `getStudyFrame` by default: half the vertical frame, past the contact sheets' and the motion's needs. */
+export const STUDY_FRAME_WIDTH = 540;
+
+/** The study frame of a film (`PrepareFootageOptions.frame`): the format's frame scaled to `width`, both sides even. */
+export function getStudyFrame(film: Pick<FootageFilm, "format">, width = STUDY_FRAME_WIDTH): Frame {
+  const full = getFrame(film);
+  const even = (value: number): number => Math.max(2, 2 * Math.round(value / 2));
+  const scaled = Math.min(full.width, even(width));
+  return { width: scaled, height: even((full.height * scaled) / full.width) };
+}
+
+/** Whether a frame can be encoded: whole, even, positive sides. */
+function isEncodableFrame(frame: Frame): boolean {
+  return [frame.width, frame.height].every((side) => Number.isInteger(side) && side >= 2 && side % 2 === 0);
+}
+
 /** Downloads URL clips, probes every clip (all problems at once) and a local music file, normalizes each clip that changed. */
-export function prepareFootage(
-  film: FootageFilm,
-  options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir" | "onFfmpegFailure">,
-): Promise<FootageResult<PreparedClip[]>> {
+export function prepareFootage(film: FootageFilm, options: PrepareFootageOptions): Promise<FootageResult<PreparedClip[]>> {
   return withFfmpegFailureReporting(getFfmpegReporting(options), () => runPrepareFootage(film, options));
 }
 
 /** The body of `prepareFootage`, inside its ffmpeg failure reporting. */
-async function runPrepareFootage(
-  film: FootageFilm,
-  options: Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir">,
-): Promise<FootageResult<PreparedClip[]>> {
+async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootageOptions, "onFfmpegFailure">): Promise<FootageResult<PreparedClip[]>> {
   const { buildDir, log, signal } = options;
   if (film.clips.length === 0) return err(`footage film ${film.id} has no clips.`, { kind: "input" });
+  if (options.frame !== undefined && !isEncodableFrame(options.frame)) {
+    return err(`footage film ${film.id}: the frame ${String(options.frame.width)}x${String(options.frame.height)} needs whole, even, positive sides.`, { kind: "input" });
+  }
   const sources: Record<string, string> = {};
   for (const clip of film.clips) {
     if (!isUrl(clip.source)) {
@@ -301,7 +325,7 @@ async function runPrepareFootage(
     const music = await checkMusicFile(film.music.source, options);
     if (!music.ok) return music;
   }
-  const frame = getFrame(film);
+  const frame = options.frame ?? getFrame(film);
   const clipsDir = join(buildDir, "clips");
   mkdirSync(clipsDir, { recursive: true });
   const prepared: PreparedClip[] = [];

@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.67.0
+
+- **Light study copies.** `prepareFootage(film, { ..., frame })` normalizes the clips to the given frame instead of
+  the format's (`PrepareFootageOptions`); `getStudyFrame(film, width?)` gives the format's frame scaled to
+  `STUDY_FRAME_WIDTH` (540) with even sides. The frame is in the stamp and the shared cache's key, so a study copy and
+  a full copy of one clip live side by side and never stand in for each other. An app can study every clip it is given
+  (contact sheets, motion, transcripts) on small copies and normalize at full size only the clips a cut uses. A frame
+  with odd, zero or fractional sides is refused as an input error before anything is normalized.
+
 ## 0.66.0
 
 - **Who is speaking?** `findVoices(file, { segments, workDir, audioStream? })` counts the voices in a clip's speech

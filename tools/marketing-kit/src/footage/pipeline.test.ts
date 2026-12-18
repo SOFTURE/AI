@@ -10,7 +10,7 @@ import { createFakeIsolationProvider, createFakeMusicProvider, createFakeSttProv
 import { DEFAULT_TRANSITIONS, type FootageClip, type FootageFilm } from "./film.js";
 import { getClipCacheKey, getIsolatedCache } from "./paid.js";
 import type { FootageCharge } from "./providers.js";
-import { cutFootage, getEdlPath, getHyperframesRenderArgs, getMusicPaidStep, getSpeechChainFiles, prepareFootage, readEdlFile, readRenderPercent, renderFootage, transcribeFootage, type FootageRunOptions, type PreparedClip } from "./pipeline.js";
+import { cutFootage, getEdlPath, getHyperframesRenderArgs, getMusicPaidStep, getSpeechChainFiles, getStudyFrame, prepareFootage, readEdlFile, readRenderPercent, renderFootage, transcribeFootage, type FootageRunOptions, type PreparedClip, type PrepareFootageOptions } from "./pipeline.js";
 import type { FootageProbe } from "./probe.js";
 import { buildMusicArgs } from "./render.js";
 
@@ -158,6 +158,20 @@ describe("the footage pipeline without ffmpeg", () => {
     expect(providers.music.calls).toEqual([]);
     expect(lines).toEqual([]);
     expect(existsSync(join(run.buildDir, "assets"))).toBe(false);
+  });
+});
+
+describe("getStudyFrame", () => {
+  it("scales the format's frame to the width, both sides even", () => {
+    expect(getStudyFrame({ format: "9:16" })).toEqual({ width: 540, height: 960 });
+    expect(getStudyFrame({ format: "9:16" }, 32)).toEqual({ width: 32, height: 56 });
+    expect(getStudyFrame({ format: "9:16" }, 33)).toEqual({ width: 34, height: 60 });
+    expect(getStudyFrame({ format: "1:1" }, 300)).toEqual({ width: 300, height: 300 });
+  });
+
+  it("never goes past the format's own frame nor under two pixels", () => {
+    expect(getStudyFrame({ format: "9:16" }, 4000)).toEqual({ width: 1080, height: 1920 });
+    expect(getStudyFrame({ format: "9:16" }, 0)).toEqual({ width: 2, height: 4 });
   });
 });
 
@@ -448,9 +462,16 @@ describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () 
     };
   }
 
+  /** A normalized clip's picture size, by ffprobe. */
+  function probeSize(file: string): { width: number; height: number } {
+    const probed = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], { encoding: "utf8" });
+    const [width, height] = probed.stdout.trim().split(",").map(Number);
+    return { width: width ?? 0, height: height ?? 0 };
+  }
+
   const run = (build: string, normalizeCacheDir?: FootageRunOptions["normalizeCacheDir"]) => ({ buildDir: join(dir, build), log: (line: string) => lines.push(line), ...(normalizeCacheDir === undefined ? {} : { normalizeCacheDir }) });
 
-  async function prepare(built: FootageFilm, options: ReturnType<typeof run>): Promise<PreparedClip> {
+  async function prepare(built: FootageFilm, options: PrepareFootageOptions): Promise<PreparedClip> {
     const result = await prepareFootage(built, options);
     if (!result.ok) throw new Error(result.error);
     const [clip] = result.value;
@@ -510,6 +531,26 @@ describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () 
     );
     expect(folders).toEqual(["talk"]);
     expect(readdirSync(join(dir, "cache", "talk"))).toEqual([`${prepared.normalizeCache?.key ?? ""}.normalized.mp4`]);
+  });
+
+  it("normalizes to a study frame when asked, under its own key beside the film's frame", async () => {
+    const cache = join(dir, "cache");
+    const study = await prepare(film(), { ...run("build-1", cache), frame: getStudyFrame(film()) });
+    expect(probeSize(study.file)).toEqual({ width: 540, height: 960 });
+    const full = await prepare(film(), run("build-1", cache));
+    expect(full.normalizeCache?.outcome).toBe("stored");
+    expect(full.normalizeCache?.key).not.toBe(study.normalizeCache?.key);
+    expect(probeSize(full.file)).toEqual({ width: 1080, height: 1920 });
+    expect(readdirSync(cache).sort()).toEqual([`${study.normalizeCache?.key ?? ""}.normalized.mp4`, `${full.normalizeCache?.key ?? ""}.normalized.mp4`].sort());
+    const again = await prepare(film(), { ...run("build-2", cache), frame: getStudyFrame(film()) });
+    expect(again.normalizeCache).toEqual({ key: study.normalizeCache?.key, outcome: "hit" });
+  });
+
+  it("refuses a frame ffmpeg cannot encode before it normalizes anything", async () => {
+    for (const frame of [{ width: 33, height: 56 }, { width: 0, height: 56 }, { width: 32.5, height: 56 }]) {
+      expect(await prepareFootage(film(), { ...run("build-1"), frame })).toEqual({ ok: false, error: `footage film street: the frame ${String(frame.width)}x${String(frame.height)} needs whole, even, positive sides.`, failure: { kind: "input" } });
+    }
+    expect(existsSync(join(dir, "build-1"))).toBe(false);
   });
 
   it("normalizes every film on its own without the cache", async () => {
