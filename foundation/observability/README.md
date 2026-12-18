@@ -154,12 +154,38 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
 - `db.query.text` is the statement with every literal replaced by `?` (strings, escape strings, dollar-quoted text,
   numbers) and every comment removed; quoted identifiers and `$1` placeholders stay, and the text is cut at 2,000
   characters. Bound values are never recorded. So a query that inlines a token or an email in raw SQL shows `?`.
+- `db.response.returned_rows` holds how many rows the query returned (`rows.length`, summed over a multi-statement
+  query; `rowCount` only for a result without rows), never the rows. An `UPDATE` or `DELETE` without `RETURNING`
+  returns none, whatever it changed.
 - With metrics, every request whose root server span this process made also records how long it read data: see
   `http.server.request.db.duration` and `http.server.request.db.queries` under "Metrics". The instrumentation adds
   its own `db.client.operation.duration` and the pool's connection gauges.
 - The app needs `pg` installed; without it the option warns once and stays off. Start observability before the app
   opens its pool; a `pg` the app imported earlier is patched too. In Next.js keep `pg` in `serverExternalPackages`
   (it is in Next.js's default list), so the server requires it from `node_modules`.
+
+### Stages of a request
+
+Between the framework's request span and its query spans, `traceStage` (root entry, safe in pages, server actions and
+Workers) shows the stages a request went through, the session check, each domain read, the view building:
+
+```ts
+import { traceStage, traceStageSync } from "@softure-ai/observability";
+
+const session = await traceStage("session.check", () => requireSession());
+const trips = await traceStage("trips.list", () => listTrips(session.userId));
+const view = traceStageSync("trips.view", () => buildTripsView(trips));
+```
+
+- The span is named by the stage, comes from the tracer `@softure-ai/observability/stage` (`STAGE_TRACER_NAME`) and is
+  the active span while the stage runs, so the query spans it makes are its children.
+- `stage.outcome`: `ok`; `refused` when the stage returned `{ ok: false }` (an expected failure, not an error);
+  `error` when it threw; `control_flow` when it threw Next.js's `redirect()`, `notFound()`, `forbidden()`,
+  `unauthorized()` or a dynamic-rendering signal, which is rethrown unchanged and is not a failure.
+- `stage.items`: the length of a returned list, bare or as the `value` of an `{ ok: true }` result.
+- A thrown error sets `error.type` to its class (`_OTHER` for a thrown non-error) and an error status, and is
+  rethrown; its message and stack are never recorded, since they can hold personal data.
+- Without a tracer provider (observability not started, tests) the stage runs unchanged.
 
 ### Health checks
 
