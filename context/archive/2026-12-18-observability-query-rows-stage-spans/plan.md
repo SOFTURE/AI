@@ -34,3 +34,10 @@
   green; released on npm.
 
 ## Progress
+- [x] Phase 1: row count (68da15a). `tests/pg.test.ts` new test red before the hook (`db.response.returned_rows`
+  undefined), green after; `countReturnedRows` 5 unit tests.
+- [x] Phase 2 and 3: stage spans, README, CHANGELOG (dc3af30). `tests/stage.test.ts` 14 tests, red before
+  `src/stage.ts` existed, green after.
+- [x] Release bump: observability 0.8.15 (patch: `modules/backup` asks `^0.8.2`, so 0.9.0 would leave its range).
+- Gates: `npm run typecheck` exit 0; ESLint on the changed files clean, language gate in the hooks; observability
+  suite 25 files, 363 tests passed.

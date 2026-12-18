@@ -1,12 +1,13 @@
 ---
 change_id: observability-query-rows-stage-spans
 title: "observability: query spans carry the returned row count, and traceStage spans an app's stages (issue #1829)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1829
 branch: claude/project-thread-hjljie
 created: 2026-12-18
 updated: 2026-12-18
+archived_at: 2026-12-18
 ---
 
 ## Intent
@@ -30,3 +31,10 @@ building) in spans with one shared helper, `traceStage` / `traceStageSync`, inst
 
 ## Notes
 - frame skipped: the issue names the gap, the cause and the wanted shape.
+
+## Done
+- Query spans record `db.response.returned_rows` (`rows.length`, summed over a multi-statement query, `rowCount`
+  only without rows); never the rows.
+- `traceStage` / `traceStageSync` (root entry): active stage span, `stage.outcome`, `stage.items`, error by class
+  only, Next.js redirect and not-found as control flow, no-op without a provider.
+- Released as `@softure-ai/observability` 0.8.15.
