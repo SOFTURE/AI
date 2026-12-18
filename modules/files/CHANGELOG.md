@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.2
+
+- A full disk no longer takes the whole app down: under `health.minFreeBytes` free the health check stays healthy by
+  default (`health.lowSpace: "refuse-writes"`), so the app keeps answering reads, and `saveFile` and `createUpload`
+  refuse new writes with `files.storage_full` before writing anything (an upload needs room for its whole size plus
+  the floor). Before, the check failed with `files.storage_low_space`, the app went unhealthy and a proxy that routes
+  only to healthy containers answered every request with an error, reads included.
+  - `health.lowSpace: "unhealthy"` keeps the old health answer. A driver without `check`, an unknown free size or a
+    storage that takes no write is never refused here: the write's own error stays the answer.
+  - `FilesSaveErrorCode` gains `files.storage_full` (copy already in `messages`); a caller that switches on the code
+    adds the case.
+
 ## 0.14.1
 
 - No change to the package: 0.14.0's release run stopped on an unrelated test of `@softure-ai/mcp-access` (fixed in

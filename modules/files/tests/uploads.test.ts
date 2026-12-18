@@ -60,6 +60,22 @@ describe("upload sessions", () => {
     });
   });
 
+  it("refuses to open a session when the file and the free-space floor do not fit, and opens one when they do", async () => {
+    const ctx = await setup({ files: { health: { minFreeBytes: 1000 } } });
+    test.storage.setCheck({ isWritable: true, freeBytes: 1000 + CONTENT.length - 1 });
+    expect(await createUpload(ctx, { ownerId: ALICE, name: "clip.mp4", contentType: "video/mp4", size: CONTENT.length })).toEqual({ ok: false, error: "files.storage_full" });
+    expect((await test.database.client.query("SELECT id FROM files.uploads")).rows).toEqual([]);
+
+    test.storage.setCheck({ isWritable: true, freeBytes: 1000 + CONTENT.length });
+    expect((await createUpload(ctx, { ownerId: ALICE, name: "clip.mp4", contentType: "video/mp4", size: CONTENT.length })).ok).toBe(true);
+  });
+
+  it("leaves the write's own error to a storage that takes no write: the session still opens", async () => {
+    const ctx = await setup({ files: { health: { minFreeBytes: 1000 } } });
+    test.storage.setCheck({ isWritable: false, freeBytes: 0 });
+    expect((await createUpload(ctx, { ownerId: ALICE, name: "clip.mp4", contentType: "video/mp4", size: CONTENT.length })).ok).toBe(true);
+  });
+
   it("takes chunks in any order, reports what arrived, and finalizes into the file", async () => {
     const ctx = await setup();
     const id = await open(ctx, { sha256: sha256(CONTENT) });
