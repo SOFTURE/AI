@@ -608,6 +608,10 @@ const footageSchema = z
       .partialRecord(z.enum(OVERLAY_KINDS), z.number().min(0).max(60).describe("Seconds between this kind and its neighbours (0-60)."))
       .optional()
       .describe("A kind's own spacing in place of overlayMinSpacing (e.g. punch_in: 0); two neighbours keep the smaller of their kinds' spacings."),
+    overlayVoiceSentences: z
+      .array(z.object({ start: z.number().min(0), end: z.number().min(0) }).refine((span) => span.end > span.start, "a sentence ends after it starts"))
+      .optional()
+      .describe("A voice laid under changing pictures: its sentences in film seconds (first word's start to last word's end); a text overlay may run across the cuts between shots inside one of them."),
     captionPreset: z
       .enum(CAPTION_PRESETS)
       .optional()

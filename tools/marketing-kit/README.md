@@ -671,7 +671,11 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   zoom). Before anything is rendered, `resolveEdlOverlays` refuses with a reason per overlay: a word the cut never
   says, an overlay running past the cut or across a cut that changes the shot (since 0.26.0 an overlay other than a
   `punch_in` runs on across a jump cut: the same clip, a plain `cut`, no Ken Burns zoom, the same caption box;
-  `findShotBreak` names why a cut ends the shot), two on screen at once, two starting
+  `findShotBreak` names why a cut ends the shot; since 0.68.0 a text overlay, `VOICE_SPANNING_KINDS`, also runs on
+  across the cuts between shots that fall inside one sentence of a voice laid under the pictures, the film's
+  `overlayVoiceSentences` in film seconds, as long as every cut it crosses lies in the same sentence and the caption box
+  stays; `findVoiceCutSentence` names the sentence of a cut and `findOverlayRoomEnd` how far an overlay may run), two
+  on screen at once, two starting
   closer than the film's `overlayMinSpacing` (the app's budget, e.g. 8), a text overlay that does not fit between the
   platform safe zone and the captions, an anchor outside the safe zone or on the captions, a `punch_in` inside a zoom
   cut's ease or (since 0.46.0) a stutter's wide frames. Since 0.46.0 a `punch_in` multiplies its segment's own zoom

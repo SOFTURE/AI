@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.68.0
+
+- **Overlays across the shots of a voiceover.** A footage film's `overlayVoiceSentences` (the sentences of a voice
+  laid under changing pictures, in film seconds from each sentence's first word to its last) lets a text overlay
+  (`VOICE_SPANNING_KINDS`: keyword, lower third, list, search bar, place card, counter, date stamp, note) run on
+  across the cuts between shots that fall inside one sentence, as long as every cut it crosses lies in the same
+  sentence; a cut between sentences, moved captions, panels or a split screen still stop it, and the reason says so
+  (`..., between sentences of the voice`). A punch-in, a shrink, an arrow, a highlight, a sticker and an object box
+  stay inside one shot. Over a voice cut every 2 s, a three-point list on the voice's words can now stand under its
+  sentence. `findVoiceCutSentence(edl, index, sentences)` names the sentence a cut falls inside and
+  `findOverlayRoomEnd(edl, { start, kind, sentences })` how far an overlay may run from its start. Without the field
+  nothing changes.
+
 ## 0.67.0
 
 - **Light study copies.** `prepareFootage(film, { ..., frame })` normalizes the clips to the given frame instead of

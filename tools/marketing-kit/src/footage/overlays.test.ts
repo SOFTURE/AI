@@ -11,7 +11,7 @@ import { FOOTAGE_DRAFT_FONT, buildFootageDraftArgs, buildFootageDraftCaptions, p
 import { diffEdl, readEdl, type Edl } from "./edl.js";
 import { DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
 import type { EdlOverlay } from "./overlay-schema.js";
-import { findShotBreak, getDrawnOverlayCard, getOverlaySafeZone, resolveEdlOverlays, type ResolveOverlaysInput, type ResolvedOverlay } from "./overlays.js";
+import { findOverlayRoomEnd, findShotBreak, findVoiceCutSentence, getDrawnOverlayCard, getOverlaySafeZone, resolveEdlOverlays, type ResolveOverlaysInput, type ResolvedOverlay } from "./overlays.js";
 import { readFfmpegListing } from "./tools.js";
 
 /** EDL overlays (issue #1200): the schema, the guards, the render's composition and the draft. */
@@ -515,5 +515,89 @@ describe("an overlay across a jump cut inside one shot", () => {
     expect(findShotBreak(edl, 2)).toBe('segment "b1" plays another clip');
     expect(findShotBreak(edl, 3)).toBe("the cut's end");
     expect(findShotBreak(edl, 0)).toBe("the cut's end");
+  });
+});
+
+describe("an overlay across the cuts between shots under one sentence of a voice", () => {
+  // A voice laid under b-roll: each shot another clip, every segment taking its sound from the recording.
+  const shot = (id: string, clip: string, voice: number, changes: Partial<Edl["segments"][number]> = {}): Edl["segments"][number] => ({ id, clip, start: 0, end: 2, transition: "cut", motion: "none", audio: { clip: "vo", start: voice, end: voice + 2, ownVolume: 0 }, ...changes });
+  const SHOTS: Edl["segments"] = [shot("r1", "market", 0), shot("r2", "temple", 2), shot("r3", "street", 4), shot("r4", "river", 6), shot("r5", "boat", 8)];
+  // Sentence one from 0.2 s to 5.9 s (cuts at 2 and 4 inside it), sentence two from 6.1 s to 9.8 s (a cut at 8 inside it).
+  const SENTENCES = [
+    { start: 0.2, end: 5.9 },
+    { start: 6.1, end: 9.8 },
+  ];
+  const voiced = (overlays: EdlOverlay[], options: { segments?: Edl["segments"]; sentences?: { start: number; end: number }[] } = {}) =>
+    resolveEdlOverlays({ film: { ...film, overlayVoiceSentences: options.sentences ?? SENTENCES }, edl: { version: 2, film: "street", segments: options.segments ?? SHOTS, overlays }, words: WORDS, frame: FRAME, caption: CAPTION });
+  const problemsOf = (overlays: EdlOverlay[], options: Parameters<typeof voiced>[1] = {}): string[] => {
+    const result = voiced(overlays, options);
+    return result.ok ? [] : result.problems;
+  };
+  const LIST: EdlOverlay = { kind: "list", at: 0.5, duration: 5, items: ["Market", "Temple", "Street"], item_at: [0.5, 2.5, 4.5] };
+
+  it("keeps a three-point list on across two cuts inside one sentence, as one overlay from its start to its end", () => {
+    const result = voiced([LIST]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.overlays.map(({ start, end, segment }) => ({ start, end, segment }))).toEqual([{ start: 0.5, end: 5.5, segment: 0 }]);
+  });
+
+  it("stops at a cut between two sentences, naming it", () => {
+    expect(problemsOf([{ ...LIST, duration: 6 }])).toEqual([
+      'overlays[0]: runs 0.5 s past the cut at 6 s (segment "r4" plays another clip, between sentences of the voice); keep it inside segments "r1" to "r3" (0-6 s) or shorten it',
+    ]);
+  });
+
+  it("stops at a cut inside a later sentence when it already crossed one inside an earlier sentence", () => {
+    // A sentence ends inside shot r3, the next starts there: the cut at 4 s is in the first, the one at 6 s in the second.
+    const sentences = [
+      { start: 0.2, end: 4.5 },
+      { start: 4.6, end: 9.8 },
+    ];
+    expect(problemsOf([{ kind: "keyword", at: 3, duration: 4, text: "Hanoi" }], { sentences })).toEqual([
+      'overlays[0]: runs 1 s past the cut at 6 s (segment "r4" plays another clip, under another sentence of the voice); keep it inside segments "r2" to "r3" (2-6 s) or shorten it',
+    ]);
+  });
+
+  it("starts in one sentence's shot and crosses the cuts of the sentence it then runs under", () => {
+    expect(problemsOf([{ kind: "keyword", at: 6.5, duration: 2.5, text: "Boat" }])).toEqual([]);
+  });
+
+  it("keeps a picture-bound kind, a panel overlay and a film without sentences inside one shot", () => {
+    const stop = (at: string) => [`overlays[0]: runs 0.5 s past the cut at 2 s (segment "r2" plays another clip${at}); keep it inside segment "r1" (0-2 s) or shorten it`];
+    expect(problemsOf([{ kind: "arrow", at: 0.5, duration: 2, anchor: { x: 600, y: 700 } }])).toEqual(stop(""));
+    expect(problemsOf([{ kind: "punch_in", at: 0.5, duration: 2 }])).toEqual(['overlays[0]: runs 0.5 s past the cut at 2 s (a punch-in stays in its segment); keep it inside segment "r1" (0-2 s) or shorten it']);
+    expect(problemsOf([{ ...LIST, duration: 2 }], { sentences: [] })).toEqual(stop(""));
+  });
+
+  it("never lets a sentence carry an overlay past moved captions, panels or a split screen", () => {
+    const moved = SHOTS.map((segment, index) => (index === 1 ? { ...segment, caption: { bottom: 600 } } : segment));
+    expect(problemsOf([{ ...LIST, duration: 2 }], { segments: moved })).toEqual(['overlays[0]: runs 0.5 s past the cut at 2 s (segment "r2" plays another clip); keep it inside segment "r1" (0-2 s) or shorten it']);
+    const panels = { layout: "row", items: [{ clip: "temple", start: 0, end: 2 }] } as unknown as NonNullable<Edl["segments"][number]["panels"]>;
+    expect(findVoiceCutSentence({ segments: SHOTS.map((segment, index) => (index === 1 ? { ...segment, panels } : segment)) }, 1, SENTENCES)).toBeNull();
+    const split = { bands: [] } as unknown as NonNullable<Edl["segments"][number]["split"]>;
+    expect(findVoiceCutSentence({ segments: SHOTS.map((segment, index) => (index === 0 ? { ...segment, split } : segment)) }, 1, SENTENCES)).toBeNull();
+  });
+
+  it("reads a cut within a frame of a sentence's edge as outside it, and the cut's ends as no cut", () => {
+    const edges = [
+      { start: 0.2, end: 2.02 },
+      { start: 1.98, end: 4.5 },
+    ];
+    expect(findVoiceCutSentence({ segments: SHOTS }, 1, edges)).toBeNull();
+    expect(findVoiceCutSentence({ segments: SHOTS }, 1, SENTENCES)).toBe(0);
+    expect(findVoiceCutSentence({ segments: SHOTS }, 3, SENTENCES)).toBeNull();
+    expect(findVoiceCutSentence({ segments: SHOTS }, 4, SENTENCES)).toBe(1);
+    expect(findVoiceCutSentence({ segments: SHOTS }, 0, SENTENCES)).toBeNull();
+    expect(findVoiceCutSentence({ segments: SHOTS }, 5, SENTENCES)).toBeNull();
+  });
+
+  it("answers how far an overlay may run from its start, as the resolver lets it", () => {
+    const edl: Edl = { version: 2, film: "street", segments: SHOTS };
+    expect(findOverlayRoomEnd(edl, { start: 0.5, kind: "list", sentences: SENTENCES })).toBe(6);
+    expect(findOverlayRoomEnd(edl, { start: 6.5, kind: "note", sentences: SENTENCES })).toBe(10);
+    expect(findOverlayRoomEnd(edl, { start: 0.5, kind: "list" })).toBe(2);
+    expect(findOverlayRoomEnd(edl, { start: 0.5, kind: "sticker", sentences: SENTENCES })).toBe(2);
+    expect(findOverlayRoomEnd(edl, { start: 0.5, kind: "punch_in", sentences: SENTENCES })).toBe(2);
   });
 });
