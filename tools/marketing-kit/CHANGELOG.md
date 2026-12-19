@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.71.0
+
+- **Sound effects and music take a tempo.** A segment's or an overlay's `sfx` and the film's music take `tempo` (0.5
+  to 2, absent 1) and `pitch` (`keep`, the default: stretched with the pitch and formants kept; `follow`: the speed and
+  the pitch change together, `asetrate`). A stretched sound effect lasts its file's length divided by the tempo on
+  the film's timeline (`planSoundEffects`, the cue's `tempo`/`pitch`), and the film's mix stretches it before trimming
+  it (`buildFilmMixArgs`, `stretch`); the music track is stretched before it is looped, ducked and faded
+  (`buildMusicArgs` `tempo`, `stretch`), in the render and the draft, so bought music stays cached as bought.
+  `getSoundTempoFilter`, `getSoundTempo`, `findSoundStretch`, `SOUND_PITCHES`, `stretchAudio`'s `pitch`;
+  `marketing.json` takes `footage[].music.tempo` and `pitch`. A sound without a tempo, or at 1, plays exactly as before.
+
 ## 0.70.0
 
 - **Clip tempo.** A footage clip takes `tempo` (0.5 to 2, absent 1): it plays faster or slower with its pitch kept.

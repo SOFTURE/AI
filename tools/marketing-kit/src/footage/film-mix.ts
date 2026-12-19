@@ -1,5 +1,6 @@
 import type { FootageSfxCue } from "./compose.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
+import { getSoundTempoFilter, type TempoStretch } from "./tempo.js";
 
 /**
  * The film's sound mixed by ffmpeg as the composition plays it (every element from its start, at its volume, for its
@@ -18,9 +19,19 @@ export interface FilmMixInput {
   seconds: number;
   /** A WAV file (32-bit float, 48 kHz stereo). */
   output: string;
+  /** How a cue with a `tempo` and the pitch kept is stretched (`findTempoStretch`); absent: `atempo`. */
+  stretch?: TempoStretch;
 }
 
 const r3 = (value: number): number => Math.round(value * 1000) / 1000 || 0;
+
+/** A cue's chain: stretched first when it has a tempo, so its `dur` (played seconds) trims the stretched sound. */
+function getCueFilter(cue: FootageSfxCue, format: string, stretch: TempoStretch): string {
+  const tempo = cue.tempo === undefined ? null : getSoundTempoFilter({ tempo: cue.tempo, ...(cue.pitch === undefined ? {} : { pitch: cue.pitch }) }, stretch);
+  const placed = `volume=${cue.volume},adelay=delays=${Math.round(cue.t * 1000)}:all=1`;
+  if (tempo === null) return `atrim=duration=${r3(cue.dur)},${format},${placed}`;
+  return `${format},${tempo},atrim=duration=${r3(cue.dur)},${format},${placed}`;
+}
 
 /**
  * The ffmpeg arguments that write the film's mix. The length is bounded three times (the padding's `whole_dur`, the
@@ -34,10 +45,7 @@ export function buildFilmMixArgs(input: FilmMixInput): string[] {
   const sources: { file: string; filter: string }[] = [
     { file: input.speech.file, filter: `atrim=duration=${r3(input.speech.seconds)},${format}` },
     ...(input.music === null ? [] : [{ file: input.music.file, filter: `atrim=duration=${r3(input.music.seconds)},${format}` }]),
-    ...input.sfx.map((cue) => ({
-      file: cue.src,
-      filter: `atrim=duration=${r3(cue.dur)},${format},volume=${cue.volume},adelay=delays=${Math.round(cue.t * 1000)}:all=1`,
-    })),
+    ...input.sfx.map((cue) => ({ file: cue.src, filter: getCueFilter(cue, format, input.stretch ?? "atempo") })),
   ];
   const chains = sources.map((source, index) => `[${index}:a]${source.filter}[a${index}]`);
   const labels = sources.map((_, index) => `[a${index}]`).join("");

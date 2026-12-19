@@ -2888,6 +2888,20 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 5
+              },
+              "tempo": {
+                "description": "How much faster (above 1) or slower the music plays (0.5-2); bought music stays cached as bought. Default 1.",
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 2
+              },
+              "pitch": {
+                "description": "keep (default): the pitch stays; follow: it moves with the speed, like a tape.",
+                "type": "string",
+                "enum": [
+                  "keep",
+                  "follow"
+                ]
               }
             },
             "additionalProperties": false
