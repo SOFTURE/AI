@@ -130,7 +130,7 @@ describe("buildNormalizeArgs with a tempo", () => {
     const args = buildNormalizeArgs({ clip: clip({ tempo: 1.25, trim: { start: 1, end: 6 } }), file: "/in.mov", probe: probe(), frame: FRAME, output: "/out.mp4" });
     expect(args[args.indexOf("-t") + 1]).toBe("4.000");
     expect(args[args.indexOf("-filter_complex") + 1]).toBe("[0:v]setpts=(PTS-STARTPTS)/1.25,fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p[v]");
-    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "rubberband=tempo=1.25:formant=preserved"]);
+    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "rubberband=tempo=1.25:formant=preserved,apad"]);
     expect(args.indexOf("-af")).toBeGreaterThan(args.lastIndexOf("-map"));
   });
 
@@ -138,7 +138,7 @@ describe("buildNormalizeArgs with a tempo", () => {
     const args = buildNormalizeArgs({ clip: clip({ tempo: 0.8, fit: "blur" }), file: "/in.mov", probe: probe({ hasAudio: false }), frame: FRAME, output: "/out.mp4", stretch: "atempo" });
     expect(args[args.indexOf("-t") + 1]).toBe("12.500");
     expect(args[args.indexOf("-filter_complex") + 1]?.startsWith("[0:v]setpts=(PTS-STARTPTS)/0.8,fps=30,scale=")).toBe(true);
-    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "atempo=0.8"]);
+    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "atempo=0.8,apad"]);
   });
 
   it("refuses a tempo out of range, naming the clip", () => {
@@ -268,6 +268,20 @@ describe.runIf(hasFfmpeg)("a clip at a tempo with ffmpeg", () => {
       expect(Math.abs(readToneHz(output) - 440)).toBeLessThan(440 * 0.02);
     });
   }
+
+  it("ends an AAC clip's stretched sound with its picture: rubberband's dropped tail is padded to the played length", async () => {
+    // A phone clip's sound is AAC: rubberband loses ~50 ms of its tail on a 6 s source at 1.2 without the pad.
+    const source = make(join(dir, "phone.mov"), ["-f", "lavfi", "-i", "testsrc2=s=108x192:r=30:d=6", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6", "-shortest", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac"]);
+    const probed = await probeFile(source);
+    if (!probed.ok) throw new Error(probed.error);
+    for (const tempo of [1.2, 1.25]) {
+      const output = join(dir, "out", `phone-${String(tempo)}.mp4`);
+      mkdirSync(dirname(output), { recursive: true });
+      await normalizeFootage({ clip: clip({ source, tempo }), file: source, probe: probed.probe, frame: { width: 108, height: 192 }, output, stretch: "rubberband" });
+      expect(Math.abs(readStreamSeconds(output, "a:0") - 6 / tempo)).toBeLessThanOrEqual(FRAME_SECONDS);
+      expect(Math.abs(readStreamSeconds(output, "v:0") - 6 / tempo)).toBeLessThanOrEqual(FRAME_SECONDS);
+    }
+  });
 
   it("stretches a sound with this machine's stretch, the pitch kept", async () => {
     const tone = make(join(dir, "sfx.wav"), ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=4"]);
