@@ -137,7 +137,9 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
   const problem = findTempoProblem(tempo);
   if (problem !== null) throw new Error(`Normalizing clip ${clip.id}: ${problem}.`);
   const duration = getTrimmedDuration(clip, probe) / tempo;
-  const stretch = isTempoChanged(tempo) ? ["-af", getTempoAudioFilter(tempo, input.stretch ?? "rubberband")] : [];
+  // `rubberband` drops its last buffered samples on an AAC source (up to ~50 ms short); `apad` fills to the played
+  // length, which `-t` then cuts exactly, so the sound never ends before the picture.
+  const stretch = isTempoChanged(tempo) ? ["-af", `${getTempoAudioFilter(tempo, input.stretch ?? "rubberband")},apad`] : [];
   const fit = resolveFit(clip.fit, probe, frame);
   const seek = clip.trim.start > 0 ? ["-ss", String(clip.trim.start)] : [];
   const threads = getThreadArgs(input.encoder?.threads, "normalize.threads");

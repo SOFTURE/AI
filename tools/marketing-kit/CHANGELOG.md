@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.70.1
+
+- **A stretched clip's sound ends with its picture.** On an AAC source (every phone clip) `rubberband` dropped up to
+  ~50 ms of the stretched sound's tail, so a clip at 1.2 had its sound end before its picture. The normalize step pads
+  the stretched sound (`apad`) and cuts it to the played length with the picture. A clip without a tempo is untouched.
+
 ## 0.70.0
 
 - **Clip tempo.** A footage clip takes `tempo` (0.5 to 2, absent 1): it plays faster or slower with its pitch kept.
