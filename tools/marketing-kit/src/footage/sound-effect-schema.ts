@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { MAX_CLIP_TEMPO, MIN_CLIP_TEMPO, SOUND_PITCHES, type SoundPitch } from "./film.js";
+
 /**
  * A sound effect named on the cut (`sfx` on a segment for its transition, on an overlay for its entrance): a sound of
  * the film's library by name, at a share of its moment's volume, moved a little earlier or later; or `none`, which
@@ -21,6 +23,10 @@ export interface EdlSoundEffect {
   volume?: number;
   /** Seconds the sound moves from its moment (negative: earlier); absent: 0. */
   offset_seconds?: number;
+  /** How much faster (above 1) or slower the sound plays (`MIN_CLIP_TEMPO` to `MAX_CLIP_TEMPO`); absent: 1. */
+  tempo?: number;
+  /** How the tempo treats the sound's pitch; absent: `keep`. */
+  pitch?: SoundPitch;
 }
 
 /** A moment's sound: a named one, or `none` for silence. */
@@ -38,6 +44,13 @@ export const sfxSchema = z
         .max(MAX_SOUND_EFFECT_OFFSET_SECONDS)
         .optional()
         .describe(`Seconds the sound moves from its moment (-${MAX_SOUND_EFFECT_OFFSET_SECONDS} to ${MAX_SOUND_EFFECT_OFFSET_SECONDS}; negative: earlier); absent: 0.`),
+      tempo: z
+        .number()
+        .min(MIN_CLIP_TEMPO)
+        .max(MAX_CLIP_TEMPO)
+        .optional()
+        .describe(`How much faster (above 1) or slower the sound plays (${String(MIN_CLIP_TEMPO)}-${String(MAX_CLIP_TEMPO)}); it lasts its length divided by the tempo. Absent: 1.`),
+      pitch: z.enum(SOUND_PITCHES).optional().describe("keep: the pitch stays (stretched); follow: the pitch moves with the speed, like a tape. Absent: keep."),
     }),
   ])
-  .describe("The moment's sound effect: {name, volume?, offset_seconds?} from the film's library, or none for silence. Absent: the film's default for the moment, if any.");
+  .describe("The moment's sound effect: {name, volume?, offset_seconds?, tempo?, pitch?} from the film's library, or none for silence. Absent: the film's default for the moment, if any.");

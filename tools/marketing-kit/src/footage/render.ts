@@ -3,6 +3,7 @@ import { getSoundSpan, type Edl } from "./edl.js";
 import { DEFAULT_EDIT, type FootageEdit } from "./film.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
 import { volumeExpression, type VolumeKeyframe } from "./music.js";
+import { getSoundTempoFilter, type SoundSpeed, type TempoStretch } from "./tempo.js";
 
 /** ffmpeg steps of the footage render: pure argument builders, tested without ffmpeg (`runFfmpeg` in `process.ts` runs them). */
 
@@ -125,14 +126,29 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
   return ["-v", "error", "-y", ...inputs, "-filter_complex", parts.join(";"), "-map", "[speech]", ...getAudioCodecArgs(output), output];
 }
 
+export interface MusicArgsOptions {
+  input: string;
+  seconds: number;
+  keyframes: VolumeKeyframe[];
+  output: string;
+  fadeOutSeconds?: number;
+  /** The music's tempo and pitch (`FootageMusic.tempo`, `pitch`); absent or 1: played as it is. */
+  tempo?: SoundSpeed;
+  /** How a tempo with the pitch kept is stretched (`findTempoStretch`); absent: `atempo`. */
+  stretch?: TempoStretch;
+}
+
 /**
- * The music track: looped to the film's length, ducked by the keyframes, faded in and faded out to the film's end over
- * `fadeOutSeconds` (default 1.5 s; the logo end card fades it over the card's whole length).
+ * The music track: stretched to its tempo (when it has one), looped to the film's length, ducked by the keyframes,
+ * faded in and faded out to the film's end over `fadeOutSeconds` (default 1.5 s; the logo end card fades it over the
+ * card's whole length). The keyframes and the fades are in film seconds, after the stretch.
  */
-export function buildMusicArgs(options: { input: string; seconds: number; keyframes: VolumeKeyframe[]; output: string; fadeOutSeconds?: number }): string[] {
+export function buildMusicArgs(options: MusicArgsOptions): string[] {
   const { seconds } = options;
   const fadeOut = r3(Math.min(seconds, options.fadeOutSeconds ?? MUSIC_FADE_OUT));
+  const tempo = options.tempo === undefined ? null : getSoundTempoFilter(options.tempo, options.stretch ?? "atempo");
   const filters = [
+    ...(tempo === null ? [] : [tempo]),
     `aformat=sample_rates=${FOOTAGE_SAMPLE_RATE}:channel_layouts=stereo`,
     `volume=eval=frame:volume='${volumeExpression(options.keyframes)}'`,
     `afade=t=in:d=${MUSIC_FADE_IN}`,

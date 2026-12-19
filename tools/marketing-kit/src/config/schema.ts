@@ -16,7 +16,7 @@ import { bigNumberDataSchema, carouselDataSchema, headlineChartDataSchema, headl
 import { CHANNEL_CODE_MAX_LENGTH, CHANNEL_CODE_PATTERN, DEFAULT_LINK_IN_BIO, PLATFORMS } from "../platforms.js";
 import { DECLICK_LEVELS } from "../footage/declick.js";
 import { OVERLAY_KINDS } from "../footage/overlay-schema.js";
-import { CAPTION_ENTRANCES, CAPTION_HIGHLIGHT_STYLES, CAPTION_PRESETS, CAPTION_RIBBON_MAX_TILT, CAPTION_RIBBON_TILT, CAPTION_STYLES, CLIP_FITS, CLIP_ROLES, CUT_TRANSITIONS, JUMP_TRANSITIONS, MAX_CLIP_TEMPO, MIN_CLIP_TEMPO } from "../footage/film.js";
+import { CAPTION_ENTRANCES, CAPTION_HIGHLIGHT_STYLES, CAPTION_PRESETS, CAPTION_RIBBON_MAX_TILT, CAPTION_RIBBON_TILT, CAPTION_STYLES, CLIP_FITS, CLIP_ROLES, CUT_TRANSITIONS, JUMP_TRANSITIONS, MAX_CLIP_TEMPO, MIN_CLIP_TEMPO, SOUND_PITCHES } from "../footage/film.js";
 import { normalizeKeyTerms } from "../footage/keyterms.js";
 import { ELEVENLABS_DEFAULT_MODEL } from "../voice/voiceover.js";
 import { actionSchema, type SceneAction } from "./actions-schema.js";
@@ -578,6 +578,13 @@ const footageSchema = z
         duckedVolume: volume.default(0.1).describe("The music's volume under speech (0-1, default 0.1)."),
         attack: z.number().min(0).max(5).optional().describe("Seconds the music takes to go down before speech (0-5, default 0.25)."),
         release: z.number().min(0).max(5).optional().describe("Seconds the music takes to come back up after speech (0-5, default 0.5)."),
+        tempo: z
+          .number()
+          .min(MIN_CLIP_TEMPO)
+          .max(MAX_CLIP_TEMPO)
+          .optional()
+          .describe(`How much faster (above 1) or slower the music plays (${String(MIN_CLIP_TEMPO)}-${String(MAX_CLIP_TEMPO)}); bought music stays cached as bought. Default 1.`),
+        pitch: z.enum(SOUND_PITCHES).optional().describe("keep (default): the pitch stays; follow: it moves with the speed, like a tape."),
       })
       .superRefine((music, context) => {
         const sources = [music.file, music.prompt, music.fromVideo].filter((source) => source !== undefined).length;

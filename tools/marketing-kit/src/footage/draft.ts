@@ -52,6 +52,7 @@ import {
 import { buildPictureList } from "./picture.js";
 import { runFfmpeg, withFfmpegFailureReporting } from "./process.js";
 import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
+import { findSoundStretch, getSoundTempo } from "./tempo.js";
 
 /**
  * A fast draft of a footage film, ffmpeg only (no hyperframes, no browser): the cut at a small width with the film's
@@ -1451,12 +1452,15 @@ async function runRenderFootageDraft(
         : `loudness: the speech track measured ${outcome.measured.toFixed(1)} LUFS, normalized to ${loudness.target} LUFS (true peak ${loudness.truePeak} dBTP).`,
     );
   }
+  // A music or a sound effect with a tempo is stretched as its track and the mix are made; ffmpeg is asked how only then.
+  const stretch = await findSoundStretch([film.music, ...effects]);
+  const musicTempo = getSoundTempo(film.music);
   let musicFile: string | null = null;
   if (music.value.kind === "file") {
     musicFile = join(draftDir, "music.mp3");
     const keyframes = duckingKeyframes(words, getDuckingOptions(film.music));
     report("music", 0);
-    const args = buildMusicArgs({ input: music.value.path, seconds, keyframes, output: musicFile });
+    const args = buildMusicArgs({ input: music.value.path, seconds, keyframes, output: musicFile, ...(musicTempo === undefined ? {} : { tempo: musicTempo, stretch }) });
     await runFfmpeg("The draft's music track", args, { ...aborting, output: musicFile, onSeconds: (done) => report("music", done) });
   } else if (music.value.kind === "not_cached") {
     log(`draft: no music, ${music.value.reason}.`);
@@ -1466,7 +1470,7 @@ async function runRenderFootageDraft(
     report("mix", 0);
     // The render's mix stage over the draft's tracks and sound effects: the same target, ceiling and attempts.
     const mixSource = join(draftDir, "mix.wav");
-    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: mixSource });
+    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: mixSource, stretch });
     await runFfmpeg("The draft's mix", args, { ...aborting, output: mixSource, onSeconds: (done) => report("mix", done) });
     const mixed = await mixFootage(mixLoudness, { mixSource, output: join(draftDir, "mix.m4a") }, { log, ...aborting });
     rmSync(mixSource, { force: true });
@@ -1479,7 +1483,7 @@ async function runRenderFootageDraft(
   if (prepared === null && items.includes("effects")) {
     report("effects", 0);
     soundFile = join(draftDir, "sound.wav");
-    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: soundFile });
+    const args = buildFilmMixArgs({ speech: { file: speechFile, seconds }, music: musicFile === null ? null : { file: musicFile, seconds }, sfx: effects, seconds, output: soundFile, stretch });
     await runFfmpeg("The draft's sound effects", args, { ...aborting, output: soundFile, onSeconds: (done) => report("effects", done) });
     soundMusic = null;
   }

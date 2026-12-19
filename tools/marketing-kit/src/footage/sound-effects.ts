@@ -10,6 +10,7 @@ import { STUTTER_FRAMES } from "./drawn-transitions.js";
 import type { CutTransition } from "./film.js";
 import { getListItemTimes, type ResolvedOverlay } from "./overlays.js";
 import type { EdlSfx } from "./sound-effect-schema.js";
+import { isTempoChanged, toPlayedSeconds } from "./tempo.js";
 
 /**
  * Sound effects under the cut's transitions and the overlays' entrances: a short sound from the film's library on each
@@ -154,7 +155,8 @@ function getOverlayMoments(overlay: ResolvedOverlay): { moment: SoundEffectMomen
 /**
  * The sounds the film plays for its cut: one per transition and overlay moment that has a sound (its own `sfx`, else
  * the moment's default), at the moment plus its lead and offset, cut at the film's end; ducked by `underSpeech` (and to
- * at most `MAX_SOUND_EFFECT_UNDER_SPEECH`) where it starts inside speech. A name the library has no file for plays
+ * at most `MAX_SOUND_EFFECT_UNDER_SPEECH`) where it starts inside speech; a sound with a `tempo` lasts its length divided
+ * by it and carries the tempo and pitch for the mix. A name the library has no file for plays
  * nothing and is listed in `missing`. A note's tick keeps the film's default unless the note says `none`. In time order.
  */
 export function planSoundEffects(input: PlanSoundEffectsInput): SoundEffectPlan {
@@ -175,12 +177,15 @@ export function planSoundEffects(input: PlanSoundEffectsInput): SoundEffectPlan 
       return;
     }
     const t = r3(Math.max(0, at + (SOUND_EFFECT_LEADS[moment] ?? 0) + (own?.offset_seconds ?? 0)));
-    const dur = r3(Math.min(file.seconds, input.seconds - t));
+    // A sound with a tempo lasts its file's length divided by it on the film's timeline (the mix stretches it).
+    const tempo = own?.tempo ?? 1;
+    const dur = r3(Math.min(toPlayedSeconds(file.seconds, tempo), input.seconds - t));
     if (dur <= 0) return;
     const loud = volume * (own?.volume ?? 1);
     const gain = isInSpeech(t) ? Math.min(MAX_SOUND_EFFECT_UNDER_SPEECH, loud * underSpeech) : loud;
     if (gain <= 0) return;
-    cues.push({ src: file.path, t, volume: r3(gain), dur, name, moment, source });
+    const stretched = isTempoChanged(tempo) ? { tempo, ...(own?.pitch === undefined ? {} : { pitch: own.pitch }) } : {};
+    cues.push({ src: file.path, t, volume: r3(gain), dur, ...stretched, name, moment, source });
   };
   const starts = getSegmentStarts(edl);
   edl.segments.forEach((segment, index) => {

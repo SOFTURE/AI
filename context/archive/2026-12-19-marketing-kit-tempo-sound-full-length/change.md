@@ -21,7 +21,7 @@ The stretched sound must last exactly as long as the stretched picture.
 
 ## Scope
 - `apad` after the tempo filter in the normalize step (bounded by the existing `-t`); a test with an AAC source;
-  CHANGELOG 0.70.1, version bump.
+  CHANGELOG 0.71.1, version bump.
 - Out of scope: `stretchAudio` (its inputs in the pipeline are WAV, measured exact).
 
 ## Decisions (auto)

@@ -1048,8 +1048,17 @@ seconds:
   track, music and sound effects all live in played seconds without a change; `isolateSpeechRanges` cuts its ranges
   from the stretched sound under a key of its own.
 
-`stretchAudio({ input, output, tempo })` stretches any sound file (a voice track, a sound effect) the same way, and
-`scaleTimedWords`, `scaleTimeRange` and `toPlayedSeconds` move words and ranges into played seconds.
+`stretchAudio({ input, output, tempo, pitch? })` stretches any sound file (a voice track, a sound effect) the same way
+(`pitch: "follow"` changes the speed and the pitch together, like a tape), and `scaleTimedWords`, `scaleTimeRange` and
+`toPlayedSeconds` move words and ranges into played seconds.
+
+Sound effects and the music take a tempo too: a segment's or an overlay's `sfx` takes `tempo` (0.5 to 2) and `pitch`
+(`keep`, the default, or `follow`), and so does the film's `music` (`FootageMusic.tempo`, `pitch`; `footage[].music`
+in `marketing.json`). A stretched sound lasts its length divided by the tempo on the film's timeline
+(`planSoundEffects`); the film's mix stretches each cue before trimming it (`buildFilmMixArgs`), and the music track
+is stretched before it is looped, ducked and faded (`buildMusicArgs`), so bought music stays cached as it was bought.
+`findSoundStretch` asks ffmpeg for its stretch only when a sound has a tempo. Without a tempo, or at 1, every argument
+is exactly as before.
 
 ### Footage films from code
 
@@ -1083,7 +1092,7 @@ the default sound of each moment (`moments`: a transition but the plain cut, `wh
 `stutter`, `zoom_blur`, `slide`, `push`, `glitch`, `light_leak`, `spin`, `match_cut`, `zoom`, `fade`; an overlay's entrance, `punch_in`, `keyword`, `lower_third`, `arrow`, `highlight`,
 `hook_title`, `search_bar`, `place_card`, `counter`, `date_stamp`, `note_card`, `note_strip`, `end_word`; each later
 point of a list, `list`; a note's drawn tick, `note_tick`), the volume between sentences and the share kept under
-speech. A segment's or an overlay's `sfx` in the EDL names its own sound (`{ name, volume?, offset_seconds? }`) or
+speech. A segment's or an overlay's `sfx` in the EDL names its own sound (`{ name, volume?, offset_seconds?, tempo?, pitch? }`) or
 `none`. `planSoundEffects` turns the cut into cues: a whoosh leads its cut by 0.1 s, a whip by 0.05 s, a stutter's
 click falls on its tight frame; a cue starting inside speech plays at most `MAX_SOUND_EFFECT_UNDER_SPEECH` (0.25,
 -12 dB), so an effect peaks at least 6 dB under the voice. A name without a file plays nothing and is logged.

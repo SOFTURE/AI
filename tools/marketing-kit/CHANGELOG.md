@@ -4,11 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## 0.70.1
+## 0.71.1
 
 - **A stretched clip's sound ends with its picture.** On an AAC source (every phone clip) `rubberband` dropped up to
   ~50 ms of the stretched sound's tail, so a clip at 1.2 had its sound end before its picture. The normalize step pads
   the stretched sound (`apad`) and cuts it to the played length with the picture. A clip without a tempo is untouched.
+## 0.71.0
+
+- **Sound effects and music take a tempo.** A segment's or an overlay's `sfx` and the film's music take `tempo` (0.5
+  to 2, absent 1) and `pitch` (`keep`, the default: stretched with the pitch and formants kept; `follow`: the speed and
+  the pitch change together, `asetrate`). A stretched sound effect lasts its file's length divided by the tempo on
+  the film's timeline (`planSoundEffects`, the cue's `tempo`/`pitch`), and the film's mix stretches it before trimming
+  it (`buildFilmMixArgs`, `stretch`); the music track is stretched before it is looped, ducked and faded
+  (`buildMusicArgs` `tempo`, `stretch`), in the render and the draft, so bought music stays cached as bought.
+  `getSoundTempoFilter`, `getSoundTempo`, `findSoundStretch`, `SOUND_PITCHES`, `stretchAudio`'s `pitch`;
+  `marketing.json` takes `footage[].music.tempo` and `pitch`. A sound without a tempo, or at 1, plays exactly as before.
 
 ## 0.70.0
 

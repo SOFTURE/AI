@@ -250,6 +250,8 @@ function resolveFootage(data: MarketingJson, at: (relative: string) => string): 
               duckedVolume: film.music.duckedVolume,
               ...(film.music.attack === undefined ? {} : { attack: film.music.attack }),
               ...(film.music.release === undefined ? {} : { release: film.music.release }),
+              ...(film.music.tempo === undefined ? {} : { tempo: film.music.tempo }),
+              ...(film.music.pitch === undefined ? {} : { pitch: film.music.pitch }),
             },
       captions: film.captions,
       captionStyle: film.captionStyle,

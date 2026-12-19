@@ -37,6 +37,14 @@ export const MIN_CLIP_TEMPO = 0.5;
 /** The fastest tempo a clip takes (`FootageClip.tempo`): double speed. */
 export const MAX_CLIP_TEMPO = 2;
 
+/**
+ * How a sound's tempo treats its pitch (a sound effect's, the music's): `keep` stretches it (the clip tempo's stretch,
+ * pitch and formants kept), `follow` plays it faster or slower like a tape, the pitch moving with the speed.
+ */
+export const SOUND_PITCHES = ["keep", "follow"] as const;
+
+export type SoundPitch = (typeof SOUND_PITCHES)[number];
+
 export interface FootageClip {
   /** Unique within the film; the EDL refers to the clip by it. */
   id: string;
@@ -83,6 +91,13 @@ export interface FootageMusic {
   attack?: number;
   /** Seconds the music takes to come back up after a stretch of speech. Absent: 0.5. */
   release?: number;
+  /**
+   * How much faster (above 1) or slower the music plays, `MIN_CLIP_TEMPO` to `MAX_CLIP_TEMPO`; absent: 1. The music
+   * track is stretched as it is looped and ducked (`buildMusicArgs`), so bought music stays cached as it was bought.
+   */
+  tempo?: number;
+  /** How the tempo treats the music's pitch; absent: `keep`. */
+  pitch?: SoundPitch;
 }
 
 /** How the transcript turns into the cut (`buildEdl`). */

@@ -55,7 +55,7 @@ import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildPictureConcatArgs, buildPictureList, buildPicturePieceArgs, getPictureFrames, planFootagePicture } from "./picture.js";
 import { describeProbe, getTrimmedDuration, probeFootage, type FootageProbe } from "./probe.js";
-import { getClipTempo, isTempoChanged, scaleTimedWords, stretchAudio } from "./tempo.js";
+import { findSoundStretch, getClipTempo, getSoundTempo, isTempoChanged, scaleTimedWords, stretchAudio } from "./tempo.js";
 import {
   getClipCacheKey,
   getDownloadPath,
@@ -905,12 +905,17 @@ async function runRenderFootage(
       },
     });
   }
+  // The cut's sound effects, copied next to the composition under their names so the mix and the composition play the same files.
+  const soundEffects = copySoundEffects(planCutSoundEffects({ edl, overlays: overlays.overlays, words, seconds }, options.soundEffects, log), assetsDir);
+  // A music or a sound effect with a tempo is stretched as its track and the mix are made; ffmpeg is asked how only then.
+  const stretch = await findSoundStretch([film.music, ...soundEffects]);
+  const musicTempo = getSoundTempo(film.music);
   if (musicFile !== null) {
     const keyframes = duckingKeyframes(words, getDuckingOptions(film.music));
     const output = join(assetsDir, "music.mp3");
     // Under the logo card the music fades out over the card's whole length, to the film's end (issue #1173).
     const fadeOutSeconds = film.endCard?.layout === "logo" ? { fadeOutSeconds: getEndCardSeconds(film.endCard) } : {};
-    tracks.push({ item: "music", seconds, run: ffmpegTrack("The music track", output, () => buildMusicArgs({ input: musicFile, seconds, keyframes, output, ...fadeOutSeconds })) });
+    tracks.push({ item: "music", seconds, run: ffmpegTrack("The music track", output, () => buildMusicArgs({ input: musicFile, seconds, keyframes, output, ...fadeOutSeconds, ...(musicTempo === undefined ? {} : { tempo: musicTempo, stretch }) })) });
   }
   const sfx: Partial<Record<SfxEvent, string>> = {};
   mkdirSync(join(assetsDir, "sfx"), { recursive: true });
@@ -919,8 +924,6 @@ async function runRenderFootage(
     cpSync(source, join(assetsDir, "sfx", name));
     sfx[event] = `assets/sfx/${name}`;
   }
-  // The cut's sound effects, copied next to the composition under their names so the mix and the composition play the same files.
-  const soundEffects = copySoundEffects(planCutSoundEffects({ edl, overlays: overlays.overlays, words, seconds }, options.soundEffects, log), assetsDir);
   // The film's mix, brought to `mixLoudness` and gated before hyperframes captures a frame (issue #1124).
   const mixLoudness = getMixLoudnessTarget(film);
   // Widened: the mix track assigns it inside a closure, which narrowing does not see.
@@ -933,7 +936,7 @@ async function runRenderFootage(
       item: "mix",
       seconds,
       run: async (onSeconds) => {
-        const args = buildFilmMixArgs({ speech: { file: speechFile, seconds: getEdlDuration(edl) }, music: musicTrack, sfx: cues, seconds, output: mixSource });
+        const args = buildFilmMixArgs({ speech: { file: speechFile, seconds: getEdlDuration(edl) }, music: musicTrack, sfx: cues, seconds, output: mixSource, stretch });
         await runFfmpeg("The film's mix", args, { ...aborting, output: mixSource, onSeconds });
         mixed = await mixFootage(mixLoudness, { mixSource, output: join(buildDir, "mix.m4a") }, { log, ...aborting });
         rmSync(mixSource, { force: true });
