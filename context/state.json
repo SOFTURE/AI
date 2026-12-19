@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-19T09:15:55Z",
+  "updated_at": "2026-12-19T12:57:48Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
@@ -30,6 +30,14 @@
       "status": "impl_reviewed",
       "roadmap_item": null,
       "updated": "2026-12-11",
+      "stage": null
+    },
+    {
+      "change_id": "marketing-kit-sound-tempo",
+      "title": "marketing-kit: sound effects and music take a tempo",
+      "status": "impl_reviewed",
+      "roadmap_item": null,
+      "updated": "2026-12-19",
       "stage": null
     },
     {
