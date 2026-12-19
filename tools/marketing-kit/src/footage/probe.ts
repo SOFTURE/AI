@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FootageClip } from "./film.js";
 import { runProcess } from "./process.js";
 import { readFootageRecording, type FootageRecording } from "./recording.js";
+import { findTempoProblem, getClipTempo } from "./tempo.js";
 
 /**
  * What ffprobe says about a clip, reduced to what the footage pipeline needs: its length, its picture as it is
@@ -168,6 +169,8 @@ export function findFootageProblems(clip: FootageClip, probe: FootageProbe): str
   if (clip.trim.start >= probe.duration) problems.push(`trim.start ${clip.trim.start} s is past the clip's end (${probe.duration.toFixed(2)} s)`);
   if (clip.trim.end !== null && clip.trim.end <= clip.trim.start) problems.push(`trim.end ${clip.trim.end} s is not after trim.start ${clip.trim.start} s`);
   if (problems.length === 0 && getTrimmedDuration(clip, probe) < MIN_CLIP_SECONDS) problems.push(`shorter than ${MIN_CLIP_SECONDS} s after the trim`);
+  const tempo = findTempoProblem(getClipTempo(clip));
+  if (tempo !== null) problems.push(tempo);
   return problems;
 }
 

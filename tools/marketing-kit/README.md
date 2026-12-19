@@ -615,6 +615,7 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   folder. `role: talk` (the default) is cut by its words; `role: broll` is kept whole. `fit` fills
   a frame of another aspect with a `crop` or a `blur` (the whole picture over a blurred copy); `auto` crops within
   15 % of the frame's aspect. `trim` picks the part of the clip. `script` is only for `--placeholder`.
+  `tempo` (0.5 to 2, 1 by default) plays the clip faster or slower with its pitch kept: see "Clip tempo" below.
 - **Probe and normalize:** every clip is probed first (all problems reported before anything is paid for), then
   made into one intermediate format: the film's frame (`format`: 9:16 1080×1920, 1:1 or 16:9) at 30 fps, upright
   (a phone's rotation applied), SDR BT.709 (HDR from PQ, HLG or Dolby Vision tone-mapped with zscale, so an iPhone clip
@@ -1022,6 +1023,27 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   the result, and a film that does not match fails the run. A **cover** JPG is written next to the film
   (`<film>.jpg`) from the second `cover.at`, by default the middle of the first talking segment; `"cover": false`
   writes none.
+
+### Clip tempo
+
+Any footage clip can play faster (`tempo` above 1) or slower (below 1), from 0.5 to 2, its pitch kept: a person who
+talks slowly, a long b-roll, a recording. The normalize step is the one boundary where source seconds become played
+seconds:
+
+- the picture's timestamps are stretched before the frame rate is set (`setpts=(PTS-STARTPTS)/t`, still 30 fps) and the
+  sound with `rubberband` (pitch and formants kept), or `atempo` where ffmpeg has no `rubberband`
+  (`findTempoStretch` asks ffmpeg once); the normalized clip is the trimmed length divided by the tempo, and its stamp
+  and shared cache key carry the tempo (a tempo of 1 keeps the keys of a clip without one);
+- `PreparedClip.duration` is in played seconds; `getSourceSeconds(clip)` gives the trimmed source seconds, which is
+  what the isolator and the speech to text hear and charge: transcripts and cleaned voices stay cached in source
+  seconds, so a tempo never buys anything again;
+- `transcribeFootage` answers the words scaled by `1 / tempo` and each clip's speech stretched
+  (`<build>/audio/<id>.tempo.wav`, `applyClipTempos`), so the cut, captions, overlays on words, declick, the speech
+  track, music and sound effects all live in played seconds without a change; `isolateSpeechRanges` cuts its ranges
+  from the stretched sound under a key of its own.
+
+`stretchAudio({ input, output, tempo })` stretches any sound file (a voice track, a sound effect) the same way, and
+`scaleTimedWords`, `scaleTimeRange` and `toPlayedSeconds` move words and ranges into played seconds.
 
 ### Footage films from code
 

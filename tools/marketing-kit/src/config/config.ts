@@ -235,6 +235,7 @@ function resolveFootage(data: MarketingJson, at: (relative: string) => string): 
         fit: clip.fit,
         trim: { start: clip.trim.start, end: clip.trim.end ?? null },
         script: clip.script ?? null,
+        ...(clip.tempo === undefined ? {} : { tempo: clip.tempo }),
       })),
       isolateVoice: film.isolateVoice,
       ...resolveKeyTerms(film.keyTerms),

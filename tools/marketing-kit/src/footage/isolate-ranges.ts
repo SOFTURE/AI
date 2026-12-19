@@ -11,8 +11,9 @@ import { writeCacheFile } from "./cache.js";
 import type { Edl } from "./edl.js";
 import type { FootageFilm } from "./film.js";
 import { getClipCacheKey } from "./paid.js";
-import { getFfmpegReporting, type FootageResult, type FootageRunOptions, type PreparedClip } from "./pipeline.js";
+import { getFfmpegReporting, getSourceSeconds, getStretchedSoundPath, type FootageResult, type FootageRunOptions, type PreparedClip } from "./pipeline.js";
 import { runFfmpeg, runProcess, withFfmpegFailureReporting } from "./process.js";
+import { getClipTempo, isTempoChanged, stretchAudio } from "./tempo.js";
 import { toPaidAudio, type IsolationProvider, type PaidAudio } from "./providers.js";
 import {
   buildRangeAudioArgs,
@@ -169,7 +170,9 @@ async function runIsolateSpeechRanges(
     if (clip === undefined) continue;
     let clipKey = clipKeys.get(range.clip);
     if (clipKey === undefined) {
-      clipKey = await getClipCacheKey(clip.source, clip.clip);
+      const tempo = getClipTempo(clip.clip);
+      // A range of a clip with a tempo is cut from its stretched sound in played seconds: its own key, never the plain one's.
+      clipKey = `${await getClipCacheKey(clip.source, clip.clip)}${isTempoChanged(tempo) ? `@${String(tempo)}` : ""}`;
       clipKeys.set(range.clip, clipKey);
     }
     const cache = options.rangeCache?.(range, clipKey) ?? getSpeechRangeCache(film.id, clipKey, range, { cacheDir: options.cacheDir, provider: providers.isolation.id });
@@ -192,7 +195,17 @@ async function runIsolateSpeechRanges(
     options.onProgress?.({ step: "isolate", item: range.clip, itemIndex: index + 1, itemCount: buying.length, done: Math.round(done * 1000) / 1000, total: Math.round(total * 1000) / 1000 });
   };
   // Every clip's sound, lossless and pre-gained (#1139): what the isolator hears and what the cleaned ranges are laid over.
-  const sounds = await prepareClipSounds(clips, { buildDir, log, ...aborting, ...(options.speechPeaks === undefined ? {} : { peaks: options.speechPeaks }) });
+  // Cut from the source (its trimmed seconds), then stretched for a clip with a tempo, so the ranges meet played seconds.
+  const sources = clips.map((clip) => ({ ...clip, duration: getSourceSeconds(clip) }));
+  const sounds = await prepareClipSounds(sources, { buildDir, log, ...aborting, ...(options.speechPeaks === undefined ? {} : { peaks: options.speechPeaks }) });
+  for (const clip of clips) {
+    const tempo = getClipTempo(clip.clip);
+    const sound = sounds[clip.clip.id];
+    if (!isTempoChanged(tempo) || sound === undefined) continue;
+    const output = getStretchedSoundPath(buildDir, clip.clip.id);
+    await stretchAudio({ input: sound.file, output, tempo, ...aborting });
+    sounds[clip.clip.id] = { ...sound, file: output };
+  }
   const getSound = (clip: PreparedClip): string => sounds[clip.clip.id]?.file ?? clip.file;
   const workDir = join(buildDir, "audio", "ranges");
   for (const [index, range] of buying.entries()) {

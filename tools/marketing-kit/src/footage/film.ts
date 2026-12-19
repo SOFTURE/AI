@@ -32,6 +32,11 @@ export const CUT_TRANSITIONS = ["cut", "fade", "zoom", "whoosh", "whip", "card",
 
 export type CutTransition = (typeof CUT_TRANSITIONS)[number];
 
+/** The slowest tempo a clip takes (`FootageClip.tempo`): half speed. */
+export const MIN_CLIP_TEMPO = 0.5;
+/** The fastest tempo a clip takes (`FootageClip.tempo`): double speed. */
+export const MAX_CLIP_TEMPO = 2;
+
 export interface FootageClip {
   /** Unique within the film; the EDL refers to the clip by it. */
   id: string;
@@ -43,6 +48,12 @@ export interface FootageClip {
   trim: { start: number; end: number | null };
   /** What the clip says, for `--placeholder` only: spread evenly over the clip as a free stand-in transcript. */
   script: string | null;
+  /**
+   * How much faster (above 1) or slower (below 1) the clip plays, the pitch kept (`tempo.ts`), from `MIN_CLIP_TEMPO`
+   * to `MAX_CLIP_TEMPO`. Absent: 1. The prepared clip's seconds are then played seconds: its duration is the trimmed
+   * one divided by the tempo, and its words and sound come back scaled and stretched.
+   */
+  tempo?: number;
 }
 
 /** Where the music under the film comes from. `prompt` and `video` are paid (ElevenLabs Music, Video to Music). */
