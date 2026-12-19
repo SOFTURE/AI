@@ -3,7 +3,7 @@ change_id: marketing-kit-clip-tempo
 title: "marketing-kit: a footage clip plays faster or slower, its pitch kept"
 status: archived
 roadmap_item: null
-branch: feat/marketing-kit-clip-tempo
+branch: claude/marketing-kit-clip-tempo
 created: 2026-12-19
 updated: 2026-12-19
 archived_at: 2026-12-19
