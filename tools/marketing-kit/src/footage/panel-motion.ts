@@ -40,11 +40,26 @@ export interface PanelWindow {
   y1: number;
 }
 
-/** A panel on one frame: its window (`null`: hidden), its picture's top-left corner, and whether it has cut to the full frame. */
+/**
+ * A growing panel on one frame (an exit's `grow`): its whole shot (the film's frame) scaled by `scale` with its
+ * top-left corner at `x`, `y`, seen through `window`. It is drawn over the panels, in place of the panel's window.
+ */
+export interface PanelCover {
+  window: PanelWindow;
+  scale: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * A panel on one frame: its window (`null`: hidden), its picture's top-left corner, whether it has cut to the full
+ * frame, and, while it grows into the full frame, its cover.
+ */
 export interface PanelPose {
   window: PanelWindow | null;
   picture: { x: number; y: number };
   full: boolean;
+  cover?: PanelCover;
 }
 
 /** The panels' motion: each panel's picture size, and every panel's pose per frame from 0; the last frame's poses hold after it. */
@@ -246,6 +261,17 @@ function planExit(exit: EdlPanelExit, poses: PanelPose[], frame: Frame): (PanelP
   return paths;
 }
 
+/** The pose of the panel left growing into the full frame at `share` (0 to 1) of the grow, from `pose` (its pose when the exit starts). */
+function getGrowCover(pose: PanelPose, size: { width: number; height: number }, focus: { x: number; y: number }, frame: Frame, share: number): PanelCover | undefined {
+  if (pose.window === null) return undefined;
+  // Its picture is its shot (the film's frame) cover-cropped to `size` at `focus`: the shot scaled by `from` with the crop's offset.
+  const from = Math.max(size.width / frame.width, size.height / frame.height);
+  const x0 = pose.picture.x - (frame.width * from - size.width) * focus.x;
+  const y0 = pose.picture.y - (frame.height * from - size.height) * focus.y;
+  const full = { x0: 0, y0: 0, x1: frame.width, y1: frame.height };
+  return { window: interpolate(pose.window, full, share), scale: Math.round((from + (1 - from) * share) * 10_000) / 10_000, x: toEvenPx(x0 * (1 - share)), y: toEvenPx(y0 * (1 - share)) };
+}
+
 /**
  * Every panel's pose on every frame of the span, in px of `frame` (the film's): the first layout held, each step run
  * from its frame, then the exit. Frames past the last one hold its poses.
@@ -283,13 +309,22 @@ export function getPanelsMotion(panels: EdlPanels, frame: Frame): PanelsMotion {
     const settle = (from: PanelPose[]): PanelPose[] => from.map((pose, index) => (index === exit.panel || pose.window === null ? pose : { ...pose, window: null, full: true }));
     if (exit.others === "full" && exit.kind === "cut") poses = settle(poses);
     holdUntil(at);
-    const moving = paths.some((path) => path !== null);
+    const isGrowing = exit.others === "grow";
+    const growFrom = poses;
+    const moving = isGrowing || paths.some((path) => path !== null);
     if (moving) {
       const run = runPaths(poses, paths, timing);
       run.forEach((next, k) => {
         const isLast = k === run.length - 1;
         const leaving = isLast ? next.map((pose, index) => (index === exit.panel ? { ...pose, window: null } : pose)) : next;
-        poses = isLast && exit.others === "full" && exit.kind !== "cut" ? settle(leaving) : leaving;
+        if (isLast) poses = exit.others === "full" || isGrowing ? settle(leaving) : leaving;
+        else if (isGrowing) {
+          const share = getEasedProgress(timing.easing, (k + 1) / timing.frames);
+          poses = leaving.map((pose, index) => {
+            const cover = index === exit.panel ? undefined : getGrowCover(growFrom[index] as PanelPose, sizes[index] as { width: number; height: number }, panels.panels[index]?.focus ?? { x: 0.5, y: 0.5 }, frame, share);
+            return cover === undefined ? pose : { ...pose, cover };
+          });
+        } else poses = leaving;
         frames.push(poses);
       });
     }
@@ -342,8 +377,63 @@ function buildPlate(size: { width: number; height: number }, level: 0 | 255, out
 function scalePose(pose: PanelPose, scale: number): PanelPose {
   if (scale === 1) return pose;
   const at = (value: number): number => Math.round(value * scale);
-  const { window } = pose;
-  return { full: pose.full, picture: { x: at(pose.picture.x), y: at(pose.picture.y) }, window: window === null ? null : { x0: at(window.x0), y0: at(window.y0), x1: at(window.x1), y1: at(window.y1) } };
+  const scaleWindow = (window: PanelWindow): PanelWindow => ({ x0: at(window.x0), y0: at(window.y0), x1: at(window.x1), y1: at(window.y1) });
+  const { window, cover } = pose;
+  return {
+    full: pose.full,
+    picture: { x: at(pose.picture.x), y: at(pose.picture.y) },
+    window: window === null ? null : scaleWindow(window),
+    ...(cover === undefined ? {} : { cover: { ...cover, window: scaleWindow(cover.window), x: at(cover.x), y: at(cover.y) } }),
+  };
+}
+
+/** A grow's frames for one panel: the first and last frame it draws on, and its cover on every frame (the nearest drawn one outside them). */
+interface GrowLayer {
+  index: number;
+  from: number;
+  to: number;
+  covers: PanelCover[];
+  label: string;
+}
+
+/** A panel's grow, if it has one: its cover on every frame, held before its first frame and after its last. */
+function findGrowLayer(poses: PanelPose[][], index: number, label: string): GrowLayer | null {
+  const from = poses.findIndex((row) => row[index]?.cover !== undefined);
+  if (from === -1) return null;
+  let to = from;
+  while ((poses[to + 1]?.[index]?.cover) !== undefined) to += 1;
+  const covers = poses.map((_, k) => poses[Math.min(to, Math.max(from, k))]?.[index]?.cover as PanelCover);
+  return { index, from, to, covers, label };
+}
+
+/**
+ * A growing panel's layer: its shot scaled per frame and placed on a frame-sized plate, cut by its window (a mask of
+ * moving plates, as a panel's), drawn over `under` on its frames only.
+ */
+function buildGrowFilters(grow: GrowLayer, input: { frame: Frame; fit: readonly string[]; under: string; output: string }): string[] {
+  const { frame, fit } = input;
+  const l = grow.label;
+  const expression = (pick: (cover: PanelCover) => number): string => `'${buildFrameExpression(grow.covers.map(pick))}'`;
+  const isScaled = grow.covers.some((cover) => cover.scale !== 1);
+  // The shot (the film's frame) scaled to the drawn frame, per frame while its scale changes; even sides, as yuv420p needs.
+  const scale = isScaled
+    ? `scale=w=${expression((cover) => toEven(frame.width * cover.scale))}:h=${expression((cover) => toEven(frame.height * cover.scale))}:eval=frame`
+    : `scale=${String(frame.width)}:${String(frame.height)}`;
+  const m = `${l}m`;
+  return [
+    `[${l}]${[...fit, scale, "setsar=1"].join(",")}[${l}s]`,
+    buildColorCanvas({}, frame, `${l}b`),
+    `[${l}b][${l}s]overlay=x=${expression((cover) => cover.x)}:y=${expression((cover) => cover.y)}:eval=frame:format=auto:shortest=1,format=yuva420p[${l}p]`,
+    buildPlate(frame, 0, `${m}b`),
+    buildPlate(frame, 255, `${m}w`),
+    buildPlate(frame, 0, `${m}r`),
+    buildPlate(frame, 0, `${m}d`),
+    `[${m}b][${m}w]overlay=x=${expression((cover) => cover.window.x0)}:y=${expression((cover) => cover.window.y0)}:eval=frame:shortest=1[${m}1]`,
+    `[${m}1][${m}r]overlay=x=${expression((cover) => cover.window.x1)}:y=0:eval=frame:shortest=1[${m}2]`,
+    `[${m}2][${m}d]overlay=x=0:y=${expression((cover) => cover.window.y1)}:eval=frame:shortest=1[${m}]`,
+    `[${l}p][${m}]alphamerge=shortest=1[${l}a]`,
+    `[${input.under}][${l}a]overlay=0:0:format=auto:shortest=1:enable='between(${FRAME_AT}\\,${toBound(grow.from, -1)}\\,${toBound(grow.to, 1)})'[${input.output}]`,
+  ];
 }
 
 /** The filters of a moving span: each panel's picture, cut by its moving window and placed per frame; a full settle's own full-frame picture on top. */
@@ -356,10 +446,13 @@ function buildMovingPanelsFilters(input: PanelsFiltersInput): string[] {
   const blurOf = panels.canvas?.kind === "blur" ? panels.canvas.panel : -1;
   const chains: string[] = [];
   const fulls: { index: number; from: number; label: string }[] = [];
+  const grows: GrowLayer[] = [];
   panels.panels.forEach((panel: EdlPanel, index) => {
     const source = input.inputs[index] as string;
     const fullFrom = poses.findIndex((row) => row[index]?.full === true);
-    const outputs = [`${p}s${String(index)}`, ...(index === blurOf ? [`${p}c`] : []), ...(fullFrom === -1 ? [] : [`${p}f${String(index)}`])];
+    const grow = findGrowLayer(poses, index, `${p}g${String(index)}`);
+    if (grow !== null) grows.push(grow);
+    const outputs = [`${p}s${String(index)}`, ...(index === blurOf ? [`${p}c`] : []), ...(fullFrom === -1 ? [] : [`${p}f${String(index)}`]), ...(grow === null ? [] : [grow.label])];
     const shot = outputs.length === 1 ? source : (outputs[0] as string);
     if (outputs.length > 1) chains.push(`[${source}]split=${String(outputs.length)}${outputs.map((label) => `[${label}]`).join("")}`);
     if (index === blurOf) chains.push(buildBlurCanvas(`${p}c`, frame, input.fit, `${p}canvas`));
@@ -390,6 +483,10 @@ function buildMovingPanelsFilters(input: PanelsFiltersInput): string[] {
     chains.push(`[${under}][${p}a${String(index)}]overlay=x='${x}':y='${y}':eval=frame:format=auto:shortest=1[${p}o${String(index)}]`);
     under = `${p}o${String(index)}`;
   });
+  for (const grow of grows) {
+    chains.push(...buildGrowFilters(grow, { frame, fit: input.fit, under, output: `${grow.label}o` }));
+    under = `${grow.label}o`;
+  }
   for (const full of fulls) {
     const panel = panels.panels[full.index] as EdlPanel;
     chains.push(`[${full.label}]${[...getCoverCropFilters({ width: toEven(frame.width), height: toEven(frame.height) }, panel.focus ?? { x: 0.5, y: 0.5 }), ...input.fit].join(",")}[${full.label}p]`);
@@ -400,9 +497,26 @@ function buildMovingPanelsFilters(input: PanelsFiltersInput): string[] {
   return chains;
 }
 
-/** The filters that draw a segment's panels: still ones as 0.61.0 drew them (`buildPanelsFilters`), moving ones by their motion. */
+/** A panel's hold in frames of the segment (its first frame shown that long), 0 without one. */
+export function getHoldFrames(panel: Pick<EdlPanel, "hold">): number {
+  return panel.hold === undefined ? 0 : toSegmentFrame(panel.hold);
+}
+
+/**
+ * The filters that draw a segment's panels: still ones as 0.61.0 drew them (`buildPanelsFilters`), moving ones by
+ * their motion. A panel with a `hold` has its first frame cloned that many frames before its shot plays.
+ */
 export function buildPanelsPicture(input: PanelsFiltersInput): string[] {
-  return hasPanelsMotion(input.panels) ? buildMovingPanelsFilters(input) : buildPanelsFilters(input);
+  const holds: string[] = [];
+  const inputs = input.inputs.map((label, index) => {
+    const frames = getHoldFrames(input.panels.panels[index] ?? {});
+    if (frames === 0) return label;
+    const held = `${input.prefix}h${String(index)}`;
+    holds.push(`[${label}]setpts=PTS-STARTPTS,tpad=start=${String(frames)}:start_mode=clone[${held}]`);
+    return held;
+  });
+  const drawn = { ...input, inputs };
+  return [...holds, ...(hasPanelsMotion(input.panels) ? buildMovingPanelsFilters(drawn) : buildPanelsFilters(drawn))];
 }
 
 /** A window's place, for a message. */
@@ -453,7 +567,7 @@ export function findPanelsMotionProblems(panels: EdlPanels, frame: Frame, segmen
   const { exit } = panels;
   if (exit !== undefined) {
     const start = toSegmentFrame(exit.at);
-    const moves = exit.kind !== "cut" || exit.others === "center";
+    const moves = exit.kind !== "cut" || exit.others === "center" || exit.others === "grow";
     const end = moves ? start + getTiming(panels, exit).frames : start;
     if (start < free) problems.push(`${at}.exit.at: starts at frame ${String(start)}, before the last step ends (frame ${String(free)})`);
     if (end > lastFrame) problems.push(`${at}.exit: ends at frame ${String(end)}, past the segment's last frame (${String(lastFrame)})`);
@@ -462,7 +576,7 @@ export function findPanelsMotionProblems(panels: EdlPanels, frame: Frame, segmen
     else {
       const left = shown.filter((isShown, index) => isShown && index !== exit.panel).length;
       if (left === 0) problems.push(`${at}.exit: the last shown panel cannot leave; end the panels on a cut instead`);
-      if (exit.others === "full" && left > 1) problems.push(`${at}.exit.others: full needs one panel left, not ${String(left)}`);
+      if ((exit.others === "full" || exit.others === "grow") && left > 1) problems.push(`${at}.exit.others: ${exit.others} needs one panel left, not ${String(left)}`);
     }
   }
   if (problems.length > 0) return problems;

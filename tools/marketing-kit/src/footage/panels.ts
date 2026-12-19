@@ -50,8 +50,11 @@ export const PANEL_EXIT_KINDS = ["cut", "slide", "shrink"] as const;
 
 export type PanelExitKind = (typeof PANEL_EXIT_KINDS)[number];
 
-/** What the panels left do when one leaves: `stay` put, move as a group to the frame's `center`, or cut to `full` frame (one panel left). */
-export const PANEL_SETTLES = ["stay", "center", "full"] as const;
+/**
+ * What the panels left do when one leaves: `stay` put, move as a group to the frame's `center`, cut to the `full`
+ * frame, or `grow` into it over the exit's frames (the last two with one panel left).
+ */
+export const PANEL_SETTLES = ["stay", "center", "full", "grow"] as const;
 
 export type PanelSettle = (typeof PANEL_SETTLES)[number];
 
@@ -93,6 +96,11 @@ export interface EdlPanel {
    * (a reveal that stops short); absent: its largest window.
    */
   size?: { width: number; height: number };
+  /**
+   * Seconds into the segment the panel holds its first frame (its shot at `start`) as a still; after them it plays
+   * from `start`. Absent: it plays from the segment's start.
+   */
+  hold?: number;
 }
 
 /**
@@ -126,7 +134,7 @@ export interface EdlPanelExit {
   edge?: PanelEdge;
   /** Absent: `stay`. */
   others?: PanelSettle;
-  /** A slide's, a shrink's or a centre settle's length in frames (3 to 12); absent: the span's `motion.frames`, else 5. */
+  /** A slide's, a shrink's, a centre settle's or a grow's length in frames (3 to 12); absent: the span's `motion.frames`, else 5. */
   frames?: number;
   easing?: PanelEasing;
 }
@@ -188,6 +196,11 @@ const panelSchema = z.strictObject({
     })
     .optional()
     .describe("Only with steps: the panel's picture size in px of the film's frame, when its windows show only part of it (a reveal that stops short); without it, its largest window."),
+  hold: z
+    .number()
+    .positive()
+    .optional()
+    .describe("Seconds into the segment the panel holds its first frame (its shot at start) as a still, at most the segment's length; then it plays from start. Without it, it plays from the segment's start."),
 });
 
 const stepFramesSchema = z.number().int().min(PANEL_STEP_FRAMES.min).max(PANEL_STEP_FRAMES.max);
@@ -226,8 +239,11 @@ const exitSchema = z.strictObject({
   at: z.number().min(0).describe("Seconds into the segment where it starts to leave, after the last step."),
   kind: z.enum(PANEL_EXIT_KINDS).describe("cut: gone at once; slide: out of the frame past an edge; shrink: its window closes to its centre."),
   edge: edgeSchema.optional().describe("A slide's way out; without it, left. Only on a slide."),
-  others: z.enum(PANEL_SETTLES).optional().describe("stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends. Without it, stay."),
-  frames: stepFramesSchema.optional().describe("A slide's, a shrink's or a centre settle's length in frames, 3 to 12; without it, the span's motion.frames, else 5."),
+  others: z
+    .enum(PANEL_SETTLES)
+    .optional()
+    .describe("stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends; grow: the one panel left grows into the full frame over the exit's frames, its shot scaled from its window's crop to the frame's. Without it, stay."),
+  frames: stepFramesSchema.optional().describe("A slide's, a shrink's, a centre settle's or a grow's length in frames, 3 to 12; without it, the span's motion.frames, else 5."),
   easing: easingSchema.optional().describe("Without it, the span's motion.easing, else linear_out."),
 });
 
