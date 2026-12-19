@@ -15,4 +15,7 @@ the doctor, the audit and the gates.
   `doctor --sweep --json` lists nothing under `incomplete`; `doctor --audit` is clean; typecheck, lint and build pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (a25f307): skills 0.47.0 installed (manifest, lockfile, npm latest agree); installer left AGENTS.md
+  unchanged; doctor exit 0 with no `change-id-reused` (no open change renamed); sweep: 0 incomplete;
+  doctor --audit: no high or critical advisory; typecheck, lint (language gate included), build and tests/repo
+  (38 files) pass.

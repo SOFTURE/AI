@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-47
 title: "Bump @softure-ai/skills to 0.47.0"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1844
 branch: claude/project-thread-devcmv
 created: 2026-12-19
 updated: 2026-12-19
+archived_at: 2026-12-19
 ---
 
 ## Intent
@@ -28,3 +29,10 @@ error `change-id-reused`.
 - research skipped: a devDependency bump; the owner's issue summarises the release notes of 0.47.0, and the doctor
   run after the install is the check that matters (`change-id-reused`).
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Done
+- `@softure-ai/skills` ^0.46.1 to ^0.47.0 (manifest and lock; installed, lockfile and npm latest agree).
+- The installer left `AGENTS.md` unchanged; `context/state.json` regenerated.
+- The doctor exits 0 and reports no `change-id-reused`, so no open change was renamed; the sweep lists nothing
+  incomplete; `doctor --audit` finds no high or critical advisory; typecheck, lint (with the language gate), build
+  and the repository tests pass.
