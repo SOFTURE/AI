@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { MAX_CLIP_TEMPO, MIN_CLIP_TEMPO, type FootageClip } from "./film.js";
 import { runFfmpeg, runProcess } from "./process.js";
-import { readFfmpegListing } from "./tools.js";
+import { readFfmpegListing } from "./ffmpeg-listing.js";
 import type { TimedWord } from "../voice/voiceover.js";
 
 /**
