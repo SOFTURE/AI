@@ -4,18 +4,10 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-19T09:11:25Z",
+  "updated_at": "2026-12-19T09:15:55Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
-    {
-      "change_id": "bump-skills-0-47",
-      "title": "Bump @softure-ai/skills to 0.47.0",
-      "status": "planned",
-      "roadmap_item": null,
-      "updated": "2026-12-19",
-      "stage": null
-    },
     {
       "change_id": "jobs-change-poll",
       "title": "jobs: a screen that shows running work asks whether the queue changed, not the whole page",
