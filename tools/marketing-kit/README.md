@@ -844,12 +844,18 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   hold more panels than its first layout: the extra ones start hidden and a step reveals them, so an uneven run of
   small steps that ends on a full layout is a stepped reveal, and one step a plain layout change. `exit` makes one
   panel leave after the steps (`cut`; `slide` past an `edge`, `left` by default; `shrink` to its centre) while the
-  others `stay` (default), move to the frame's `center` over the same frames, or cut to the `full` frame when the exit
-  ends (one panel left). `motion: { frames, easing }` sets the span's defaults. A panel's picture is cropped once at
+  others `stay` (default), move to the frame's `center` over the same frames, cut to the `full` frame when the exit
+  ends, or `grow` into the full frame over the exit's frames (the last two with one panel left). A grow draws the
+  panel's whole shot scaled from its window's crop to the frame's and its window opening to the frame on every frame
+  (`PanelPose.cover`), over the panels, so it starts on the panel's own picture and lands on the full frame's without a
+  jump; the next segment, on a cut, continues from the full frame. `motion: { frames, easing }` sets the span's defaults. A panel's picture is cropped once at
   its largest window (or its own `size`, for a reveal that stops short), so nothing zooms during a step; every window
   and picture position is worked out per frame in even px of the film's frame (`getPanelsMotion`) and drawn as an
   alpha mask moved by `overlay` expressions on the segment's frame, by one builder for the draft (scaled) and the
   render's picture (`buildPanelsPicture`), locked on every frame of every step in `footage/panel-motion.test.ts`.
+  A panel's `hold` (seconds into the segment) shows its first frame (its shot at `start`) as a still that long, then
+  plays from `start`, still or moving, so a panel can wait on a frame until its moment (`getHoldFrames`); its clip needs
+  only what plays after the still, and a hold past the segment is refused.
   `validateEdl` refuses steps out of order or past the segment, a step that hides a shown panel, a hidden panel
   entering by a move, a window that leaves its picture, the last panel leaving, `full` with more than one panel left,
   and `radius` or `border` with motion (square, unlined panels only for now). A 30 s 1080x1920 piece with six steps and

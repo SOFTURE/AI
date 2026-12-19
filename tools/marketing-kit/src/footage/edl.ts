@@ -542,7 +542,8 @@ function findSpeaker(edl: Edl, span: { clip: string; start: number; end: number 
 
 /**
  * What makes a segment's panels unusable: a split on the same segment, a panel's clip missing or too short for the
- * segment, a layout that does not hold that many panels or a box past the frame (`findPanelsShapeProblems`), a zoom of
+ * segment (a held panel needs only what plays after its still), a hold past the segment, a layout that does not hold
+ * that many panels or a box past the frame (`findPanelsShapeProblems`), a zoom of
  * its own (the panels hold still), the cut's last segment, or the segment after it starting on a fade or a drawn
  * transition (its outgoing tail is one shot).
  */
@@ -553,7 +554,13 @@ function findPanelsProblems(input: { edl: Edl; index: number; panels: EdlPanels;
   const length = segment.end - segment.start;
   const problems: string[] = [];
   if (segment.split !== undefined) problems.push(`${at}: a segment is a split screen or panels, not both; drop one`);
-  panels.panels.forEach((panel, panelIndex) => input.checkSpan(`${at}.panels[${String(panelIndex)}]`, { clip: panel.clip, start: panel.start, end: r3(panel.start + length) }));
+  panels.panels.forEach((panel, panelIndex) => {
+    const where = `${at}.panels[${String(panelIndex)}]`;
+    // A held panel plays only what is left after its still: at least its one frame.
+    const played = panel.hold === undefined ? length : Math.max(1 / FOOTAGE_FPS, length - panel.hold);
+    input.checkSpan(where, { clip: panel.clip, start: panel.start, end: r3(panel.start + played) });
+    if (panel.hold !== undefined && panel.hold > length + 0.0005) problems.push(`${where}.hold: ${String(panel.hold)} s is past the segment's ${String(r3(length))} s; hold at most its length`);
+  });
   const frame = captionBounds === undefined ? SPLIT_CHECK_FRAME : { width: captionBounds.frameWidth ?? Math.round((captionBounds.frameHeight * 9) / 16), height: captionBounds.frameHeight };
   problems.push(...findPanelsShapeProblems(panels, frame, at));
   problems.push(...findPanelsMotionProblems(panels, frame, Math.round(length * FOOTAGE_FPS), at));

@@ -1231,7 +1231,7 @@ function placeShrink(overlay: EdlOverlay, base: OverlayBase, frame: { width: num
 
 /**
  * The rectangle of panel `panel` an overlay sits on (`EdlOverlay.panel`), in px of the film's frame: the segment it
- * starts in must be a panels span, and the panel must show and hold still (no step or exit moves it) from the overlay's
+ * starts in must be a panels span, and the panel must show and hold still (no step, exit or grow moves it) from the overlay's
  * start to its end, which stays inside the segment.
  */
 export function findOverlayPanelBox(input: { edl: Edl; segment: number; segmentStart: number; start: number; end: number; panel: number; frame: { width: number; height: number } }): { ok: true; box: OverlayBox } | { ok: false; error: string } {
@@ -1246,7 +1246,9 @@ export function findOverlayPanelBox(input: { edl: Edl; segment: number; segmentS
   const motion = getPanelsMotion(panels, input.frame);
   const poseAt = (frame: number): PanelWindow | null => {
     const poses = motion.frames[Math.min(frame, motion.frames.length - 1)];
-    return poses?.[input.panel]?.window ?? null;
+    const pose = poses?.[input.panel];
+    // A growing panel is drawn through its cover's window, which moves.
+    return pose?.cover?.window ?? pose?.window ?? null;
   };
   const first = toSegmentFrame(input.start - input.segmentStart);
   const last = Math.max(first, toSegmentFrame(input.end - input.segmentStart) - 1);

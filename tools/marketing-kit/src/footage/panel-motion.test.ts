@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { buildFootageDraftArgs } from "./draft.js";
 import { diffEdl, validateEdl, type Edl, type EdlSegment } from "./edl.js";
-import { buildFrameExpression, buildPanelsPicture, findPanelsMotionProblems, getEasedProgress, getPanelsMotion, hasPanelsMotion, type PanelPose } from "./panel-motion.js";
+import { buildFrameExpression, buildPanelsPicture, findPanelsMotionProblems, getEasedProgress, getHoldFrames, getPanelsMotion, hasPanelsMotion, type PanelPose } from "./panel-motion.js";
 import { buildPanelsFilters, findPanelsShapeProblems, panelsSchema, type EdlPanels, type EdlPanelStep } from "./panels.js";
 import { buildPicturePieceArgs, planFootagePicture } from "./picture.js";
 
@@ -282,6 +282,97 @@ describe("the panels' motion checks", () => {
   });
 });
 
+describe("a panel held on its first frame, and the one left growing into the full frame", () => {
+  it("reads a hold and a grow settle, and refuses a hold of zero or less", () => {
+    expect(panelsSchema.safeParse({ layout: "stack", panels: [{ ...TWO[0]!, hold: 1.5 }, TWO[1]!], exit: { panel: 1, at: 2, kind: "slide", edge: "bottom", others: "grow", frames: 10 } }).success).toBe(true);
+    expect(panelsSchema.safeParse({ layout: "stack", panels: [{ ...TWO[0]!, hold: 0 }, TWO[1]!] }).success).toBe(false);
+    expect(panelsSchema.safeParse({ layout: "stack", panels: [{ ...TWO[0]!, hold: -1 }, TWO[1]!] }).success).toBe(false);
+  });
+
+  it("counts a hold in the segment's frames, none without one", () => {
+    expect(getHoldFrames({ hold: 1.5 })).toBe(45);
+    expect(getHoldFrames({ hold: 0.02 })).toBe(1);
+    expect(getHoldFrames({})).toBe(0);
+  });
+
+  it("grows the panel left from its window to the full frame with its whole shot, as the leaving one slides out, then settles on the full frame", () => {
+    const motion = getPanelsMotion({ layout: "stack", panels: TWO, exit: { panel: 1, at: 0.1, kind: "slide", edge: "bottom", others: "grow", frames: 4 } }, FRAME);
+    expect(motion.frames).toHaveLength(8);
+    // The shot (the frame) at scale 1 under a 1080x606 window from y 354: its top-left 303 px above the frame, coming to 0.
+    expect(motion.frames.map((row) => row[0]?.cover ?? null)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      { window: { x0: 0, y0: 256, x1: 1080, y1: 1224 }, scale: 1, x: 0, y: -220 },
+      { window: { x0: 0, y0: 160, x1: 1080, y1: 1488 }, scale: 1, x: 0, y: -136 },
+      { window: { x0: 0, y0: 62, x1: 1080, y1: 1752 }, scale: 1, x: 0, y: -54 },
+      null,
+    ]);
+    // Under the grow the panel keeps its window; the grow's end is the full frame.
+    expect(getRows(motion.frames, 0)).toEqual([[354, 960], [354, 960], [354, 960], [354, 960], [354, 960], [354, 960], [354, 960], null]);
+    expect(motion.frames.map((row) => row[0]?.full)).toEqual([false, false, false, false, false, false, false, true]);
+    expect(motion.frames[7]?.[1]?.window).toBeNull();
+  });
+
+  it("grows a small panel's shot from its crop's scale to the frame's, the crop's focus carried by its position", () => {
+    const panels: EdlPanels = { layout: "pip", panels: [TWO[0]!, { ...TWO[1]!, focus: { x: 0, y: 1 } }], exit: { panel: 0, at: 0, kind: "cut", others: "grow", frames: 3, easing: "ease_in_out" } };
+    const motion = getPanelsMotion(panels, FRAME);
+    // The pip's 388x688 picture: the frame scaled by 0.3593 (388 / 1080), its foot at the window's foot (focus y 1),
+    // so the shot's top-left starts at 644, 190.2; ease_in_out over 3 frames takes 0.2593 and 0.7407 of the way.
+    expect(motion.frames[0]?.[1]?.window).toEqual({ x0: 644, y0: 192, x1: 1032, y1: 880 });
+    expect(motion.frames.map((row) => row[1]?.cover ?? null)).toEqual([
+      null,
+      { window: { x0: 478, y0: 142, x1: 1044, y1: 1150 }, scale: 0.5254, x: 478, y: 140 },
+      { window: { x0: 166, y0: 50, x1: 1068, y1: 1650 }, scale: 0.8339, x: 166, y: 50 },
+      null,
+    ]);
+    expect(motion.frames[3]?.[1]?.full).toBe(true);
+    // The leaving panel cut at once.
+    expect(motion.frames.map((row) => row[0]?.window === null)).toEqual([true, true, true, true]);
+  });
+
+  it("refuses a grow with two panels left, and times a grow on a cut by its frames", () => {
+    const check = (panels: EdlPanels): string[] => findPanelsMotionProblems(panels, FRAME, 90, "p");
+    const three: EdlPanels = { layout: "split", panels: [...TWO, { clip: "cafe", start: 0 }], exit: { panel: 0, at: 1, kind: "cut", others: "grow" } };
+    expect(check(three)).toEqual(["p.exit.others: grow needs one panel left, not 2"]);
+    expect(check({ layout: "stack", panels: TWO, exit: { panel: 0, at: 2.9, kind: "cut", others: "grow" } })).toEqual(["p.exit: ends at frame 92, past the segment's last frame (89)"]);
+    expect(check({ layout: "stack", panels: TWO, exit: { panel: 0, at: 2.7, kind: "cut", others: "grow" } })).toEqual([]);
+  });
+
+  it("draws the grow over the panels on its frames only, its shot scaled per frame when its scale changes", () => {
+    const chains = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: { layout: "pip", panels: TWO, exit: { panel: 0, at: 0, kind: "cut", others: "grow", frames: 3 } }, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
+    expect(chains).toContain("[1:v]split=3[pns1][pnf1][png1]");
+    const grow = chains.filter((chain) => chain.includes("png1"));
+    expect(grow[1]).toMatch(/^\[png1\]fps=30,scale=w='between\(t\*30\\,-0\.5\\,1\.5\)\*\d+\+gte\(t\*30\\,1\.5\)\*\d+':h='[^']+':eval=frame,setsar=1\[png1s\]$/);
+    expect(grow.at(-2)).toBe("[pno1][png1a]overlay=0:0:format=auto:shortest=1:enable='between(t*30\\,0.5\\,2.5)'[png1o]");
+    // The full frame lands on top of the grow from the grow's end.
+    expect(grow.at(-1)).toBe("[png1o][pnf1p]overlay=0:0:format=auto:shortest=1:enable='gte(t*30\\,2.5)'[pnf1o]");
+    // A shot that keeps its scale (a full-width panel of a vertical frame) is only fitted to the drawn frame.
+    const still = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: { layout: "stack", panels: TWO, exit: { panel: 1, at: 0, kind: "cut", others: "grow", frames: 3 } }, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
+    expect(still).toContain("[png0]fps=30,scale=1080:1920,setsar=1[png0s]");
+  });
+
+  it("clones a held panel's first frame before its shot, in a still span and a moving one", () => {
+    const held: EdlPanels = { layout: "stack", panels: [{ ...TWO[0]!, hold: 1 }, TWO[1]!] };
+    const still = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: held, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
+    expect(still[0]).toBe("[0:v]setpts=PTS-STARTPTS,tpad=start=30:start_mode=clone[pnh0]");
+    expect(still[1]).toMatch(/^\[pnh0\]scale=/);
+    expect(still.slice(1)).toEqual(buildPanelsFilters({ inputs: ["pnh0", "1:v"], panels: held, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" }));
+    const moving = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: { ...held, exit: { panel: 1, at: 2, kind: "cut" } }, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
+    expect(moving[0]).toBe("[0:v]setpts=PTS-STARTPTS,tpad=start=30:start_mode=clone[pnh0]");
+    expect(moving[1]).toMatch(/^\[pnh0\]scale=/);
+  });
+
+  it("needs of a held panel's clip only what plays after its still, and refuses a hold past the segment", () => {
+    const short = [...clips.filter((clip) => clip.id !== "hall"), { id: "hall", duration: 1.5 }];
+    expect(validateEdl(withPanels({ layout: "stack", panels: TWO }), short, "trip")).toEqual(["segments[1].panels.panels[0].end: 3 s is past the clip's end (1.50 s)"]);
+    expect(validateEdl(withPanels({ layout: "stack", panels: [{ ...TWO[0]!, hold: 2 }, TWO[1]!] }), short, "trip")).toEqual([]);
+    expect(validateEdl(withPanels({ layout: "stack", panels: [{ ...TWO[0]!, hold: 3 }, TWO[1]!] }), short, "trip")).toEqual([]);
+    expect(validateEdl(withPanels({ layout: "stack", panels: [{ ...TWO[0]!, hold: 3.5 }, TWO[1]!] }), clips, "trip")).toEqual(["segments[1].panels.panels[0].hold: 3.5 s is past the segment's 3 s; hold at most its length"]);
+  });
+});
+
 describe("the EDL with moving panels", () => {
   it("checks a moving span as part of the EDL and says what an edit changed about it", () => {
     const edl = withPanels({ ...GROW, exit: { panel: 0, at: 1, kind: "cut" } });
@@ -327,8 +418,8 @@ describe.skipIf(!hasFfmpeg)("moving panels with ffmpeg: the draft and the render
   }
 
   /** The span drawn by the draft (at half size, from the cut's start) and by the render's picture piece (the span alone). */
-  function drawBoth(panels: EdlPanels): { drafted: Buffer[]; pictured: Buffer[] } {
-    const files = { talk: make("talk", "testsrc2", FILM), hall: make("hall", "testsrc", { width: 384, height: 216 }), villa: make("villa", "smptehdbars", { width: 384, height: 216 }) };
+  function drawBoth(panels: EdlPanels, shot = { width: 384, height: 216 }): { drafted: Buffer[]; pictured: Buffer[] } {
+    const files = { talk: make("talk", "testsrc2", FILM), hall: make("hall", "testsrc", shot), villa: make("villa", "smptehdbars", shot) };
     const speech = join(dir, "speech.m4a");
     expect(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "6", "-c:a", "aac", speech]).status).toBe(0);
     const edl = withPanels(panels);
@@ -370,5 +461,36 @@ describe.skipIf(!hasFfmpeg)("moving panels with ffmpeg: the draft and the render
     // Every move changes the picture: its first and last frames differ.
     for (const [from, to] of moving) expect(diff(pictured[from], pictured[to]), `move ${String(from)}-${String(to)}`).toBeGreaterThan(2);
     for (const k of [0, 45, 89]) expect(diff(drafted[60 + k], pictured[k]), `frame ${String(k)}`).toBeLessThan(4);
+  }, 180_000);
+
+  /** The film's normalized clips are the film's frame: a grow scales that whole shot. */
+  const growing: { name: string; panels: EdlPanels; grow: [number, number] }[] = [
+    { name: "a pip's small panel growing as the full one cuts out", panels: { layout: "pip", panels: TWO, exit: { panel: 0, at: 1, kind: "cut", others: "grow", frames: 8, easing: "ease_in_out" } }, grow: [30, 38] },
+    { name: "a stack's top panel, held still for a second, growing as the bottom one slides down", panels: { layout: "stack", panels: [{ ...TWO[0]!, hold: 1.2 }, TWO[1]!], exit: { panel: 1, at: 1.5, kind: "slide", edge: "bottom", others: "grow", frames: 10 } }, grow: [45, 55] },
+  ];
+
+  it.each(growing)("draws $name alike in the draft and the picture, ending on the full frame without a jump", ({ panels, grow: [from, to] }) => {
+    dir = mkdtempSync(join(tmpdir(), "panel-grow-"));
+    const { drafted, pictured } = drawBoth(panels, FILM);
+    expect(pictured).toHaveLength(90);
+    for (let k = 0; k < 90; k += 1) expect(diff(drafted[60 + k], pictured[k]), `frame ${String(k)}`).toBeLessThan(4);
+    // The grow changes the picture on every frame and lands on the full frame within the size of its own steps (no jump);
+    // the full frame then plays on from the same picture.
+    const steps = Array.from({ length: to - from }, (_, k) => diff(pictured[from + k], pictured[from + k + 1]));
+    for (const [k, step] of steps.entries()) expect(step, `grow frame ${String(from + k)}`).toBeGreaterThan(0.5);
+    expect(steps.at(-1), "into the full frame").toBeLessThan(Math.max(...steps));
+    expect(diff(pictured[to], pictured[to + 1]), "the full frame plays on").toBeLessThan(1);
+  }, 180_000);
+
+  it("holds a panel's first frame for its hold, then plays its shot from its start", () => {
+    dir = mkdtempSync(join(tmpdir(), "panel-hold-"));
+    // The talking shot moves on every frame (testsrc2), so a still shows.
+    const held: EdlPanels = { layout: "single", panels: [{ clip: "talk", start: 0, hold: 1 }] };
+    const { drafted, pictured } = drawBoth(held, FILM);
+    for (let k = 1; k < 30; k += 1) expect(diff(pictured[0], pictured[k]), `held frame ${String(k)}`).toBeLessThan(0.1);
+    expect(diff(pictured[29], pictured[31]), "plays after the hold").toBeGreaterThan(0.2);
+    // After the hold it plays from its start: frame 30 is the still again, frame 31 the shot's second frame.
+    expect(diff(pictured[0], pictured[30])).toBeLessThan(1);
+    for (const k of [0, 29, 31, 60, 89]) expect(diff(drafted[60 + k], pictured[k]), `frame ${String(k)}`).toBeLessThan(4);
   }, 180_000);
 });

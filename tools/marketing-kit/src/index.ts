@@ -947,7 +947,7 @@ export {
   type PanelsFiltersInput,
   type PipCorner,
 } from "./footage/panels.js";
-export { buildPanelsPicture, findPanelsMotionProblems, getEasedProgress, getPanelsMotion, hasPanelsMotion, type PanelPose, type PanelWindow, type PanelsMotion } from "./footage/panel-motion.js";
+export { buildPanelsPicture, findPanelsMotionProblems, getEasedProgress, getHoldFrames, getPanelsMotion, hasPanelsMotion, type PanelCover, type PanelPose, type PanelWindow, type PanelsMotion } from "./footage/panel-motion.js";
 export { findRetakes, splitFilmSentences, splitSentences, type RetakeKind, type RetakeSuggestion, type Sentence } from "./footage/sentences.js";
 export {
   CAPTION_SAFE_ZONES,
