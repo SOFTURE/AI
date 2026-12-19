@@ -8,6 +8,7 @@ import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION
 import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, isCaptionLostToYield, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
 import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
+import type { SoundPitch } from "./film.js";
 import { getEdlDuration, getFrameTime, getSegmentFrames, getSegmentStarts, type Edl, type EdlSegment } from "./edl.js";
 import {
   CAPTION_MIN_FONT_SCALE,
@@ -228,7 +229,11 @@ export interface FootageSfxCue {
   src: string;
   t: number;
   volume: number;
+  /** Seconds it plays on the film's timeline (with a tempo: played seconds). */
   dur: number;
+  /** The sound's tempo (`SoundSpeed`); absent: as it is. The film's mix stretches it (`buildFilmMixArgs`). */
+  tempo?: number;
+  pitch?: SoundPitch;
 }
 
 /**
