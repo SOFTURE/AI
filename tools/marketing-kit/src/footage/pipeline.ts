@@ -55,6 +55,7 @@ import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildPictureConcatArgs, buildPictureList, buildPicturePieceArgs, getPictureFrames, planFootagePicture } from "./picture.js";
 import { describeProbe, getTrimmedDuration, probeFootage, type FootageProbe } from "./probe.js";
+import { getClipTempo, isTempoChanged, scaleTimedWords, stretchAudio } from "./tempo.js";
 import {
   getClipCacheKey,
   getDownloadPath,
@@ -266,7 +267,8 @@ async function download(url: string, dir: string, options: Pick<FootageRunOption
 /** The stamp that says a normalized clip was made from this source with these settings. */
 function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): string {
   const stat = statSync(source);
-  return JSON.stringify({ version: NORMALIZE_VERSION, source: resolve(source), size: stat.size, mtime: stat.mtimeMs, trim: clip.trim, fit: clip.fit, frame });
+  const tempo = getClipTempo(clip);
+  return JSON.stringify({ version: NORMALIZE_VERSION, source: resolve(source), size: stat.size, mtime: stat.mtimeMs, trim: clip.trim, fit: clip.fit, frame, ...(isTempoChanged(tempo) ? { tempo } : {}) });
 }
 
 /** What `prepareFootage` takes: the run's options it reads, and the frame its clips are normalized to. */
@@ -335,7 +337,8 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
     const file = join(clipsDir, `${clip.id}.mp4`);
     const stampPath = join(clipsDir, `${clip.id}.json`);
     const stamp = getNormalizeStamp(clip, source, frame);
-    const entry: PreparedClip = { clip, source, probe, file, duration: getTrimmedDuration(clip, probe) };
+    // A clip with a tempo plays its trimmed part in fewer (or more) seconds: the prepared clip's seconds are played ones.
+    const entry: PreparedClip = { clip, source, probe, file, duration: getTrimmedDuration(clip, probe) / getClipTempo(clip) };
     if (!existsSync(file) || !existsSync(stampPath) || readFileSync(stampPath, "utf8") !== stamp) stale.push({ clip: entry, stamp, stampPath });
     prepared.push(entry);
   }
@@ -370,13 +373,49 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
 async function getNormalizedCacheEntry(clip: PreparedClip, frame: Frame, cacheDir: FootageRunOptions["normalizeCacheDir"]): Promise<{ key: string; path: string } | null> {
   if (cacheDir === undefined) return null;
   const dir = typeof cacheDir === "string" ? cacheDir : cacheDir(clip.clip);
-  const key = getNormalizedCacheKey({ version: NORMALIZE_VERSION, sha256: await hashFile(clip.source), trim: clip.clip.trim, fit: clip.clip.fit, frame });
+  const key = getNormalizedCacheKey({ version: NORMALIZE_VERSION, sha256: await hashFile(clip.source), trim: clip.clip.trim, fit: clip.clip.fit, frame, tempo: getClipTempo(clip.clip) });
   return { key, path: getNormalizedCachePath(dir, key) };
 }
 
 /** The cache identity of a clip's source part: its bytes and its trim. */
 function getClipKey(clip: PreparedClip): Promise<string> {
   return getClipCacheKey(clip.source, clip.clip);
+}
+
+/** A prepared clip's seconds in its source: the trimmed part, before its tempo (what a provider hears and charges). */
+export function getSourceSeconds(clip: Pick<PreparedClip, "clip" | "probe">): number {
+  return getTrimmedDuration(clip.clip, clip.probe);
+}
+
+/** Where a clip's sound stretched to its tempo goes in the build folder. */
+export function getStretchedSoundPath(buildDir: string, clipId: string): string {
+  return join(buildDir, "audio", `${clipId}.tempo.wav`);
+}
+
+/**
+ * The clips' words and sound in played seconds: each clip with a tempo (`FootageClip.tempo`) gets its words scaled by
+ * `1 / tempo` and its sound (the clip's own or the cleaned voice) stretched with the pitch kept; the rest stay as they
+ * are. The providers heard and the caches keep the source's seconds, so a tempo never buys anything again.
+ */
+export async function applyClipTempos(
+  clips: readonly PreparedClip[],
+  outcome: { words: Record<string, TimedWord[]>; speech: Record<string, string> },
+  options: { buildDir: string; signal?: AbortSignal },
+): Promise<{ words: Record<string, TimedWord[]>; speech: Record<string, string> }> {
+  const words = { ...outcome.words };
+  const speech = { ...outcome.speech };
+  for (const clip of clips) {
+    const tempo = getClipTempo(clip.clip);
+    if (!isTempoChanged(tempo)) continue;
+    const id = clip.clip.id;
+    words[id] = scaleTimedWords(words[id] ?? [], tempo);
+    const sound = speech[id];
+    if (sound === undefined) continue;
+    const output = getStretchedSoundPath(options.buildDir, id);
+    await stretchAudio({ input: sound, output, tempo, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    speech[id] = output;
+  }
+  return { words, speech };
 }
 
 /** The cached cleaned voice (the provider's file) decoded into the build folder as lossless WAV, named by the clip's id. */
@@ -393,7 +432,9 @@ async function getClipSoundFiles(
   options: Pick<FootageRunOptions, "buildDir" | "signal" | "speechPeaks" | "log">,
 ): Promise<{ speech: Record<string, string>; speechGainDb: Record<string, number>; speechPreGain: Record<string, SpeechPreGain> }> {
   const { buildDir, signal, speechPeaks, log } = options;
-  const sounds = Object.entries(await prepareClipSounds(clips, { buildDir, log, ...(signal === undefined ? {} : { signal }), ...(speechPeaks === undefined ? {} : { peaks: speechPeaks }) }));
+  // The sound is cut from the source: its trimmed seconds, whatever the clip's tempo (`applyClipTempos` stretches it after).
+  const sources = clips.map((clip) => ({ ...clip, duration: getSourceSeconds(clip) }));
+  const sounds = Object.entries(await prepareClipSounds(sources, { buildDir, log, ...(signal === undefined ? {} : { signal }), ...(speechPeaks === undefined ? {} : { peaks: speechPeaks }) }));
   return {
     speech: Object.fromEntries(sounds.map(([id, sound]) => [id, sound.file])),
     speechGainDb: Object.fromEntries(sounds.map(([id, sound]) => [id, sound.gainDb])),
@@ -406,10 +447,11 @@ async function transcribePlaceholder(clips: PreparedClip[], options: FootageRunO
   const { buildDir } = options;
   const words: Record<string, TimedWord[]> = {};
   for (const clip of clips) {
-    words[clip.clip.id] = clip.clip.role === "talk" ? makePlaceholderTranscript(clip.clip.script, clip.duration) : [];
+    words[clip.clip.id] = clip.clip.role === "talk" ? makePlaceholderTranscript(clip.clip.script, getSourceSeconds(clip)) : [];
     writeTranscript(join(buildDir, "placeholder", `${clip.clip.id}.transcript.json`), words[clip.clip.id] ?? []);
   }
-  return { kind: "ready", words, ...(await getClipSoundFiles(clips, options)) };
+  const { speech, speechGainDb, speechPreGain } = await getClipSoundFiles(clips, options);
+  return { kind: "ready", ...(await applyClipTempos(clips, { words, speech }, { buildDir, ...(options.signal === undefined ? {} : { signal: options.signal }) })), speechGainDb, speechPreGain };
 }
 
 /** The paid music step, when the film's music still has to be bought; null when it is cached or free. */
@@ -443,8 +485,8 @@ async function runTranscribeFootage(film: FootageFilm, clips: PreparedClip[], op
     const clipKey = await getClipKey(clip);
     const isolated = getIsolatedCache(film, clipKey, options);
     const transcript = getTranscriptCache(film, clipKey, options);
-    if (isolated !== null && !existsSync(isolated.path)) steps.push({ kind: "isolate", item: `clip ${clip.clip.id}`, provider: providers.isolation.id, seconds: clip.duration });
-    if (!existsSync(transcript.path)) steps.push({ kind: "transcribe", item: `clip ${clip.clip.id}`, provider: providers.stt.id, seconds: clip.duration });
+    if (isolated !== null && !existsSync(isolated.path)) steps.push({ kind: "isolate", item: `clip ${clip.clip.id}`, provider: providers.isolation.id, seconds: getSourceSeconds(clip) });
+    if (!existsSync(transcript.path)) steps.push({ kind: "transcribe", item: `clip ${clip.clip.id}`, provider: providers.stt.id, seconds: getSourceSeconds(clip) });
     plan.push({ clip, isolated, transcript });
   }
   if (steps.length > 0 && !options.isCommit) {
@@ -461,8 +503,8 @@ async function runTranscribeFootage(film: FootageFilm, clips: PreparedClip[], op
   const { speech, speechGainDb, speechPreGain } = await getClipSoundFiles(clips, options);
   const isolating = plan.filter(({ isolated }) => isolated !== null && !existsSync(isolated.path));
   const transcribing = plan.filter(({ transcript }) => !existsSync(transcript.path));
-  const isolateProgress = createStageProgress(options.onProgress, "isolate", isolating.map(({ clip }) => ({ item: clip.clip.id, seconds: clip.duration })));
-  const transcribeProgress = createStageProgress(options.onProgress, "transcribe", transcribing.map(({ clip }) => ({ item: clip.clip.id, seconds: clip.duration })));
+  const isolateProgress = createStageProgress(options.onProgress, "isolate", isolating.map(({ clip }) => ({ item: clip.clip.id, seconds: getSourceSeconds(clip) })));
+  const transcribeProgress = createStageProgress(options.onProgress, "transcribe", transcribing.map(({ clip }) => ({ item: clip.clip.id, seconds: getSourceSeconds(clip) })));
   for (const entry of plan) {
     const { clip, isolated, transcript } = entry;
     const id = clip.clip.id;
@@ -473,15 +515,15 @@ async function runTranscribeFootage(film: FootageFilm, clips: PreparedClip[], op
         const index = isolating.indexOf(entry);
         isolateProgress(index, 0);
         throwIfAborted(signal);
-        log(`voice isolation (${providers.isolation.id}): clip ${id}, ${clip.duration.toFixed(1)} s.`);
+        log(`voice isolation (${providers.isolation.id}): clip ${id}, ${getSourceSeconds(clip).toFixed(1)} s.`);
         const cleaned = await providers.isolation.isolate({ audio: sound, ...(signal === undefined ? {} : { signal }) });
         throwIfAborted(signal);
         if (!cleaned.ok) return err(`clip "${id}": ${cleaned.error}`, getProviderFootageFailure(cleaned.providerFailure));
         const paid = toPaidAudio(cleaned.value);
         writeCacheFile(isolated.path, paid.audio);
-        options.onCharge?.({ step: "isolate", item: id, provider: providers.isolation.id, units: clip.duration, ...(paid.credits === undefined ? {} : { credits: paid.credits }), cacheKey: isolated.key });
+        options.onCharge?.({ step: "isolate", item: id, provider: providers.isolation.id, units: getSourceSeconds(clip), ...(paid.credits === undefined ? {} : { credits: paid.credits }), cacheKey: isolated.key });
         log(`voice isolation: saved ${isolated.path} (commit it).`);
-        isolateProgress(index, clip.duration);
+        isolateProgress(index, getSourceSeconds(clip));
       }
       // The provider's file decoded once: the speech track and the speech to text read it lossless, named by the clip.
       const decoded = await decodeIsolatedVoice(isolated.path, id, buildDir, signal);
@@ -500,18 +542,18 @@ async function runTranscribeFootage(film: FootageFilm, clips: PreparedClip[], op
     // The provider sees the clip's id as the file name, for the cleaned voice as for the plain sound.
     const input = sttInput ?? sound;
     throwIfAborted(signal);
-    log(`speech to text (${providers.stt.id}): clip ${id}, ${clip.duration.toFixed(1)} s.`);
+    log(`speech to text (${providers.stt.id}): clip ${id}, ${getSourceSeconds(clip).toFixed(1)} s.`);
     const result = await providers.stt.transcribe({ audio: input, language: film.language, ...sttKeyTerms, ...(signal === undefined ? {} : { signal }) });
     throwIfAborted(signal);
     if (!result.ok) return err(`clip "${id}": ${result.error}`, getProviderFootageFailure(result.providerFailure));
     writeTranscript(transcript.path, result.value.words);
     const { credits } = result.value;
-    options.onCharge?.({ step: "transcribe", item: id, provider: providers.stt.id, units: clip.duration, ...(credits === undefined ? {} : { credits }), ...(keyTerms.terms.length === 0 ? {} : { keyTerms: keyTerms.terms.length }), cacheKey: transcript.key });
+    options.onCharge?.({ step: "transcribe", item: id, provider: providers.stt.id, units: getSourceSeconds(clip), ...(credits === undefined ? {} : { credits }), ...(keyTerms.terms.length === 0 ? {} : { keyTerms: keyTerms.terms.length }), cacheKey: transcript.key });
     log(`transcript: clip ${id}, ${result.value.words.length} words, saved ${transcript.path} (commit it).`);
-    transcribeProgress(index, clip.duration);
+    transcribeProgress(index, getSourceSeconds(clip));
     words[id] = result.value.words;
   }
-  return ok({ kind: "ready", words, speech, speechGainDb, speechPreGain });
+  return ok({ kind: "ready", ...(await applyClipTempos(clips, { words, speech }, { buildDir, ...(signal === undefined ? {} : { signal }) })), speechGainDb, speechPreGain });
 }
 
 /** The talking clips' sentences with their ids (`s1`…), as `buildEdl` names them, for choosing what to keep. */

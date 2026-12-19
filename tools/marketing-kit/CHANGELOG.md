@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.70.0
+
+- **Clip tempo.** A footage clip takes `tempo` (0.5 to 2, absent 1): it plays faster or slower with its pitch kept.
+  The normalize step stretches its picture (`setpts`, 30 fps kept) and its sound (`rubberband` with formants kept,
+  `atempo` where ffmpeg lacks it, `findTempoStretch`); the prepared clip's `duration` is the trimmed one divided by the
+  tempo, and the tempo is in the normalize stamp and the shared cache key. `transcribeFootage` keeps buying and
+  caching in source seconds (`getSourceSeconds`), then answers the words scaled and the speech stretched
+  (`applyClipTempos`), so the cut, captions, overlays, declick and the mix follow the played seconds unchanged;
+  `isolateSpeechRanges` keys a tempo clip's ranges apart. `stretchAudio` stretches any sound file, and
+  `scaleTimedWords`, `scaleTimeRange` and `toPlayedSeconds` scale times. `marketing.json` takes `footage[].clips[].tempo`.
+  A clip without a tempo, or at 1, normalizes, caches and renders exactly as before.
+
 ## 0.69.0
 
 - **A panel held on a still, and the panel left growing into the full frame.** A panel's `hold` (seconds into the

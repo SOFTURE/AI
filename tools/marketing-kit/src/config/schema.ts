@@ -16,7 +16,7 @@ import { bigNumberDataSchema, carouselDataSchema, headlineChartDataSchema, headl
 import { CHANNEL_CODE_MAX_LENGTH, CHANNEL_CODE_PATTERN, DEFAULT_LINK_IN_BIO, PLATFORMS } from "../platforms.js";
 import { DECLICK_LEVELS } from "../footage/declick.js";
 import { OVERLAY_KINDS } from "../footage/overlay-schema.js";
-import { CAPTION_ENTRANCES, CAPTION_HIGHLIGHT_STYLES, CAPTION_PRESETS, CAPTION_RIBBON_MAX_TILT, CAPTION_RIBBON_TILT, CAPTION_STYLES, CLIP_FITS, CLIP_ROLES, CUT_TRANSITIONS, JUMP_TRANSITIONS } from "../footage/film.js";
+import { CAPTION_ENTRANCES, CAPTION_HIGHLIGHT_STYLES, CAPTION_PRESETS, CAPTION_RIBBON_MAX_TILT, CAPTION_RIBBON_TILT, CAPTION_STYLES, CLIP_FITS, CLIP_ROLES, CUT_TRANSITIONS, JUMP_TRANSITIONS, MAX_CLIP_TEMPO, MIN_CLIP_TEMPO } from "../footage/film.js";
 import { normalizeKeyTerms } from "../footage/keyterms.js";
 import { ELEVENLABS_DEFAULT_MODEL } from "../voice/voiceover.js";
 import { actionSchema, type SceneAction } from "./actions-schema.js";
@@ -517,6 +517,12 @@ const footageSchema = z
           script: nonBlank
             .optional()
             .describe("What the clip says, for --placeholder only: its words spread evenly over the clip as a free stand-in transcript."),
+          tempo: z
+            .number()
+            .min(MIN_CLIP_TEMPO)
+            .max(MAX_CLIP_TEMPO)
+            .optional()
+            .describe("How much faster (above 1) or slower (below 1) the clip plays, its pitch kept: 0.5 to 2, 1 by default. Its words, cut and captions follow the played seconds."),
         }),
       )
       .min(1, "a footage film needs at least one clip")

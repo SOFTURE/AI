@@ -761,6 +761,23 @@ export {
   type X264Preset,
 } from "./footage/normalize.js";
 export { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip, type NormalizedCacheKeyParts } from "./footage/normalize-cache.js";
+export {
+  buildStretchAudioArgs,
+  findTempoProblem,
+  findTempoStretch,
+  getClipTempo,
+  getTempoAudioFilter,
+  getTempoVideoStages,
+  isTempoChanged,
+  MAX_CLIP_TEMPO,
+  MIN_CLIP_TEMPO,
+  scaleTimedWords,
+  scaleTimeRange,
+  stretchAudio,
+  toPlayedSeconds,
+  type StretchAudioInput,
+  type TempoStretch,
+} from "./footage/tempo.js";
 export { ensureToneMapLut, getToneMapLutName, getToneMapTransfer, TONE_MAP_LUT_SIZE, type ToneMapTransfer } from "./footage/tonemap-lut.js";
 export {
   describePaidSteps,
@@ -1225,6 +1242,9 @@ export {
   getEdlPath,
   getFrame,
   getSpeechChainFiles,
+  applyClipTempos,
+  getSourceSeconds,
+  getStretchedSoundPath,
   getStudyFrame,
   prepareFootage,
   STUDY_FRAME_WIDTH,

@@ -4,7 +4,10 @@ import { join } from "node:path";
 
 import { getHyperframesBin, getHyperframesEnv, HYPERFRAMES_VERSION } from "../render/hyperframes.js";
 import { findLowDiskProblems, getFreeBytes, getRenderTempDir, type FreeBytesReader } from "./disk.js";
+import { readFfmpegListing } from "./ffmpeg-listing.js";
 import { runProcess } from "./process.js";
+
+export { readFfmpegListing } from "./ffmpeg-listing.js";
 
 /**
  * The machine check before a footage run, so a worker image without the HEVC decoder or `zscale` fails at start
@@ -40,16 +43,6 @@ export const DRAFT_FILTERS = ["ass", "xfade", "zoompan", "gblur", "geq", "rotate
 
 const DRAFT_INSTALL_HINT = "install an ffmpeg built with libass and libfreetype (macOS: brew install ffmpeg, Debian/Ubuntu: apt install ffmpeg)";
 const INSTALL_HINT = "install an ffmpeg built with libzimg (macOS: brew install ffmpeg, Debian/Ubuntu: apt install ffmpeg)";
-
-/** The names in `ffmpeg -decoders` or `-filters` output: the second column of each listing line. */
-export function readFfmpegListing(output: string): Set<string> {
-  const names = new Set<string>();
-  for (const line of output.split("\n")) {
-    const match = /^\s*[A-Z.|]{2,}\s+(\S+)\s/.exec(line);
-    if (match?.[1] !== undefined && match[1] !== "=") names.add(match[1]);
-  }
-  return names;
-}
 
 async function listFfmpeg(kind: "-decoders" | "-filters", signal: AbortSignal | undefined): Promise<Set<string> | null> {
   const result = await runProcess({ command: "ffmpeg", args: ["-hide_banner", kind], ...(signal === undefined ? {} : { signal }) });

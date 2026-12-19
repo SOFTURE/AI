@@ -146,6 +146,21 @@ describe.runIf(hasFfmpeg)("isolateSpeechRanges (issue #1087)", () => {
     expect(again.value.ranges.every((range) => range.cached && range.laid)).toBe(true);
   });
 
+  it("cuts the ranges of a clip at a tempo from its stretched sound, keyed apart from the clip at its own speed", async () => {
+    const isolation = createSilencingProvider(dir);
+    const fast = { ...clip, clip: { ...clip.clip, tempo: 1.25 }, duration: 4.8 };
+    const result = await isolateSpeechRanges({ ...film, clips: [fast.clip] }, [fast], edl, options(isolation));
+    if (!result.ok) throw new Error(result.error);
+    const speech = result.value.speech.talk ?? "";
+    expect(Math.abs(probeStream(speech).duration - 4.8)).toBeLessThan(0.1);
+    expect(getMaxVolume(speech, 1, 2)).toBeLessThan(-60);
+    expect(getMaxVolume(speech, 2.5, 3.5)).toBeGreaterThan(-30);
+    const plain = await isolateSpeechRanges(film, [clip], edl, options(isolation));
+    if (!plain.ok) throw new Error(plain.error);
+    expect(plain.value.ranges.map((range) => range.cached)).toEqual([false, false]);
+    expect(plain.value.ranges[0]?.cacheKey).not.toBe(result.value.ranges[0]?.cacheKey);
+  });
+
   it("hands the provider each range in the clip sound's own format: 32-bit float with speechPeaks float (issue #1193)", async () => {
     const codecs: string[] = [];
     const silencing = createSilencingProvider(dir);

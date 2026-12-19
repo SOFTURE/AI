@@ -2714,6 +2714,12 @@
                 "script": {
                   "description": "What the clip says, for --placeholder only: its words spread evenly over the clip as a free stand-in transcript.",
                   "type": "string"
+                },
+                "tempo": {
+                  "description": "How much faster (above 1) or slower (below 1) the clip plays, its pitch kept: 0.5 to 2, 1 by default. Its words, cut and captions follow the played seconds.",
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 2
                 }
               },
               "required": [

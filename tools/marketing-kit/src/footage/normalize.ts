@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import type { ClipFit, FootageClip } from "./film.js";
 import { getAudioMap, getTrimmedDuration, type FootageProbe, type HdrKind } from "./probe.js";
 import { runFfmpeg, type FfmpegRunOptions } from "./process.js";
+import { findTempoProblem, findTempoStretch, getClipTempo, getTempoAudioFilter, getTempoVideoStages, isTempoChanged, type TempoStretch } from "./tempo.js";
 import { ensureToneMapLut, getToneMapTransfer, HABLE_STAGES } from "./tonemap-lut.js";
 
 /**
@@ -58,20 +59,22 @@ export function toneMapFilter(hdr: HdrKind | null, transfer: string | null, lut?
  * the source's (a 4K phone clip has 4x the pixels of a 1080x1920 frame). The blur's background is made from the
  * fitted picture. `toneMapLut` as in `toneMapFilter`.
  */
-export function buildVideoFilter(options: { fit: "crop" | "blur"; frame: Frame; hdr: HdrKind | null; transfer: string | null; toneMapLut?: string }): string {
+export function buildVideoFilter(options: { fit: "crop" | "blur"; frame: Frame; hdr: HdrKind | null; transfer: string | null; toneMapLut?: string; tempo?: number }): string {
   const { width, height } = options.frame;
   const toneMap = toneMapFilter(options.hdr, options.transfer, options.toneMapLut);
   const tail = "setsar=1,format=yuv420p";
+  // A clip's tempo stretches its timestamps before the frame rate is set, so the stretched picture keeps 30 fps.
+  const rate = [...getTempoVideoStages(options.tempo ?? 1), `fps=${FOOTAGE_FPS}`];
   if (options.fit === "crop") {
     const cover = `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
-    return `[0:v]${[`fps=${FOOTAGE_FPS}`, cover, ...toneMap, tail].join(",")}[v]`;
+    return `[0:v]${[...rate, cover, ...toneMap, tail].join(",")}[v]`;
   }
   // Even sizes: zscale refuses odd ones in 4:2:0.
   const fitted = `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2`;
   const backWidth = Math.round(width / 4);
   const backHeight = Math.round(height / 4);
   return [
-    `[0:v]${[`fps=${FOOTAGE_FPS}`, fitted, ...toneMap, "split=2[bg][fg]"].join(",")}`,
+    `[0:v]${[...rate, fitted, ...toneMap, "split=2[bg][fg]"].join(",")}`,
     `[bg]scale=${backWidth}:${backHeight}:force_original_aspect_ratio=increase,crop=${backWidth}:${backHeight},boxblur=20:2,scale=${width}:${height},eq=brightness=-0.06[back]`,
     `[back][fg]overlay=(W-w)/2:(H-h)/2,${tail}[v]`,
   ].join(";");
@@ -105,6 +108,11 @@ export interface NormalizeInput {
    * `buildNormalizeArgs` uses the float chain; `normalizeFootage` makes the LUT next to the output and uses it.
    */
   toneMapLut?: string;
+  /**
+   * How the sound of a clip with a tempo (`FootageClip.tempo`) is stretched; `normalizeFootage` asks ffmpeg
+   * (`findTempoStretch`). Without it `buildNormalizeArgs` uses `rubberband`. Unused at tempo 1.
+   */
+  stretch?: TempoStretch;
 }
 
 /**
@@ -118,10 +126,18 @@ export function getThreadArgs(threads: number | undefined, option: string): { gl
   return { global: ["-filter_complex_threads", String(threads)], output: ["-threads", String(threads)] };
 }
 
-/** ffmpeg's arguments for one clip; pure, so the graph is tested without ffmpeg. Throws on an invalid `encoder.threads`. */
+/**
+ * ffmpeg's arguments for one clip; pure, so the graph is tested without ffmpeg. A clip with a tempo is stretched: its
+ * picture's timestamps and its sound (pitch kept), and the output is the trimmed length divided by the tempo; at tempo
+ * 1 the arguments are those of a clip without one. Throws on an invalid `encoder.threads` or tempo.
+ */
 export function buildNormalizeArgs(input: NormalizeInput): string[] {
   const { clip, file, probe, frame, output } = input;
-  const duration = getTrimmedDuration(clip, probe);
+  const tempo = getClipTempo(clip);
+  const problem = findTempoProblem(tempo);
+  if (problem !== null) throw new Error(`Normalizing clip ${clip.id}: ${problem}.`);
+  const duration = getTrimmedDuration(clip, probe) / tempo;
+  const stretch = isTempoChanged(tempo) ? ["-af", getTempoAudioFilter(tempo, input.stretch ?? "rubberband")] : [];
   const fit = resolveFit(clip.fit, probe, frame);
   const seek = clip.trim.start > 0 ? ["-ss", String(clip.trim.start)] : [];
   const threads = getThreadArgs(input.encoder?.threads, "normalize.threads");
@@ -138,11 +154,12 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
     "-t",
     duration.toFixed(3),
     "-filter_complex",
-    buildVideoFilter({ fit, frame, hdr: probe.hdr, transfer: probe.colorTransfer, ...(input.toneMapLut === undefined ? {} : { toneMapLut: input.toneMapLut }) }),
+    buildVideoFilter({ fit, frame, hdr: probe.hdr, transfer: probe.colorTransfer, ...(input.toneMapLut === undefined ? {} : { toneMapLut: input.toneMapLut }), ...(isTempoChanged(tempo) ? { tempo } : {}) }),
     "-map",
     "[v]",
     "-map",
     probe.hasAudio ? getAudioMap(probe) : "1:a",
+    ...stretch,
     "-c:v",
     "libx264",
     "-preset",
@@ -178,7 +195,8 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
  * runs there so the graph names the LUT without a path. An abort removes the partial output and rejects with the
  * signal's reason.
  */
-export async function normalizeFootage(input: NormalizeInput, options: Omit<FfmpegRunOptions, "output" | "cwd"> = {}): Promise<void> {
+export async function normalizeFootage(given: NormalizeInput, options: Omit<FfmpegRunOptions, "output" | "cwd"> = {}): Promise<void> {
+  const input = given.stretch === undefined && isTempoChanged(getClipTempo(given.clip)) ? { ...given, stretch: await findTempoStretch() } : given;
   const step = `Normalizing clip ${input.clip.id} (${input.file})`;
   const output = resolve(input.output);
   const { hdr, colorTransfer } = input.probe;
