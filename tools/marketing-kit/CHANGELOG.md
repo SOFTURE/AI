@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## 0.69.0
+## 0.70.0
 
 - **Clip tempo.** A footage clip takes `tempo` (0.5 to 2, absent 1): it plays faster or slower with its pitch kept.
   The normalize step stretches its picture (`setpts`, 30 fps kept) and its sound (`rubberband` with formants kept,
@@ -15,6 +15,16 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `isolateSpeechRanges` keys a tempo clip's ranges apart. `stretchAudio` stretches any sound file, and
   `scaleTimedWords`, `scaleTimeRange` and `toPlayedSeconds` scale times. `marketing.json` takes `footage[].clips[].tempo`.
   A clip without a tempo, or at 1, normalizes, caches and renders exactly as before.
+
+## 0.69.0
+
+- **A panel held on a still, and the panel left growing into the full frame.** A panel's `hold` (seconds into the
+  segment) shows its first frame (its shot at `start`) as a still until then, after which it plays from `start`, in
+  still and moving panels alike (`getHoldFrames`); `validateEdl` asks its clip only for what plays after the still
+  and refuses a hold past the segment. An exit's `others: "grow"` grows the one panel left into the full frame over
+  the exit's frames (any exit kind; with `cut` it still takes its frames): its whole shot scaled from its window's
+  crop to the frame's, its window opening to the frame, eased like a step, then the full frame, so the next segment on
+  a cut continues from it (`PanelPose.cover`, `PanelCover`). Without the fields nothing changes.
 
 ## 0.68.0
 

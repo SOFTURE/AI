@@ -26,7 +26,7 @@ faster or slower with the pitch kept, and the words, the cut and everything time
 - `FootageClip.tempo`, `MIN_CLIP_TEMPO`/`MAX_CLIP_TEMPO`, `tempo.ts` (`getClipTempo`, `findTempoProblem`,
   `toPlayedSeconds`, `scaleTimedWords`, `scaleTimeRange`, the filters, `findTempoStretch`, `stretchAudio`), the
   normalize graph, stamp and cache key, `PreparedClip.duration` in played seconds, `getSourceSeconds`,
-  `applyClipTempos` in `transcribeFootage`, `isolateSpeechRanges`, the config schema; tests; README, CHANGELOG, 0.69.0;
+  `applyClipTempos` in `transcribeFootage`, `isolateSpeechRanges`, the config schema; tests; README, CHANGELOG, 0.70.0;
   `tools/deploy` dev range.
 - Out of scope: the adopting app's settings and tools (its own change).
 

@@ -461,6 +461,11 @@
                         "height"
                       ],
                       "additionalProperties": false
+                    },
+                    "hold": {
+                      "description": "Seconds into the segment the panel holds its first frame (its shot at start) as a still, at most the segment's length; then it plays from start. Without it, it plays from the segment's start.",
+                      "type": "number",
+                      "exclusiveMinimum": 0
                     }
                   },
                   "required": [
@@ -839,16 +844,17 @@
                     ]
                   },
                   "others": {
-                    "description": "stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends. Without it, stay.",
+                    "description": "stay: the others hold; center: they move as a group to the frame's centre over the same frames; full: the one panel left cuts to the full frame when the exit ends; grow: the one panel left grows into the full frame over the exit's frames, its shot scaled from its window's crop to the frame's. Without it, stay.",
                     "type": "string",
                     "enum": [
                       "stay",
                       "center",
-                      "full"
+                      "full",
+                      "grow"
                     ]
                   },
                   "frames": {
-                    "description": "A slide's, a shrink's or a centre settle's length in frames, 3 to 12; without it, the span's motion.frames, else 5.",
+                    "description": "A slide's, a shrink's, a centre settle's or a grow's length in frames, 3 to 12; without it, the span's motion.frames, else 5.",
                     "type": "integer",
                     "minimum": 3,
                     "maximum": 12

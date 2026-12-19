@@ -12,11 +12,11 @@ sound under its own key.
    30 fps, 440 Hz kept, for `rubberband` and `atempo`; `prepareFootage`, `transcribeFootage` (source charges, scaled
    words, stretched speech, cache reused at another tempo, dry run, placeholder); `isolate-ranges.test.ts`: ranges of a
    tempo clip.
-2. **Release.** Schema, README, CHANGELOG 0.69.0, version bump, deploy dev range.
+2. **Release.** Schema, README, CHANGELOG 0.70.0, version bump, deploy dev range.
 
 ## Done when
-- New tests green, the related suites unchanged; typecheck, ESLint, language gate, build, CI green; 0.69.0 released.
+- New tests green, the related suites unchanged; typecheck, ESLint, language gate, build, CI green; 0.70.0 released.
 
 ## Progress
 - [x] 1 Tempo, test-first (30 tests in `tempo.test.ts`, 1 in `isolate-ranges.test.ts`)
-- [x] 2 Release (CHANGELOG 0.69.0, version bump; published by auto-release after the merge)
+- [x] 2 Release (CHANGELOG 0.70.0, version bump; published by auto-release after the merge)

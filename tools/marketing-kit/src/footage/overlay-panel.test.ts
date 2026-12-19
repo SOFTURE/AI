@@ -126,6 +126,14 @@ describe("an overlay on a panel", () => {
     expect(!result.ok && result.problems[0]).toMatch(/^overlays\[0\]: panel 1 of segment "seg_01" moves or leaves at 3(\.0+\d*)? s, while it shows/);
   });
 
+  it("is refused when its panel grows into the full frame while it shows, and sits on it before the grow", () => {
+    const growing: EdlPanels = { ...STACK, exit: { panel: 1, at: 3, kind: "slide", edge: "bottom", others: "grow", frames: 6 } };
+    const result = resolve(growing, [{ kind: "keyword", at: 2, duration: 2, text: "Go", panel: 0 }]);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.problems[0]).toMatch(/^overlays\[0\]: panel 0 of segment "seg_01" moves or leaves at 3\.033 s, while it shows/);
+    expect(resolve(growing, [{ kind: "keyword", at: 1, duration: 1.5, text: "Go", panel: 0 }]).ok).toBe(true);
+  });
+
   it("is refused outside a panels segment, past the span's panels and past its segment's end", () => {
     expect(resolve(undefined, [{ kind: "keyword", at: 1, duration: 2, text: "Go", panel: 0 }])).toEqual({
       ok: false,
