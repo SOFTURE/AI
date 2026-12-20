@@ -91,8 +91,8 @@
 #
 # cleanup (issue #1171): steps plan, disk-before (df of Docker's root folder and `docker system df`), releases (the
 # release folders beyond the newest <n>, default releases.keep), images (this app's tags of $IMAGE, and of the worker's
-# image when it has one, without a kept release folder), tools-images (softure-deploy-tools tags other than
-# $TOOLS_IMAGE; another app on the host rebuilds its own on next use), dangling (dangling images older than
+# image when it has one, without a kept release folder), tools-images (this app's $TOOLS_REPOSITORY tags other than
+# $TOOLS_IMAGE; another app's helper images are never listed), dangling (dangling images older than
 # $CLEANUP_MAX_AGE), build-cache (build cache unused for $CLEANUP_MAX_AGE), disk-after. The live tag, the rollback
 # target and every image a container uses (running or stopped) always stay. Only these repositories are listed:
 # another compose project's images, containers and volumes are never touched. Without --commit nothing is removed
@@ -128,7 +128,10 @@ DEPLOY_CLI="@softure-ai/deploy@0.0.0"
 BACKUP_CLI="@softure-ai/backup@0.1.0"
 # The off-site copy's settings in .env.prod, handed to the CLI's environment (offsite-backup).
 OFFSITE_ENV_NAMES=(BACKUP_S3_ENDPOINT BACKUP_S3_REGION BACKUP_S3_BUCKET BACKUP_S3_PREFIX BACKUP_S3_ACCESS_KEY_ID BACKUP_S3_SECRET_ACCESS_KEY BACKUP_AGE_RECIPIENT)
-TOOLS_IMAGE="softure-deploy-tools:0.0.0-pg16"
+# The helper image's repository is this app's own (issue #1852): the cleanup lists and removes only its tags, so apps on
+# one host never remove each other's helper image.
+TOOLS_REPOSITORY=softure-deploy-tools-softure-example
+TOOLS_IMAGE="$TOOLS_REPOSITORY:0.0.0-pg16"
 DATABASE_NAME="softure_example"
 BACKUP_DIR="$APP_DIR/backups"
 BACKUP_PREFIX=db
@@ -144,7 +147,6 @@ DEFAULT_RELEASE_KEEP=5
 MIN_RELEASE_KEEP=2
 MAX_RELEASE_KEEP=50
 TAG_PATTERN='^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$'
-TOOLS_REPOSITORY=softure-deploy-tools
 # Dangling images and build cache younger than this stay (docker's until filter).
 CLEANUP_MAX_AGE=24h
 MAX_ARCHIVE_BYTES=$((16 * 1024 * 1024))
@@ -294,10 +296,10 @@ ensure_tools_image() {
   if docker image inspect "$TOOLS_IMAGE" > /dev/null 2>&1; then return 0; fi
   if output="$(
     printf '%s\n' \
-      "FROM postgres:16.16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6" \
+      "FROM postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93" \
       "ENTRYPOINT []" \
-      "COPY --from=node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 /usr/local/bin/node /usr/local/bin/node" \
-      "COPY --from=node:22.24.0-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
+      "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/bin/node /usr/local/bin/node" \
+      "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
       "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
       | docker build --tag "$TOOLS_IMAGE" - 2>&1
   )"; then
@@ -318,17 +320,25 @@ build_tools_image() {
 
 # Runs a command in the helper image as the caller, on the host's network (Postgres listens on 127.0.0.1), with this
 # folder and the run's temporary folder at the same paths. --stdin first hands this script's stdin to the command.
+# When docker cannot start the container (exit 125: say the image went between the check and the run), it builds the
+# image if it is missing and runs once more (issue #1852); a --stdin call does not, its input cannot be read twice.
 run_in_tools() {
   local options=(--rm --network host --user "$(id -u):$(id -g)" --env HOME=/tmp --env DATABASE_URL)
+  local stdin="" status=0
   local name
   for name in "${OFFSITE_ENV_NAMES[@]}"; do options+=(--env "$name"); done
   if [ "$1" = "--stdin" ]; then
     options+=(--interactive)
+    stdin=1
     shift
   fi
   ensure_tools_image || return 1
   options+=(--volume "$APP_DIR:$APP_DIR")
   if [ -n "$work" ]; then options+=(--volume "$work:$work"); fi
+  docker run "${options[@]}" --workdir "$PWD" "$TOOLS_IMAGE" "$@" || status=$?
+  if [ "$status" -ne 125 ] || [ -n "$stdin" ]; then return "$status"; fi
+  echo "deploy: docker could not start the helper image $TOOLS_IMAGE (exit 125); building it if it is missing and trying once more." >&2
+  ensure_tools_image || return 1
   docker run "${options[@]}" --workdir "$PWD" "$TOOLS_IMAGE" "$@"
 }
 

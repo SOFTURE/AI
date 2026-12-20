@@ -1466,13 +1466,15 @@ the deploy user runs Docker, which is root on the host.
 The host needs Docker with the compose plugin (a registry login only with `registry-token: false`), `cron` and
 `flock` (both in Ubuntu's base system), and with a database Node.js 22 and `pg_dump` of the compose file's Postgres
 major version, or neither: on a host without `node` and `npx`, `deploy.sh` builds a helper image once per CLI version
-(`softure-deploy-tools:<version>-pg<major>`, from the official `postgres:<major>-alpine` image, which carries that
+(`softure-deploy-tools-<name>:<version>-pg<major>`, a repository of the app's own, from the official `postgres:<major>-alpine` image, which carries that
 major's `pg_dump`, `pg_restore` and `psql`, with Node copied from `node:22-alpine` and the CLI) and runs the database
 steps in it with `--network host`, the deploy user's uid and the app folder mounted at the same path. The build needs
 the registry once and no Alpine package, so it works for every major Docker publishes whatever Alpine release the
 images float to (#1673). `deploy`, `maintain` and `cleanup` build a missing image first, in a step of its own: a failed
 build ends the run with `result|failed|tools-image|cannot build the helper image <tag> …` before anything restarts,
-and the tail of the build's output goes to stderr. CI generates the files for the example app, staged as a
+and the tail of the build's output goes to stderr. Each call in the image builds it again when it is missing, and when
+`docker run` cannot start it (exit 125) the call builds it if needed and runs once more (#1852); a call fed through
+stdin (a restore) is not repeated. CI generates the files for the example app, staged as a
 standalone app, and builds its image from the generated `Dockerfile` (`npm run e2e:deploy-init`).
 
 ### Pinned base images
@@ -1688,12 +1690,12 @@ ssh -i <deploy key> <user>@<host> cleanup --keep=2       # the same, without the
   `docker system df` per type (size and reclaimable);
 - `releases`: the release folders beyond the newest `<n>`;
 - `images`: this app's image tags (and its worker image's) without a kept release folder, with the bytes they free;
-- `tools-images`: `softure-deploy-tools` tags other than the one this script uses (another app on the host that still
-  uses one rebuilds it on its next database step);
+- `tools-images`: this app's `softure-deploy-tools-<name>` tags other than the one this script uses; another app's
+  helper images, and the `softure-deploy-tools:*` tags every app shared before 0.7.18, are never listed (#1852);
 - `dangling`: dangling images older than 24 hours; `build-cache`: build cache unused for 24 hours.
 
 The live tag, the rollback target (the `TAG` of `.env.prod.prev`) and every image a container uses, running or
-stopped, always stay. Only this app's repositories and `softure-deploy-tools` are listed: another compose project's
+stopped, always stay. Only this app's repositories are listed: another compose project's
 images, containers and volumes on the same host are never touched; dangling images and the build cache are the host's
 own. Sizes are summed once per image id and leave out an id a kept tag shares; layers shared between images make them
 an upper bound. Each removal is named on a `deploy:` line. Host settings outside Docker, such as a journald size limit

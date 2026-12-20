@@ -176,7 +176,8 @@ describe("planInitFiles", () => {
     expect(script).not.toContain("deploy_cli backup");
     expect(script).not.toContain("postgresql");
     expect(script).toContain("# its own Traefik), record the tag (tag), install the cron (cron), run the post-up hooks, then free the disk (images,");
-    expect(script).toContain('TOOLS_IMAGE="softure-deploy-tools:9.9.9"');
+    // Issue #1852: the tools images are this app's own repository, so its cleanup never removes another app's.
+    expect(script).toContain('TOOLS_REPOSITORY=softure-deploy-tools-acme-app\nTOOLS_IMAGE="$TOOLS_REPOSITORY:9.9.9"\n');
     expect(script).not.toContain("BACKUP_DIR=");
   });
 
