@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-48
 title: "Bump @softure-ai/skills to 0.48.0"
-status: open
+status: archived
 roadmap_item: null
 issue: 1854
 branch: claude/project-thread-dr33mk
 created: 2026-12-20
 updated: 2026-12-20
+archived_at: 2026-12-20
 ---
 
 ## Intent
@@ -29,3 +30,10 @@ doctor gains the error `carried-target-settled`, which `doctor --fix --write` se
 - research skipped: a devDependency bump; the owner's issue summarises the release notes of 0.48.0, and the doctor
   run after the install is the check that matters (`carried-target-settled`, `queued-roadmap-done`).
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Done
+- `@softure-ai/skills` ^0.47.0 to ^0.48.0 (manifest and lock; installed, lockfile and npm latest agree).
+- The installer left `AGENTS.md` unchanged; `npx softure-skills state` left `context/state.json` unchanged.
+- `doctor --fix --write` made no edit: no `carried-target-settled` and no `queued-roadmap-done`, so no roadmap row
+  changed and no roadmap was archived. The doctor exits 0, the sweep lists nothing incomplete, `doctor --audit`
+  finds no high or critical advisory; typecheck, lint (with the language gate), build and the repository tests pass.

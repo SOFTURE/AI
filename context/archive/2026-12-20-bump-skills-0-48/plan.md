@@ -17,4 +17,8 @@ state, run the sweep, the doctor, the audit and the gates.
   build pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (47b8a61): skills 0.48.0 installed (manifest, lockfile, npm latest agree); installer left AGENTS.md
+  unchanged; `doctor --fix --write`: 0 edits, 0 failures (no `carried-target-settled`, no `queued-roadmap-done`;
+  carried rows exist only in archived roadmaps); `state` left context/state.json unchanged; doctor exit 0;
+  sweep: 0 incomplete; doctor --audit: no high or critical advisory; typecheck, lint (language gate included), build
+  and tests/repo (38 files) pass.
