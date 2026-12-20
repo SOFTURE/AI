@@ -356,11 +356,11 @@ describe("a panel held on its first frame, and the one left growing into the ful
   it("clones a held panel's first frame before its shot, in a still span and a moving one", () => {
     const held: EdlPanels = { layout: "stack", panels: [{ ...TWO[0]!, hold: 1 }, TWO[1]!] };
     const still = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: held, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
-    expect(still[0]).toBe("[0:v]setpts=PTS-STARTPTS,tpad=start=30:start_mode=clone[pnh0]");
+    expect(still[0]).toBe("[0:v]setpts=PTS-STARTPTS,fps=30,tpad=start=30:start_mode=clone[pnh0]");
     expect(still[1]).toMatch(/^\[pnh0\]scale=/);
     expect(still.slice(1)).toEqual(buildPanelsFilters({ inputs: ["pnh0", "1:v"], panels: held, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" }));
     const moving = buildPanelsPicture({ inputs: ["0:v", "1:v"], panels: { ...held, exit: { panel: 1, at: 2, kind: "cut" } }, frame: FRAME, fit: ["fps=30"], output: "out", prefix: "pn" });
-    expect(moving[0]).toBe("[0:v]setpts=PTS-STARTPTS,tpad=start=30:start_mode=clone[pnh0]");
+    expect(moving[0]).toBe("[0:v]setpts=PTS-STARTPTS,fps=30,tpad=start=30:start_mode=clone[pnh0]");
     expect(moving[1]).toMatch(/^\[pnh0\]scale=/);
   });
 
@@ -395,9 +395,9 @@ describe.skipIf(!hasFfmpeg)("moving panels with ffmpeg: the draft and the render
   const FILM = { width: 432, height: 768 };
   const DRAFT_WIDTH = 216;
 
-  function make(name: string, source: string, size: { width: number; height: number }): string {
+  function make(name: string, source: string, size: { width: number; height: number }, rate = 30): string {
     const file = join(dir, `${name}.mp4`);
-    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${source}=s=${String(size.width)}x${String(size.height)}:r=30:d=8`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p", file], { encoding: "utf8" });
+    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${source}=s=${String(size.width)}x${String(size.height)}:r=${String(rate)}:d=8`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p", file], { encoding: "utf8" });
     if (made.status !== 0) throw new Error(`making ${name} failed: ${made.stderr}`);
     return file;
   }
@@ -417,9 +417,12 @@ describe.skipIf(!hasFfmpeg)("moving panels with ffmpeg: the draft and the render
     return sum / a.length;
   }
 
-  /** The span drawn by the draft (at half size, from the cut's start) and by the render's picture piece (the span alone). */
-  function drawBoth(panels: EdlPanels, shot = { width: 384, height: 216 }): { drafted: Buffer[]; pictured: Buffer[] } {
-    const files = { talk: make("talk", "testsrc2", FILM), hall: make("hall", "testsrc", shot), villa: make("villa", "smptehdbars", shot) };
+  /**
+   * The span drawn by the draft (at half size, from the cut's start) and by the render's picture piece (the span alone).
+   * `talkRate` is the talking clip's frame rate: a phone films at 60 frames a second as often as at 30.
+   */
+  function drawBoth(panels: EdlPanels, shot = { width: 384, height: 216 }, talkRate = 30): { drafted: Buffer[]; pictured: Buffer[] } {
+    const files = { talk: make("talk", "testsrc2", FILM, talkRate), hall: make("hall", "testsrc", shot), villa: make("villa", "smptehdbars", shot) };
     const speech = join(dir, "speech.m4a");
     expect(spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "6", "-c:a", "aac", speech]).status).toBe(0);
     const edl = withPanels(panels);
@@ -492,5 +495,22 @@ describe.skipIf(!hasFfmpeg)("moving panels with ffmpeg: the draft and the render
     // After the hold it plays from its start: frame 30 is the still again, frame 31 the shot's second frame.
     expect(diff(pictured[0], pictured[30])).toBeLessThan(1);
     for (const k of [0, 29, 31, 60, 89]) expect(diff(drafted[60 + k], pictured[k]), `frame ${String(k)}`).toBeLessThan(4);
+  }, 180_000);
+
+  it("keeps a held 60 fps panel still for its whole hold beside another panel's stepped moves, in the draft and the picture", () => {
+    dir = mkdtempSync(join(tmpdir(), "panel-hold-steps-"));
+    // The film's case: a 60 fps phone clip, its held shot starting past the clip's start and held for the whole span
+    // while the other panel steps down below it. The hold counts the film's frames, whatever the clip's rate.
+    const box = (y: number) => ({ x: 0, y, width: 432, height: 328 });
+    const held: EdlPanels = {
+      layout: "stack",
+      panels: [{ clip: "talk", start: 0.3, box: box(112), hold: 3 }, { clip: "hall", start: 1, box: box(140) }],
+      steps: [0.4, 0.9, 1.4, 2.1].map((at, index) => ({ at, boxes: [box(112), box(168 + 28 * index)] })),
+    };
+    const { drafted, pictured } = drawBoth(held, FILM, 60);
+    // Rows 112-128 of the film's 768 (14 and 15 of the 96 read) show the held panel only, on every frame of the span.
+    const band = (frame: Buffer | undefined): Buffer => (frame ?? Buffer.alloc(0)).subarray(14 * 54, 16 * 54);
+    for (let k = 1; k < 90; k += 1) expect(diff(band(pictured[0]), band(pictured[k])), `picture frame ${String(k)}`).toBeLessThan(0.1);
+    for (let k = 1; k < 90; k += 1) expect(diff(band(drafted[60]), band(drafted[60 + k])), `draft frame ${String(k)}`).toBeLessThan(0.5);
   }, 180_000);
 });

@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.71.2
+
+- **A held panel stays still under ffmpeg 7.1 and at any clip rate.** A panel's `hold` (0.69.0) cloned its first frame
+  with `tpad` right after `setpts`, which under ffmpeg 7.1 leaves the frame rate unknown: every clone got the first
+  frame's time and the panel played its shot from the start instead of holding it. A clip at another rate than the
+  film's (60 fps) held for the wrong time. The hold chain sets the film's rate before `tpad`
+  (`setpts=PTS-STARTPTS,fps=30,tpad=…`), so the still lasts exactly its hold in the draft and the render.
+
 ## 0.71.1
 
 - **A stretched clip's sound ends with its picture.** On an AAC source (every phone clip) `rubberband` dropped up to

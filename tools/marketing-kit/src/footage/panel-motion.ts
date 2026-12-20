@@ -504,7 +504,8 @@ export function getHoldFrames(panel: Pick<EdlPanel, "hold">): number {
 
 /**
  * The filters that draw a segment's panels: still ones as 0.61.0 drew them (`buildPanelsFilters`), moving ones by
- * their motion. A panel with a `hold` has its first frame cloned that many frames before its shot plays.
+ * their motion. A panel with a `hold` has its first frame cloned that many film frames before its shot plays, at the
+ * film's rate whatever its clip's.
  */
 export function buildPanelsPicture(input: PanelsFiltersInput): string[] {
   const holds: string[] = [];
@@ -512,7 +513,8 @@ export function buildPanelsPicture(input: PanelsFiltersInput): string[] {
     const frames = getHoldFrames(input.panels.panels[index] ?? {});
     if (frames === 0) return label;
     const held = `${input.prefix}h${String(index)}`;
-    holds.push(`[${label}]setpts=PTS-STARTPTS,tpad=start=${String(frames)}:start_mode=clone[${held}]`);
+    // The clip's own rate first: tpad clones frames of the stream's rate, so a 60 fps clip would hold half as long.
+    holds.push(`[${label}]setpts=PTS-STARTPTS,fps=${String(FOOTAGE_FPS)},tpad=start=${String(frames)}:start_mode=clone[${held}]`);
     return held;
   });
   const drawn = { ...input, inputs };

@@ -15,5 +15,5 @@ Set the film's rate (`fps=30`) after `setpts=PTS-STARTPTS` and before `tpad` in 
   0.71.2 released.
 
 ## Progress
-- [ ] 1 Proof under ffmpeg 7.1
+- [x] 1 Proof under ffmpeg 7.1: badf095, job 156016758133 red, "holds a panel's first frame" held frame 1 differs (0.97); the draft-vs-picture moving tests also differ under 7.1 (6 to 14)
 - [ ] 2 Test-first fix
