@@ -1,12 +1,13 @@
 ---
 change_id: deploy-tools-images-per-app
 title: "deploy: the nightly cleanup removes only this app's tools images (issue #1852)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1852
 branch: claude/project-thread-jjvgrq
 created: 2026-12-20
 updated: 2026-12-20
+archived_at: 2026-12-20
 ---
 
 ## Intent
@@ -33,4 +34,7 @@ own image repository, and a tools call that finds its image gone builds it and t
 - frame skipped: the issue names the failure, its cause and the wanted shape.
 
 ## Done
-- (filled at archive)
+- `deploy.sh` builds its helper image as `softure-deploy-tools-<name>:<cli>[-pg<major>]`; `tools-images` lists and
+  removes only that repository, never another app's or the shared legacy name.
+- A tools call whose `docker run` exits 125 builds the image if missing and runs once more (not for `--stdin` calls).
+- Released as `@softure-ai/deploy` 0.7.18 (CHANGELOG with the migration note, refreshed image pins).
