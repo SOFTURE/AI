@@ -273,9 +273,13 @@ describe.skipIf(!hasFfmpeg)("panels with ffmpeg: the draft and the render's pict
   const FILM = { width: 432, height: 768 };
   const DRAFT_WIDTH = 216;
 
+  /**
+   * A shot tagged BT.709, as the film's normalized clips are: the draft and the picture then take it as it is under
+   * ffmpeg 6 and 7, so a plain cut can be compared with the shot itself.
+   */
   function make(name: string, source: string, size: { width: number; height: number }): string {
     const file = join(dir, `${name}.mp4`);
-    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${source}=s=${String(size.width)}x${String(size.height)}:r=30:d=8`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p", file], { encoding: "utf8" });
+    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${source}=s=${String(size.width)}x${String(size.height)}:r=30:d=8`, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "1", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", file], { encoding: "utf8" });
     if (made.status !== 0) throw new Error(`making ${name} failed: ${made.stderr}`);
     return file;
   }

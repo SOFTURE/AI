@@ -1046,7 +1046,14 @@ function getShrinkZoom(input: { shrink: Extract<ResolvedOverlay, { kind: "shrink
   return [`zoompan=z='${zoom}':x='${x}':y='${y}':d=1:s=${String(draft.width)}x${String(draft.height)}:fps=${String(FOOTAGE_FPS)}`];
 }
 
-/** The draft's output: the picture and sound mapped, exactly `seconds` long, H.264 yuv420p with fast start. */
+/**
+ * The draft's colour tags, the render's picture's (`picture.ts`): ffmpeg 7 negotiates the output's colour space through
+ * the filter graph, so a source without tags (read as BT.601) is converted to BT.709 in the picture; the draft, tagged
+ * the same, converts it alike and shows the render's colours. ffmpeg 6 only writes the tags.
+ */
+const DRAFT_COLOUR_TAGS = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"] as const;
+
+/** The draft's output: the picture and sound mapped, exactly `seconds` long, H.264 yuv420p tagged BT.709 with fast start. */
 function getDraftOutputArgs(input: { sound: DraftSound; seconds: number; threads: string[]; output: string }): string[] {
   return [
     "-map",
@@ -1063,6 +1070,7 @@ function getDraftOutputArgs(input: { sound: DraftSound; seconds: number; threads
     String(DRAFT_CRF),
     "-pix_fmt",
     "yuv420p",
+    ...DRAFT_COLOUR_TAGS,
     ...input.sound.codec,
     "-movflags",
     "+faststart",
@@ -1187,6 +1195,7 @@ export function buildFootageDraftPieceArgs(input: FootageDraftPieceArgsInput): s
     String(DRAFT_PIECE_CRF),
     "-pix_fmt",
     "yuv420p",
+    ...DRAFT_COLOUR_TAGS,
     ...threads.output,
     input.output,
   ];

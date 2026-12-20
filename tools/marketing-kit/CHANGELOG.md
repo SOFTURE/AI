@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.71.3
+
+- **The draft shows the render's colours under ffmpeg 7.1.** The render's picture is tagged BT.709, and ffmpeg 7's
+  filter graph converts every source without colour tags (and every RGB card, overlay or colour canvas) into that
+  matrix; the draft carried no tags and kept the BT.601 values, so under ffmpeg 7.1 its colours, and the grey every
+  draft-vs-picture check compares, differed from the render's on every frame (it read as panels about 2 px off; the
+  geometry was the same). The draft, its pieces and the joined draft are now tagged BT.709 as the picture is
+  (`-color_primaries bt709 -color_trc bt709 -colorspace bt709`). Under ffmpeg 6 only the tags change.
+
 ## 0.71.2
 
 - **A held panel stays still under ffmpeg 7.1 and at any clip rate.** A panel's `hold` (0.69.0) cloned its first frame

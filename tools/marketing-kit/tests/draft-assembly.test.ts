@@ -151,7 +151,7 @@ describe("buildFootageDraftPieceArgs", () => {
     const piece = pieces[1] as (typeof pieces)[number];
     const args = pieceArgs(1);
     expect(getGraph(args).at(-1)).toBe(`[j3]trim=start_frame=${String(piece.skipFrames)}:end_frame=${String(piece.skipFrames + piece.frames)},setpts=PTS-STARTPTS[picture]`);
-    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-r", "30", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "pieces/p1.mp4"]);
+    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[picture]", "-an", "-r", "30", "-frames:v", String(piece.frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "pieces/p1.mp4"]);
   });
 
   it("caps every decoder, the graph and the encoder at the given threads", () => {
@@ -169,7 +169,7 @@ describe("buildFootageDraftJoinArgs", () => {
     const args = buildFootageDraftJoinArgs(base);
     expect(args.slice(0, 10)).toEqual(["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", "pieces/pieces.txt", "-i"]);
     expect(getGraph(args)).toEqual(["[0:v]ass=filename=captions.ass:fontsdir=fonts[draft]"]);
-    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[draft]", "-map", "1:a", "-t", "12.5", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "/out/draft.mp4"]);
+    expect(args.slice(args.indexOf("-map"))).toEqual(["-map", "[draft]", "-map", "1:a", "-t", "12.5", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "/out/draft.mp4"]);
   });
 
   it("passes the picture through without captions, mixes music under the speech, or copies a prepared mix", () => {
