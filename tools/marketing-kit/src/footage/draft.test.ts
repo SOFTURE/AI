@@ -14,8 +14,11 @@ import {
   FOOTAGE_DRAFT_FONT,
   buildFootageDraftArgs,
   buildFootageDraftCaptions,
+  buildFootageDraftJoinArgs,
+  buildFootageDraftPieceArgs,
   getFootageDraftFrame,
   planFootageDraft,
+  planFootageDraftPieces,
   renderFootageDraft,
   toAssColor,
   type FootageDraftArgsInput,
@@ -165,7 +168,7 @@ describe("buildFootageDraftArgs", () => {
     expect(getGraph(buildFootageDraftArgs(argsInput({ captions: null, fontsDir: null }))).at(-1)).toBe("[j4]null[draft]");
   });
 
-  it("muxes the speech track and writes exactly the cut's length as fast-start H.264 and AAC", () => {
+  it("muxes the speech track and writes exactly the cut's length as fast-start H.264, tagged BT.709 as the render, and AAC", () => {
     const args = buildFootageDraftArgs(argsInput());
     expect(args.slice(args.indexOf("-map"))).toEqual([
       "-map",
@@ -182,6 +185,12 @@ describe("buildFootageDraftArgs", () => {
       "28",
       "-pix_fmt",
       "yuv420p",
+      "-color_primaries",
+      "bt709",
+      "-color_trc",
+      "bt709",
+      "-colorspace",
+      "bt709",
       "-c:a",
       "aac",
       "-b:a",
@@ -191,6 +200,15 @@ describe("buildFootageDraftArgs", () => {
       "/out/draft.mp4",
     ]);
     expect(args[args.indexOf("/draft/speech.mp3") - 1]).toBe("-i");
+  });
+
+  it("tags a piece and the joined draft BT.709 as the render's picture, so ffmpeg 7 converts an untagged source alike in both", () => {
+    const tags = ["-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"];
+    const [piece] = planFootageDraftPieces(planFootageDraft(film, edl), getEdlDuration(edl), 2);
+    const pieceArgs = buildFootageDraftPieceArgs({ ...argsInput(), piece: piece!, output: "/out/piece.mp4" });
+    expect(pieceArgs.slice(pieceArgs.indexOf("-pix_fmt"), pieceArgs.indexOf("-pix_fmt") + 8)).toEqual(tags);
+    const joinArgs = buildFootageDraftJoinArgs({ speech: "/draft/speech.mp3", captions: null, fontsDir: null, list: "/out/pieces.txt", seconds: getEdlDuration(edl), output: "/out/draft.mp4" });
+    expect(joinArgs.slice(joinArgs.indexOf("-pix_fmt"), joinArgs.indexOf("-pix_fmt") + 8)).toEqual(tags);
   });
 
   it("mixes the music track under the speech, summed as the render plays them", () => {

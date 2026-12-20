@@ -234,12 +234,13 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
             npx vitest run tools/marketing-kit/src/footage/segment-frames.test.ts --reporter=verbose
-      # A held panel: ffmpeg 7.1's setpts leaves the frame rate unknown, which tpad's clones of a held panel depend on,
-      # so the still is checked in the draft and the picture under the image's ffmpeg too.
-      - name: Check a held panel under the image's ffmpeg
+      # Panels, still, moving and held: ffmpeg 7.1's setpts leaves the frame rate unknown, which tpad's clones of a held
+      # panel depend on, and its filter graph converts a source without colour tags into the output's BT.709, so the
+      # draft and the picture are compared frame by frame under the image's ffmpeg too.
+      - name: Check the panels under the image's ffmpeg
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
-            npx vitest run tools/marketing-kit/src/footage/panel-motion.test.ts -t "keeps a held 60 fps panel still" --reporter=verbose
+            npx vitest run tools/marketing-kit/src/footage/panels.test.ts tools/marketing-kit/src/footage/panel-motion.test.ts --reporter=verbose
 
   workflows:
     name: actionlint
