@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.72.0
+
+- **A drop entrance takes its own pace.** `style.typing_speed` (4 to 40) is now read on a dropped text too (a hook
+  title, a keyword or an end word with the `drop` entrance, or an end word without another entrance): its letters a
+  second, so a lower value drops them one after another more slowly (one every `1 / speed` s,
+  `getDropLetterGap`), each letter falling a little softer at a slow pace (`getDropFallSeconds`: two gaps, 0.3 to
+  0.5 s). The pace is raised just enough that the last letter lands `DROP_READ_SECONDS` (0.5 s) before the overlay
+  ends (`fitDropSpeed`), so a short overlay never cuts its last letters off; the resolved overlay carries it as
+  `dropSpeed`. The render (GSAP stagger and fall) and the draft (each letter's fade-in time) follow the same pace.
+  Without `typing_speed` a drop keeps its own pace (one letter every 0.067 s, a 0.3 s fall). `readEdl` used to refuse
+  `typing_speed` on a drop entrance ("only a typed entrance, a search bar or a note strip has a typing speed"); new
+  helpers: `isDroppedOverlay`, `getDropSeconds`.
+
 ## 0.71.3
 
 - **The draft shows the render's colours under ffmpeg 7.1.** The render's picture is tagged BT.709, and ffmpeg 7's
