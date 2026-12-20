@@ -6,12 +6,12 @@ import type { OverlayEntrance } from "./overlay-schema.js";
 import { HAND_FONT } from "./hand-font.js";
 import {
   DROP_FROM_EM,
-  DROP_LETTER_GAP,
-  DROP_LETTER_SECONDS,
   NOTE_GROW_FROM_SCALE,
   NOTE_GROW_SECONDS,
   NOTE_TICK_SECONDS,
   OVERLAY_EASES,
+  getDropFallSeconds,
+  getDropLetterGap,
   getDropLetterTurns,
   PIN_DROP_SECONDS,
   PIN_DROP_SHARE,
@@ -245,14 +245,21 @@ function toDropHtml(text: string): string {
 
 /**
  * The tweens of dropped letters under `target`: each falls from `DROP_FROM_EM` above with its turn and lands eased out
- * (`power2.out`, never past its place), `DROP_LETTER_GAP` after the one before, fading in over its first half.
+ * (`power2.out`, never past its place), one gap (`getDropLetterGap`) after the one before, fading in over its first half.
  */
-function getDropTweens(target: string, text: string, start: number, fontSize: number): string[] {
+function getDropTweens(target: string, text: string, input: { start: number; fontSize: number; speed?: number }): string[] {
   const turns = getDropLetterTurns([...text].filter((char) => char.trim() !== "").join(""));
+  const gap = getDropLetterGap(input.speed);
+  const fall = getDropFallSeconds(input.speed);
   return [
-    `tl.fromTo("${target} .dl", { y: ${r3(-DROP_FROM_EM * fontSize)}, rotation: (i) => ${toScriptNumberArray(turns)}[i] }, { y: 0, rotation: 0, duration: ${DROP_LETTER_SECONDS}, ease: "power2.out", stagger: ${DROP_LETTER_GAP}, immediateRender: false }, ${r3(start)});`,
-    `tl.fromTo("${target} .dl", { opacity: 0 }, { opacity: 1, duration: ${r3(DROP_LETTER_SECONDS / 2)}, ease: "none", stagger: ${DROP_LETTER_GAP}, immediateRender: false }, ${r3(start)});`,
+    `tl.fromTo("${target} .dl", { y: ${r3(-DROP_FROM_EM * input.fontSize)}, rotation: (i) => ${toScriptNumberArray(turns)}[i] }, { y: 0, rotation: 0, duration: ${fall}, ease: "power2.out", stagger: ${gap}, immediateRender: false }, ${r3(input.start)});`,
+    `tl.fromTo("${target} .dl", { opacity: 0 }, { opacity: 1, duration: ${r3(fall / 2)}, ease: "none", stagger: ${gap}, immediateRender: false }, ${r3(input.start)});`,
   ];
+}
+
+/** A drawn overlay's own drop pace for `getDropTweens`, when it has one. */
+function withDropSpeed(overlay: { dropSpeed?: number }): { speed?: number } {
+  return overlay.dropSpeed === undefined ? {} : { speed: overlay.dropSpeed };
 }
 
 /** The SVG path of an arrow from `from` to `to`: a gentle curve bowed to one side, and its head's two strokes. */
@@ -411,7 +418,7 @@ function addSideText(overlay: Extract<ResolvedOverlay, { kind: "keyword" | "lowe
     out.tweens.push(...getMotionTweens(`#${id} .ov-card`, getEntranceMotion(overlay.entrance, overlay.easing ?? "smooth", context.frame), overlay.start));
     out.tweens.push(...getTypingTweens(id, overlay, [...overlay.text].length));
     if (isMarked) out.tweens.push(...getMarkRevealTweens([`${id}t`], overlay, [[...overlay.text].join("")]));
-    if (isDrop) out.tweens.push(...getDropTweens(`#${id}`, overlay.text, overlay.start, overlay.fontSize));
+    if (isDrop) out.tweens.push(...getDropTweens(`#${id}`, overlay.text, { start: overlay.start, fontSize: overlay.fontSize, ...withDropSpeed(overlay) }));
   } else {
     // The soft pill's entrance: the card rises from its foot, then its dot and its text settle in, eased out without
     // overshoot (RV-133 of an adopting app: nothing grows past its size).
@@ -694,7 +701,7 @@ function addCard(overlay: CardOverlay, id: string, context: MarkupContext, out: 
   out.tweens.push(...getEntranceTweens(`#${id} .ov-card`, entrance, overlay.start, { ...(overlay.easing === undefined ? {} : { easing: overlay.easing }), frame: context.frame }));
   out.tweens.push(...getTypingTweens(id, overlay, typed));
   if (overlay.kind === "hook_title" && overlay.backdrop === "highlight") out.tweens.push(...getMarkRevealTweens(overlay.lines.map((_, index) => `${id}m${String(index)}`), overlay, overlay.lines));
-  if (overlay.kind === "hook_title" && overlay.entrance === "drop") out.tweens.push(...getDropTweens(`#${id}`, overlay.lines.join(""), overlay.start, overlay.fontSize));
+  if (overlay.kind === "hook_title" && overlay.entrance === "drop") out.tweens.push(...getDropTweens(`#${id}`, overlay.lines.join(""), { start: overlay.start, fontSize: overlay.fontSize, ...withDropSpeed(overlay) }));
   if (overlay.kind === "place_card") out.tweens.push(...getPlaceCardPartTweens(overlay, id, context));
   if (overlay.kind === "counter") {
     const count = getCounterSeconds(overlay);
@@ -800,7 +807,7 @@ function addEndWord(overlay: Extract<ResolvedOverlay, { kind: "end_word" }>, id:
   const text = entrance === "drop" ? toDropHtml(overlay.text) : escapeHtml(overlay.text);
   const style = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;font-size:${fontSize}px;justify-content:center;align-items:flex-start`;
   out.html.push(clipDiv(overlay, id, "ov ov-end-word", style, `<div class="ov-endword ov-hand nb" style="color:${overlay.colors.text ?? "#ffffff"}">${text}</div>`));
-  if (entrance === "drop") out.tweens.push(...getDropTweens(`#${id}`, overlay.text, overlay.start, fontSize));
+  if (entrance === "drop") out.tweens.push(...getDropTweens(`#${id}`, overlay.text, { start: overlay.start, fontSize, ...withDropSpeed(overlay) }));
   else out.tweens.push(...getEntranceTweens(`#${id} .nb`, entrance, overlay.start, { ...(overlay.easing === undefined ? {} : { easing: overlay.easing }), frame: context.frame }));
   out.tweens.push(...getExitTweens(`#${id} .nb`, overlay, context.frame, `tl.to("#${id} .nb", { opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`));
 }

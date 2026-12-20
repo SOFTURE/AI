@@ -230,14 +230,44 @@ export const DROP_LETTER_GAP = 0.067;
 /** The most a letter is turned when it starts falling, in degrees; it turns back to straight as it lands. */
 export const DROP_MAX_TURN = 8;
 
+/** The longest one letter falls at a slow drop pace (`style.typing_speed`), in seconds. */
+export const DROP_SLOW_LETTER_SECONDS = 0.5;
+
+/**
+ * The seconds between two dropped letters' starts: `DROP_LETTER_GAP` by default, or one letter every `1 / speed`
+ * seconds at the overlay's own pace (`style.typing_speed`, letters a second).
+ */
+export function getDropLetterGap(speed?: number): number {
+  return speed === undefined ? DROP_LETTER_GAP : r3(1 / speed);
+}
+
+/**
+ * The seconds one dropped letter falls: `DROP_LETTER_SECONDS` by default; at the overlay's own pace two gaps, between
+ * `DROP_LETTER_SECONDS` and `DROP_SLOW_LETTER_SECONDS`, so a slow drop also falls a little softer.
+ */
+export function getDropFallSeconds(speed?: number): number {
+  if (speed === undefined) return DROP_LETTER_SECONDS;
+  return r3(Math.min(DROP_SLOW_LETTER_SECONDS, Math.max(DROP_LETTER_SECONDS, 2 * getDropLetterGap(speed))));
+}
+
+/**
+ * The seconds a dropped text needs until its last letter has landed: `start` to the last letter's landing. `letters`
+ * counts the letters, spaces left out.
+ */
+export function getDropSeconds(letters: number, speed?: number): number {
+  if (letters <= 0) return 0;
+  return r3((letters - 1) * getDropLetterGap(speed) + getDropFallSeconds(speed));
+}
+
 /**
  * The film seconds each letter of a dropped text starts falling at (a space takes no turn of its own): the first at
- * `start`, each next one `DROP_LETTER_GAP` later.
+ * `start`, each next one `getDropLetterGap(speed)` later (`DROP_LETTER_GAP` without a pace of its own).
  */
-export function getDropLetterTimes(start: number, text: string): number[] {
+export function getDropLetterTimes(start: number, text: string, speed?: number): number[] {
+  const gap = getDropLetterGap(speed);
   let letter = 0;
   return [...text].map((char) => {
-    const at = r3(start + letter * DROP_LETTER_GAP);
+    const at = r3(start + letter * gap);
     if (char.trim() !== "") letter += 1;
     return at;
   });
@@ -253,8 +283,8 @@ export function getDropLetterTurns(text: string): number[] {
  * The fall eases out along `power2.out`, so the letter slows into its place and never passes it: y stays at or above 0
  * (screen y grows down), and the turn shrinks to 0 without changing sides.
  */
-export function getDropOffsetAt(seconds: number, input: { fontSize: number; turn: number }): { y: number; turn: number; opacity: number } {
-  const progress = Math.min(1, Math.max(0, seconds / DROP_LETTER_SECONDS));
+export function getDropOffsetAt(seconds: number, input: { fontSize: number; turn: number; speed?: number }): { y: number; turn: number; opacity: number } {
+  const progress = Math.min(1, Math.max(0, seconds / getDropFallSeconds(input.speed)));
   const eased = OVERLAY_EASES["power2.out"](progress);
   return { y: r3(-DROP_FROM_EM * input.fontSize * (1 - eased)), turn: r3(input.turn * (1 - eased)), opacity: r3(Math.min(1, progress * 2)) };
 }

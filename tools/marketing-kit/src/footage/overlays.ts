@@ -6,6 +6,9 @@ import { getFootageEdit, type FootageFilm, type VoiceSentenceSpan } from "./film
 import { FOOTAGE_FPS } from "./normalize.js";
 import {
   DEFAULT_OVERLAY_TYPING_SPEED,
+  DROP_READ_SECONDS,
+  MAX_OVERLAY_TYPING_SPEED,
+  isDroppedOverlay,
   MAX_OVERLAY_SECONDS,
   MAX_PUNCH_IN_TILT,
   isTypedOverlay,
@@ -28,7 +31,7 @@ import { getCameraOrigin, isCameraMoving, isSameCamera, MAX_CAMERA_SCALE, type C
 import { getSegmentTightestScale, getSegmentZoomEases } from "./compose.js";
 import { STUTTER_FRAMES } from "./drawn-transitions.js";
 import { normalizeWord } from "./words.js";
-import { NOTE_FIRST_WORD_LEAD, NOTE_TICK_DELAY, OVERLAY_TYPING_DELAY, getListItemStarts, getTypingStep } from "./overlay-motion.js";
+import { NOTE_FIRST_WORD_LEAD, NOTE_TICK_DELAY, OVERLAY_TYPING_DELAY, getDropSeconds, getListItemStarts, getTypingStep } from "./overlay-motion.js";
 import { CORNER_RADIUS_PX, STYLE_PADDING_SCALES, type BrandStyle, type CornerRadius } from "./brand-style.js";
 import { measureHandText } from "./hand-font.js";
 import { getPanelsMotion, toSegmentFrame, type PanelWindow } from "./panel-motion.js";
@@ -211,6 +214,11 @@ export interface OverlayLook {
   entrance: OverlayEntrance | null;
   /** Characters per second when it types its text in, else null. */
   typing: number | null;
+  /**
+   * Letters a second when it drops its letters in at its own pace (`style.typing_speed` with a drop entrance), raised
+   * so the last letter lands `DROP_READ_SECONDS` before its end (`fitDropSpeed`); absent: the kit's own pace.
+   */
+  dropSpeed?: number;
   /** Its own colours in place of the brand's (empty: the brand's). */
   colors: EdlOverlayColors;
   /** Its card's own corner (`style.corner_radius`), else null: the brand style's, or the kind's own without one. */
@@ -1183,11 +1191,35 @@ function fitSideKeyword(input: { text: string; fontSize: number; minFontSize: nu
   return { ok: false, error: `the keyword does not fit a column at the side (${width} px, two lines) even at a smaller size; shorten it or use another position` };
 }
 
-function getLook(overlay: EdlOverlay): OverlayLook {
+/**
+ * A drop entrance's own pace for a text of `letters` letters on screen for `seconds`: `speed`, raised (never past
+ * `MAX_OVERLAY_TYPING_SPEED`) just enough that its last letter lands `DROP_READ_SECONDS` before the end, so a slow pace
+ * never leaves the last letters out of a short overlay.
+ */
+export function fitDropSpeed(input: { speed: number; letters: number; seconds: number }): number {
+  const { speed, letters } = input;
+  const room = input.seconds - DROP_READ_SECONDS;
+  if (letters <= 1 || getDropSeconds(letters, speed) <= room) return speed;
+  let low = speed;
+  let high = MAX_OVERLAY_TYPING_SPEED;
+  if (getDropSeconds(letters, high) > room) return high;
+  // The landing time falls as the pace rises: halve the gap to a hundredth of a letter a second.
+  while (high - low > 0.01) {
+    const middle = (low + high) / 2;
+    if (getDropSeconds(letters, middle) <= room) high = middle;
+    else low = middle;
+  }
+  return Math.ceil(high * 100) / 100;
+}
+
+function getLook(overlay: EdlOverlay, base: OverlayBase): OverlayLook {
   const style = overlay.style ?? {};
+  const dropPace = isDroppedOverlay(overlay) ? style.typing_speed : undefined;
+  const letters = [...(overlay.text ?? "")].filter((char) => char.trim() !== "").length;
   return {
     entrance: style.entrance ?? null,
     typing: isTypedOverlay(overlay) ? (style.typing_speed ?? DEFAULT_OVERLAY_TYPING_SPEED) : null,
+    ...(dropPace === undefined ? {} : { dropSpeed: fitDropSpeed({ speed: dropPace, letters, seconds: base.end - base.start }) }),
     colors: { ...style.colors },
     cornerRadius: style.corner_radius ?? null,
     ...(style.exit === undefined || style.exit === "auto" ? {} : { exit: style.exit }),
@@ -1348,7 +1380,7 @@ function placeOverlayAtItsPlace(overlay: EdlOverlay, base: OverlayBase, place: P
     return { ok: true, overlay: { ...base, kind: "punch_in", scale: PUNCH_IN_SCALES[overlay.style?.size ?? "m"], ease } };
   }
   if (overlay.kind === "shrink") return placeShrink(overlay, base, place.frame);
-  const drawn = { ...base, ...getLook(overlay), ...(place.padScale === 1 ? {} : { padScale: place.padScale }) };
+  const drawn = { ...base, ...getLook(overlay, base), ...(place.padScale === 1 ? {} : { padScale: place.padScale }) };
   if (overlay.kind === "arrow" || overlay.kind === "highlight") return placeMark(overlay, drawn, place);
   if (overlay.kind === "keyword" || overlay.kind === "lower_third" || overlay.kind === "list") return placeSideText({ ...overlay, kind: overlay.kind }, drawn, place);
   if (overlay.kind === "note") return placeNote(overlay, drawn, place);

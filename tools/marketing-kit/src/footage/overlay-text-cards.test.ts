@@ -12,9 +12,10 @@ import { readEdl, type Edl } from "./edl.js";
 import { DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
 import { HAND_FONT } from "./hand-font.js";
 import { getOverlayMarkup } from "./overlay-html.js";
-import { DROP_FROM_EM, DROP_LETTER_GAP, DROP_LETTER_SECONDS, getDropLetterTimes, getDropLetterTurns, getDropOffsetAt } from "./overlay-motion.js";
-import { isTypedOverlay, type EdlOverlay } from "./overlay-schema.js";
+import { DROP_FROM_EM, DROP_LETTER_GAP, DROP_LETTER_SECONDS, DROP_SLOW_LETTER_SECONDS, getDropFallSeconds, getDropLetterGap, getDropLetterTimes, getDropLetterTurns, getDropOffsetAt, getDropSeconds } from "./overlay-motion.js";
+import { DROP_READ_SECONDS, MAX_OVERLAY_TYPING_SPEED, isDroppedOverlay, isTypedOverlay, type EdlOverlay } from "./overlay-schema.js";
 import {
+  fitDropSpeed,
   getNoteColors,
   getNoteTextBox,
   getNoteTickPoints,
@@ -124,6 +125,10 @@ describe("the text devices' schema", () => {
       DROPPED,
       { kind: "keyword", at: 1, duration: 2, text: "3x", style: { backdrop: "card", underline: true, entrance: "drop" } },
       { kind: "hook_title", at: 0, duration: 4, text: "Why Asia?", style: { backdrop: "card" } },
+      { ...DROPPED, style: { entrance: "drop", typing_speed: 5 } },
+      { kind: "keyword", at: 1, duration: 2, text: "Vietnam", style: { entrance: "drop", typing_speed: 4 } },
+      { ...END, style: { typing_speed: 40 } },
+      { ...END, style: { entrance: "drop", typing_speed: 6 } },
     ]) {
       expect(read(overlay).ok, JSON.stringify(overlay)).toBe(true);
     }
@@ -149,7 +154,10 @@ describe("the text devices' schema", () => {
     expect(error({ ...NOTE, style: { entrance: "drop" } })).toBe("overlays.0.style.entrance: a note enters by fade, pop, none");
     expect(error({ ...END, style: { entrance: "type" } })).toBe("overlays.0.style.entrance: an end_word enters by drop, pop, fade, rise, none");
     expect(error({ ...END, style: { side: "left" } })).toBe("overlays.0.style.side: an end_word has no side; leave it out");
-    expect(error({ ...NOTE, style: { typing_speed: 20 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar or a note strip has a typing speed");
+    expect(error({ ...NOTE, style: { typing_speed: 20 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
+    expect(error({ ...END, style: { entrance: "pop", typing_speed: 5 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
+    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 3 } })).toBe("overlays.0.style.typing_speed: Too small: expected number to be >=4");
+    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 41 } })).toBe("overlays.0.style.typing_speed: Too big: expected number to be <=40");
     expect(error({ ...MARKED, style: { backdrop: "neon" } })).toContain("overlays.0.style.backdrop");
   });
 
@@ -157,6 +165,15 @@ describe("the text devices' schema", () => {
     expect(isTypedOverlay({ kind: "note", style: { note_style: "strip" } })).toBe(true);
     expect(isTypedOverlay({ kind: "note" })).toBe(false);
     expect(isTypedOverlay({ kind: "end_word", style: { entrance: "drop" } })).toBe(false);
+  });
+
+  it("drops the letters of a drop entrance and of an end word without another entrance", () => {
+    expect(isDroppedOverlay({ kind: "hook_title", style: { entrance: "drop" } })).toBe(true);
+    expect(isDroppedOverlay({ kind: "keyword", style: { entrance: "drop" } })).toBe(true);
+    expect(isDroppedOverlay({ kind: "end_word" })).toBe(true);
+    expect(isDroppedOverlay({ kind: "end_word", style: { entrance: "pop" } })).toBe(false);
+    expect(isDroppedOverlay({ kind: "hook_title" })).toBe(false);
+    expect(isDroppedOverlay({ kind: "keyword", style: { entrance: "type" } })).toBe(false);
   });
 });
 
@@ -186,6 +203,52 @@ describe("the drop entrance's motion", () => {
     expect(getDropOffsetAt(DROP_LETTER_SECONDS, { fontSize, turn: 8 })).toEqual({ y: 0, turn: 0, opacity: 1 });
     expect(getDropOffsetAt(-1, { fontSize, turn: -4 })).toEqual({ y: -DROP_FROM_EM * fontSize, turn: -4, opacity: 0 });
     expect(DROP_LETTER_GAP).toBe(0.067);
+  });
+
+  it("keeps the kit's own pace without a pace of its own", () => {
+    expect(getDropLetterGap()).toBe(DROP_LETTER_GAP);
+    expect(getDropFallSeconds()).toBe(DROP_LETTER_SECONDS);
+    expect(getDropSeconds(3)).toBe(0.434);
+    expect(getDropSeconds(1)).toBe(DROP_LETTER_SECONDS);
+    expect(getDropSeconds(0)).toBe(0);
+  });
+
+  it("drops one letter after another at its own pace, a slow pace falling softer", () => {
+    expect(getDropLetterGap(5)).toBe(0.2);
+    expect(getDropFallSeconds(5)).toBe(0.4);
+    expect(getDropLetterTimes(2, "ab c", 5)).toEqual([2, 2.2, 2.4, 2.4]);
+    expect(getDropSeconds(7, 5)).toBe(1.6);
+    // The fall never runs shorter than the kit's own, nor longer than a slow pace's.
+    expect(getDropFallSeconds(40)).toBe(DROP_LETTER_SECONDS);
+    expect(getDropFallSeconds(4)).toBe(DROP_SLOW_LETTER_SECONDS);
+    expect(getDropOffsetAt(0.2, { fontSize: 100, turn: 8, speed: 5 }).y).toBeLessThan(0);
+    expect(getDropOffsetAt(0.4, { fontSize: 100, turn: 8, speed: 5 })).toEqual({ y: 0, turn: 0, opacity: 1 });
+  });
+});
+
+describe("fitting a slow drop into its overlay", () => {
+  it("keeps a pace whose last letter lands in time", () => {
+    expect(fitDropSpeed({ speed: 5, letters: 7, seconds: 3 })).toBe(5);
+    expect(fitDropSpeed({ speed: 5, letters: 1, seconds: 0.5 })).toBe(5);
+  });
+
+  it("raises a pace just enough that the last letter lands half a second before the end", () => {
+    const fitted = fitDropSpeed({ speed: 5, letters: 7, seconds: 1.2 });
+    expect(fitted).toBeGreaterThan(5);
+    expect(getDropSeconds(7, fitted)).toBeLessThanOrEqual(1.2 - DROP_READ_SECONDS);
+    expect(getDropSeconds(7, fitted - 0.02)).toBeGreaterThan(1.2 - DROP_READ_SECONDS);
+  });
+
+  it("drops at the fastest pace when no pace lands in time", () => {
+    expect(fitDropSpeed({ speed: 5, letters: 16, seconds: 0.6 })).toBe(MAX_OVERLAY_TYPING_SPEED);
+  });
+
+  it("gives a resolved overlay its own pace only when it sets one", () => {
+    expect(only({ ...END, duration: 3, style: { typing_speed: 5 } }, "end_word").dropSpeed).toBe(5);
+    expect(only({ ...DROPPED, duration: 4, style: { entrance: "drop", typing_speed: 6 } }, "hook_title").dropSpeed).toBe(6);
+    expect(only({ ...END, duration: 1.2, style: { typing_speed: 5 } }, "end_word").dropSpeed).toBeGreaterThan(5);
+    expect(only(END, "end_word")).not.toHaveProperty("dropSpeed");
+    expect(only({ ...MARKED, style: { entrance: "type", typing_speed: 10 } }, "keyword")).not.toHaveProperty("dropSpeed");
   });
 });
 
@@ -362,6 +425,13 @@ describe("the render's text devices", () => {
     expect(tweens).toContain('tl.fromTo("#ov0 .dl", { y: -45, rotation: (i) => [-4,6,-8,5,-7,4,-6][i] }, { y: 0, rotation: 0, duration: 0.3, ease: "power2.out", stagger: 0.067, immediateRender: false }, 21);');
     expect(tweens).toContain('tl.fromTo("#ov0 .dl", { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none", stagger: 0.067, immediateRender: false }, 21);');
     expect(tweens).not.toMatch(/back\.out|elastic|bounce/);
+    const slow = markup([{ ...END, duration: 3, style: { typing_speed: 5 } }]).tweens;
+    expect(slow).toContain('tl.fromTo("#ov0 .dl", { y: -45, rotation: (i) => [-4,6,-8,5,-7,4,-6][i] }, { y: 0, rotation: 0, duration: 0.4, ease: "power2.out", stagger: 0.2, immediateRender: false }, 21);');
+    expect(slow).toContain('tl.fromTo("#ov0 .dl", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", stagger: 0.2, immediateRender: false }, 21);');
+    const slowTitle = markup([{ ...DROPPED, style: { backdrop: "highlight", entrance: "drop", typing_speed: 8 } }]).tweens;
+    expect(slowTitle).toContain('ease: "power2.out", stagger: 0.125, immediateRender: false }, 25);');
+    const slowKeyword = markup([{ kind: "keyword", at: 1, duration: 2, text: "Go", style: { entrance: "drop", typing_speed: 4 } }]).tweens;
+    expect(slowKeyword).toContain('{ y: 0, rotation: 0, duration: 0.5, ease: "power2.out", stagger: 0.25, immediateRender: false }, 1);');
     const popped = markup([{ ...END, style: { entrance: "pop", colors: { text: "#ffd400" } } }]);
     expect(popped.html).toContain('style="color:#ffd400">Worth it</div>');
     expect(popped.tweens).toContain('tl.fromTo("#ov0 .nb", { opacity: 0, scale: 0.92 }');
@@ -451,6 +521,16 @@ describe("the draft's text devices", () => {
     expect(line).toBe(
       "Dialogue: 4,0:00:21.00,0:00:22.20,OverlayPlain,,0,0,0,,{\\an8\\fs193\\fnCaveat\\b0\\1c&HFFFFFF&\\shad3\\4c&H000000&\\4a&H90&\\pos(540,220)\\fad(0,250)}{\\alpha&HFF&\\t(0,150,\\alpha&H00&)}W{\\alpha&HFF&\\t(67,217,\\alpha&H00&)}o{\\alpha&HFF&\\t(134,284,\\alpha&H00&)}r{\\alpha&HFF&\\t(201,351,\\alpha&H00&)}t{\\alpha&HFF&\\t(268,418,\\alpha&H00&)}h {\\alpha&HFF&\\t(335,485,\\alpha&H00&)}i{\\alpha&HFF&\\t(402,552,\\alpha&H00&)}t",
     );
+    const [slow] = draft([{ ...END, duration: 3, style: { typing_speed: 5 } }]);
+    expect(slow).toContain("}{\\alpha&HFF&\\t(0,200,\\alpha&H00&)}W{\\alpha&HFF&\\t(200,400,\\alpha&H00&)}o{\\alpha&HFF&\\t(400,600,\\alpha&H00&)}r");
+    expect(slow).toContain("{\\alpha&HFF&\\t(1200,1400,\\alpha&H00&)}t");
+    const [slowKeyword] = draft([{ kind: "keyword", at: 1, duration: 2, text: "Go", style: { entrance: "drop", typing_speed: 4 } }]).filter((line) => line.includes("OverlayPlain"));
+    expect(slowKeyword).toContain("{\\alpha&HFF&\\t(0,250,\\alpha&H00&)}G{\\alpha&HFF&\\t(250,500,\\alpha&H00&)}o");
+    const slowTitle = draft([{ ...DROPPED, style: { entrance: "drop", typing_speed: 5 } }]);
+    // 14 letters at 5 a second would land at 3 s in a 3 s title: raised so the last one lands by 2.5 s.
+    const titleLine = slowTitle.find((line) => line.includes("OverlayPlain")) ?? "";
+    expect(titleLine).toContain("{\\alpha&HFF&\\t(0,166,\\alpha&H00&)}O{\\alpha&HFF&\\t(166,332,\\alpha&H00&)}n");
+    expect(titleLine).toMatch(/\{\\alpha&HFF&\\t\(2158,2324,\\alpha&H00&\)\}i$/);
     const [faded] = draft([{ ...END, style: { entrance: "fade" } }]);
     expect(faded).toMatch(/\\fad\(\d+,250\)\}Worth it$/);
   });

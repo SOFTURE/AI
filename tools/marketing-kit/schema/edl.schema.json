@@ -1322,7 +1322,7 @@
                 ]
               },
               "typing_speed": {
-                "description": "Characters per second of a typed entrance or a search bar (4-40, 14 by default).",
+                "description": "Characters per second of a typed entrance or a search bar (4-40, 14 by default), or letters per second of a drop entrance (about 15 by default; a lower value drops them one by one more slowly, raised when the last letter would not land 0.5 s before the overlay ends).",
                 "type": "number",
                 "minimum": 4,
                 "maximum": 40

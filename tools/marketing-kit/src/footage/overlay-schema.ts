@@ -217,6 +217,8 @@ export const MIN_OVERLAY_TYPING_SPEED = 4;
 export const MAX_OVERLAY_TYPING_SPEED = 40;
 /** The typing speed without a `typing_speed`, in characters per second. */
 export const DEFAULT_OVERLAY_TYPING_SPEED = 14;
+/** A dropped text's last letter lands at least this long before its overlay ends, so it can be read. */
+export const DROP_READ_SECONDS = 0.5;
 
 /** A word of the film's transcript: the `occurrence`-th word (1 first) that reads `text`, compared like fillers are. */
 export interface EdlOverlayWord {
@@ -450,6 +452,15 @@ export const OVERLAY_ENTRANCES_BY_KIND: Record<OverlayKind, readonly OverlayEntr
   shrink: ["none", "pop"],
 };
 
+/**
+ * Whether an overlay drops its letters in: the `drop` entrance (a hook title, a keyword, an end word), or an end word
+ * without another entrance (its own). Its `style.typing_speed` is then its letters a second.
+ */
+export function isDroppedOverlay(overlay: Pick<EdlOverlay, "kind" | "style">): boolean {
+  const entrance = overlay.style?.entrance;
+  return entrance === "drop" || (overlay.kind === "end_word" && entrance === undefined);
+}
+
 /** Whether an overlay types its text in: the `type` entrance, a search bar without another entrance, or a note strip. */
 export function isTypedOverlay(overlay: Pick<EdlOverlay, "kind" | "style">): boolean {
   const entrance = overlay.style?.entrance;
@@ -540,7 +551,9 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
   if (style.entrance !== undefined && !entrances.includes(style.entrance)) {
     issue(["style", "entrance"], entrances.length === 0 ? `${article(kind)} has no entrance; leave it out` : `${article(kind)} enters by ${entrances.join(", ")}`);
   }
-  if (style.typing_speed !== undefined && !isTypedOverlay(overlay)) issue(["style", "typing_speed"], "only a typed entrance, a search bar or a note strip has a typing speed");
+  if (style.typing_speed !== undefined && !isTypedOverlay(overlay) && !isDroppedOverlay(overlay)) {
+    issue(["style", "typing_speed"], "only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
+  }
   if (style.corner_radius !== undefined && (kind === "punch_in" || kind === "arrow" || kind === "highlight" || kind === "sticker" || kind === "object_box")) issue(["style", "corner_radius"], `${article(kind)} draws no card; leave corner_radius out`);
   if (style.align !== undefined) {
     if (kind === "keyword") {
@@ -699,7 +712,9 @@ export const overlaySchema = z
           .min(MIN_OVERLAY_TYPING_SPEED)
           .max(MAX_OVERLAY_TYPING_SPEED)
           .optional()
-          .describe(`Characters per second of a typed entrance or a search bar (${MIN_OVERLAY_TYPING_SPEED}-${MAX_OVERLAY_TYPING_SPEED}, ${DEFAULT_OVERLAY_TYPING_SPEED} by default).`),
+          .describe(
+            `Characters per second of a typed entrance or a search bar (${MIN_OVERLAY_TYPING_SPEED}-${MAX_OVERLAY_TYPING_SPEED}, ${DEFAULT_OVERLAY_TYPING_SPEED} by default), or letters per second of a drop entrance (about 15 by default; a lower value drops them one by one more slowly, raised when the last letter would not land ${DROP_READ_SECONDS} s before the overlay ends).`,
+          ),
         colors: z
           .strictObject({
             card: hexColor.optional().describe("The card's colour (#rrggbb); the brand's background without it."),

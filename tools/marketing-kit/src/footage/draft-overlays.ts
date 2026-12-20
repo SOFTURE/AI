@@ -6,11 +6,11 @@ import { DEFAULT_CONTENT_AREA, getDraftLineShift, getDraftMiddleShift, getSpacin
 import { HAND_FONT, getHandFontAssSize } from "./hand-font.js";
 import { getCounterValueAt, getOverlayColors, getPlaceCardTimes, getTypingStep, getTypingTimes, type OverlayColors } from "./overlay-html.js";
 import {
-  DROP_LETTER_SECONDS,
   NOTE_GROW_FROM_SCALE,
   NOTE_GROW_SECONDS,
   NOTE_TICK_SECONDS,
   OVERLAY_EASES,
+  getDropFallSeconds,
   getDropLetterTimes,
   getFrameSteps,
   PIN_DROP_SECONDS,
@@ -479,11 +479,11 @@ function getPlainMotion(motion: DraftMotion): DraftMotion {
 
 /**
  * A dropped text as one line of ASS: each letter transparent until its second (`times`, from `getDropLetterTimes`),
- * then fading in over half a fall. libass moves whole events only, so the draft shows the letters arriving on their
+ * then fading in over half a fall (`getDropFallSeconds` at its own pace, `speed`). libass moves whole events only, so the draft shows the letters arriving on their
  * times without the fall the render draws.
  */
-export function getDropText(text: string, times: readonly number[], eventStart: number): string {
-  const fade = toMs(DROP_LETTER_SECONDS / 2);
+export function getDropText(text: string, times: readonly number[], eventStart: number, speed?: number): string {
+  const fade = toMs(getDropFallSeconds(speed) / 2);
   return [...toAssText(text)]
     .map((char, index) => {
       if (char.trim() === "") return char;
@@ -594,7 +594,7 @@ function getSideTextEvents(overlay: Extract<ResolvedOverlay, { kind: "keyword" |
   const shape = isMarked
     ? getBackdropMarkEvents({ text: overlay.text, x, align: isCentred ? "center" : isRight ? "right" : "left", top: y, fontSize, colour: colors.background, motion, span, typing: overlay.typing })
     : getCardShapeEvents(overlay, card, fontSize, colors, motion, context);
-  if (overlay.entrance === "drop") return [...shape, ...text({ x, y }, [{ from: span.start, to: span.end, text: getDropText(wrapped, getDropLetterTimes(span.start, overlay.text), span.start) }], getPlainMotion(motion))];
+  if (overlay.entrance === "drop") return [...shape, ...text({ x, y }, [{ from: span.start, to: span.end, text: getDropText(wrapped, getDropLetterTimes(span.start, overlay.text, overlay.dropSpeed), span.start, overlay.dropSpeed) }], getPlainMotion(motion))];
   // A keyword or a lower third types in only when its entrance says so.
   const steps = overlay.entrance === null ? [{ from: span.start, to: span.end, text: toAssText(wrapped) }] : getTypedSteps(wrapped, span, overlay.typing, isCentred);
   return [...shape, ...text({ x, y }, steps), ...(overlay.kind === "keyword" ? getUnderlineEvent(overlay, card, colors.accent, motion) : [])];
@@ -675,7 +675,7 @@ function getLaidOutSideTextEvents(overlay: Extract<ResolvedOverlay, { kind: "key
     shapes.push(getShapeEvent(overlay, getCircleDrawing(layout.dot.centre, layout.dot.radius), colors.accent, motion, 4));
   }
   const text = layout.lines.join(" ");
-  const letters = overlay.entrance === "drop" ? getDropLetterTimes(span.start, text) : [];
+  const letters = overlay.entrance === "drop" ? getDropLetterTimes(span.start, text, overlay.dropSpeed) : [];
   const isTyped = overlay.entrance !== null && overlay.entrance !== "drop" && overlay.typing !== null;
   let typedBefore = 0;
   const lines = layout.lines.flatMap((line, index) => {
@@ -684,7 +684,7 @@ function getLaidOutSideTextEvents(overlay: Extract<ResolvedOverlay, { kind: "key
     const count = [...line].length;
     const steps =
       overlay.entrance === "drop"
-        ? [{ from: span.start, to: span.end, text: getDropText(line, letters.slice(typedBefore, typedBefore + count), span.start) }]
+        ? [{ from: span.start, to: span.end, text: getDropText(line, letters.slice(typedBefore, typedBefore + count), span.start, overlay.dropSpeed) }]
         : isTyped
           ? getTypedSteps(line, { start: lineStart, end: span.end }, overlay.typing, isCentred)
           : [{ from: span.start, to: span.end, text: toAssText(line) }];
@@ -1026,7 +1026,7 @@ function getCardEvents(overlay: CardOverlay, context: DraftContext): string[] {
     const titleMotion = times.title > span.start ? withFadeEntrance(motion) : motion;
     let typedBefore = 0;
     if (overlay.kind === "hook_title" && (isMarked || overlay.entrance === "drop")) {
-      const letters = getDropLetterTimes(span.start, overlay.lines.join(""));
+      const letters = getDropLetterTimes(span.start, overlay.lines.join(""), overlay.dropSpeed);
       overlay.lines.forEach((line) => {
         const lineStart = overlay.typing === null ? span.start : span.start + typedBefore * getTypingStep(overlay.typing);
         if (isMarked) {
@@ -1040,7 +1040,7 @@ function getCardEvents(overlay: CardOverlay, context: DraftContext): string[] {
         }
         const steps =
           overlay.entrance === "drop"
-            ? [{ from: span.start, to: span.end, text: getDropText(line, letters.slice(typedBefore, typedBefore + [...line].length), span.start) }]
+            ? [{ from: span.start, to: span.end, text: getDropText(line, letters.slice(typedBefore, typedBefore + [...line].length), span.start, overlay.dropSpeed) }]
             : getTypedSteps(line, { start: lineStart, end: span.end }, overlay.typing, !isLeft);
         const isQuiet = overlay.entrance === "drop" || (!isLeft && overlay.typing !== null);
         // A left mark's padding pushes its text in, as an inline box's padding does in the render.
@@ -1321,7 +1321,7 @@ function getEndWordEvents(overlay: Extract<ResolvedOverlay, { kind: "end_word" }
   const pos = { x: overlay.box.left + overlay.box.width / 2, y: overlay.box.top };
   const span = { start: overlay.start, end: overlay.end };
   if (name === "drop") {
-    const text = getDropText(overlay.text, getDropLetterTimes(span.start, overlay.text), span.start);
+    const text = getDropText(overlay.text, getDropLetterTimes(span.start, overlay.text, overlay.dropSpeed), span.start, overlay.dropSpeed);
     return getTextEvents({ layer: 4, style: "OverlayPlain", pos, tags, steps: [{ from: span.start, to: span.end, text }], motion: getPlainMotion(motion) });
   }
   return getTextEvents({ layer: 4, style: "OverlayPlain", pos, tags, steps: [{ from: span.start, to: span.end, text: toAssText(overlay.text) }], motion });
