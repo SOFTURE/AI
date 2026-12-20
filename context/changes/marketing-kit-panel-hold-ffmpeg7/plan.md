@@ -16,4 +16,4 @@ Set the film's rate (`fps=30`) after `setpts=PTS-STARTPTS` and before `tpad` in 
 
 ## Progress
 - [x] 1 Proof under ffmpeg 7.1: badf095, job 156016758133 red, "holds a panel's first frame" held frame 1 differs (0.97); the draft-vs-picture moving tests also differ under 7.1 (6 to 14)
-- [ ] 2 Test-first fix
+- [x] 2 Test-first fix: the 60 fps test red before (still ends at frame 46, ffmpeg 6), green after under ffmpeg 6.1.1 and 7.1.1 (Ubuntu 25.10 container); panel-motion 41 of 41 green on ffmpeg 6

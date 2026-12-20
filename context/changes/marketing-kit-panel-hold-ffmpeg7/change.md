@@ -30,4 +30,7 @@ show the still for exactly its length in the draft and the render, whatever ffmp
   checks count, and the rate is known for every later filter.
 
 ## Notes
+- Found on the way, out of scope: under ffmpeg 7.1 the draft's panels land about 2 px (at the draft's half size)
+  off the picture's, so the draft-vs-picture panel tests (tolerance 4) fail there on every frame, with or without a
+  hold; ffmpeg 6 matches. The CI step under 7.1 runs only the hold test, whose checks compare each output with itself.
 - research and frame skipped: one filter chain in one function; the cause is the known ffmpeg 7.1 `setpts` rate gap.
