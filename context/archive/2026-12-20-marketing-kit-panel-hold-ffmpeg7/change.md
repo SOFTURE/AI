@@ -1,11 +1,12 @@
 ---
 change_id: marketing-kit-panel-hold-ffmpeg7
 title: "marketing-kit: a held panel stays still under ffmpeg 7.1 and at any clip rate"
-status: planned
+status: archived
 roadmap_item: null
 branch: claude/marketing-kit-panel-hold-ffmpeg7
 created: 2026-12-20
 updated: 2026-12-20
+archived_at: 2026-12-20
 ---
 
 ## Intent
