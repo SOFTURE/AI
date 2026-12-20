@@ -92,14 +92,21 @@ if [ "$1" = "build" ] && [ -n "\${FAIL_BUILD_OUTPUT:-}" ]; then printf '%s\\n' "
 if [ -n "\${FAIL_DOCKER_ON:-}" ] && [[ " $* " == *"$FAIL_DOCKER_ON"* ]]; then exit 1; fi
 # The helper image of a host without Node: absent until \`build\` ran; \`run\` executes the command after the image name
 # on the host, with TOOLS_BIN (softure-deploy, node) first on PATH.
-if [ "$1" = "image" ] && [ "$2" = "inspect" ] && [[ "$3" == softure-deploy-tools:* ]]; then
+if [ "$1" = "image" ] && [ "$2" = "inspect" ] && [[ "$3" == softure-deploy-tools* ]]; then
   [ -f "$DOCKER_LOG.tools-image" ] && exit 0
   exit 1
 fi
 if [ "$1" = "build" ]; then cat > "$DOCKER_LOG.tools-image"; exit 0; fi
+# FAIL_TOOLS_RUN_ONCE: the first \`run\` finds its image gone (another app's cleanup removed it) and exits 125 as docker
+# does when it cannot pull a local-only image.
+if [ "$1" = "run" ] && [ -n "\${FAIL_TOOLS_RUN_ONCE:-}" ] && [ ! -f "$DOCKER_LOG.run-failed" ]; then
+  : > "$DOCKER_LOG.run-failed"
+  rm -f "$DOCKER_LOG.tools-image"
+  exit 125
+fi
 if [ "$1" = "run" ]; then
   shift
-  while [ "$#" -gt 0 ] && [[ "$1" != softure-deploy-tools:* ]]; do shift; done
+  while [ "$#" -gt 0 ] && [[ "$1" != softure-deploy-tools* ]]; do shift; done
   shift
   PATH="$TOOLS_BIN:$PATH" exec "$@"
 fi
@@ -585,7 +592,7 @@ describe("deploy.sh with a database on a host without Node", () => {
     expect(second.stdout).toMatch(/^step\|row-counts-after\|ok\|users=3,billing\.subscriptions=2$/m);
 
     const docker = readDockerLog();
-    expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --tag softure-deploy-tools:9.9.9-pg16 -"]);
+    expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --tag softure-deploy-tools-acme-app:9.9.9-pg16 -"]);
     // The Postgres image of the compose file's major carries its client tools; Node comes from node:22-alpine (#1673);
     // both pinned to a version and digest (#1732).
     expect(readFileSync(`${dockerLog}.tools-image`, "utf8")).toBe(
@@ -624,15 +631,40 @@ describe("deploy.sh with a database on a host without Node", () => {
     expect(readFileSync(`${npxLog}.env`, "utf8")).toBe(`acme-backups|${secret}|age1recipient\n`);
   });
 
+  it("builds the helper image again and retries once when docker cannot start it (issue #1852)", () => {
+    expect(deployWithoutNode("v1").status).toBe(0);
+    rmSync(dockerLog);
+    const result = runServer("maintain", "", { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_TOOLS_RUN_ONCE: "1" });
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|ok");
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe(
+      "deploy: docker could not start the helper image softure-deploy-tools-acme-app:9.9.9-pg16 (exit 125); building it if it is missing and trying once more.\n",
+    );
+    const docker = readDockerLog();
+    expect(docker.filter((line) => line.startsWith("build "))).toEqual(["build --tag softure-deploy-tools-acme-app:9.9.9-pg16 -"]);
+    const runs = docker.filter((line) => line.startsWith("run "));
+    expect(runs[1]).toBe(runs[0]);
+  });
+
+  it("does not retry when the command itself fails (issue #1852)", () => {
+    expect(deployWithoutNode("v1").status).toBe(0);
+    rmSync(dockerLog);
+    write(join(toolsBin, "softure-deploy"), "#!/usr/bin/env bash\nexit 3\n", 0o755);
+    const result = runServer("maintain", "", { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin });
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain("exit 125");
+    expect(readDockerLog().filter((line) => line.startsWith("build "))).toEqual([]);
+  });
+
   const BUILD_ERROR = "ERROR: unable to select packages:\n  postgresql16-client (no such package)";
 
   it("stops before anything restarts when the helper image cannot be built, naming the build and its output (#1673)", () => {
     const result = deploy("v1", packArchive(), { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_BUILD_OUTPUT: BUILD_ERROR });
     expect(result.status).toBe(1);
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "result|failed|tools-image|cannot build the helper image softure-deploy-tools:9.9.9-pg16 (its output is above); nothing was restarted.",
+      "result|failed|tools-image|cannot build the helper image softure-deploy-tools-acme-app:9.9.9-pg16 (its output is above); nothing was restarted.",
     );
-    expect(result.stderr).toContain(`${BUILD_ERROR}\ndeploy: cannot build the helper image softure-deploy-tools:9.9.9-pg16.\n`);
+    expect(result.stderr).toContain(`${BUILD_ERROR}\ndeploy: cannot build the helper image softure-deploy-tools-acme-app:9.9.9-pg16.\n`);
     expect(existsSync(npxLog) ? readFileSync(npxLog, "utf8") : "").toBe("");
     expect(readDockerLog().filter((line) => line.includes("traefik app"))).toEqual([]);
   });
@@ -643,7 +675,7 @@ describe("deploy.sh with a database on a host without Node", () => {
     const result = runServer("maintain", "", { PATH: `${stubBin}:${HOST_PATH}`, TOOLS_BIN: toolsBin, FAIL_BUILD_OUTPUT: BUILD_ERROR });
     expect(result.status).toBe(1);
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "result|failed|tools-image|cannot build the helper image softure-deploy-tools:9.9.9-pg16 (its output is above); nothing was run.",
+      "result|failed|tools-image|cannot build the helper image softure-deploy-tools-acme-app:9.9.9-pg16 (its output is above); nothing was run.",
     );
     expect(result.stderr).toContain(BUILD_ERROR);
   });
@@ -1441,7 +1473,7 @@ describe("deploy.sh maintain", () => {
       "image ls ghcr.io/acme/app --format {{.Tag}}",
       "image rm ghcr.io/acme/app:v1",
       "image rm ghcr.io/acme/app:latest",
-      "image ls softure-deploy-tools --format {{.Tag}}",
+      "image ls softure-deploy-tools-acme-app --format {{.Tag}}",
       "image prune --force --filter until=24h",
       "builder prune --force --filter until=24h",
     ]);
@@ -1477,10 +1509,13 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     "ghcr.io/acme/app:v3 sha256:c 900",
     "ghcr.io/acme/app:v4 sha256:d 1100",
     "ghcr.io/acme/app:stable sha256:d 1100",
-    "softure-deploy-tools:9.9.9 sha256:t1 300",
-    "softure-deploy-tools:9.9.8 sha256:t2 490",
-    "softure-deploy-tools:9.9.7-pg17 sha256:t3 490",
+    "softure-deploy-tools-acme-app:9.9.9 sha256:t1 300",
+    "softure-deploy-tools-acme-app:9.9.8 sha256:t2 490",
+    "softure-deploy-tools-acme-app:9.9.7-pg17 sha256:t3 490",
     "ghcr.io/other/app:v1 sha256:o1 4000",
+    // Another app's tools image on the same host, and one of the shared name before issue #1852.
+    "softure-deploy-tools-other-app:9.9.8 sha256:o2 490",
+    "softure-deploy-tools:9.9.8 sha256:o3 490",
   ].join("\n");
 
   function setKeep(keep: number): void {
@@ -1567,8 +1602,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "image rm ghcr.io/acme/app:v1",
       "image rm ghcr.io/acme/app:v2",
       "image rm ghcr.io/acme/app:stable",
-      "image rm softure-deploy-tools:9.9.8",
-      "image rm softure-deploy-tools:9.9.7-pg17",
+      "image rm softure-deploy-tools-acme-app:9.9.8",
+      "image rm softure-deploy-tools-acme-app:9.9.7-pg17",
       "image prune --force --filter until=24h",
       "builder prune --force --filter until=24h",
     ]);
@@ -1580,6 +1615,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(runServer("maintain", "", { DOCKER_IMAGES: IMAGES }).status).toBe(0);
     const log = readDockerLog();
     expect(log.filter((line) => line.includes("ghcr.io/other"))).toEqual([]);
+    // Issue #1852: another app's tools images, and those of the name all apps shared before, are never listed.
+    expect(log.filter((line) => line.includes("softure-deploy-tools-other-app") || line.includes("softure-deploy-tools:"))).toEqual([]);
     expect(log.filter((line) => /^(volume|network|system prune|container (rm|prune|stop)|rm |stop )/.test(line))).toEqual([]);
   });
 
@@ -1591,8 +1628,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(result.status).toBe(0);
     expect(listReleases()).toEqual(["v1", "v2", "v3"]);
     expect(result.stdout).toContain("deploy: keeps ghcr.io/acme/app:v4, a container uses it.\n");
-    expect(result.stdout).toContain("deploy: keeps softure-deploy-tools:9.9.8, a container uses it.\n");
-    expect(readRemovals().filter((line) => line.startsWith("image rm"))).toEqual(["image rm softure-deploy-tools:9.9.7-pg17"]);
+    expect(result.stdout).toContain("deploy: keeps softure-deploy-tools-acme-app:9.9.8, a container uses it.\n");
+    expect(readRemovals().filter((line) => line.startsWith("image rm"))).toEqual(["image rm softure-deploy-tools-acme-app:9.9.7-pg17"]);
     expect(readLines(result.stdout, "step")).toContain("step|images|ok|removed 0, about 0 bytes");
   });
 
@@ -1636,8 +1673,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "image rm ghcr.io/acme/app:v1",
       "image rm ghcr.io/acme/app:v2",
       "image rm ghcr.io/acme/app:v4",
-      "image rm softure-deploy-tools:9.9.8",
-      "image rm softure-deploy-tools:9.9.7-pg17",
+      "image rm softure-deploy-tools-acme-app:9.9.8",
+      "image rm softure-deploy-tools-acme-app:9.9.7-pg17",
       "image prune --force --filter until=24h",
       "builder prune --force --filter until=24h",
     ]);
@@ -1677,6 +1714,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(deploy("v3", packArchive(), { DOCKER_IMAGES: IMAGES }).status).toBe(0);
     const log = readDockerLog();
     expect(log.filter((line) => line.includes("ghcr.io/other"))).toEqual([]);
+    // Issue #1852: another app's tools images, and those of the name all apps shared before, are never listed.
+    expect(log.filter((line) => line.includes("softure-deploy-tools-other-app") || line.includes("softure-deploy-tools:"))).toEqual([]);
     expect(log.filter((line) => /^(volume|network|system prune|container (rm|prune|stop)|rm |stop )/.test(line))).toEqual([]);
   });
 
@@ -1724,14 +1763,19 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     writeCheckout({ facts: { ...NO_DATABASE, hasDatabase: true }, envProd: "POSTGRES_PASSWORD='pw'\n" });
     write(join(server, "deploy.sh"), readFileSync(join(checkout, "docker/server/deploy.sh"), "utf8"), 0o755);
     deployTags(["v1"]);
-    const tools = /^TOOLS_IMAGE="(softure-deploy-tools:9\.9\.9-pg\d+)"$/m.exec(readFileSync(join(server, "deploy.sh"), "utf8"))?.[1] ?? "";
+    const tools = /^TOOLS_IMAGE="\$TOOLS_REPOSITORY:(9\.9\.9-pg\d+)"$/m.exec(readFileSync(join(server, "deploy.sh"), "utf8"))?.[1] ?? "";
     expect(tools).not.toBe("");
-    const images = [tools, "softure-deploy-tools:9.9.9", "softure-deploy-tools:9.9.8-pg17"].join("\n");
+    const images = [
+      `softure-deploy-tools-acme-app:${tools}`,
+      "softure-deploy-tools-acme-app:9.9.9",
+      "softure-deploy-tools-acme-app:9.9.8-pg17",
+      "softure-deploy-tools:9.9.8-pg17",
+    ].join("\n");
     const result = runServer("cleanup --commit", "", { DOCKER_IMAGES: images });
     expect(result.status).toBe(0);
     expect(readRemovals().filter((line) => line.startsWith("image rm"))).toEqual([
-      "image rm softure-deploy-tools:9.9.9",
-      "image rm softure-deploy-tools:9.9.8-pg17",
+      "image rm softure-deploy-tools-acme-app:9.9.9",
+      "image rm softure-deploy-tools-acme-app:9.9.8-pg17",
     ]);
   });
 });

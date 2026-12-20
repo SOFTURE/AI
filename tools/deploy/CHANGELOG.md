@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.18
+
+- **Apps on one host keep each other's helper image** (#1852). The helper image `deploy.sh` builds on a host without
+  Node is now the app's own repository, `softure-deploy-tools-<name>:<version>[-pg<major>]`, and the `tools-images`
+  step of `cleanup`, `maintain` and a release lists and removes only its tags. Before, every app shared the name
+  `softure-deploy-tools`, so one app's nightly cleanup removed another app's image, and that app's database step
+  started in the same minute failed (`docker run` exit 125, no off-site copy that night). Each call in the image also
+  builds it again when `docker run` exits 125 and runs once more; a call fed through stdin (a restore) is not repeated.
+  - Migrate: take the new `deploy.sh` from `softure-deploy init --force` (or the diff of the template) and release it;
+    the first database step builds the image under the new name once. The old `softure-deploy-tools:*` tags are no
+    longer removed by any app on this version: once every app on the host runs 0.7.18 or later, remove them by hand
+    (`docker image ls softure-deploy-tools`, then `docker image rm softure-deploy-tools:<tag>` for each).
+- **Refreshed base image pins.** `IMAGE_PINS` carries the current digests of the same Node 22.24.0 and Postgres
+  15.20 to 18.7 tags (rebuilt upstream images); `init --force` writes them.
+
 ## 0.7.17
 
 - **A release frees the disk itself.** Once the new tag is live (after the `post-up` hooks), `deploy.sh deploy` runs
