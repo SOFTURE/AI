@@ -13,7 +13,7 @@ import { DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
 import { HAND_FONT } from "./hand-font.js";
 import { getOverlayMarkup } from "./overlay-html.js";
 import { DROP_FROM_EM, DROP_LETTER_GAP, DROP_LETTER_SECONDS, DROP_SLOW_LETTER_SECONDS, getDropFallSeconds, getDropLetterGap, getDropLetterTimes, getDropLetterTurns, getDropOffsetAt, getDropSeconds } from "./overlay-motion.js";
-import { DROP_READ_SECONDS, MAX_OVERLAY_TYPING_SPEED, isDroppedOverlay, isTypedOverlay, type EdlOverlay } from "./overlay-schema.js";
+import { DROP_READ_SECONDS, MAX_OVERLAY_TYPING_SPEED, MIN_OVERLAY_DROP_SPEED, isDroppedOverlay, isTypedOverlay, type EdlOverlay } from "./overlay-schema.js";
 import {
   fitDropSpeed,
   getNoteColors,
@@ -156,7 +156,9 @@ describe("the text devices' schema", () => {
     expect(error({ ...END, style: { side: "left" } })).toBe("overlays.0.style.side: an end_word has no side; leave it out");
     expect(error({ ...NOTE, style: { typing_speed: 20 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
     expect(error({ ...END, style: { entrance: "pop", typing_speed: 5 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
-    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 3 } })).toBe("overlays.0.style.typing_speed: Too small: expected number to be >=4");
+    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 0.5 } })).toBe("overlays.0.style.typing_speed: Too small: expected number to be >=1");
+    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 1 } })).toBe("");
+    expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 2.2 } })).toBe("");
     expect(error({ ...DROPPED, style: { entrance: "drop", typing_speed: 41 } })).toBe("overlays.0.style.typing_speed: Too big: expected number to be <=40");
     expect(error({ ...MARKED, style: { backdrop: "neon" } })).toContain("overlays.0.style.backdrop");
   });
@@ -237,6 +239,14 @@ describe("fitting a slow drop into its overlay", () => {
     expect(fitted).toBeGreaterThan(5);
     expect(getDropSeconds(7, fitted)).toBeLessThanOrEqual(1.2 - DROP_READ_SECONDS);
     expect(getDropSeconds(7, fitted - 0.02)).toBeGreaterThan(1.2 - DROP_READ_SECONDS);
+  });
+
+  it("keeps a drop as slow as one letter a second when its overlay is long enough", () => {
+    // A 7-letter title over 3.8 s at 2.2 letters a second: its last letter has landed 3.23 s in, half a second before the end.
+    expect(fitDropSpeed({ speed: 2.2, letters: 7, seconds: 3.8 })).toBe(2.2);
+    expect(getDropSeconds(7, 2.2)).toBe(3.23);
+    expect(fitDropSpeed({ speed: MIN_OVERLAY_DROP_SPEED, letters: 4, seconds: 4 })).toBe(MIN_OVERLAY_DROP_SPEED);
+    expect(getDropSeconds(4, MIN_OVERLAY_DROP_SPEED)).toBe(3.5);
   });
 
   it("drops at the fastest pace when no pace lands in time", () => {

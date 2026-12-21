@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.73.0
+
+- **A drop entrance goes down to one letter a second.** `style.typing_speed` on a dropped text (hook title, keyword,
+  end word) now takes 1 to 40 letters a second (`MIN_OVERLAY_DROP_SPEED`), so a short title can drop in across the
+  whole stretch it stays on (seven letters at about 2.2 a second over 3.8 s). `fitDropSpeed` still raises a pace whose
+  last letter would not land 0.5 s before the end. A typed entrance, a search bar and a note strip keep 4 to 40
+  characters a second; below 4 they are refused with a message naming both floors (it used to be zod's ">=4").
+
 ## 0.72.0
 
 - **A drop entrance takes its own pace.** `style.typing_speed` (4 to 40) is now read on a dropped text too (a hook
