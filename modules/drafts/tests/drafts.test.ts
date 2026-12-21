@@ -1,9 +1,11 @@
 // Drafts and versions: generation through the model (plain and structured), app-written drafts, supersede per
 // subject and kind, edits and revisions as versions, conflicts, decisions, lists and counts.
 import { addDraft, approveDraft, countPendingDrafts, createDraft, editDraft, getDraft, listDrafts, rejectDraft, requestRevision } from "@softure-ai/drafts/server";
-import { draftsTable } from "@softure-ai/drafts";
-import { afterEach, describe, expect, it } from "vitest";
-import { createTestDrafts, getPromptText, MINUTE_MS, NOW, type TestDrafts } from "./support.js";
+import { defineDraftKind, draftsTable } from "@softure-ai/drafts";
+import { tool } from "ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { createTestDrafts, getPromptText, MINUTE_MS, NOW, replySchema, type TestDrafts } from "./support.js";
 
 let current: TestDrafts | undefined;
 
@@ -48,6 +50,70 @@ describe("createDraft", () => {
     expect(await createDraft(test.ctx, { ...REPLY, subjectId: "" })).toEqual({ ok: false, error: "drafts.invalid_input" });
     expect(await createDraft(test.ctx, { ...REPLY, context: { big: "x".repeat(200_001) } })).toEqual({ ok: false, error: "drafts.invalid_input" });
     expect(test.model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe("a kind with tools", () => {
+  function buildSearchTool() {
+    const execute = vi.fn(async ({ query }: { query: string }) => Promise.resolve(`About ${query}: a clinic in Krakow since 2019.`));
+    return { execute, search: tool({ description: "Searches the web.", inputSchema: z.object({ query: z.string() }), execute }) };
+  }
+
+  function getToolNames(test: TestDrafts, index: number): string[] {
+    return (test.model.doGenerateCalls[index]?.tools ?? []).map((sent) => sent.name);
+  }
+
+  it("lets the model call the kind's tools before it writes, within maxSteps", async () => {
+    const { execute, search } = buildSearchTool();
+    const test = (current = await createTestDrafts({
+      answers: [{ kind: "tool-call", toolName: "search", input: { query: "lead-7" } }, { kind: "output", value: { subject: "Hello", text: "Congratulations on seven years in Krakow." } }],
+      options: {
+        kinds: {
+          outreach: defineDraftKind({
+            buildPrompt: ({ subjectId }) => ({ prompt: `Research ${subjectId}, then write a first message.` }),
+            output: { schema: replySchema, toDraft: (output) => ({ title: output.subject, body: output.text }) },
+            tools: { search },
+            maxSteps: 3,
+          }),
+        },
+      },
+    }));
+    const result = await createDraft(test.ctx, { kind: "outreach", subjectId: "lead-7", context: {} });
+    expect(result.ok && { title: result.value.title, body: result.value.body }).toEqual({ title: "Hello", body: "Congratulations on seven years in Krakow." });
+    expect(execute.mock.calls.map(([input]) => input)).toEqual([{ query: "lead-7" }]);
+    expect(test.model.doGenerateCalls).toHaveLength(2);
+    expect(getToolNames(test, 0)).toEqual(["search"]);
+    expect(getPromptText(test.model, 1)).toContain("a clinic in Krakow since 2019.");
+  });
+
+  it("builds the tools for the draft's subject and context, again for a revision", async () => {
+    const { execute, search } = buildSearchTool();
+    const builder = vi.fn(() => ({ search }));
+    const test = (current = await createTestDrafts({
+      answers: [
+        { kind: "tool-call", toolName: "search", input: { query: "first" } },
+        { kind: "text", text: "First version." },
+        { kind: "tool-call", toolName: "search", input: { query: "revision" } },
+        { kind: "text", text: "Revised version." },
+      ],
+      options: { kinds: { reply: { buildPrompt: () => ({ prompt: "Write a reply." }), tools: builder, maxSteps: 2 } } },
+    }));
+    const created = await createDraft(test.ctx, REPLY);
+    if (!created.ok) throw new Error("refused");
+    const revised = await requestRevision(test.ctx, created.value.id, { feedback: "Shorter.", actorId: "user-2" });
+    expect(revised.ok && revised.value.body).toBe("Revised version.");
+    const input = { kind: "reply", subjectId: "thread-1", context: { message: "Do you ship to Berlin?" } };
+    expect(builder.mock.calls).toEqual([[input], [input]]);
+    expect(execute.mock.calls.map(([call]) => call)).toEqual([{ query: "first" }, { query: "revision" }]);
+    expect(getToolNames(test, 2)).toEqual(["search"]);
+    expect(getPromptText(test.model, 3)).toContain("About revision");
+  });
+
+  it("sends no tools for a kind without them", async () => {
+    const test = (current = await createTestDrafts());
+    await createDraft(test.ctx, REPLY);
+    expect(test.model.doGenerateCalls).toHaveLength(1);
+    expect(test.model.doGenerateCalls[0]?.tools).toBeUndefined();
   });
 });
 

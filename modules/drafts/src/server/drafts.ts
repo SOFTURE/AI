@@ -78,8 +78,9 @@ export async function createDraft(ctx: DraftsContext, input: CreateDraftInput): 
   const kind = findKind(ctx, parsed.data.kind);
   if (kind === undefined) return err("drafts.unknown_kind");
   const { llm } = getDraftsOptions(ctx.config);
-  const prompt = await kind.buildPrompt({ kind: parsed.data.kind, subjectId: parsed.data.subjectId, context: parsed.data.context });
-  const text = await generateDraftText(llm, kind, prompt, { draftKind: parsed.data.kind });
+  const promptInput = { kind: parsed.data.kind, subjectId: parsed.data.subjectId, context: parsed.data.context };
+  const prompt = await kind.buildPrompt(promptInput);
+  const text = await generateDraftText(llm, { kind, prompt, input: promptInput, attributes: { draftKind: parsed.data.kind } });
   if (!text.ok) return text;
   const record = await insertDraft(ctx, { ...parsed.data, title: text.value.title, body: text.value.body, model: text.value.model });
   return ok(record);
@@ -127,7 +128,7 @@ export async function requestRevision(ctx: DraftsContext, draftId: string, input
   const original = await kind.buildPrompt(promptInput);
   const revisionInput = { ...promptInput, original, title: row.title, body: row.body, feedback: parsed.data.feedback };
   const prompt = await (kind.buildRevisionPrompt ?? buildDefaultRevisionPrompt)(revisionInput);
-  const text = await generateDraftText(getDraftsOptions(ctx.config).llm, kind, prompt, { draftKind: row.kind });
+  const text = await generateDraftText(getDraftsOptions(ctx.config).llm, { kind, prompt, input: promptInput, attributes: { draftKind: row.kind } });
   if (!text.ok) return text;
 
   return appendVersion(ctx, row.id, row.version, {

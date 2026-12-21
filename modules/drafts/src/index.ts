@@ -16,7 +16,7 @@ export const MODULE_ID = "drafts";
 export const drafts = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.0",
+    version: "0.2.0",
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "^0.1.21" },
     dbSchema: "drafts",
@@ -69,6 +69,7 @@ export {
   type DraftSendFailure,
   type DraftSendHook,
   type DraftSendResult,
+  type DraftTools,
   type DraftsHookContext,
   type DraftsLlm,
   type DraftsOptions,
