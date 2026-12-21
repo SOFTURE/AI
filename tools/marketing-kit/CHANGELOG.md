@@ -8,6 +8,16 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 - Dependencies (#1869): `satori` 0.67.1 (still pinned).
 
+## 0.74.0
+
+- **A place found by its name, and the local time of a position.** `createNominatimSearch` asks Nominatim's `/search`
+  for the places a name stands for ("Ha Long Bay"), best match first, with their position (`FoundPlace`: a `PlaceName`
+  plus latitude and longitude; `limit` 1 to `MAX_PLACE_SEARCH_RESULTS`, 5 by default). Like the reverse geocoder it
+  answers failures as values and rethrows only an abort. `findTimeZone` names the IANA zone at a position (offline,
+  `@photostructure/tz-lookup`, CC0), `getUtcOffsetMinutes` gives a zone's offset at an instant with daylight saving,
+  and `getPositionUtcOffset` joins the two, so an app can give footage that kept only UTC (a transcode) its local time
+  once it knows where it was filmed.
+
 ## 0.73.1
 
 - Dependencies (#1865): `hyperframes` 0.10.46, `satori` 0.67.0 (still pinned), `playwright` ^1.66.1, `tsx` ^4.23.16.

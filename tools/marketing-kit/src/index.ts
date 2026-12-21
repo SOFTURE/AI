@@ -727,12 +727,16 @@ export {
   DEFAULT_PLACE_KEY_DECIMALS,
   DEFAULT_PLACE_LOOKUP_INTERVAL_MS,
   MAX_MEMORY_PLACE_CACHE_KEYS,
+  MAX_PLACE_SEARCH_RESULTS,
   NOMINATIM_URL,
   createMemoryPlaceCache,
   createNominatimGeocoder,
+  createNominatimSearch,
   createPlaceLookup,
   getPlaceKey,
   readNominatimPlace,
+  readNominatimSearch,
+  type FoundPlace,
   type LookupPlace,
   type NominatimOptions,
   type PlaceCache,
@@ -741,7 +745,10 @@ export {
   type PlaceName,
   type ReverseGeocode,
   type ReverseGeocodeResult,
+  type SearchPlace,
+  type SearchPlaceResult,
 } from "./footage/place.js";
+export { findTimeZone, getPositionUtcOffset, getUtcOffsetMinutes, readGmtOffset } from "./footage/time-zone.js";
 export {
   MUSIC_FILE_TYPES,
   checkMusicFileType,
