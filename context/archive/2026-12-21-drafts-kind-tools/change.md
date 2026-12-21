@@ -1,7 +1,8 @@
 ---
 change_id: drafts-kind-tools
 title: "drafts: a draft kind passes its tools and maxSteps to the model"
-status: implementing
+status: archived
+archived_at: 2026-12-21
 roadmap_item: null
 issue: 1861
 branch: claude/project-thread-921caq

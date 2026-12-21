@@ -10,4 +10,4 @@
 Done when: `npx vitest run modules/drafts` passes; `npm run typecheck`, `npm run lint` pass; build of drafts passes.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (7fe1bce): `npx vitest run modules/drafts` 59 passed; `npm run typecheck` and `npm run lint` clean.
