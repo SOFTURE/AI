@@ -4,6 +4,11 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Dependencies (#1865): `lucide-react` ^1.94.0, `radix-ui` ^1.9.1, `tw-animate-css` ^1.5.0. With radix-ui 1.9 a
+  `DropdownMenuSub defaultOpen` opens its submenu, and a Popover with a `PopoverAnchor` sits under the anchor.
+
 ## 0.64.0
 
 - **A dialog with a fifth of the window free on a desktop.** `DialogContent size="inset"` covers the window below `lg`,
