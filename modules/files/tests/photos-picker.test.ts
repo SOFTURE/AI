@@ -89,9 +89,28 @@ describe("Picker sessions", () => {
     });
     picker.pick("fake-session-1", [VIDEO.id]);
     const polled = await getPickerSession(client, "fake-session-1");
+    // Google leaves the page out of a picked session's answer.
     expect(polled.ok && polled.value.mediaItemsSet).toBe(true);
+    expect(polled.ok && polled.value.pickerUri).toBeNull();
     expect(picker.calls.create).toBe(1);
     expect(picker.calls.get).toBe(1);
+  });
+
+  it("reads a picked session the way Google answers it, without the page to pick on (2026-12-21)", async () => {
+    // Google's answer after the user tapped Done, field for field (values fictional).
+    const answer = { id: "s", mediaItemsSet: true, expireTime: "2026-12-21T03:55:00Z", pickingConfig: { maxItemCount: "50" } };
+    const picked: PhotosPickerClient = { accessToken: TOKEN, fetch: () => Promise.resolve(Response.json(answer)) };
+    expect(await getPickerSession(picked, "s")).toEqual({
+      ok: true,
+      value: { id: "s", pickerUri: null, mediaItemsSet: true, expireTime: new Date("2026-12-21T03:55:00Z"), pollIntervalMs: null, pollTimeoutMs: null },
+    });
+  });
+
+  it("refuses a new session without the page to pick on", async () => {
+    const pageless: PhotosPickerClient = { accessToken: TOKEN, fetch: () => Promise.resolve(Response.json({ id: "s", mediaItemsSet: false })) };
+    expect(await createPickerSession(pageless)).toEqual({ ok: false, error: "files.picker_failed" });
+    const broken: PhotosPickerClient = { accessToken: TOKEN, fetch: () => Promise.resolve(Response.json({ pickerUri: "not a url" })) };
+    expect(await createPickerSession(broken)).toEqual({ ok: false, error: "files.picker_failed" });
   });
 
   it("sends the item cap as Google's picking config", async () => {
@@ -162,7 +181,8 @@ describe("Picker sessions", () => {
 
     const answering = (body: string, status = 200): PhotosPickerClient => ({ accessToken: TOKEN, fetch: () => Promise.resolve(new Response(body, { status })) });
     expect(await getPickerSession(answering("not json"), "s")).toEqual({ ok: false, error: "files.picker_failed" });
-    expect(await getPickerSession(answering(JSON.stringify({ id: "s" })), "s")).toEqual({ ok: false, error: "files.picker_failed" });
+    expect(await getPickerSession(answering(JSON.stringify({ id: "" })), "s")).toEqual({ ok: false, error: "files.picker_failed" });
+    expect(await getPickerSession(answering(JSON.stringify({ id: "s", pickerUri: "not a url" })), "s")).toEqual({ ok: false, error: "files.picker_failed" });
     expect(await getPickerSession(answering(""), "s")).toEqual({ ok: false, error: "files.picker_failed" });
     expect(await getPickerSession(answering("{}", 400), "s")).toEqual({ ok: false, error: "files.picker_failed" });
 

@@ -66,6 +66,7 @@ export {
   type PhotosPickerResult,
   type PickedMediaItem,
   type PickedVideoStatus,
+  type NewPickerSession,
   type PickerSession,
 } from "./photos-picker.js";
 export {

@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.3
+
+- A Google Photos pick arrives: Google leaves `pickerUri` out of a session's answer once the user finished picking,
+  and `getPickerSession` refused that answer as `files.picker_failed`, so an app polling the session never saw
+  `mediaItemsSet: true` and waited forever. The client now reads the picked session.
+  - `PickerSession.pickerUri` is `string | null` (null once picked). `createPickerSession` answers a
+    `NewPickerSession`, whose `pickerUri` is always a string, and fails with `files.picker_failed` when Google gives
+    a new session without it. An app that reads `pickerUri` of a polled session handles null.
+  - The fake Picker (`@softure-ai/files/testing`) answers a picked session without `pickerUri`, as Google does.
+
 ## 0.14.2
 
 - A full disk no longer takes the whole app down: under `health.minFreeBytes` free the health check stays healthy by
