@@ -72,7 +72,7 @@
   "devDependencies": {
     "@softure-ai/llm": "^0.4.2",
     "@softure-ai/ui": "^0.3.12",
-    "ai": "7.1.4"
+    "ai": "7.1.14"
   },
   "peerDependenciesMeta": {
     "@softure-ai/llm": {

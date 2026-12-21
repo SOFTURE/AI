@@ -65,7 +65,7 @@
   },
   "devDependencies": {
     "@softure-ai/theme-kit": "^0.1.7",
-    "lucide": "^1.89.0"
+    "lucide": "^1.94.0"
   },
   "softure": {
     "workers": [
