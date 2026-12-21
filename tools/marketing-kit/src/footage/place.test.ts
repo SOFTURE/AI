@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createMemoryPlaceCache, createNominatimGeocoder, createPlaceLookup, getPlaceKey, readNominatimPlace, type PlaceName, type ReverseGeocode } from "./place.js";
+import { createMemoryPlaceCache, createNominatimGeocoder, createNominatimSearch, createPlaceLookup, getPlaceKey, MAX_PLACE_SEARCH_RESULTS, readNominatimPlace, readNominatimSearch, type PlaceName, type ReverseGeocode } from "./place.js";
 
 const AIRPORT: PlaceName = { label: "Bang Phli, Suvarnabhumi Airport", name: "Suvarnabhumi Airport", locality: "Bang Phli", region: "Samut Prakan Province", country: "Thailand", countryCode: "th" };
 
@@ -249,6 +249,92 @@ describe("createNominatimGeocoder", () => {
     const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(answer({ address: { country: "Poland" } }));
     try {
       expect(await createNominatimGeocoder({ userAgent: "a" })(SPOT, {})).toMatchObject({ ok: true, place: { label: "Poland" } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("readNominatimSearch", () => {
+  it("reads every hit with its position, in the answer's order", () => {
+    const json = [
+      { name: "Ha Long Bay", lat: "20.9101", lon: "107.1839", address: { state: "Quang Ninh Province", country: "Vietnam", country_code: "vn" } },
+      { name: "Bangkok", lat: 13.75, lon: 100.5, address: { city: "Bangkok" } },
+    ];
+    expect(readNominatimSearch(json)).toEqual([
+      { label: "Ha Long Bay", name: "Ha Long Bay", locality: null, region: "Quang Ninh Province", country: "Vietnam", countryCode: "vn", latitude: 20.9101, longitude: 107.1839 },
+      { label: "Bangkok", name: null, locality: "Bangkok", region: null, country: null, countryCode: null, latitude: 13.75, longitude: 100.5 },
+    ]);
+  });
+
+  it("leaves out a hit without a position, out of range, or without a name", () => {
+    const json = [{ name: "No position" }, { name: "Too far north", lat: "91", lon: "0" }, { name: "Too far east", lat: "0", lon: "181" }, { lat: "1", lon: "2" }, "nope", { name: "Kept", lat: "-90", lon: "-180" }];
+    expect(readNominatimSearch(json).map((place) => place.label)).toEqual(["Kept"]);
+  });
+
+  it("answers no places for an answer that is not a list", () => {
+    expect(readNominatimSearch({ error: "bad" })).toEqual([]);
+    expect(readNominatimSearch(null)).toEqual([]);
+  });
+});
+
+describe("createNominatimSearch", () => {
+  function answer(body: unknown, status = 200) {
+    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  }
+
+  it("asks /search with the trimmed name, the limit, the user agent and the language", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(answer([{ name: "Ha Long Bay", lat: "20.9", lon: "107.1" }])));
+    const searchPlace = createNominatimSearch({ userAgent: "test-app/1.0", language: "pl,en", baseUrl: "https://geo.example//", fetch });
+    expect(await searchPlace("  Ha Long Bay ", { limit: 3 })).toEqual({ ok: true, places: [{ label: "Ha Long Bay", name: "Ha Long Bay", locality: null, region: null, country: null, countryCode: null, latitude: 20.9, longitude: 107.1 }] });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect((url as URL).href).toBe("https://geo.example/search?format=jsonv2&q=Ha+Long+Bay&addressdetails=1&limit=3");
+    expect(init).toEqual({ headers: { "User-Agent": "test-app/1.0", Accept: "application/json", "Accept-Language": "pl,en" } });
+  });
+
+  it("asks Nominatim for 5 by default, at least 1 and at most the cap, with the signal", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(answer([])));
+    const controller = new AbortController();
+    const searchPlace = createNominatimSearch({ userAgent: "a", fetch });
+    expect(await searchPlace("Hue", { signal: controller.signal })).toEqual({ ok: true, places: [] });
+    await searchPlace("Hue", { limit: 0 });
+    await searchPlace("Hue", { limit: 99.7 });
+    await searchPlace("Hue", { limit: 2.9 });
+    const limits = fetch.mock.calls.map(([url]) => (url as URL).searchParams.get("limit"));
+    expect(limits).toEqual(["5", "1", String(MAX_PLACE_SEARCH_RESULTS), "2"]);
+    expect((fetch.mock.calls[0]?.[0] as URL).origin).toBe("https://nominatim.openstreetmap.org");
+    expect(fetch.mock.calls[0]?.[1]).toEqual({ headers: { "User-Agent": "a", Accept: "application/json" }, signal: controller.signal });
+  });
+
+  it("answers an empty name with no places, without asking", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    expect(await createNominatimSearch({ userAgent: "a", fetch })("   ", {})).toEqual({ ok: true, places: [] });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("answers an HTTP error, a failed request and a body that is not JSON as values", async () => {
+    const failing = createNominatimSearch({ userAgent: "a", fetch: () => Promise.resolve(answer("busy", 429)) });
+    expect(await failing("Hue", {})).toEqual({ ok: false, error: 'Nominatim search for "Hue" answered HTTP 429' });
+    const offline = createNominatimSearch({ userAgent: "a", fetch: () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) });
+    expect(await offline("Hue", {})).toEqual({ ok: false, error: 'Nominatim search for "Hue" failed: Error: getaddrinfo ENOTFOUND' });
+    const garbled = createNominatimSearch({ userAgent: "a", fetch: () => Promise.resolve(answer("<html>")) });
+    const result = await garbled("Hue", {});
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.startsWith('Nominatim search for "Hue" answered no JSON: ')).toBe(true);
+  });
+
+  it("rethrows an abort and refuses an empty user agent", async () => {
+    const controller = new AbortController();
+    controller.abort(new Error("stop"));
+    const searchPlace = createNominatimSearch({ userAgent: "a", fetch: () => Promise.reject(new Error("stop")) });
+    await expect(searchPlace("Hue", { signal: controller.signal })).rejects.toThrow("stop");
+    expect(() => createNominatimSearch({ userAgent: "" })).toThrow("createNominatimSearch: Nominatim's usage policy needs an identifying userAgent");
+  });
+
+  it("uses the global fetch when none is given", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(answer([{ name: "Hue", lat: "16.46", lon: "107.59" }]));
+    try {
+      expect(await createNominatimSearch({ userAgent: "a" })("Hue", {})).toMatchObject({ ok: true, places: [{ label: "Hue" }] });
     } finally {
       spy.mockRestore();
     }
