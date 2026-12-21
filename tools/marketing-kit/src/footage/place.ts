@@ -235,3 +235,66 @@ export function createNominatimGeocoder(options: NominatimOptions): ReverseGeoco
     return { ok: true, place: readNominatimPlace(json) };
   };
 }
+
+/** A place found by its name: what it is called and where it is. */
+export interface FoundPlace extends PlaceName {
+  latitude: number;
+  longitude: number;
+}
+
+export type SearchPlaceResult = { ok: true; places: FoundPlace[] } | { ok: false; error: string };
+
+/**
+ * Asks one geocoder for the places a name stands for ("Ha Long Bay"), best match first, at most `limit` (5 by default);
+ * an empty list when it knows none. Resolves, never rejects (except on abort).
+ */
+export type SearchPlace = (query: string, options: { signal?: AbortSignal; limit?: number }) => Promise<SearchPlaceResult>;
+
+/** The most places one search answers. */
+export const MAX_PLACE_SEARCH_RESULTS = 10;
+
+const nominatimHitSchema = nominatimSchema.extend({ lat: z.coerce.number().min(-90).max(90), lon: z.coerce.number().min(-180).max(180) });
+
+/** Nominatim's `jsonv2` search answer as places, in its order; an entry without a position or a name is left out. */
+export function readNominatimSearch(json: unknown): FoundPlace[] {
+  if (!Array.isArray(json)) return [];
+  return json.flatMap((entry: unknown) => {
+    const hit = nominatimHitSchema.safeParse(entry);
+    if (!hit.success) return [];
+    const place = readNominatimPlace(entry);
+    return place === null ? [] : [{ ...place, latitude: hit.data.lat, longitude: hit.data.lon }];
+  });
+}
+
+/** A place search on Nominatim's `/search` (`format=jsonv2`). Throws on an empty user agent: a bug, not a failure. */
+export function createNominatimSearch(options: Omit<NominatimOptions, "zoom">): SearchPlace {
+  if (options.userAgent.trim() === "") throw new Error("createNominatimSearch: Nominatim's usage policy needs an identifying userAgent");
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const baseUrl = trimTrailingSlashes(options.baseUrl ?? NOMINATIM_URL);
+  return async (query, { signal, limit }) => {
+    const text = query.trim();
+    if (text === "") return { ok: true, places: [] };
+    const url = new URL(`${baseUrl}/search`);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("q", text);
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("limit", String(Math.min(Math.max(Math.trunc(limit ?? 5), 1), MAX_PLACE_SEARCH_RESULTS)));
+    const headers: Record<string, string> = { "User-Agent": options.userAgent, Accept: "application/json" };
+    if (options.language !== undefined) headers["Accept-Language"] = options.language;
+    let response: Response;
+    try {
+      response = await fetchImpl(url, { headers, ...(signal === undefined ? {} : { signal }) });
+    } catch (error) {
+      if (signal?.aborted === true) throw error;
+      return { ok: false, error: `Nominatim search for "${text}" failed: ${String(error)}` };
+    }
+    if (!response.ok) return { ok: false, error: `Nominatim search for "${text}" answered HTTP ${String(response.status)}` };
+    let json: unknown;
+    try {
+      json = await response.json();
+    } catch (error) {
+      return { ok: false, error: `Nominatim search for "${text}" answered no JSON: ${String(error)}` };
+    }
+    return { ok: true, places: readNominatimSearch(json) };
+  };
+}

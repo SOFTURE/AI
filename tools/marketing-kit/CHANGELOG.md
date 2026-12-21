@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.74.0
+
+- **A place found by its name, and the local time of a position.** `createNominatimSearch` asks Nominatim's `/search`
+  for the places a name stands for ("Ha Long Bay"), best match first, with their position (`FoundPlace`: a `PlaceName`
+  plus latitude and longitude; `limit` 1 to `MAX_PLACE_SEARCH_RESULTS`, 5 by default). Like the reverse geocoder it
+  answers failures as values and rethrows only an abort. `findTimeZone` names the IANA zone at a position (offline,
+  `@photostructure/tz-lookup`, CC0), `getUtcOffsetMinutes` gives a zone's offset at an instant with daylight saving,
+  and `getPositionUtcOffset` joins the two, so an app can give footage that kept only UTC (a transcode) its local time
+  once it knows where it was filmed.
+
 ## 0.73.0
 
 - **A drop entrance goes down to one letter a second.** `style.typing_speed` on a dropped text (hook title, keyword,
