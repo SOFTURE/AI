@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## Unreleased
+
+- Dependencies (#1869): `satori` 0.67.1 (still pinned).
+
 ## 0.74.0
 
 - **A place found by its name, and the local time of a position.** `createNominatimSearch` asks Nominatim's `/search`
