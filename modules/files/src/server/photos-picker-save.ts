@@ -38,6 +38,17 @@ export interface SavePickedMediaItemInput {
   readonly isAllowedMediaUrl?: (url: URL) => boolean;
   /** `globalThis.fetch` by default. */
   readonly fetch?: typeof fetch;
+  /**
+   * Hears each part of the body as it arrives, so an app can show how far a long video got. Called on every chunk:
+   * the caller throttles what it stores. A throw stops the download like a dropped connection would.
+   */
+  readonly onProgress?: (progress: PickedItemProgress) => void;
+}
+
+/** How much of an item arrived: the bytes so far, and the length Google announced (null when it gave none). */
+export interface PickedItemProgress {
+  readonly receivedBytes: number;
+  readonly totalBytes: number | null;
 }
 
 export type SavePickedMediaItemErrorCode = FilesPickerErrorCode | FilesSaveErrorCode;
@@ -60,6 +71,28 @@ function readDownloadRefusal(status: number): FilesPickerErrorCode {
   if (status === 401) return "files.picker_unauthorized";
   if (status === 403 || status === 404 || status === 410) return "files.picker_url_expired";
   return "files.picker_failed";
+}
+
+/** The answer's `content-length` as a byte count; null when missing or not a whole number. */
+function readContentLength(response: Response): number | null {
+  const header = response.headers.get("content-length");
+  if (header === null || !/^\d+$/.test(header.trim())) return null;
+  const length = Number(header.trim());
+  return Number.isSafeInteger(length) ? length : null;
+}
+
+/** The body, reporting each chunk to `onProgress` on its way through. */
+function countBody(body: ReadableStream<Uint8Array>, totalBytes: number | null, onProgress: (progress: PickedItemProgress) => void): ReadableStream<Uint8Array> {
+  let receivedBytes = 0;
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        receivedBytes += chunk.byteLength;
+        onProgress({ receivedBytes, totalBytes });
+        controller.enqueue(chunk);
+      },
+    }),
+  );
 }
 
 type Reached = Ok<Response> | Err<FilesPickerErrorCode>;
@@ -98,7 +131,8 @@ async function reachMedia(start: string, input: SavePickedMediaItemInput, signal
  * `files.picker_media_not_ready` (ask again later), one Google failed to process `files.picker_media_failed`, a refused
  * token `files.picker_unauthorized`, a base URL past its 60 minutes `files.picker_url_expired` (list the session again
  * for a fresh one), a URL outside Google's media hosts `files.picker_url_not_allowed`, past `timeoutMs`
- * `files.picker_timeout`, any other answer `files.picker_failed`, and the save's own codes. A storage failure
+ * `files.picker_timeout`, any other answer `files.picker_failed`, and the save's own codes. `onProgress` hears the body
+ * arrive. A storage failure
  * propagates, as with `saveFile`; nothing of a refused file is kept.
  */
 export async function savePickedMediaItem(ctx: FilesContext, input: SavePickedMediaItemInput): Promise<SavePickedMediaItemResult> {
@@ -113,7 +147,8 @@ export async function savePickedMediaItem(ctx: FilesContext, input: SavePickedMe
   const answered = normalizeContentType(response.headers.get("content-type") ?? "");
   const contentType = answered ?? normalizeContentType(input.item.mimeType ?? "") ?? DEFAULT_CONTENT_TYPE;
   // `response.body` was checked above: a 2xx answer without a body is refused.
-  const body = response.body as ReadableStream<Uint8Array>;
+  const received = response.body as ReadableStream<Uint8Array>;
+  const body = input.onProgress === undefined ? received : countBody(received, readContentLength(response), input.onProgress);
   try {
     return await saveFile(ctx, {
       ownerId: input.ownerId,

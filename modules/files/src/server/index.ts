@@ -75,6 +75,7 @@ export {
   PICKED_ITEM_DEFAULT_NAME,
   PICKED_ITEM_DEFAULT_TIMEOUT_MS,
   savePickedMediaItem,
+  type PickedItemProgress,
   type SavePickedMediaItemErrorCode,
   type SavePickedMediaItemInput,
   type SavePickedMediaItemResult,

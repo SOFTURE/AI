@@ -231,6 +231,7 @@ for (const item of listed.value) {
   const saved = await savePickedMediaItem(ctx, { ownerId: user.id, item, accessToken, kind: "clip" });
   // files.picker_media_not_ready: a video Google still processes, ask again later; files.picker_url_expired: the
   // base URL is past its 60 minutes, list the session again; files.picker_unauthorized: refresh the token.
+  // onProgress: ({ receivedBytes, totalBytes }) => ... hears each chunk (totalBytes null without content-length).
 }
 await deletePickerSession(client, session.value.id);
 ```
