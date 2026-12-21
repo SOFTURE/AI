@@ -26,4 +26,7 @@ the lockfile's satori entry, and run marketing-kit's tests (the og render tests 
 ## Progress
 
 #### Automated
-- [ ] Phase 1: pin test and bump to satori 0.67.1.
+- [x] Phase 1: pin test and bump to satori 0.67.1. — 20e9e55 (verified by agent: pin test red against 0.67.0
+  (`expected '0.67.0' to be '0.67.1'`), green after the bump; `npm ci` exit 0 with satori 0.67.1 at the root and
+  `npm install --package-lock-only --ignore-scripts` leaving the lock unchanged; marketing-kit tests 2317 passed,
+  191 skipped; typecheck, lint with the language gate, build and `softure-skills doctor` exit 0)
