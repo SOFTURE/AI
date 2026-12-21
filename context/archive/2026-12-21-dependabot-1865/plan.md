@@ -31,4 +31,7 @@ whole tree, since the lockfile reaches every package.
 ## Progress
 
 #### Automated
-- [ ] Phase 1: lock rebuilt; tests follow the new versions; gates green.
+- [x] Phase 1: lock rebuilt; tests follow the new versions; gates green. — ea06e04 (verified by agent: `npm ci` exit 0;
+  one root copy of `@playwright/test` 1.66.1, no workspace-only copies; typecheck, lint with the language gate and
+  build exit 0; full suite 16956 passed, 383 skipped; theme-notion Popover visual case 20/20 with `--repeat-each 5`
+  after the baselines were regenerated)

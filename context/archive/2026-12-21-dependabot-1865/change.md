@@ -1,12 +1,13 @@
 ---
 change_id: dependabot-1865
 title: "deps: land Dependabot #1865 (npm minor/patch group, 33 updates) with a clean lockfile and the test updates it needs"
-status: active
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-qc1klu
 created: 2026-12-21
 updated: 2026-12-21
+archived_at: 2026-12-21
 ---
 
 ## Intent
@@ -33,3 +34,13 @@ superseded once this merges.
 
 - research and frame skipped: each failure and its cause are read directly from the CI logs and reproduced locally;
   the lockfile cause matches dependabot-1692 and dependabot-1774; there is no product question.
+- Archived 2026-12-21: the 33 updates of #1865 land with a rebuilt lockfile and the test updates the new versions
+  need; gates green.
+
+## Done
+
+- All 33 updates of Dependabot #1865, with `package-lock.json` rebuilt so one current copy of each bumped package sits
+  at the root.
+- Tests follow typescript-eslint 8.76, radix-ui 1.9 (DropdownMenu parity fixture, Popover baselines) and satori 0.67.0.
+- observability, testing, blog, theme-flat-atlas, theme-notion and marketing-kit, whose `dependencies` or
+  `peerDependencies` ranges moved, go out in a patch release.
