@@ -17,7 +17,7 @@ export const MODULE_ID = "mailing";
 export const mailing = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.3.1",
+    version: "0.3.2",
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "*?" },
     dbSchema: "mailing",
