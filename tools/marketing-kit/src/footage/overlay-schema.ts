@@ -214,6 +214,8 @@ export const MAX_OVERLAY_UNIT_LENGTH = 12;
 export const MAX_OVERLAY_COUNTER_VALUE = 999_999_999;
 /** The `type` entrance's and the search bar's typing speed bounds, in characters per second. */
 export const MIN_OVERLAY_TYPING_SPEED = 4;
+/** The slowest drop entrance, in letters per second: a long title can drop one letter a second. */
+export const MIN_OVERLAY_DROP_SPEED = 1;
 export const MAX_OVERLAY_TYPING_SPEED = 40;
 /** The typing speed without a `typing_speed`, in characters per second. */
 export const DEFAULT_OVERLAY_TYPING_SPEED = 14;
@@ -553,6 +555,8 @@ function checkOverlayStyle(overlay: EdlOverlay, issue: (path: string[], message:
   }
   if (style.typing_speed !== undefined && !isTypedOverlay(overlay) && !isDroppedOverlay(overlay)) {
     issue(["style", "typing_speed"], "only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
+  } else if (style.typing_speed !== undefined && !isDroppedOverlay(overlay) && style.typing_speed < MIN_OVERLAY_TYPING_SPEED) {
+    issue(["style", "typing_speed"], `a typed entrance, a search bar or a note strip types ${String(MIN_OVERLAY_TYPING_SPEED)} to ${String(MAX_OVERLAY_TYPING_SPEED)} characters a second; only a drop entrance goes down to ${String(MIN_OVERLAY_DROP_SPEED)} letter a second`);
   }
   if (style.corner_radius !== undefined && (kind === "punch_in" || kind === "arrow" || kind === "highlight" || kind === "sticker" || kind === "object_box")) issue(["style", "corner_radius"], `${article(kind)} draws no card; leave corner_radius out`);
   if (style.align !== undefined) {
@@ -709,11 +713,11 @@ export const overlaySchema = z
         easing: z.enum(OVERLAY_EASINGS).optional().describe("smooth (the default) or snappy: the curve of the entrance and the exit."),
         typing_speed: z
           .number()
-          .min(MIN_OVERLAY_TYPING_SPEED)
+          .min(MIN_OVERLAY_DROP_SPEED)
           .max(MAX_OVERLAY_TYPING_SPEED)
           .optional()
           .describe(
-            `Characters per second of a typed entrance or a search bar (${MIN_OVERLAY_TYPING_SPEED}-${MAX_OVERLAY_TYPING_SPEED}, ${DEFAULT_OVERLAY_TYPING_SPEED} by default), or letters per second of a drop entrance (about 15 by default; a lower value drops them one by one more slowly, raised when the last letter would not land ${DROP_READ_SECONDS} s before the overlay ends).`,
+            `Characters per second of a typed entrance or a search bar (${MIN_OVERLAY_TYPING_SPEED}-${MAX_OVERLAY_TYPING_SPEED}, ${DEFAULT_OVERLAY_TYPING_SPEED} by default), or letters per second of a drop entrance (${MIN_OVERLAY_DROP_SPEED}-${MAX_OVERLAY_TYPING_SPEED}, about 15 by default; a lower value drops them one by one more slowly, raised when the last letter would not land ${DROP_READ_SECONDS} s before the overlay ends).`,
           ),
         colors: z
           .strictObject({

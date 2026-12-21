@@ -156,7 +156,11 @@ describe("the new kinds' schema", () => {
     expect(error({ kind: "list", at: 1, duration: 2, items: ["a", "b"], style: { entrance: "type" } })).toBe("overlays.0.style.entrance: a list enters by fade, slide, none, pop, rise, blur, wipe");
     expect(error({ kind: "keyword", at: 1, duration: 2, text: "x", style: { typing_speed: 10 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
     expect(error({ ...SEARCH, style: { entrance: "fade", typing_speed: 10 } })).toBe("overlays.0.style.typing_speed: only a typed entrance, a search bar, a note strip or a drop entrance has a typing speed");
-    expect(error({ ...SEARCH, style: { typing_speed: 3 } })).toBe("overlays.0.style.typing_speed: Too small: expected number to be >=4");
+    expect(error({ ...SEARCH, style: { typing_speed: 3 } })).toBe("overlays.0.style.typing_speed: a typed entrance, a search bar or a note strip types 4 to 40 characters a second; only a drop entrance goes down to 1 letter a second");
+    expect(error({ kind: "keyword", at: 1, duration: 2, text: "x", style: { entrance: "type", typing_speed: 3.9 } })).toBe(
+      "overlays.0.style.typing_speed: a typed entrance, a search bar or a note strip types 4 to 40 characters a second; only a drop entrance goes down to 1 letter a second",
+    );
+    expect(error({ kind: "keyword", at: 1, duration: 2, text: "x", style: { entrance: "drop", typing_speed: 0.9 } })).toBe("overlays.0.style.typing_speed: Too small: expected number to be >=1");
     expect(error({ kind: "punch_in", at: 1, duration: 2, style: { colors: { accent: "#ffffff" } } })).toBe("overlays.0.style.colors: a punch_in draws nothing to colour; leave colors out");
     expect(error({ kind: "arrow", at: 1, duration: 2, anchor: { x: 500, y: 600 }, style: { colors: { card: "#ffffff" } } })).toBe(
       "overlays.0.style.colors: an arrow draws in its accent only; leave card and text out",
