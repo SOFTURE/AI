@@ -99,7 +99,7 @@ describe("the blog module", () => {
     [{ locales: { pl: { openGraph: "pl-PL" } } }, "locales.pl.openGraph"],
     [{ locales: { pl: { bcp47: "pl_PL" } } }, "locales.pl.bcp47"],
   ])("refuses a bad output option %j", (options, path) => {
-    expect(() => blog(options as BlogOptionsInput)).toThrow(path);
+    expect(() => blog(options)).toThrow(path);
   });
 
   it("takes the app's own sections of the writing skill, a ### heading in a body included", () => {
