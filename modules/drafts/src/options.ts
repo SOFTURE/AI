@@ -1,7 +1,7 @@
 // The drafts options as `drafts({ ... })` takes them, validated with zod at config load.
 import type { Err, ErrorCode, ModuleContext, Ok } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
-import type { Llm } from "@softure-ai/llm";
+import type { Llm, TextRequest } from "@softure-ai/llm";
 import { z } from "zod";
 import { DRAFT_KIND_PATTERN, type Draft, type DraftContext } from "./contract.js";
 import { workingDayCalendarSchema } from "./working-days.js";
@@ -34,6 +34,12 @@ export interface DraftRevisionInput extends DraftPromptInput {
   readonly feedback: string;
 }
 
+/**
+ * Tools the model may call while it writes a draft: an AI SDK `ToolSet` (`tool({ ... })` with `execute`, or a
+ * provider-defined tool such as a provider's web search), the `tools` of `@softure-ai/llm`.
+ */
+export type DraftTools = NonNullable<TextRequest["tools"]>;
+
 /** The text a draft stores. */
 export interface DraftText {
   readonly title?: string | null;
@@ -56,6 +62,16 @@ export interface DraftKind<T = unknown> {
   readonly output?: DraftOutput<T>;
   /** Upper limit of output tokens per call; default the provider's. */
   readonly maxOutputTokens?: number;
+  /**
+   * Tools the model may call before it writes (fetch the recipient's website, search the web), for the first version
+   * and for revisions: a tool set, or a builder that gets the subject and context. Without them no tools are sent.
+   */
+  readonly tools?: DraftTools | ((input: DraftPromptInput) => DraftTools | Promise<DraftTools>);
+  /**
+   * Upper limit of model calls (steps) per draft, a whole number of 1 or more; default 1. Set it above 1 with `tools`,
+   * so the model reads the tools' results for `maxSteps - 1` steps before it answers.
+   */
+  readonly maxSteps?: number;
 }
 
 /** Keeps a kind's output type while the options take kinds of any output. */
@@ -109,6 +125,13 @@ const kindSchema = z.strictObject({
     })
     .optional(),
   maxOutputTokens: z.number().int().min(1).optional(),
+  tools: z
+    .custom<NonNullable<DraftKind["tools"]>>(
+      (value) => typeof value === "function" || (typeof value === "object" && value !== null && !Array.isArray(value)),
+      "must be a tool set ({ name: tool({ ... }) }) or a function (input) => tool set",
+    )
+    .optional(),
+  maxSteps: z.number().int().min(1).optional(),
 });
 
 export const draftsOptionsSchema = z.strictObject({

@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.2.0
+
+- A draft kind takes `tools` (an AI SDK `ToolSet`, or a builder from `{ kind, subjectId, context }`) and `maxSteps`,
+  passed to the model for the first version and for revisions, so the model can research the subject before it
+  writes (#1861). A kind without tools sends what it sent before. `DraftTools` is exported.
+- The `@softure-ai/llm` peer range is `^0.4.2` (the first version with `tools` and `maxSteps`).
+
 ## 0.1.0
 
 - First version (#1800): drafts per kind and subject with versions (generated, revised, edited), `createDraft` and

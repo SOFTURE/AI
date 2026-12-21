@@ -3,7 +3,7 @@
 import { err, ok, type Result } from "@softure-ai/core";
 import type { LlmErrorCode } from "@softure-ai/llm";
 import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH } from "../contract.js";
-import type { DraftKind, DraftPrompt, DraftRevisionInput, DraftsLlm } from "../options.js";
+import type { DraftKind, DraftPrompt, DraftPromptInput, DraftRevisionInput, DraftsLlm, DraftTools } from "../options.js";
 
 /** What the model wrote, cleaned: a title only when non-empty, a body within the limits. */
 export interface GeneratedText {
@@ -31,17 +31,29 @@ export function buildDefaultRevisionPrompt(input: DraftRevisionInput): DraftProm
   return input.original.system === undefined ? { prompt } : { system: input.original.system, prompt };
 }
 
-/** Calls the model for `prompt` the way `kind` asks; `drafts.invalid_output` when the text is empty or too long. */
+/** One model call for a draft: the kind, its prompt, the input its tool builder gets, and the call's attributes. */
+export interface DraftTextRequest {
+  readonly kind: DraftKind<unknown>;
+  readonly prompt: DraftPrompt;
+  readonly input: DraftPromptInput;
+  readonly attributes: Readonly<Record<string, string>>;
+}
+
+/**
+ * Calls the model for `prompt` the way `kind` asks, with the kind's tools and `maxSteps` when it has them;
+ * `drafts.invalid_output` when the text is empty or too long.
+ */
 export async function generateDraftText(
   llm: DraftsLlm,
-  kind: DraftKind<unknown>,
-  prompt: DraftPrompt,
-  attributes: Readonly<Record<string, string>>,
+  { kind, prompt, input, attributes }: DraftTextRequest,
 ): Promise<Result<GeneratedText, LlmErrorCode | "drafts.invalid_output">> {
+  const tools = await resolveTools(kind, input);
   const request = {
     ...(prompt.system === undefined ? {} : { system: prompt.system }),
     prompt: prompt.prompt,
     ...(kind.maxOutputTokens === undefined ? {} : { maxOutputTokens: kind.maxOutputTokens }),
+    ...(tools === undefined ? {} : { tools }),
+    ...(kind.maxSteps === undefined ? {} : { maxSteps: kind.maxSteps }),
     attributes,
   };
   if (kind.output === undefined) {
@@ -52,6 +64,12 @@ export async function generateDraftText(
   const answer = await llm.generateStructured({ ...request, schema: kind.output.schema });
   if (!answer.ok) return answer;
   return toGenerated(kind.output.toDraft(answer.value.output), answer.value.model);
+}
+
+/** The kind's tool set, built for this subject when the kind gives a builder; undefined without tools. */
+async function resolveTools(kind: DraftKind<unknown>, input: DraftPromptInput): Promise<DraftTools | undefined> {
+  if (kind.tools === undefined) return undefined;
+  return typeof kind.tools === "function" ? kind.tools(input) : kind.tools;
 }
 
 function toGenerated(text: { readonly title?: string | null; readonly body: string }, model: string): Result<GeneratedText, "drafts.invalid_output"> {

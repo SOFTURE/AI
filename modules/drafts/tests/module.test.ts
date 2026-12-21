@@ -35,6 +35,15 @@ describe("drafts()", () => {
     expect(() => drafts({ ...BASE, workingDays: { holidays: ["2026-13-01"] } })).toThrow(/YYYY-MM-DD/);
   });
 
+  it("refuses a kind's tools that are neither a tool set nor a builder, and maxSteps below 1", () => {
+    const reply = BASE.kinds.reply;
+    expect(() => drafts({ ...BASE, kinds: { reply: { ...reply, tools: "search" as never } } })).toThrow(/tool set/);
+    expect(() => drafts({ ...BASE, kinds: { reply: { ...reply, tools: [] as never } } })).toThrow(/tool set/);
+    expect(() => drafts({ ...BASE, kinds: { reply: { ...reply, maxSteps: 0 } } })).toThrow(/maxSteps/);
+    expect(() => drafts({ ...BASE, kinds: { reply: { ...reply, maxSteps: 1.5 } } })).toThrow(/maxSteps/);
+    expect(drafts({ ...BASE, kinds: { reply: { ...reply, tools: {}, maxSteps: 3 } } }).options.kinds.reply).toMatchObject({ maxSteps: 3 });
+  });
+
   it("keeps module.json in step with the manifest and the package", () => {
     const { manifest } = drafts(BASE);
     expect(moduleJson).toEqual({ ...manifest, dependsOn: manifest.dependsOn });

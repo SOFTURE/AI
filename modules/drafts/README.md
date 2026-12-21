@@ -75,7 +75,7 @@ export default defineSoftureConfig({
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `llm` | required | the app's `createLlm(...)` client (`generateText`, `generateStructured`) |
-| `kinds` | required | kind name (`^[a-z][a-z0-9_-]{0,39}$`) -> `{ buildPrompt, buildRevisionPrompt?, output?, maxOutputTokens? }` |
+| `kinds` | required | kind name (`^[a-z][a-z0-9_-]{0,39}$`) -> `{ buildPrompt, buildRevisionPrompt?, output?, maxOutputTokens?, tools?, maxSteps? }` |
 | `onApproved` | required | `(draft, ctx) => Promise<ok({ externalId? }) \| err(code) \| retrySend(code)>` |
 | `onReminderDue` | none | `(draft, ctx) => Promise<void>`; without it due reminders are only cleared |
 | `workingDays` | Sat and Sun off, app time zone | `{ timeZone?, weekend?: number[] (0 = Sunday), holidays?: "YYYY-MM-DD"[] }` |
@@ -86,6 +86,10 @@ A kind's `buildPrompt({ kind, subjectId, context })` returns `{ system?, prompt 
 plain text, the draft's body; with `output` it fills the schema and `toDraft` gives `{ title?, body }`.
 `buildRevisionPrompt({ ..., original, title, body, feedback })` writes the revision prompt; the default repeats the
 first prompt, then the current draft and the request (`buildDefaultRevisionPrompt` of `/server`).
+A kind's `tools` (an AI SDK `ToolSet`, or a builder `({ kind, subjectId, context }) => ToolSet` so the tools can depend
+on the subject) and `maxSteps` go to the model for the first version and for every revision: with `maxSteps` above 1
+the model may call the tools (fetch the recipient's website, search the web) and read their results before it writes.
+A kind without tools sends none (`@softure-ai/llm` `^0.4.2`).
 
 ### Server functions (`@softure-ai/drafts/server`)
 
