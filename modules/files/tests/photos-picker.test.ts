@@ -13,6 +13,7 @@ import {
   PICKED_ITEM_DEFAULT_NAME,
   savePickedMediaItem,
   type PhotosPickerClient,
+  type PickedItemProgress,
   type PickedMediaItem,
 } from "@softure-ai/files/server";
 import { createFakePhotosPicker, type FakePhotosPicker } from "@softure-ai/files/testing";
@@ -304,6 +305,55 @@ describe("savePickedMediaItem", () => {
     const opened = await openFile(test.ctx, savedVideo.ok ? savedVideo.value.id : "", { ownerId: ALICE });
     expect(opened.ok && (await readText(opened.value.body))).toBe(VIDEO.content);
     expect(picker.calls.download).toBe(2);
+  });
+
+  it("reports each arriving chunk with the announced length, and null without a usable length", async () => {
+    const test = await createTestFiles();
+    const item: PickedMediaItem = { id: "v", type: "VIDEO", createTime: null, baseUrl: "https://lh3.googleusercontent.com/v", mimeType: "video/mp4", filename: "clip.mp4", width: null, height: null, cameraMake: null, cameraModel: null, video: { fps: null, status: "READY" } };
+    const chunked = (length: string | null) => (): Promise<Response> => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("abcd"));
+          controller.enqueue(new TextEncoder().encode("efghij"));
+          controller.close();
+        },
+      });
+      const headers = new Headers({ "content-type": "video/mp4" });
+      if (length !== null) headers.set("content-length", length);
+      return Promise.resolve(new Response(body, { status: 200, headers }));
+    };
+    const heard: PickedItemProgress[] = [];
+    const saved = await savePickedMediaItem(test.ctx, { ownerId: ALICE, item, accessToken: TOKEN, fetch: chunked("10"), onProgress: (progress) => heard.push(progress) });
+    expect(saved).toMatchObject({ ok: true, value: { size: 10 } });
+    expect(heard).toEqual([
+      { receivedBytes: 4, totalBytes: 10 },
+      { receivedBytes: 10, totalBytes: 10 },
+    ]);
+
+    for (const length of [null, "ten", "99999999999999999999"]) {
+      const unknown: PickedItemProgress[] = [];
+      await savePickedMediaItem(test.ctx, { ownerId: ALICE, item, accessToken: TOKEN, fetch: chunked(length), onProgress: (progress) => unknown.push(progress) });
+      expect(unknown.at(-1)).toEqual({ receivedBytes: 10, totalBytes: null });
+    }
+  });
+
+  it("stops the download and keeps no file when the progress listener throws", async () => {
+    const test = await createTestFiles();
+    const { picker, client } = createPicker();
+    const { items } = await pickBoth(picker, client);
+    const failure = new Error("listener broke");
+    const saving = savePickedMediaItem(test.ctx, {
+      ownerId: ALICE,
+      item: items[0] as PickedMediaItem,
+      accessToken: TOKEN,
+      fetch: picker.fetch,
+      isAllowedMediaUrl: allowFake,
+      onProgress: () => {
+        throw failure;
+      },
+    });
+    await expect(saving).rejects.toBe(failure);
+    expect(await listRows(test.database)).toEqual([]);
   });
 
   it("keeps an expiry date and falls back to the item's type and a default name", async () => {

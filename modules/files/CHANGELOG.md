@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.4
+
+- `savePickedMediaItem` takes an optional `onProgress`, which hears every chunk of the item's body as it arrives
+  (`PickedItemProgress`: `receivedBytes`, and `totalBytes` from the answer's `content-length`, null without one), so an
+  app can show how far a long video got. The caller throttles what it stores; a throw stops the download and keeps no
+  file. Nothing changes for a caller without it.
+
 ## 0.14.3
 
 - A Google Photos pick arrives: Google leaves `pickerUri` out of a session's answer once the user finished picking,
