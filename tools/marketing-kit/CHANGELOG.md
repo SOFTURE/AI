@@ -17,6 +17,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   resolved. `diffEdl` names a level change; `validateEdl` checks a match's clip and span. Measuring helpers:
   `measureSoundLoudness`, `readSoundLoudness`, `buildSoundLoudnessArgs`.
 
+## 0.74.1
+
+- Dependencies (#1869): `satori` 0.67.1 (still pinned).
+
 ## 0.74.0
 
 - **A place found by its name, and the local time of a position.** `createNominatimSearch` asks Nominatim's `/search`
