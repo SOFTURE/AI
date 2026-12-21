@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.75.0
+
+- **A segment's own sound level.** `EdlSegment.level` sets a gain in dB on everything the segment plays (`gainDb`,
+  -40 to +20; a volume of 0.3 is about -10.5 dB), applied after its layers are mixed and before the speech track's
+  loudness pass, so the balance it sets survives the pass's one gain. `peakCeilingDb` (-24 to -0.5 dBTP) adds a true
+  peak limiter at 4x the film's rate after the gain: claps, jumps and landings are tamed without touching the rest.
+  `match: { clip, start, end }` brings the segment's loudest short-term (3 s, EBU R128) loudness to that of a
+  reference span, such as a sound reel's music, its peaks held at `peakCeilingDb` (-3 dBTP by default):
+  `resolveSegmentLevels` measures both and turns the match into a plain gain before the speech track is cut, and the
+  draft and the render log what it did (`describeLevelMatch`). `buildSpeechArgs` refuses a match that was not
+  resolved. `diffEdl` names a level change; `validateEdl` checks a match's clip and span. Measuring helpers:
+  `measureSoundLoudness`, `readSoundLoudness`, `buildSoundLoudnessArgs`.
+
 ## 0.74.1
 
 - Dependencies (#1869): `satori` 0.67.1 (still pinned).

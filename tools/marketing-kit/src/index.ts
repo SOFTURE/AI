@@ -1056,6 +1056,24 @@ export {
 export { buildFilmMixArgs, type FilmMixInput } from "./footage/film-mix.js";
 export { buildCutPreviewArgs, buildLastFrameArgs, buildMusicArgs, buildSpeechArgs, getSpeechCutOptions, type SpeechCutOptions } from "./footage/render.js";
 export {
+  buildSoundLoudnessArgs,
+  DEFAULT_MATCH_PEAK_CEILING,
+  describeLevelMatch,
+  getLevelFilter,
+  isNeutralLevel,
+  levelSchema,
+  measureSoundLoudness,
+  readSoundLoudness,
+  resolveSegmentLevels,
+  SEGMENT_GAIN_DB_RANGE,
+  SEGMENT_PEAK_CEILING_RANGE,
+  type EdlLevel,
+  type EdlLevelMatch,
+  type LevelMatchReport,
+  type ResolveLevelsOptions,
+  type SoundLoudness,
+} from "./footage/segment-level.js";
+export {
   FOOTAGE_DRAFT_CAPTION_COLORS,
   FOOTAGE_DRAFT_OVERLAY_COLORS,
   FOOTAGE_DRAFT_FONT,

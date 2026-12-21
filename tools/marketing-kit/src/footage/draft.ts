@@ -52,6 +52,7 @@ import {
 import { buildPictureList } from "./picture.js";
 import { runFfmpeg, withFfmpegFailureReporting } from "./process.js";
 import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
+import { describeLevelMatch, resolveSegmentLevels } from "./segment-level.js";
 import { findSoundStretch, getSoundTempo } from "./tempo.js";
 
 /**
@@ -1445,7 +1446,10 @@ async function runRenderFootageDraft(
   const output = resolve(options.output);
   mkdirSync(dirname(output), { recursive: true });
   report("speech", 0);
-  await runFfmpeg("The draft's speech track", buildSpeechArgs(edl, transcript.speech, rawSpeechFile, getSpeechCutOptions(getFootageEdit(film))), { ...aborting, output: rawSpeechFile, onSeconds: (done) => report("speech", done) });
+  const speechCut = getSpeechCutOptions(getFootageEdit(film));
+  const levelled = await resolveSegmentLevels(edl, { sources: transcript.speech, dir: draftDir, buildArgs: (single, file) => buildSpeechArgs(single, transcript.speech, file, speechCut), ...aborting });
+  for (const match of levelled.matches) log(describeLevelMatch(match));
+  await runFfmpeg("The draft's speech track", buildSpeechArgs(levelled.edl, transcript.speech, rawSpeechFile, speechCut), { ...aborting, output: rawSpeechFile, onSeconds: (done) => report("speech", done) });
   let declick: DeclickReport | null = null;
   if (declickLevel !== "off") {
     report("declick", 0);

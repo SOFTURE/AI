@@ -85,6 +85,7 @@ import {
 } from "./publish.js";
 import { describePaidSteps, toPaidAudio, type FootageCharge, type FootageProgress, type FootageProviders, type FootageStage, type PaidAudio, type PaidStep } from "./providers.js";
 import { buildAudioArgs, buildCutPreviewArgs, buildLastFrameArgs, buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
+import { describeLevelMatch, resolveSegmentLevels } from "./segment-level.js";
 import type { BrandStyle } from "./brand-style.js";
 
 export { getEdlPath } from "./paid.js";
@@ -878,7 +879,16 @@ async function runRenderFootage(
   const { speechFile, rawSpeechFile, declickedFile } = getSpeechChainFiles(assetsDir, { isDeclick: declickLevel !== "off", isLoudness: loudness !== null });
   const ffmpegTrack = (label: string, output: string, args: () => string[]) => (onSeconds: (done: number) => void) => runFfmpeg(label, args(), { ...aborting, output, onSeconds });
   const tracks: { item: string; seconds: number; run: (onSeconds: (done: number) => void) => Promise<void> }[] = [
-    { item: "speech", seconds, run: ffmpegTrack("The speech track", rawSpeechFile, () => buildSpeechArgs(edl, transcript.speech, rawSpeechFile, getSpeechCutOptions(getFootageEdit(film)))) },
+    {
+      item: "speech",
+      seconds,
+      run: async (onSeconds) => {
+        const speechCut = getSpeechCutOptions(getFootageEdit(film));
+        const levelled = await resolveSegmentLevels(edl, { sources: transcript.speech, dir: assetsDir, buildArgs: (single, file) => buildSpeechArgs(single, transcript.speech, file, speechCut), ...aborting });
+        for (const match of levelled.matches) log(describeLevelMatch(match));
+        await ffmpegTrack("The speech track", rawSpeechFile, () => buildSpeechArgs(levelled.edl, transcript.speech, rawSpeechFile, speechCut))(onSeconds);
+      },
+    },
   ];
   let declick: DeclickReport | null = null;
   if (declickLevel !== "off") {
