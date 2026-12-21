@@ -3,6 +3,7 @@ import { getSoundSpan, type Edl } from "./edl.js";
 import { DEFAULT_EDIT, type FootageEdit } from "./film.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
 import { volumeExpression, type VolumeKeyframe } from "./music.js";
+import { getLevelFilter } from "./segment-level.js";
 import { getSoundTempoFilter, type SoundSpeed, type TempoStretch } from "./tempo.js";
 
 /** ffmpeg steps of the footage render: pure argument builders, tested without ffmpeg (`runFfmpeg` in `process.ts` runs them). */
@@ -34,7 +35,8 @@ export function getSpeechCutOptions(edit: Pick<FootageEdit, "cutAudioFadeMs" | "
  * over speech) and joined in order; `audio.ownVolume` keeps the picture clip's own sound under it, and `bed` lays another
  * sound under the segment at its volume (a sound reel's music ducked under a spoken line). Each cut fades over
  * `fadeSeconds`: a short dip, or with `isCrossfade` a cross-fade centred on the cut. Either way the track is exactly
- * the cut's length and every word stays under its picture.
+ * the cut's length and every word stays under its picture. A segment's `level` (`segment-level.ts`) sets its gain and
+ * peak limiter after its layers are mixed; a level's `match` must be resolved first (`resolveSegmentLevels`).
  */
 export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, output: string, options: SpeechCutOptions = {}): string[] {
   const fadeSeconds = options.fadeSeconds ?? r4(DEFAULT_EDIT.cutAudioFadeMs / 1000);
@@ -62,6 +64,9 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
     const duration = r3(segment.end - segment.start);
     const own = segment.audio?.ownVolume ?? 0;
     const { bed } = segment;
+    const levelFilter = getLevelFilter(segment.level, segment.id);
+    // The segment's level (a gain, a peak limiter) acts on everything it plays, after its layers are mixed, before the fades.
+    const level = levelFilter === "" ? "" : `,${levelFilter}`;
     if (isCrossfade) {
       // Half the fade on each side of the cut, read on into the source; where the source starts too late, silence.
       const head = index === 0 ? 0 : half;
@@ -75,7 +80,7 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
       };
       const input = addInput(sound.clip);
       if (own <= 0 && bed === undefined) {
-        parts.push(`${extend(input, sound)}[a${index}]`);
+        parts.push(`${extend(input, sound)}${level}[a${index}]`);
         return;
       }
       const layers = [`s${index}`];
@@ -88,7 +93,7 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
         parts.push(`${extend(addInput(bed.clip), bed)},volume=${bed.volume}[b${index}]`);
         layers.push(`b${index}`);
       }
-      parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0[a${index}]`);
+      parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0${level}[a${index}]`);
       return;
     }
     const fades = `afade=t=in:d=${fadeSeconds},afade=t=out:st=${r3(Math.max(0, duration - fadeSeconds))}:d=${fadeSeconds}`;
@@ -96,7 +101,7 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
     // A borrowed span may be a few milliseconds longer than the picture: it is cut to the picture's length.
     const fit = segment.audio === undefined ? "" : `,atrim=end=${duration}`;
     if (own <= 0 && bed === undefined) {
-      parts.push(`${cut(input, sound, duration)}${fit},${fades}[a${index}]`);
+      parts.push(`${cut(input, sound, duration)}${fit}${level},${fades}[a${index}]`);
       return;
     }
     const layers = [`s${index}`];
@@ -109,7 +114,7 @@ export function buildSpeechArgs(edl: Edl, sources: Record<string, string>, outpu
       parts.push(`${cut(addInput(bed.clip), bed, duration)},atrim=end=${duration},volume=${bed.volume}[b${index}]`);
       layers.push(`b${index}`);
     }
-    parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0,${fades}[a${index}]`);
+    parts.push(`${layers.map((layer) => `[${layer}]`).join("")}amix=inputs=${String(layers.length)}:duration=first:normalize=0${level},${fades}[a${index}]`);
   });
   if (isCrossfade) {
     let joined = "a0";

@@ -202,6 +202,53 @@
             ],
             "additionalProperties": false
           },
+          "level": {
+            "type": "object",
+            "properties": {
+              "gainDb": {
+                "default": 0,
+                "description": "The gain on the segment's sound in dB (-40 to 20, default 0); with match, added on top of the matched gain.",
+                "type": "number",
+                "minimum": -40,
+                "maximum": 20
+              },
+              "peakCeilingDb": {
+                "description": "A true peak limiter after the gain at this ceiling in dBTP (-24 to -0.5): tames loud transients. Without it none, or -3 with match.",
+                "type": "number",
+                "minimum": -24,
+                "maximum": -0.5
+              },
+              "match": {
+                "description": "Brings the segment's loudest short-term (3 s) loudness to that of this span, its peaks held by the limiter. Without it, no match.",
+                "type": "object",
+                "properties": {
+                  "clip": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The clip whose sound is the reference, e.g. a sound reel's music."
+                  },
+                  "start": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Seconds in that trimmed clip where the reference starts."
+                  },
+                  "end": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Seconds in that trimmed clip where it ends."
+                  }
+                },
+                "required": [
+                  "clip",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "description": "The segment's own sound level: a gain, a peak limiter and a match to a reference span. Without it, the sound as it is."
+          },
           "caption": {
             "description": "Moves the caption box for the captions that start in this segment (px of the film's frame). Without it, the film's caption box.",
             "type": "object",

@@ -7,6 +7,7 @@ import { DIRECTED_TRANSITIONS, DRAWN_TRANSITION_FRAMES, isDrawnTransition, STUTT
 import { FOOTAGE_FPS } from "./normalize.js";
 import { findPanelsMotionProblems } from "./panel-motion.js";
 import { findPanelsShapeProblems, panelsSchema, type EdlPanels } from "./panels.js";
+import { levelSchema, type EdlLevel } from "./segment-level.js";
 import { sfxSchema, type EdlSfx } from "./sound-effect-schema.js";
 import { findSplitCaptionProblems, findSplitLabelProblems, splitSchema, type EdlSplit } from "./split-screen.js";
 import { CUT_TRANSITIONS, type ClipRole, type CutOptions, type CutTransition, type FootageTransitions } from "./film.js";
@@ -86,6 +87,8 @@ export interface EdlSegment {
   audio?: EdlAudio;
   /** A sound under the segment's own (`EdlBed`); absent: none. It never adds words or captions. */
   bed?: EdlBed;
+  /** The segment's own sound level (`segment-level.ts`): a gain, a peak limiter, a match to a reference; absent: as it is. */
+  level?: EdlLevel;
   /** Moves the caption box for the captions that start in this segment; absent: the film's box. */
   caption?: EdlCaption;
   /** A split screen (`split-screen.ts`): the picture is three shots stacked in bands; absent: the segment's own clip. */
@@ -162,6 +165,7 @@ export const edlSchema = z
             })
             .optional()
             .describe("A sound laid under the segment's own sound at its level, e.g. a sound reel's music ducked under a spoken line. It adds no words or captions. Without it, none."),
+          level: levelSchema.optional(),
           caption: z
             .strictObject({
               bottom: z.number().min(0).optional().describe("The caption box's foot, in px above the frame's foot; anchors the box by its foot and wins over top."),
@@ -379,6 +383,10 @@ export function validateEdl(edl: Edl, clips: Pick<EdlClip, "id" | "duration">[],
     if (segment.split !== undefined) problems.push(...findSplitProblems({ edl, index, split: segment.split, checkSpan, captionBounds }));
     if (segment.panels !== undefined) problems.push(...findPanelsProblems({ edl, index, panels: segment.panels, checkSpan, captionBounds }));
     const length = r3(segment.end - segment.start);
+    if (segment.level?.match !== undefined) {
+      checkSpan(`${at}.level.match`, segment.level.match);
+      if (segment.level.match.end - segment.level.match.start < MIN_SEGMENT_SECONDS) problems.push(`${at}.level.match: shorter than ${MIN_SEGMENT_SECONDS} s`);
+    }
     for (const [field, span] of [["audio", segment.audio], ["bed", segment.bed]] as const) {
       if (span === undefined) continue;
       checkSpan(`${at}.${field}`, span);
@@ -628,6 +636,11 @@ export function diffEdl(before: Edl, after: Edl): string[] {
     lines.push(bed === undefined ? `${segment.id}: no sound under it` : `${segment.id}: ${bed.clip} ${formatSpan(bed)} under it at ${String(Math.round(bed.volume * 100))} %`);
   }
   for (const segment of after.segments) {
+    const was = old.get(segment.id)?.level;
+    if (JSON.stringify(was) === JSON.stringify(segment.level)) continue;
+    lines.push(`${segment.id}: ${describeLevel(segment.level)}`);
+  }
+  for (const segment of after.segments) {
     const was = old.get(segment.id)?.audio;
     const { audio } = segment;
     if (audio === undefined) {
@@ -640,6 +653,13 @@ export function diffEdl(before: Edl, after: Edl): string[] {
     lines.push(`${segment.id} over ${source}${audio.ownVolume > 0 ? ` (own sound at ${Math.round(audio.ownVolume * 100)} %)` : ""}`);
   }
   return lines;
+}
+
+/** A segment's level in a few words, for the diff of two cuts. */
+function describeLevel(level: EdlLevel | undefined): string {
+  if (level === undefined) return "sound level as it is";
+  const parts = [level.match === undefined ? null : `matched to ${level.match.clip} ${formatSpan(level.match)}`, level.gainDb === 0 ? null : `${level.gainDb > 0 ? "+" : ""}${String(level.gainDb)} dB`, level.peakCeilingDb === undefined ? null : `peaks held at ${String(level.peakCeilingDb)} dBTP`].filter((part) => part !== null);
+  return parts.length === 0 ? "sound level as it is" : `sound ${parts.join(", ")}`;
 }
 
 /** Whether a segment's caption field moves its box (an empty object does not). */
