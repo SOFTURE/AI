@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/theme-flat-atlas",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "SOFTURE AI Flat Atlas theme: passport paper, flat land and one stamp ink for travel sites and anything on a map; the tokens, the page base and the components, a world map projected at build time among them.",
   "license": "MIT",
   "type": "module",
@@ -57,7 +57,7 @@
   },
   "dependencies": {
     "@softure-ai/theme-kit": "^0.1.4",
-    "lucide-react": "^1.89.0"
+    "lucide-react": "^1.94.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",

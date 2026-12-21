@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/testing",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "SOFTURE AI test tools: a Vitest preset and setup file that pins the test time zone and shifts the test clock to TEST_TODAY, an opt-in happy-dom project for component interaction tests, Playwright helpers, a per-test client address and installed-app and phone checks (standalone, safe-area insets, phone network, offline, touch targets, a share from the share sheet) for black-box tests of an app, a scripted fake fetch, and source guards for architecture tests.",
   "license": "MIT",
   "type": "module",
@@ -67,7 +67,7 @@
     }
   },
   "peerDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": ">=10.0.0",
     "@testing-library/react": ">=16.0.0",
     "@testing-library/user-event": ">=14.0.0",
@@ -103,12 +103,12 @@
     }
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
     "@types/pg": "^8.23.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "happy-dom": "^21.0.4",
     "pg": "^8.23.1",
     "react": "^19.3.1",

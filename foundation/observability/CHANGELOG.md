@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.17
+
+- Dependencies (#1865): the OpenTelemetry SDK 3.2 line (`@opentelemetry/core`, `resources`, `sdk-trace`, `sdk-logs`,
+  `sdk-metrics`, `context-async-hooks` ~3.2.0), the OTLP exporters and `instrumentation`/`instrumentation-http` ~0.303.0,
+  `instrumentation-pg` ^0.80.0, `instrumentation-runtime-node` ~0.40.0, `instrumentation-undici` ~0.37.0.
+
 ## 0.8.16
 
 - **Next.js server spans no longer carry the query string.** Next.js's own server span keeps the request's query in

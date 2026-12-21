@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## 0.8.4
+
+- Dependencies (#1865): `@playwright/test` peer ^1.66.1.
+
 ## 0.8.3
 
 - Dependencies (#1774): `@playwright/test` peer ^1.66.0.

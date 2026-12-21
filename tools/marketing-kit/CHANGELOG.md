@@ -14,6 +14,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   and `getPositionUtcOffset` joins the two, so an app can give footage that kept only UTC (a transcode) its local time
   once it knows where it was filmed.
 
+## 0.73.1
+
+- Dependencies (#1865): `hyperframes` 0.10.46, `satori` 0.67.0 (still pinned), `playwright` ^1.66.1, `tsx` ^4.23.16.
+
 ## 0.73.0
 
 - **A drop entrance goes down to one letter a second.** `style.typing_speed` on a dropped text (hook title, keyword,
