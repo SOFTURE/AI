@@ -38,8 +38,11 @@ export interface PhotosPickerClient {
 /** A picking session as the app sees it. */
 export interface PickerSession {
   readonly id: string;
-  /** The page the user picks on: open it in a new tab, with `/autoclose` appended to close it when done. */
-  readonly pickerUri: string;
+  /**
+   * The page the user picks on: open it in a new tab, with `/autoclose` appended to close it when done. Null once the
+   * user finished picking: Google leaves it out of a picked session's answer.
+   */
+  readonly pickerUri: string | null;
   /** True once the user finished picking: the items can be listed. */
   readonly mediaItemsSet: boolean;
   /** When the session stops answering; null when Google gave none. */
@@ -48,6 +51,11 @@ export interface PickerSession {
   readonly pollIntervalMs: number | null;
   /** How long polling makes sense from now, in milliseconds; null when Google gave none. */
   readonly pollTimeoutMs: number | null;
+}
+
+/** A session just started: it always carries the page the user picks on. */
+export interface NewPickerSession extends PickerSession {
+  readonly pickerUri: string;
 }
 
 /** A video's processing on Google's side: its bytes can be downloaded only once `READY`. */
@@ -94,7 +102,8 @@ function toNumber(value: number | string | undefined): number | null {
 
 const sessionSchema = z.object({
   id: z.string().min(1),
-  pickerUri: z.url(),
+  // Google leaves the page out once the user finished picking (`mediaItemsSet: true`).
+  pickerUri: z.url().optional(),
   mediaItemsSet: z.boolean().optional(),
   expireTime: z.string().optional(),
   pollingConfig: z.object({ pollInterval: z.string().optional(), timeoutIn: z.string().optional() }).optional(),
@@ -132,7 +141,7 @@ const listSchema = z.object({ mediaItems: z.array(z.unknown()).optional(), nextP
 function toSession(value: z.infer<typeof sessionSchema>): PickerSession {
   return {
     id: value.id,
-    pickerUri: value.pickerUri,
+    pickerUri: value.pickerUri ?? null,
     mediaItemsSet: value.mediaItemsSet === true,
     expireTime: parseTime(value.expireTime),
     pollIntervalMs: parseGoogleDuration(value.pollingConfig?.pollInterval),
@@ -209,12 +218,18 @@ function readSession(answer: CallResult): PhotosPickerResult<PickerSession> {
   return parsed.success ? ok(toSession(parsed.data)) : err("files.picker_failed");
 }
 
-/** Starts a picking session; `maxItemCount` caps what the user may pick (1 to {@link PHOTOS_PICKER_MAX_ITEMS}). */
-export async function createPickerSession(client: PhotosPickerClient, options: { readonly maxItemCount?: number } = {}): Promise<PhotosPickerResult<PickerSession>> {
+/**
+ * Starts a picking session; `maxItemCount` caps what the user may pick (1 to {@link PHOTOS_PICKER_MAX_ITEMS}). A new
+ * session without the page to pick on is of no use: it fails with `files.picker_failed`.
+ */
+export async function createPickerSession(client: PhotosPickerClient, options: { readonly maxItemCount?: number } = {}): Promise<PhotosPickerResult<NewPickerSession>> {
   const { maxItemCount } = options;
   if (maxItemCount !== undefined && (!Number.isSafeInteger(maxItemCount) || maxItemCount < 1 || maxItemCount > PHOTOS_PICKER_MAX_ITEMS)) return err("files.invalid_input");
   const body = maxItemCount === undefined ? {} : { pickingConfig: { maxItemCount: String(maxItemCount) } };
-  return readSession(await callApi(client, "POST", "/sessions", body));
+  const created = readSession(await callApi(client, "POST", "/sessions", body));
+  if (!created.ok) return created;
+  const { pickerUri } = created.value;
+  return pickerUri === null ? err("files.picker_failed") : ok({ ...created.value, pickerUri });
 }
 
 /** The session's state: poll it at `pollIntervalMs` until `mediaItemsSet`. */

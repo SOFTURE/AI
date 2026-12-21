@@ -118,7 +118,8 @@ export function createFakePhotosPicker(options: FakePhotosPickerOptions): FakePh
   function describeSession(session: FakeSession): unknown {
     return {
       id: session.id,
-      pickerUri: `${origin}/pick/${session.id}`,
+      // Google leaves the page out once the user finished picking.
+      ...(session.picked === null ? { pickerUri: `${origin}/pick/${session.id}` } : {}),
       mediaItemsSet: session.picked !== null,
       expireTime: new Date(session.createdAt + ttlMs).toISOString(),
       pollingConfig: { pollInterval: `${String(options.pollIntervalSeconds ?? 1)}s`, timeoutIn: `${String(Math.max(0, Math.round((session.createdAt + ttlMs - now()) / 1000)))}s` },
