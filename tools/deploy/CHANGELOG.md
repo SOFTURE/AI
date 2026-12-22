@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **`report` refuses a backslash in an argument value** (#1876). A `--key=value` whose value holds a backslash is
+  refused by `deploy.sh` (exit 2, nothing run) and by `softure-deploy report` before connecting, as a SQL file holding
+  one already was: psql reads an unquoted `:key` as input. The CLI now also refuses a SQL file holding a backslash
+  before connecting. Take the new `deploy.sh` from `softure-deploy init --force` and release it.
+
 ## 0.7.19
 
 - **`report` reads through a role that can only read** (#1876). `deploy.sh report` no longer reads as the app's role:

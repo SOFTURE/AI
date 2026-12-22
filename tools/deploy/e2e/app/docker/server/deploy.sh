@@ -19,8 +19,9 @@
 #                  with the app's DATABASE_URL: a dry run unless --commit; stdin goes to the script (--<key>-file=-)
 #   report [--key=value ...]
 #                  the SQL file on stdin through psql in the postgres container, in one read-only transaction as
-#                  REPORT_ROLE, a role that may only read (prepared first, below); each --key=value is the psql variable
-#                  key (- becomes _), used as :'key' in the file, which may hold no backslash (no psql meta-command)
+#                  REPORT_ROLE, a role that may only read (prepared first, below); each --key=value is the psql
+#                  variable key (- becomes _), used as :'key' in the file; neither the file nor a value may hold a
+#                  backslash (no psql meta-command)
 #
 # `softure-deploy run` and `softure-deploy report` send these two from the operator's machine. An operator's own key
 # gets the same forced command in authorized_keys. Neither prints step or result lines: the output is the script's or
@@ -953,6 +954,10 @@ if [ "$command_name" = "report" ]; then
     key="${key#--}"
     if [ "$key" = "commit" ]; then refuse_command "a report is read only; --commit has no meaning here."; fi
     if [ "$argument" = "--$key" ]; then refuse_command "report arguments look like --key=value: $argument"; fi
+    # A value reaches psql as a variable, and psql reads an unquoted :key as input: no backslash, as in the file.
+    if [[ "$argument" == *"\\"* ]]; then
+      refuse_command "report argument values may not hold a backslash; psql would read it as a meta-command: $argument"
+    fi
     variables+=(--set "${key//-/_}=${argument#*=}")
   done
   work="$(mktemp -d)"

@@ -1786,8 +1786,9 @@ but the system ones, USAGE and SELECT on all tables and sequences, so a table cr
 too. A role that is a superuser or has another role attribute, belongs to a role that writes or reaches server files
 or programs, or may `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` any table is refused, with nothing granted and nothing
 read: name a role of its own, never the app's. So an `INSERT`, `UPDATE` or DDL fails on the role's privileges and
-nothing is written, whatever the file sets. A file holding a backslash is refused before anything runs: psql would
-read it as a meta-command, and a report needs none (write `chr(10)` for a newline, `[0-9]` for `\d`). Each
+nothing is written, whatever the file sets. A file or an argument value holding a backslash is refused before anything
+runs: psql would read it as a meta-command (a value too, through an unquoted `:key`), and a report needs none (write
+`chr(10)` for a newline, `[0-9]` for `\d`); the CLI refuses both before connecting. Each
 `--key=value` is a psql variable (`-` in the key becomes `_`), so values are quoted by psql, never pasted into the SQL:
 
 ```sql
