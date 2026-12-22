@@ -151,7 +151,10 @@ export async function proxy(request: NextRequest) {
 - **How:** the piece fetches the page from the app's own server (`selfOrigin`, by default
   `http://127.0.0.1:${PORT ?? 3000}`, not the public host a reverse proxy sits behind) with
   `Accept: text/html` and nothing else: no cookie, no authorization, no query. The answer is what an
-  anonymous visitor sees, so nothing behind a session is reachable this way.
+  anonymous visitor sees, so nothing behind a session is reachable this way. Because it is the same for
+  every visitor, each page's answer is kept for `cacheSeconds` (at most 500 pages; concurrent requests
+  share one render; `0` renders every time), and at most `maxHtmlBytes` of the page are read (default
+  5 MiB). A body the piece does not read is released at once.
 - **What:** `htmlToMarkdown` (`@softure-ai/seo/server`) of the `<main>` element (`root`), without
   nav, scripts, SVG, controls, forms, dialogs, hidden nodes, a header or footer in `<main>` that no
   article, section or aside holds (also inside a layout wrapper; an article's own header stays) and the
@@ -241,7 +244,7 @@ const head = renderSeoHead(
 - `resolveStaticSeoSettings` validates the options with the module's schema (it throws with every invalid option
   named) and uses the module's routes (`SEO_ROUTES`).
 - `formatRobotsTxt` and `formatSitemapXml` write the same text Next writes for the same objects; the sitemap URL is
-  XML-escaped, and a robots value with a line break is refused.
+  XML-escaped (`loc`, `changefreq` and `priority`), and a robots value with a line break is refused.
 - `buildSeoHeadTags(page, settings)` returns the tags as a list (`title`, `meta` by `name` or `property`, `link`,
   `script`) for a head manager; `renderSeoHead` (or `renderSeoHeadTags(tags)`) renders them as escaped HTML. The
   Twitter card is `summary_large_image` with an image and `summary` without; `noindex: true` adds the robots meta.
@@ -270,10 +273,13 @@ None: `src/messages/en.ts` is an empty dictionary kept for the standard's shape.
 ## 10. Hooks
 
 `sitemap.contributors`: functions that list more pages at request time. A contributor that throws or
-rejects is logged and left out, and an entry whose path is not on the site is skipped; the rest of
-the sitemap is served.
+rejects is logged and left out, and an entry whose path is not on the site is skipped; a
+`lastModified` that is not a valid `Date`, a `changeFrequency` outside the sitemap's values or a
+`priority` that is not a number from 0 to 1 is logged and dropped from its entry. The rest of the
+sitemap is served.
 
-`createPageMarkdown` options: `paths`, `cacheSeconds`, `selfOrigin`, `root`, `remove`, `onError`, and
+`createPageMarkdown` options: `paths`, `cacheSeconds`, `maxHtmlBytes`, `selfOrigin`, `root`, `remove`,
+`onError` (every failure is reported there and the page answers), and
 `fetch` / `now` for tests.
 
 ## 11. GDPR
