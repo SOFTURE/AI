@@ -4,9 +4,12 @@ import type { SoftureConfig } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { BLOG_RATE_LIMIT_BUCKETS } from "@softure-ai/blog";
 import { refreshBlogCache } from "@softure-ai/blog/next";
+import { createBlogProxy } from "@softure-ai/blog/proxy";
+import { runBlogPublish } from "@softure-ai/blog/server";
 import { cloudflareIp, security } from "@softure-ai/security";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTestBlog, type TestBlog } from "../support.js";
+import { buildArticleFile, createTestBlog, type TestBlog } from "../support.js";
+import { createPublishedBlog } from "./support.js";
 
 const scope = vi.hoisted((): { config: SoftureConfig | undefined; db: Queryable | undefined } => ({ config: undefined, db: undefined }));
 const revalidateTag = vi.hoisted(() => vi.fn());
@@ -60,6 +63,32 @@ describe("refreshBlogCache", () => {
     expect(response.status).toBe(204);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(revalidateTag).toHaveBeenCalledExactlyOnceWith("softure-blog", { expire: 0 });
+  });
+
+  it("clears the proxy's remembered reads, so a withdrawn text stops answering as Markdown at once", async () => {
+    test = await createPublishedBlog({}, [security({ clientIp: cloudflareIp(), buckets: BLOG_RATE_LIMIT_BUCKETS })]);
+    scope.config = test.config;
+    scope.db = test.ctx.db;
+    const proxy = createBlogProxy(test.config, { getContext: () => Promise.resolve(test.ctx) });
+    const ask = (method = "GET") => new Request("https://app.example.com/blog/taxes", { method, headers: { accept: "text/markdown" } });
+    expect((await proxy(ask()))?.status).toBe(200);
+    const withdrawn = await runBlogPublish(test.ctx, [buildArticleFile({ id: "taxes", slug: "taxes", title: "Taxes on gains", faq: [], sources: [], status: "withdrawn" })], { commit: true });
+    expect(withdrawn.status).toBe("done");
+    expect((await proxy(ask()))?.status).toBe(200);
+    expect((await refreshBlogCache(post({ authorization: `Bearer ${SECRET}` }))).status).toBe(204);
+    expect((await proxy(ask()))?.status).toBe(410);
+  });
+
+  it("leaves the proxy's remembered reads for a wrong secret", async () => {
+    test = await createPublishedBlog({}, [security({ clientIp: cloudflareIp(), buckets: BLOG_RATE_LIMIT_BUCKETS })]);
+    scope.config = test.config;
+    scope.db = test.ctx.db;
+    const proxy = createBlogProxy(test.config, { getContext: () => Promise.resolve(test.ctx) });
+    const ask = () => new Request("https://app.example.com/blog/taxes", { headers: { accept: "text/markdown" } });
+    expect((await proxy(ask()))?.status).toBe(200);
+    await runBlogPublish(test.ctx, [buildArticleFile({ id: "taxes", slug: "taxes", title: "Taxes on gains", faq: [], sources: [], status: "withdrawn" })], { commit: true });
+    expect((await refreshBlogCache(post({ authorization: "Bearer guess" }))).status).toBe(401);
+    expect((await proxy(ask()))?.status).toBe(200);
   });
 
   it("answers 401 with a Bearer challenge for a missing, wrong or differently shaped secret, and refreshes nothing", async () => {
