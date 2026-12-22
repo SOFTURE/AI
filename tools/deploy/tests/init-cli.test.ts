@@ -353,34 +353,33 @@ describe("softure-deploy init", () => {
       return { script: readFileSync(join(dir, "docker/server/deploy.sh"), "utf8"), warnings };
     }
 
-    it("builds the tools image with its Postgres major and reports as its app role", async () => {
+    it("builds the tools image with its Postgres major and reports as softure_report, not the app role (issue #1876)", async () => {
       writeCompose("postgres:17-alpine", "postgresql://ledger_app:${LEDGER_APP_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit();
       expect(script).toContain(`TOOLS_IMAGE="$TOOLS_REPOSITORY:${PACKAGE_VERSION}-pg17"`);
       expect(script).toContain(`"FROM ${IMAGE_PINS.postgresAlpine["17"] ?? ""}"`);
       expect(IMAGE_PINS.postgresAlpine["17"]).toMatch(/^postgres:17\.\d+-alpine@sha256:/);
       expect(script).not.toContain("apk add");
-      expect(script).toContain("REPORT_ROLE=ledger_app\n");
+      expect(script).toContain("REPORT_ROLE=softure_report\n");
       expect(script).not.toContain("pg16");
       expect(warnings).toEqual([]);
       expect(out.join("")).toContain("kept    docker/prod/docker-compose.yml (exists; --force overwrites it)\n");
     });
 
-    it("warns and keeps the defaults when the image or the role cannot be read", async () => {
+    it("warns and keeps the default when the image cannot be read", async () => {
       writeCompose("postgres:latest", "postgresql://${DB_USER:?}:${DB_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit();
       expect(script).toContain(`TOOLS_IMAGE="$TOOLS_REPOSITORY:${PACKAGE_VERSION}-pg16"`);
-      expect(script).toContain("REPORT_ROLE=softure_app\n");
+      expect(script).toContain("REPORT_ROLE=softure_report\n");
       expect(warnings).toEqual([
         "warning docker/prod/docker-compose.yml: no Postgres major version in the postgres service's image; deploy.sh's tools image carries pg_dump 16",
-        "warning docker/prod/docker-compose.yml: no role in the app service's DATABASE_URL; deploy.sh's report reads as softure_app (name the role with --report-role=<role>)",
       ]);
     });
 
-    it("reports as --report-role when the compose file's URL comes from a variable", async () => {
+    it("reports as --report-role, with no warning, when the compose file's URL comes from a variable", async () => {
       writeCompose("postgres:17-alpine", "${DATABASE_URL:?}");
-      const { script, warnings } = await runInit("--report-role=ledger_app");
-      expect(script).toContain("REPORT_ROLE=ledger_app\n");
+      const { script, warnings } = await runInit("--report-role=ledger_report");
+      expect(script).toContain("REPORT_ROLE=ledger_report\n");
       expect(warnings).toEqual([]);
     });
 
@@ -399,7 +398,7 @@ describe("softure-deploy init", () => {
       expect(existsSync(join(dir, "docker/server/deploy.sh"))).toBe(false);
     });
 
-    it("keeps the major but reports as softure_app when --force replaces the compose file", async () => {
+    it("keeps the major but reports as softure_report when --force replaces the compose file", async () => {
       writeCompose("postgres:17-alpine", "postgresql://ledger_app:${LEDGER_APP_PASSWORD:?}@postgres:5432/ledger");
       const { script, warnings } = await runInit("--force");
       const composeText = readFileSync(join(dir, "docker/prod/docker-compose.yml"), "utf8");
@@ -407,7 +406,7 @@ describe("softure-deploy init", () => {
       expect(IMAGE_PINS.postgres["17"]).toMatch(/^postgres:17\.\d+@sha256:/);
       expect(composeText).toContain("DATABASE_URL: postgresql://softure_app:");
       expect(script).toContain(`TOOLS_IMAGE="$TOOLS_REPOSITORY:${PACKAGE_VERSION}-pg17"`);
-      expect(script).toContain("REPORT_ROLE=softure_app\n");
+      expect(script).toContain("REPORT_ROLE=softure_report\n");
       expect(warnings).toEqual([]);
     });
 
