@@ -20,7 +20,7 @@ import { tasks, type TaskRow } from "../schema.js";
 import type { CrawlSource, CrawlSources } from "../sources.js";
 import { classifyPage } from "./classify.js";
 import { toCrawlTask, type CrawlerContext } from "./context.js";
-import { createHttpFetcher, createRobotsChecker, type CrawlerHttpSeam, type RobotsChecker } from "./http-fetcher.js";
+import { createHttpFetcher, createRobotsChecker, type CrawlerHttpSeam, type RobotsChecker, type RobotsVerdict } from "./http-fetcher.js";
 import { getCrawlerOptions } from "./options.js";
 import { storeSnapshot } from "./snapshots.js";
 import { recordSourceBlock, recordSourceSuccess } from "./source-state.js";
@@ -96,7 +96,7 @@ async function runCrawlTask(ctx: JobHandlerContext, input: RunInput): Promise<Jo
   if (task.status !== "pending") return ok({ resultRef: task.id });
 
   if (source.robots ?? runtime.honoursRobots) {
-    const robots = await runtime.robots.check(task.url, runtime.userAgent);
+    const robots = await checkRobots(runtime.robots, task.url, runtime.userAgent);
     // robots.txt could not be read: its rules are unknown, so the page waits and the task is tried again later.
     if (robots === "unreachable") return retryTransient(ctx, task, source, "crawler.robots_unreachable");
     if (robots === "disallowed") {
@@ -204,6 +204,12 @@ async function fetchWithin(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The checker's verdict; an app's own checker without `check` answers through `isAllowed`. */
+async function checkRobots(checker: RobotsChecker, url: string, userAgent: string): Promise<RobotsVerdict> {
+  if (checker.check !== undefined) return checker.check(url, userAgent);
+  return (await checker.isAllowed(url, userAgent)) ? "allowed" : "disallowed";
 }
 
 /** A block: the source's streak grows, the task waits (still pending), and only this source's queue pauses. */

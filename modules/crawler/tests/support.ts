@@ -54,9 +54,18 @@ export async function createTestCrawler(
   const clock = createTestClock(NOW);
   const ctx: CrawlerContext = { db: database.db, clock, config };
   const browser = createFakeBrowserFetcher();
+  // One set of handlers per sources object, kept across runs as a worker keeps them (its robots.txt cache included).
+  const handlersBySources = new Map<CrawlSources, ReturnType<typeof createCrawlerJobHandlers>>();
+  const getHandlers = (current: CrawlSources) => {
+    const existing = handlersBySources.get(current);
+    if (existing !== undefined) return existing;
+    const created = createCrawlerJobHandlers({ sources: current, fetchers: { browser }, httpSeam: loopbackHttpSeam });
+    handlersBySources.set(current, created);
+    return created;
+  };
   const run = async (current: CrawlSources = sources) =>
     runDueJobs(ctx, {
-      handlers: createCrawlerJobHandlers({ sources: current, fetchers: { browser }, httpSeam: loopbackHttpSeam }),
+      handlers: getHandlers(current),
       random: () => 0,
       logger: quietLogger,
     });
