@@ -21,4 +21,4 @@ One phase, tests first. A new `src/footage/download.ts` (`downloadClip`) and `sr
 - Done when: marketing-kit tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: guarded clip download
+- [x] Phase 1: guarded clip download (d598830; download, public-address, pipeline, tempo, paid tests, typecheck and lint green locally)
