@@ -1785,7 +1785,11 @@ role as the postgres service's superuser (`POSTGRES_USER` of `.env.prod`, else `
 but the system ones, USAGE and SELECT on all tables and sequences, so a table created since the last report is read
 too. On a role it created itself (marked by a comment on the role) it first clears what an earlier report may have
 left there: a password, role settings, and the large objects the role owns (a report may create them; each is
-removed); that clean-up stays even when the role is then refused. A role it did not create is never changed. A role that is a superuser or has another role
+removed); that clean-up stays even when the role is then refused. A role it did not create is never changed, and is
+refused while it has a password. The default `softure_report` created by 0.7.19 to 0.7.23 carries no mark: it is
+adopted while it has no password, owns nothing and has no role settings; otherwise drop it (`DROP OWNED BY
+softure_report; DROP ROLE softure_report;` as the superuser, and deploy creates it again) or mark it
+(`COMMENT ON ROLE softure_report IS 'softure-deploy report role'`). A role that is a superuser or has another role
 attribute, is a member of any role (also without inheriting it), holds any privilege but `SELECT` on a table, a column
 or a sequence, may write a large object (also through a grant to every role, or with `lo_compat_privileges` on), holds
 a parameter grant (Postgres 15 and later), has default privileges of its own (named in their own error), may use a foreign server or data wrapper or has a user mapping (also one
