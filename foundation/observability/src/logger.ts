@@ -45,6 +45,11 @@ function readDefaults(): LoggingDefaults {
   return (globalThis as GlobalWithDefaults)[DEFAULTS_KEY] ?? {};
 }
 
+/** How much of an error is recorded right now: `configureLogging`'s `errorDetails`, else `full`. */
+export function readErrorDetails(): ErrorDetails {
+  return readDefaults().errorDetails ?? "full";
+}
+
 /** Sets the defaults for every logger in the process; later calls merge into earlier ones. */
 export function configureLogging(defaults: LoggingDefaults): void {
   (globalThis as GlobalWithDefaults)[DEFAULTS_KEY] = { ...readDefaults(), ...defaults };
@@ -173,7 +178,7 @@ function formatLine(
     parts.push(`${key}=${formatValue(value)}`);
   }
   if (errorText !== undefined) {
-    parts.push(`error=${errorText}`);
+    parts.push(`error=${escapeLineBreaks(errorText)}`);
   }
   return parts.join(" ");
 }

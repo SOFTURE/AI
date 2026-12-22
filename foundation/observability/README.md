@@ -650,6 +650,11 @@ error or of its causes; what is logged identifies the error without its text:
   the message line. Frames in `node_modules` and Node's internals are skipped, unless there are no others. When the
   error's message was changed after its stack was taken, no frames are logged.
 
+Label mode reaches the traces too. Errors that other libraries record on their own spans (Next.js puts a failed
+render's exception and message on its route span) are recorded as the type, the label and the app frames, and an
+`ERROR` span status carries the label of the last error recorded on that span, or no message. A query span keeps its
+`PostgreSQL error (code: <SQLSTATE>)` status. In `full` mode spans are exported as the libraries wrote them.
+
 A logged `error` that is not an `Error` (a string reason, a result value, a plain object) keeps its type in
 `exception.type` (`string`, `number`, `null`, `object`, or an object's class name). In `full` mode
 `exception.message` is its text: a string as itself, an object as its JSON (or its type and safe code when it
