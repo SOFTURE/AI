@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.19
 
 - **`errorDetails: "label"` now reaches the errors other libraries record on spans.** Next.js records a failed
   render's exception on its route span and copies the message into the span status, so label mode kept the message
