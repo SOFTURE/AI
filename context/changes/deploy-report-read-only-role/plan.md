@@ -35,3 +35,11 @@
   released on npm.
 
 ## Progress
+- [x] Phase 1: tests first (2d8a06f). Red before the fix: server-files report suite (role step, `softure_report`,
+  refused backslash files, failed role step), generate and init-cli defaults, and the real-Postgres suite
+  (`tests/report-role.test.ts`, no role SQL yet).
+- [x] Phase 2: template, generator, init warning, README, CHANGELOG, e2e app (bff8593); deploy 0.7.19 with the
+  workflows' CLI defaults; `npm run image-pins -w @softure-ai/deploy -- --check`: every pin matches.
+- Gates: `npm run typecheck` exit 0; ESLint on the changed files and `npm run lint:language` exit 0; real-Postgres
+  suite against a local Postgres 16 (`SOFTURE_TEST_POSTGRES_URL`): 5 passed; `npx vitest run tools/deploy
+  tests/repo/deploy-workflows.test.ts tests/repo/deploy-cloudflare-action.test.ts` 60 files, 1400 passed.
