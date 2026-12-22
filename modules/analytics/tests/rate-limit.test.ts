@@ -2,7 +2,7 @@
 // A request over the limit gets the same answer as a counted one and counts nothing.
 import { analytics } from "@softure-ai/analytics";
 import { getAnalyticsOptions, handleFunnelBeacon, handleFunnelPixel } from "@softure-ai/analytics/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { APP_ORIGIN, createConfig, createTestFunnel, FUNNEL_STEPS, listCounts, type TestFunnel } from "./support.js";
 
 const ENDPOINT = `${APP_ORIGIN}/api/analytics/funnel`;
@@ -13,6 +13,7 @@ let funnel: TestFunnel | undefined;
 afterEach(async () => {
   await funnel?.database.close();
   funnel = undefined;
+  vi.restoreAllMocks();
 });
 
 async function setUp(rateLimit: { perMinute: number } | false): Promise<TestFunnel> {
@@ -96,6 +97,35 @@ describe("the funnel endpoint's rate limit", () => {
     } finally {
       await first.database.close();
     }
+  });
+});
+
+describe("the funnel endpoint's drop log", () => {
+  it("warns once, naming the step, when a step starts dropping requests", async () => {
+    const test = await setUp({ perMinute: 1 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    expect(warn).not.toHaveBeenCalled();
+    await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    expect(warn.mock.calls).toEqual([
+      ['@softure-ai/analytics: the funnel step "pricing" is over its rate limit (1 a minute); its requests are not counted until it refills'],
+    ]);
+  });
+
+  it("warns for each step on its own and again a minute later", async () => {
+    const test = await setUp({ perMinute: 1 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (let index = 0; index < 2; index += 1) await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    for (let index = 0; index < 2; index += 1) await handleFunnelBeacon(test.ctx, beacon("checkout"));
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(String(warn.mock.calls[1]?.[0])).toContain('"checkout"');
+    test.clock.advance(30_000);
+    for (let index = 0; index < 2; index += 1) await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    expect(warn).toHaveBeenCalledTimes(2);
+    test.clock.advance(60_000);
+    for (let index = 0; index < 2; index += 1) await handleFunnelBeacon(test.ctx, beacon("pricing"));
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });
 

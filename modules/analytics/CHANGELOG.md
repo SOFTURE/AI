@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`analytics@x.y.z`).
 
+## 0.4.1
+
+- The funnel endpoint logs a warning (`console.warn`) when a step goes over `funnel.rateLimit`, naming the
+  step and the limit, at most once a minute per step. The bucket is shared, so during a flood real visits
+  to that step are not counted either; the README says so.
+  - Migrate: nothing.
+
 ## 0.4.0
 
 - The public funnel endpoint is rate-limited: `funnel.rateLimit` (default `{ perMinute: 600 }`) is a
