@@ -13,4 +13,4 @@ upload tests use, for `resolveKey`, `fetchBackup` and `verifyBackup` with a futu
 - Done when: the backup tests, the repository tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the newest copy is never dated in the future
+- [x] Phase 1: the newest copy is never dated in the future (2393100; tests first, 6 red then green: backup tests 55 passed, tests/repo passed, typecheck and lint green locally)

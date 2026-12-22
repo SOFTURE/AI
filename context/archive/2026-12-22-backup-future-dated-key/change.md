@@ -1,12 +1,13 @@
 ---
 change_id: backup-future-dated-key
 title: "backup: restore and verify ignore a copy dated in the future"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-8e7zjx
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
