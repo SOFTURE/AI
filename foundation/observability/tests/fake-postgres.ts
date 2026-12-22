@@ -11,7 +11,11 @@ export type FakePostgres = {
 export type FakePostgresOptions = {
   /** How many rows (one text column, `n`) a statement answers with; no rows and no row description by default. */
   rowsFor?: (statement: string) => number;
+  /** The error a statement fails with (SQLSTATE `code` and the server's `message`); none by default. */
+  errorFor?: (statement: string) => FakePostgresError | undefined;
 };
+
+export type FakePostgresError = { readonly code: string; readonly message: string };
 
 /**
  * Just enough of the PostgreSQL wire protocol for `pg` to connect without a password and run queries, simple and
@@ -19,12 +23,13 @@ export type FakePostgresOptions = {
  */
 export async function startFakePostgres(options: FakePostgresOptions = {}): Promise<FakePostgres> {
   const rowsFor = options.rowsFor ?? (() => 0);
+  const errorFor = options.errorFor ?? (() => undefined);
   const statements: string[] = [];
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
-    serve(socket, statements, rowsFor);
+    serve(socket, statements, { rowsFor, errorFor });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -38,7 +43,9 @@ export async function startFakePostgres(options: FakePostgresOptions = {}): Prom
   };
 }
 
-function serve(socket: Socket, statements: string[], rowsFor: (statement: string) => number): void {
+type Answers = Required<FakePostgresOptions>;
+
+function serve(socket: Socket, statements: string[], { rowsFor, errorFor }: Answers): void {
   let buffer = Buffer.alloc(0);
   let isStarted = false;
   let pending: Buffer[] = [];
@@ -64,6 +71,11 @@ function serve(socket: Socket, statements: string[], rowsFor: (statement: string
       if (type === "Q") {
         const statement = readCString(body, 0);
         statements.push(statement);
+        const error = errorFor(statement);
+        if (error !== undefined) {
+          socket.write(Buffer.concat([errorResponse(error), message("Z", Buffer.from("I"))]));
+          continue;
+        }
         const rows = rowsFor(statement);
         const description = rows > 0 ? [rowDescription()] : [];
         socket.write(Buffer.concat([...description, ...dataRows(rows), message("Z", Buffer.from("I"))]));
@@ -80,7 +92,9 @@ function serve(socket: Socket, statements: string[], rowsFor: (statement: string
       } else if (type === "E") {
         pending.push(...dataRows(rowsFor(parsed)));
       } else if (type === "S") {
-        socket.write(Buffer.concat([...pending, message("Z", Buffer.from("I"))]));
+        const error = errorFor(parsed);
+        const answers = error === undefined ? pending : [errorResponse(error)];
+        socket.write(Buffer.concat([...answers, message("Z", Buffer.from("I"))]));
         pending = [];
       } else if (type === "X") {
         socket.end();
@@ -88,6 +102,17 @@ function serve(socket: Socket, statements: string[], rowsFor: (statement: string
       }
     }
   });
+}
+
+/** An `ErrorResponse`: severity, SQLSTATE and message fields. */
+function errorResponse(error: FakePostgresError): Buffer {
+  const fields = [
+    ["S", "ERROR"],
+    ["V", "ERROR"],
+    ["C", error.code],
+    ["M", error.message],
+  ].map(([field, value]) => Buffer.concat([Buffer.from(field ?? ""), cString(value ?? "")]));
+  return message("E", Buffer.concat([...fields, Buffer.from([0])]));
 }
 
 /** One text column named `n`. */

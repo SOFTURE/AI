@@ -154,6 +154,8 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
 - `db.query.text` is the statement with every literal replaced by `?` (strings, escape strings, dollar-quoted text,
   numbers) and every comment removed; quoted identifiers and `$1` placeholders stay, and the text is cut at 2,000
   characters. Bound values are never recorded. So a query that inlines a token or an email in raw SQL shows `?`.
+- A failed query's span has status `ERROR` with the message `PostgreSQL error (code: <SQLSTATE>)`
+  (`PostgreSQL error (code: 22P02)`), never the server's message, which can quote a value the query was given.
 - `db.response.returned_rows` holds how many rows the query returned (`rows.length`, summed over a multi-statement
   query; `rowCount` only for a result without rows), never the rows. An `UPDATE` or `DELETE` without `RETURNING`
   returns none, whatever it changed.
