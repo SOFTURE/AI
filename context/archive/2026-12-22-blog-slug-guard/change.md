@@ -1,12 +1,13 @@
 ---
 change_id: blog-slug-guard
 title: "blog: a path segment that is not a slug is answered without a read"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-u1w0ak
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

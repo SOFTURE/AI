@@ -14,4 +14,4 @@ read is skipped for non-slugs and still used for a slug; then the guard.
 - Done when: the blog tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the guard
+- [x] Phase 1: the guard (e9ef298; tests first: slug-guard.test.ts red 5 of 6, then green; blog next + module tests, typecheck, lint green)
