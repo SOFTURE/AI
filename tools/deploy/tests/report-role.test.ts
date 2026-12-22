@@ -36,8 +36,8 @@ async function prepareReportRole(role: string): Promise<void> {
 }
 
 /** The report as deploy.sh runs it: one transaction, read-only by default, as the report role. */
-async function runReport(sql: string): Promise<unknown[]> {
-  const client = await connect(`-c default_transaction_read_only=on -c role=${reportRole}`);
+async function runReport(sql: string, role = reportRole): Promise<unknown[]> {
+  const client = await connect(`-c default_transaction_read_only=on -c role=${role}`);
   try {
     const result = await client.query(`BEGIN;\n${sql}\nCOMMIT;`);
     const results: pg.QueryResult[] = Array.isArray(result) ? result : [result];
@@ -133,6 +133,37 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
   ])("refuses a named role when %s", async (_name, grant, message) => {
     await admin.query(`CREATE ROLE ${reportRole} LOGIN; ${grant(reportRole)}`);
     await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} ${message}`);
+  });
+
+  it.each([
+    ["a collation", (role: string) => `CREATE COLLATION app.plain (provider = libc, locale = 'C'); ALTER COLLATION app.plain OWNER TO ${role};`],
+    ["a large object", (role: string) => `SELECT lo_create(4242); ALTER LARGE OBJECT 4242 OWNER TO ${role};`],
+  ])("refuses a named role that owns %s", async (_name, grant) => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; ${grant(reportRole)}`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+  });
+
+  it("refuses a named role that owns another database", async () => {
+    const otherDatabase = `${databaseName}_other`;
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN`);
+    await admin.query(`CREATE DATABASE ${otherDatabase} OWNER ${reportRole}`);
+    try {
+      await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+    } finally {
+      await admin.query(`DROP DATABASE ${otherDatabase}`);
+    }
+  });
+
+  it("keeps the case of a role name with capital letters", async () => {
+    const mixedRole = `Report_${reportRole}`;
+    try {
+      await prepareReportRole(mixedRole);
+      expect(await runReport("SELECT body FROM app.notes;", `"${mixedRole}"`)).toEqual([{ body: "first" }]);
+      await admin.query(`GRANT TRIGGER ON app.notes TO "${mixedRole}"`);
+      await expect(prepareReportRole(mixedRole)).rejects.toThrow(`the report role ${mixedRole} can change data`);
+    } finally {
+      await admin.query(`DROP OWNED BY "${mixedRole}"; DROP ROLE IF EXISTS "${mixedRole}"`);
+    }
   });
 
   it("refuses a role that can change data and grants it nothing", async () => {
