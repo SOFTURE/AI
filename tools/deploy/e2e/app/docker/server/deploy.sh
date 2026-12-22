@@ -869,8 +869,8 @@ fi
 # The report's role (issue #1876), as the postgres service's superuser: created (LOGIN, no password, so only the local
 # socket lets it in) when missing, then given CONNECT and, in every schema but the system ones, USAGE and SELECT on all
 # tables and sequences, so tables created since the last report are read too. Fails, granting nothing, when the role is
-# a superuser or holds another role attribute, belongs to a role that writes or reaches server files or programs, or
-# may INSERT, UPDATE, DELETE or TRUNCATE any table: such a role is no read-only role.
+# a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
+# or holds any privilege but SELECT on a table, a column or a sequence: such a role is no read-only role.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
@@ -888,15 +888,20 @@ BEGIN
       SELECT 1 FROM pg_roles WHERE rolname = report_role
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
     OR EXISTS (
-      SELECT 1 FROM pg_roles AS granted
-      WHERE granted.rolname IN ('pg_write_all_data', 'pg_read_server_files', 'pg_write_server_files',
-          'pg_execute_server_program')
-        AND pg_has_role(report_role, granted.oid, 'MEMBER'))
+      SELECT 1 FROM pg_auth_members AS membership JOIN pg_roles AS member ON member.oid = membership.member
+      WHERE member.rolname = report_role)
     OR EXISTS (
       SELECT 1 FROM pg_class AS relation JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-      WHERE relation.relkind IN ('r', 'p', 'v', 'm', 'f')
-        AND namespace.nspname <> 'information_schema' AND namespace.nspname !~ '^pg_'
-        AND has_table_privilege(report_role, relation.oid, 'INSERT, UPDATE, DELETE, TRUNCATE'))
+      WHERE namespace.nspname <> 'information_schema' AND namespace.nspname !~ '^pg_'
+        AND CASE
+          WHEN relation.relkind = 'S' THEN has_sequence_privilege(report_role, relation.oid, 'USAGE, UPDATE')
+          WHEN relation.relkind IN ('r', 'p', 'v', 'm', 'f') THEN
+            has_table_privilege(report_role, relation.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+            OR has_any_column_privilege(report_role, relation.oid, 'INSERT, UPDATE, REFERENCES')
+            OR CASE WHEN current_setting('server_version_num')::int >= 170000
+              THEN has_table_privilege(report_role, relation.oid, 'MAINTAIN') ELSE false END
+          ELSE false
+        END)
   THEN
     RAISE EXCEPTION 'the report role % can change data; name a role that only reads', report_role;
   END IF;
