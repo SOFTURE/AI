@@ -1783,11 +1783,14 @@ with `default_transaction_read_only=on` and `ON_ERROR_STOP`, as a role that may 
 role as the postgres service's superuser (`POSTGRES_USER` of `.env.prod`, else `postgres`): it creates it when missing
 (LOGIN without a password, so only the container's local socket lets it in) and grants it CONNECT and, in every schema
 but the system ones, USAGE and SELECT on all tables and sequences, so a table created since the last report is read
-too. A role that is a superuser or has another role attribute, belongs to a role that writes or reaches server files
-or programs, or may `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` any table is refused, with nothing granted and nothing
-read: name a role of its own, never the app's. So an `INSERT`, `UPDATE` or DDL fails on the role's privileges and
-nothing is written, whatever the file sets. A file holding a backslash is refused before anything runs: psql would
-read it as a meta-command, and a report needs none (write `chr(10)` for a newline, `[0-9]` for `\d`). Each
+too. A role that is a superuser or has another role attribute, is a member of any role (also without inheriting it),
+or holds any privilege but `SELECT` on a table, a column or a sequence is refused, with nothing granted and nothing
+read: name a role of its own, never the app's. So the app's tables and sequences cannot change, whatever the file
+sets: an `INSERT`, `UPDATE`, `DELETE` or `nextval` on them fails on the role's privileges. Read only covers the app's
+data, not the session's own objects: a file that leaves the read-only transaction may still create temporary tables or
+large objects, and a function the app declared `SECURITY DEFINER` runs with its owner's rights, as for any caller. A file or an argument value holding a backslash is refused before anything
+runs: psql would read it as a meta-command (a value too, through an unquoted `:key`), and a report needs none (write
+`chr(10)` for a newline, `[0-9]` for `\d`); the CLI refuses both before connecting. Each
 `--key=value` is a psql variable (`-` in the key becomes `_`), so values are quoted by psql, never pasted into the SQL:
 
 ```sql
@@ -1796,7 +1799,7 @@ select date_trunc('day', created_at) as day, count(*) from users where created_a
 ```
 
 The output is psql's table; the exit status psql's (3 for a failed statement), or 1 when the role could not be
-prepared. A function the app declared `SECURITY DEFINER` runs with its owner's rights, as for any caller.
+prepared.
 
 **What a value can hold.** The server splits the command line on blanks and evaluates none of it (no shell, no
 expansion), so a value with a blank cannot pass: the CLI refuses it before connecting and points at
