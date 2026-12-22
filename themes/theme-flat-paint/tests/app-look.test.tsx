@@ -78,7 +78,7 @@ describe("app component look maps", () => {
   });
 
   it("puts the mini progress on the flag radius with its figure as a caption num", () => {
-    const markup = renderToStaticMarkup(<MiniProgress value={40} classNames={MINI_PROGRESS_LOOK} />);
+    const markup = renderToStaticMarkup(<MiniProgress value={40} classNames={MINI_PROGRESS_LOOK} aria-label="Saved" />);
     expect(getClasses(markup, "mini-progress")).toEqual(expect.arrayContaining(["rounded-flag", "bg-foreground/[0.08]"]));
     expect(markup.match(/num text-caption/g)).toHaveLength(2);
   });

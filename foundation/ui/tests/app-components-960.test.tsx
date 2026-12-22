@@ -85,19 +85,37 @@ describe("MiniProgress", () => {
   });
 
   it("paints the fill by tone, with the label on the fill in the matching text colour", () => {
-    const accent = renderToStaticMarkup(<MiniProgress value={50} />);
+    const accent = renderToStaticMarkup(<MiniProgress value={50} aria-label="Saved" />);
     expect(accent).toContain("sft:bg-accent-fill");
     expect(accent).toContain("sft:text-on-accent");
-    const danger = renderToStaticMarkup(<MiniProgress value={50} tone="danger" label="12,000" />);
+    const danger = renderToStaticMarkup(<MiniProgress value={50} tone="danger" label="12,000" aria-label="Spent" />);
     expect(danger).toContain('data-tone="danger"');
     expect(danger).toContain("sft:bg-danger");
     expect(danger).toContain("sft:text-background");
     expect(danger).toContain('aria-valuetext="12,000"');
   });
 
+  it("takes its name from aria-labelledby", () => {
+    render(
+      <>
+        <span id="budget-name">Budget used</span>
+        <MiniProgress value={82} tone="warning" aria-labelledby="budget-name" />
+      </>,
+    );
+    expect(screen.getByRole("progressbar", { name: "Budget used" }).getAttribute("aria-valuenow")).toBe("82");
+  });
+
+  it("names a bar drawn without aria-label or aria-labelledby from its copy, overridable", () => {
+    render(<MiniProgress value={10} />);
+    expect(screen.getByRole("progressbar", { name: "Progress" }).getAttribute("aria-valuenow")).toBe("10");
+    cleanup();
+    render(<MiniProgress value={10} aria-label=" " messages={{ label: "Budget used" }} />);
+    expect(screen.getByRole("progressbar", { name: "Budget used" })).toBeDefined();
+  });
+
   it("leaves the value text to the bar when the label is not a string", () => {
-    render(<MiniProgress value={20} label={<strong>20 of 100</strong>} />);
-    expect(screen.getByRole("progressbar").hasAttribute("aria-valuetext")).toBe(false);
+    render(<MiniProgress value={20} label={<strong>20 of 100</strong>} aria-label="Done" />);
+    expect(screen.getByRole("progressbar", { name: "Done" }).hasAttribute("aria-valuetext")).toBe(false);
   });
 });
 
