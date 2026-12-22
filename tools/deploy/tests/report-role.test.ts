@@ -208,12 +208,36 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
   });
 
   it("leaves a role deploy did not create as it is and refuses it when it owns a large object", async () => {
-    await admin.query(`CREATE ROLE ${reportRole} LOGIN PASSWORD 'kept'; SELECT lo_create(4245); ALTER LARGE OBJECT 4245 OWNER TO ${reportRole};`);
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; SELECT lo_create(4245); ALTER LARGE OBJECT 4245 OWNER TO ${reportRole};`);
     await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
     const kept = await admin.query("SELECT 1 FROM pg_largeobject_metadata WHERE oid = 4245");
     expect(kept.rowCount).toBe(1);
+  });
+
+  it("refuses a role deploy did not create when it has a password, and keeps the password", async () => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN PASSWORD 'kept'`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} has a password and was not created by deploy`);
     const role = await admin.query<{ rolpassword: string | null }>(`SELECT rolpassword FROM pg_authid WHERE rolname = '${reportRole}'`);
     expect(role.rows[0]?.rolpassword).not.toBeNull();
+  });
+
+  it("adopts a clean softure_report an earlier deploy created, then clears a password a report set", async () => {
+    try {
+      await admin.query("CREATE ROLE softure_report LOGIN");
+      await prepareReportRole("softure_report");
+      await admin.query("ALTER ROLE softure_report PASSWORD 'secret'");
+      await prepareReportRole("softure_report");
+      const role = await admin.query<{ rolpassword: string | null }>("SELECT rolpassword FROM pg_authid WHERE rolname = 'softure_report'");
+      expect(role.rows).toEqual([{ rolpassword: null }]);
+    } finally {
+      await admin.query("DROP OWNED BY softure_report; DROP ROLE IF EXISTS softure_report");
+    }
+  });
+
+  it("refuses lo_compat_privileges set to a prefix Postgres reads as on", async () => {
+    await admin.query(`ALTER DATABASE ${databaseName} SET lo_compat_privileges = 'ye';
+      ALTER ROLE CURRENT_USER IN DATABASE ${databaseName} SET lo_compat_privileges = off;`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`lo_compat_privileges is on, so the report role ${reportRole}`);
   });
 
   it("names default privileges a report set and still clears the password it set", async () => {

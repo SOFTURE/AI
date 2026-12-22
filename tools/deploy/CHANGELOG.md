@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.25
+
+- **A report role deploy did not create is refused while it has a password** (#1876). `deploy.sh` cleans up only the
+  role it marked, so a password on an unmarked role is now refused with its own error. The default `softure_report`
+  created by 0.7.19 to 0.7.23 is adopted (marked) while it has no password, owns nothing and has no role settings;
+  otherwise drop it (`DROP OWNED BY softure_report; DROP ROLE softure_report;`, deploy creates it again) or mark it
+  (`COMMENT ON ROLE softure_report IS 'softure-deploy report role'`). `lo_compat_privileges` now counts as on for every
+  value Postgres reads as on (also prefixes such as `t` or `ye`), and only configuration lines in effect count. Take
+  the new `deploy.sh` from `softure-deploy init --force` and release it.
+
 ## 0.7.24
 
 - **The report role step cleans up only a role it created** (#1876). `deploy.sh` now marks the report role it creates

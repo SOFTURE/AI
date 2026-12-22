@@ -992,8 +992,9 @@ fi
 # a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
 # holds any privilege but SELECT on a table, a column or a sequence, may write a large object, holds a parameter grant,
 # may use foreign data, owns any object (any kind, any database), or may CREATE in the database or a schema (also
-# through PUBLIC): such a role is no read-only role. On a role it created (marked by a comment) it first clears the
-# password, settings and large objects an earlier report may have set or made, and keeps that even when it refuses.
+# through PUBLIC), or has a password without deploy's mark: such a role is no read-only role. On a role it created
+# (marked by a comment; the default role of older deploys is adopted while clean) it first clears the password,
+# settings and large objects an earlier report may have set or made, and keeps that even when it refuses.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
@@ -1013,6 +1014,18 @@ BEGIN
   END IF;
   -- By its exact name: a cast to regrole would fold capital letters.
   SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
+  -- The default role as deploy 0.7.19 to 0.7.23 created it, without the mark: adopted while it is still clean (no
+  -- password, nothing owned, no role settings).
+  IF report_role = 'softure_report'
+    AND shobj_description(report_role_oid, 'pg_authid') IS NULL
+    AND (SELECT rolpassword IS NULL FROM pg_authid WHERE oid = report_role_oid)
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_shdepend
+      WHERE refclassid = 'pg_authid'::regclass AND refobjid = report_role_oid AND deptype = 'o')
+    AND NOT EXISTS (SELECT 1 FROM pg_db_role_setting WHERE setrole = report_role_oid)
+  THEN
+    EXECUTE format('COMMENT ON ROLE %I IS %L', report_role, 'softure-deploy report role');
+  END IF;
   -- The role itself cannot set the mark: COMMENT ON ROLE needs CREATEROLE.
   IF shobj_description(report_role_oid, 'pg_authid') IS DISTINCT FROM 'softure-deploy report role' THEN
     RETURN;
@@ -1039,18 +1052,20 @@ DECLARE
   has_parameter_grant boolean := false;
 BEGIN
   SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
-  -- As a report session gets it, not as this superuser's session: the server's configuration (ALTER SYSTEM too) and
-  -- settings for every role or the report role, in every database or this one.
+  -- As a report session gets it, not as this superuser's session: the server's configuration in effect (ALTER SYSTEM
+  -- too) and settings for every role or the report role, in every database or this one. Any value but off, false,
+  -- no, 0 or a prefix Postgres accepts for them counts as on.
   IF current_setting('lo_compat_privileges')::boolean
     OR EXISTS (
       SELECT 1 FROM pg_file_settings
-      WHERE name = 'lo_compat_privileges' AND lower(setting) IN ('on', 'true', 'yes', '1'))
+      WHERE name = 'lo_compat_privileges' AND applied
+        AND lower(btrim(setting)) NOT IN ('off', 'of', 'false', 'fals', 'fal', 'fa', 'f', 'no', 'n', '0'))
     OR EXISTS (
       SELECT 1 FROM pg_db_role_setting, unnest(setconfig) AS item
       WHERE setrole IN (0, report_role_oid)
         AND setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
-        AND lower(item) IN ('lo_compat_privileges=on', 'lo_compat_privileges=true', 'lo_compat_privileges=yes',
-          'lo_compat_privileges=1'))
+        AND split_part(lower(item), '=', 1) = 'lo_compat_privileges'
+        AND lower(btrim(split_part(item, '=', 2))) NOT IN ('off', 'of', 'false', 'fals', 'fal', 'fa', 'f', 'no', 'n', '0'))
   THEN
     RAISE EXCEPTION 'lo_compat_privileges is on, so the report role % may write large objects; turn it off', report_role;
   END IF;
@@ -1097,6 +1112,13 @@ BEGIN
       WHERE refclassid = 'pg_authid'::regclass AND refobjid = report_role_oid AND deptype = 'o')
   THEN
     RAISE EXCEPTION 'the report role % can change data; name a role that only reads', report_role;
+  END IF;
+  -- A role deploy did not create (no mark) keeps its password, which a report may have set: refused.
+  IF shobj_description(report_role_oid, 'pg_authid') IS DISTINCT FROM 'softure-deploy report role'
+    AND (SELECT rolpassword IS NOT NULL FROM pg_authid WHERE oid = report_role_oid)
+  THEN
+    RAISE EXCEPTION 'the report role % has a password and was not created by deploy; drop the role so deploy creates it again, or mark it as deploy''s own: COMMENT ON ROLE % IS ''softure-deploy report role''',
+      report_role, report_role;
   END IF;
   -- CREATE through PUBLIC counts: Postgres 13 and 14 grant it on public to every role.
   SELECT nspname INTO schema_name FROM pg_namespace
