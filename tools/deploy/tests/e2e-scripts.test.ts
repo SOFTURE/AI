@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,6 +21,7 @@ const CHECK = join(import.meta.dirname, "../e2e/check-received.sh");
 const FORCED_COMMAND = join(import.meta.dirname, "../e2e/server/forced-command.sh");
 const NPX = join(import.meta.dirname, "../e2e/server/bin/npx");
 const START_SERVER = join(import.meta.dirname, "../e2e/start-server.sh");
+const FREE_HOST_PORTS = join(import.meta.dirname, "../e2e/free-host-ports.sh");
 
 const APP = "tools/deploy/e2e/app";
 const COMPOSE_FILE = `${APP}/docker/prod/docker-compose.yml`;
@@ -390,5 +391,133 @@ describe("start-server.sh's inputs", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(message);
     expect(() => statSync(e2eDir)).toThrow();
+  });
+});
+
+// Issue #1951: the stack's Traefik binds host ports 80 and 443 on the runner; whatever already listens there is
+// stopped before deploy.sh runs. Stubs stand for sudo, ss, ps, kill, systemctl and docker; files in a state folder
+// stand for the sockets that listen (`listen`, in `ss -Hltnp` form), the units of the processes (`units`, "<pid>
+// <unit>"), systemd's listening sockets (`sockets`), the containers that publish a port (`containers`, "<id> <port>")
+// and the holders that ignore a signal (`sticky`). Every call lands in `calls`.
+describe("free-host-ports.sh, the e2e server's guard for the stack's host ports", () => {
+  const STUBS: Record<string, string> = {
+    sudo: 'exec "$@"',
+    ss: [
+      'port="$(printf %s "$*" | sed -n "s/.*sport = :\\([0-9]*\\).*/\\1/p")"',
+      'grep -E " [^ ]*:$port [^ ]+ " "$STATE/listen" || true',
+    ].join("\n"),
+    ps: 'pid="$4"; unit="$(awk -v pid="$pid" \'$1 == pid { print $2 }\' "$STATE/units")"; echo "${unit:-session-1.scope}"',
+    kill: [
+      'echo "kill $*" >> "$STATE/calls"',
+      'if ! grep -qx "$1" "$STATE/sticky"; then drop "pid=$1,"; fi',
+    ].join("\n"),
+    systemctl: [
+      'if [ "$1" = list-sockets ]; then cat "$STATE/sockets"; exit 0; fi',
+      'shift',
+      'for unit in "$@"; do',
+      '  echo "systemctl stop $unit" >> "$STATE/calls"',
+      '  for pid in $(awk -v unit="$unit" \'$2 == unit { print $1 }\' "$STATE/units"); do drop "pid=$pid,"; done',
+      'done',
+    ].join("\n"),
+    docker: [
+      'if [ "$1" = ps ]; then port="${*##*publish=}"; awk -v port="$port" \'$2 == port { print $1 }\' "$STATE/containers"; exit 0; fi',
+      'echo "docker $*" >> "$STATE/calls"',
+      'port="$(awk -v id="$3" \'$1 == id { print $2 }\' "$STATE/containers")"',
+      'drop "\\"docker-proxy\\".*:$port |:$port .*\\"docker-proxy\\""',
+    ].join("\n"),
+  };
+
+  // Removes the sockets whose line matches an extended regex; plain grep and mv, since BSD and GNU `sed -i` differ.
+  const DROP = 'drop() { grep -Ev -- "$1" "$STATE/listen" > "$STATE/listen.new" || true; mv "$STATE/listen.new" "$STATE/listen"; }';
+
+  let state: string;
+  let bin: string;
+
+  const listen = (port: number, name: string, pid: number) =>
+    `LISTEN 0 4096 0.0.0.0:${port} 0.0.0.0:* users:(("${name}",pid=${pid},fd=6))\n`;
+
+  function setUp(files: Partial<Record<"listen" | "units" | "sockets" | "containers" | "sticky", string>> = {}) {
+    for (const name of ["listen", "units", "sockets", "containers", "sticky", "calls"]) {
+      writeFileSync(join(state, name), files[name as keyof typeof files] ?? "");
+    }
+  }
+
+  function freePorts(): Result & { calls: string[] } {
+    const result = run("bash", [FREE_HOST_PORTS, COMPOSE_FILE], {
+      cwd: checkout,
+      env: { PATH: `${bin}:${process.env.PATH ?? ""}`, STATE: state, FREE_PORTS_TIMEOUT: "1" },
+    });
+    const calls = readFileSync(join(state, "calls"), "utf8").split("\n").filter(Boolean);
+    return { ...result, calls };
+  }
+
+  beforeEach(() => {
+    state = join(root, "state");
+    bin = join(root, "bin");
+    mkdirSync(state);
+    mkdirSync(bin);
+    for (const [name, body] of Object.entries(STUBS)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${DROP}\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+  });
+
+  it("is in the e2e folder, next to start-server.sh, which runs it before sshd", () => {
+    expect(existsSync(FREE_HOST_PORTS)).toBe(true);
+    const startServer = readFileSync(START_SERVER, "utf8");
+    const call = startServer.indexOf('free-host-ports.sh" "$COMPOSE_FILE"');
+    expect(call).toBeGreaterThan(-1);
+    expect(call).toBeLessThan(startServer.indexOf("sudo /usr/sbin/sshd -f"));
+  });
+
+  it("leaves free ports alone", () => {
+    setUp({ listen: listen(8080, "other", 77) });
+    const result = freePorts();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.calls).toEqual([]);
+    expect(result.stdout).not.toContain("already taken");
+  });
+
+  it("stops a process outside any service that holds port 443, then goes on", () => {
+    setUp({ listen: listen(443, "stray", 4242) });
+    const result = freePorts();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain("::warning::e2e server: host port 443 is already taken");
+    expect(result.stdout).toContain('"stray",pid=4242');
+    expect(result.calls).toEqual(["kill 4242"]);
+    expect(result.stdout).toContain("host port 443 is free.");
+  });
+
+  it("stops the systemd service that holds port 80 instead of signalling its process", () => {
+    setUp({ listen: listen(80, "nginx", 900), units: "900 nginx.service\n" });
+    const result = freePorts();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.calls).toEqual(["systemctl stop nginx.service"]);
+  });
+
+  it("removes a container that publishes port 443", () => {
+    setUp({ listen: listen(443, "docker-proxy", 3100), containers: "c0ffee 443\n" });
+    const result = freePorts();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.calls).toEqual(["docker rm --force c0ffee"]);
+  });
+
+  it("stops a socket unit when systemd itself listens, never signalling pid 1", () => {
+    setUp({
+      listen: listen(443, "systemd", 1),
+      units: "1 web.socket\n",
+      sockets: "[::]:443 web.socket web.service\n0.0.0.0:4430 other.socket other.service\n",
+    });
+    const result = freePorts();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.calls).toEqual(["systemctl stop web.socket", "systemctl stop web.service"]);
+  });
+
+  it("fails naming the holder when the port stays taken", () => {
+    setUp({ listen: listen(443, "stubborn", 4343), sticky: "4343\n" });
+    const result = freePorts();
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("::error::e2e server: host port 443 is still taken after 1s");
+    expect(result.stdout).toContain('"stubborn",pid=4343');
   });
 });
