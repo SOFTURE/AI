@@ -291,7 +291,8 @@ describe("drawing in dark ink", () => {
   const markup = (overlays: ResolvedOverlay[]) => getOverlayMarkup(overlays, { colors: OVERLAY_COLORS, headingFont: "Inter", frame: FRAME }).html.join("");
 
   it("renders the place row and the end word dark with a light shadow, and as before in light ink", () => {
-    expect(markup([{ ...hook, placeInk: "dark" }])).toMatch(new RegExp(`class="ov-place" style="[^"]*;${DARK_INK_CSS.replace(/[().,]/g, "\\$&")}"`));
+    const placeStyle = /class="ov-place" style="([^"]*)"/.exec(markup([{ ...hook, placeInk: "dark" }]))?.[1] ?? "";
+    expect(placeStyle.endsWith(`;${DARK_INK_CSS}`)).toBe(true);
     expect(markup([hook])).not.toContain(DARK_INK_CSS);
     expect(markup([{ ...end, ink: "dark" }])).toContain(`<div class="ov-endword ov-hand nb" style="${DARK_INK_CSS}">`);
     expect(markup([end])).toContain('<div class="ov-endword ov-hand nb" style="color:#ffffff">');
