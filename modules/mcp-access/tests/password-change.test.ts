@@ -60,6 +60,28 @@ describe("a password change", () => {
     expect((await listAccessTokens(test.ctx, alice)).map((token) => token.name)).toEqual(["After"]);
   });
 
+  it("frees the places of the tokens it ended, so the owner can issue new ones at the limit", async () => {
+    const limited = await createTestMcp(createConfig({ ...OAUTH_OPTIONS, maxTokensPerUser: 2 }));
+    try {
+      const owner = await createUser(limited.database, "carol@example.com");
+      const other = await createUser(limited.database, "dave@example.com");
+      for (const name of ["A", "B"]) {
+        expect((await issueAccessToken(limited.ctx, { userId: owner, name, canWrite: false })).ok).toBe(true);
+      }
+      expect((await issueAccessToken(limited.ctx, { userId: other, name: "Other", canWrite: false })).ok).toBe(true);
+      limited.clock.set(new Date(NOW.getTime() + MINUTE_MS));
+      await limited.database.client.query("UPDATE auth.users SET password_changed_at = $2 WHERE id = $1", [owner, limited.clock.now()]);
+
+      expect(await listAccessTokens(limited.ctx, owner)).toEqual([]);
+      const issued = await issueAccessToken(limited.ctx, { userId: owner, name: "C", canWrite: false });
+      expect(issued.ok).toBe(true);
+      expect((await listAccessTokens(limited.ctx, owner)).map((token) => token.name)).toEqual(["C"]);
+      expect((await listAccessTokens(limited.ctx, other)).map((token) => token.name)).toEqual(["Other"]);
+    } finally {
+      await limited.database.close();
+    }
+  });
+
   it("keeps a token issued in the same instant as the change", async () => {
     const issued = await issue(alice);
     await changePassword(alice, NOW);
@@ -98,10 +120,11 @@ describe("a password change", () => {
     await issue(bob, "Bob's");
     test.clock.set(new Date(NOW.getTime() + MINUTE_MS));
     await changePassword(alice, test.clock.now());
-    await issue(alice, "After");
 
     expect(await pruneOAuthRecords(test.ctx)).toEqual({ codes: 0, grants: 1, clients: 0 });
     expect(await pruneAccessTokens(test.ctx)).toBe(1);
+    await issue(alice, "After");
+    expect(await pruneAccessTokens(test.ctx)).toBe(0);
     const names = await test.database.client.query<{ name: string }>("SELECT name FROM mcp.access_tokens ORDER BY name");
     expect(names.rows.map((row) => row.name)).toEqual(["After", "Bob's"]);
   });
