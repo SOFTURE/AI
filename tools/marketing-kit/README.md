@@ -1358,7 +1358,9 @@ import { checkFootageTools, estimateFootageFilm, findCachedStep, renderFootageFi
 const problems = await checkFootageTools({ tempDir, buildDir }); // ffmpeg + ffprobe, hevc decoder, zscale + tonemap + lut3d, hyperframes' browser, 1 GiB free
 if (problems.length > 0) throw new Error(problems.join("\n"));
 
-// Probes only: no normalize, no provider call. Rates are the app's own credits per second for each paid step;
+// Probes local files only: no download, no normalize, no provider call. A URL clip is priced from the checked copy
+// `prepareFootage` leaves in `buildDir`; without one the estimate fails, so run `prepareFootage` first.
+// Rates are the app's own credits per second for each paid step;
 // `keyTerms` is added to `transcribe` for a film with key terms (keyterm prompting's surcharge).
 const estimate = await estimateFootageFilm(film, { cacheDir, buildDir, providers, rates: { transcribe: 0.5, isolate: 1, music: 4, keyTerms: 0.12 } });
 // estimate.value: { items: [{ step, item, provider, units, unit: "seconds", credits, cached }], totalCredits }
