@@ -14,4 +14,4 @@ One phase, test first against a real Postgres.
 - Done when: the ops tests pass with a local Postgres, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: keep event trigger functions with the superuser
+- [x] Phase 1: keep event trigger functions with the superuser (bd4f42f; ops tests 104/104 with a local Postgres 16, typecheck and lint green)
