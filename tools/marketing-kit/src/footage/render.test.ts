@@ -124,9 +124,9 @@ describe("buildSpeechArgs with borrowed sound", () => {
 });
 
 describe("buildMusicArgs", () => {
-  it("loops the music to the film's length, ducks it and fades it in and out", () => {
+  it("loops the music, read only as a listed audio container, to the film's length, ducks it and fades it in and out", () => {
     const args = buildMusicArgs({ input: "/music.mp3", seconds: 12, keyframes: [{ t: 0, volume: 0.35 }], output: "/out/music.mp3" });
-    expect(args.slice(3, 9)).toEqual(["-stream_loop", "-1", "-i", "/music.mp3", "-t", "12"]);
+    expect(args.slice(3, 13)).toEqual(["-stream_loop", "-1", "-protocol_whitelist", "file", "-format_whitelist", "mp3,aac,wav,ogg,flac,caf,mov,matroska", "-i", "/music.mp3", "-t", "12"]);
     expect(args[args.indexOf("-af") + 1]).toBe(
       "aformat=sample_rates=48000:channel_layouts=stereo,volume=eval=frame:volume='lt(t,0)*0.35+gte(t,0)*0.35',afade=t=in:d=1,afade=t=out:st=10.5:d=1.5",
     );

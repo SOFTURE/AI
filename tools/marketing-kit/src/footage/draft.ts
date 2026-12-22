@@ -52,6 +52,7 @@ import {
 } from "./pipeline.js";
 import { buildPictureList } from "./picture.js";
 import { runFfmpeg, withFfmpegFailureReporting } from "./process.js";
+import { AUDIO_CONTAINERS, getInputGuardArgs } from "./probe.js";
 import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
 import { describeLevelGate, describeLevelMatch, resolveSegmentLevels } from "./segment-level.js";
 import { findSoundStretch, getSoundTempo } from "./tempo.js";
@@ -921,7 +922,8 @@ function getDraftSound(input: Pick<FootageDraftArgsInput, "speech" | "music" | "
   const mix = input.mix ?? null;
   const music = mix === null ? (input.music ?? null) : null;
   return {
-    inputs: ["-i", mix ?? input.speech, ...(music === null ? [] : ["-i", music])],
+    // The music can be the app's upload: it is read only as a listed audio container.
+    inputs: ["-i", mix ?? input.speech, ...(music === null ? [] : [...getInputGuardArgs(AUDIO_CONTAINERS), "-i", music])],
     parts: music === null ? [] : [`[${soundInput}:a][${soundInput + 1}:a]amix=inputs=2:duration=first:normalize=0[sound]`],
     map: music === null ? `${soundInput}:a` : "[sound]",
     // A prepared mix is copied: it was measured as encoded, and a second encode would move its loudness and true peak.

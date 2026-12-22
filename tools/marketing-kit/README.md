@@ -1119,8 +1119,13 @@ local clip (`probeFile`, so `prepareFootage` and the estimates) with only the `f
 (`mov`, `matroska`), and a music file (`probeAudio`, so `music.file`) or a voice recording (`inspectRecordingFile`,
 `measureAudioQuality`) with `AUDIO_CONTAINERS` (`mp3`, `aac`, `wav`, `ogg`, `flac`, `caf`, `mov`, `matroska`); a
 manifest, playlist or concat list is refused before anything it names is opened. ffmpeg checks the list against the
-demuxer it detects, so a file that passes is read the same way by every later step. A clip `source` that is a local
-path still names a file the kit reads: take local paths only from the app's own folders, not a path a user typed.
+demuxer it detects, so a file that passes is read the same way by every later step. The music track and the film's
+mix read the music file and the sound effect files with the same audio guard (0.77.5), so a music file swapped after
+`prepareFootage` is still refused. The exported lower-level helpers (`normalizeFootage`, `mapSoundFile`,
+`detectSpeechActivity`, `measureFootageMotion` and the like) take files already accepted by `probeFile` or
+`probeAudio`; an app's own ffmpeg call can use `getInputGuardArgs(VIDEO_CONTAINERS | AUDIO_CONTAINERS)` before its
+`-i`. A clip `source` that is a local path still names a file the kit reads: take local paths only from the app's own
+folders, not a path a user typed.
 
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),

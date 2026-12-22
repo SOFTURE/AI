@@ -12,8 +12,11 @@ import { DEFAULT_EDIT, type FootageFilm } from "./film.js";
 
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 
+/** The input options that read a music or sound effect file only as a listed audio container (issue #1876). */
+const AUDIO_GUARD = ["-protocol_whitelist", "file", "-format_whitelist", "mp3,aac,wav,ogg,flac,caf,mov,matroska"];
+
 describe("buildFilmMixArgs (issue #1124)", () => {
-  it("mixes the speech, the music and each sound effect as the composition plays them, to the film's length", () => {
+  it("mixes the speech, the music and each sound effect as the composition plays them, to the film's length, the music and effects read only as listed audio containers", () => {
     const args = buildFilmMixArgs({
       speech: { file: "/b/assets/speech.mp3", seconds: 7.5 },
       music: { file: "/b/assets/music.mp3", seconds: 10.5 },
@@ -28,8 +31,10 @@ describe("buildFilmMixArgs (issue #1124)", () => {
       "-y",
       "-i",
       "/b/assets/speech.mp3",
+      ...AUDIO_GUARD,
       "-i",
       "/b/assets/music.mp3",
+      ...AUDIO_GUARD,
       "-i",
       "/b/assets/sfx/whoosh.mp3",
       "-filter_complex",
