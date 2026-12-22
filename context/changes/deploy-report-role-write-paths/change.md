@@ -1,7 +1,7 @@
 ---
 change_id: deploy-report-role-write-paths
 title: "deploy: the report role check covers large objects, parameter grants, foreign data and what a report leaves on its role (issue #1876)"
-status: open
+status: impl_reviewed
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
