@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **Next.js fetch spans no longer carry the query string in their name.** Next.js names a server-side `fetch` span
+  `fetch GET <full URL>` and repeats it in `next.span_name`; 0.8.18 cut only `url.full`. The span's name and
+  `next.span_name` now lose the query as well. README "Incoming requests".
+  - Migrate: nothing. A trace query on the query part of a fetch span's name matches nothing from now on.
+
 ## 0.8.18
 
 - **Outgoing request spans no longer carry the query string.** A client span for an outgoing `fetch` or `node:http`

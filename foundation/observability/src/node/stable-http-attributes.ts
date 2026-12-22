@@ -10,6 +10,10 @@ const STABLE_NAMES = [
 const LEGACY_TARGET = "http.target";
 // A client span's full URL: stable and legacy name.
 const CLIENT_URLS = ["url.full", "http.url"] as const;
+// Next.js names a fetch span `fetch GET <full URL>` and repeats the name in this attribute.
+const NEXT_SPAN_NAME = "next.span_name";
+// A query in free text: from the `?` to the next whitespace.
+const QUERY_IN_TEXT = /\?\S*/g;
 const STABLE_PATH = "url.path";
 const STABLE_QUERY = "url.query";
 const REDACTED = "REDACTED";
@@ -28,7 +32,8 @@ export type StableHttpAttributesOptions = {
  * do: a query can carry names a user typed or reset and unsubscribe tokens.
  *
  * A client span (an outgoing `fetch` or `node:http` request) loses the query string of its `url.full` (and legacy
- * `http.url`) and gets `url.query=REDACTED` for the same reason: a query can carry an API key or a token.
+ * `http.url`) and gets `url.query=REDACTED` for the same reason: a query can carry an API key or a token. Its name and
+ * `next.span_name` lose a query too, since Next.js names a fetch span after the full URL.
  */
 export class StableHttpAttributesProcessor implements SpanProcessor {
   private readonly isCopyingStableNames: boolean;
@@ -84,6 +89,15 @@ function redactClientQuery(span: Span): void {
       span.setAttribute(name, url.slice(0, url.indexOf("?")));
       hasQuery = true;
     }
+  }
+  if (span.name.includes("?")) {
+    span.updateName(span.name.replace(QUERY_IN_TEXT, ""));
+    hasQuery = true;
+  }
+  const nextName = span.attributes[NEXT_SPAN_NAME];
+  if (typeof nextName === "string" && nextName.includes("?")) {
+    span.setAttribute(NEXT_SPAN_NAME, nextName.replace(QUERY_IN_TEXT, ""));
+    hasQuery = true;
   }
   if (hasQuery || span.attributes[STABLE_QUERY] !== undefined) {
     span.setAttribute(STABLE_QUERY, REDACTED);

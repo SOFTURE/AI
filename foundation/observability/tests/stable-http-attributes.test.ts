@@ -121,6 +121,27 @@ describe("StableHttpAttributesProcessor", () => {
     expect(exporter.getFinishedSpans()[0]?.attributes).toEqual({ "http.target": "/x?a=1" });
   });
 
+  it("cuts the query from a Next.js fetch span's name and next.span_name", () => {
+    const { tracer, exporter } = createTracer();
+    const url = "https://api.example/orders?api_key=SECRET";
+
+    tracer
+      .startSpan(`fetch GET ${url}`, {
+        kind: SpanKind.CLIENT,
+        attributes: { "url.full": url, "next.span_name": `fetch GET ${url}`, "next.span_type": "AppRender.fetch" },
+      })
+      .end();
+
+    const span = exporter.getFinishedSpans()[0];
+    expect(span?.name).toBe("fetch GET https://api.example/orders");
+    expect(span?.attributes).toEqual({
+      "url.full": "https://api.example/orders",
+      "url.query": "REDACTED",
+      "next.span_name": "fetch GET https://api.example/orders",
+      "next.span_type": "AppRender.fetch",
+    });
+  });
+
   it("adds nothing to a server span without HTTP attributes", () => {
     const { tracer, exporter } = createTracer();
 
