@@ -13,4 +13,4 @@ robots.txt again.
 - Done when: the crawler tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: bounded robots.txt cache
+- [x] Phase 1: bounded robots.txt cache (0f42818; test first, red with three robots.txt reads instead of four; crawler 39 tests, typecheck, eslint and the language gate green; version 0.1.3 in package.json, module.json and the lockfile)
