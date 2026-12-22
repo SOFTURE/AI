@@ -5,6 +5,7 @@ import { assertLocalReferences, escapeHtml, fontFaces, fontStack } from "../comp
 import { CAPTION_LETTER_SPACING_EM, CAPTION_LINE_HEIGHT, CAPTION_RIBBON_LETTER_SPACING_EM, getCaptionPillCss, getCaptionPositionCss, toCssEm, type CaptionLayout } from "../compose/timeline.js";
 import type { TimedWord } from "../voice/voiceover.js";
 import { CAPTION_HIGHLIGHT_BOX_PADDING_EM, CAPTION_HIGHLIGHT_BOX_RADIUS, CAPTION_HIGHLIGHT_SECONDS, CAPTION_UNDERLINE_EM, getCaptionEntranceTween, getCaptionHighlight } from "./caption-highlight.js";
+import { DARK_INK_CSS, type TextInk } from "./text-ink.js";
 import { CAPTION_SAFE_ZONES, getCaptionYieldTweens, isCaptionLostToYield, getCaptionChunkLayouts, getCaptionRibbonTilt, getCaptionSpans, getFootageCaptionChunks, isSameCaptionPlace, toCaptionDisplayText, type CaptionSpan } from "./captions.js";
 import { getCameraGsapEase, getCameraMoveFrames, getCameraMoveSeconds, getCameraOrigin, getCameraScaleAt, isCameraMoving, toTransformOrigin } from "./camera.js";
 import { STUTTER_FRAMES, STUTTER_SCALE } from "./drawn-transitions.js";
@@ -97,6 +98,8 @@ export interface FootageComposeInput {
   overlays?: ResolvedOverlay[];
   /** The brand's style (`FootageBrand.style`): the pill's and the cards' radius, padding, shadow and border; absent: as before. */
   style?: BrandStyle;
+  /** Each caption chunk's ink (`findFilmTextInks`): a `phrase` chunk over a bright picture in dark ink; absent: all light. */
+  captionInks?: readonly TextInk[];
 }
 
 /** The film's length: the cut plus the end card (`getEndCardSeconds`). */
@@ -394,7 +397,7 @@ export function composeFootage(input: FootageComposeInput): string {
         ? `<p class="ribbon"><span class="rb">${escapeHtml(toCaptionDisplayText(film, chunk.words.map((w) => w.text).join(" "), input.locale))}</span></p>`
         : isHighlight
         ? `<p class="pill">${chunk.words.map((w, j) => `<span id="cw${i}_${j}">${isBox ? `<i class="hl" id="cb${i}_${j}"></i>` : ""}${isUnderline ? `<i class="ul" id="cu${i}_${j}"></i>` : ""}${escapeHtml(w.text)}</span>`).join(" ")}</p>`
-        : `<p class="phrase">${escapeHtml(chunk.words.map((w) => w.text).join(" "))}</p>`;
+        : `<p class="phrase${input.captionInks?.[i] === "dark" ? " dark" : ""}">${escapeHtml(chunk.words.map((w) => w.text).join(" "))}</p>`;
       return `<div id="cap${i}" class="clip caption${isRibbon ? " turned" : ""}" data-start="${start}" data-duration="${r3(stop - start)}"${style}>${box}</div>`;
     })
     .filter((html) => html !== "")
@@ -475,7 +478,7 @@ ${isBox ? `.pill{position:relative;z-index:0}
 ` : ""}${isUnderline ? `.pill span{position:relative}
 .ul{position:absolute;left:0;right:0;top:${CAPTION_UNDERLINE_EM.top}em;height:${CAPTION_UNDERLINE_EM.thickness}em;border-radius:${CAPTION_UNDERLINE_EM.thickness / 2}em;background:${look.color};opacity:0}
 ` : ""}${isRibbon ? `${getRibbonCaptionCss(captionBox.fontSize, getCaptionRibbonTilt(film), { background: c.captionBackground, text: c.captionText })}\n` : ""}.phrase{font-weight:650;font-size:${captionBox.fontSize}px;line-height:${CAPTION_LINE_HEIGHT};letter-spacing:${toCssEm(CAPTION_LETTER_SPACING_EM)};text-align:center;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.55),0 0 18px rgba(0,0,0,.35)}
-.endcard{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 80px;text-align:center}
+${input.captionInks?.includes("dark") === true ? `.phrase.dark{${DARK_INK_CSS}}\n` : ""}.endcard{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:0 80px;text-align:center}
 .brand{display:flex;justify-content:center;align-items:center;gap:18px;font-family:${headingFont};font-size:46px}
 .logo{height:60px;width:auto}
 .headline{font-family:${headingFont};font-weight:500;font-size:${input.headlineSize}px;letter-spacing:-.025em;line-height:1.02;margin-top:44px}
