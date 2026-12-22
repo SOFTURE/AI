@@ -15,4 +15,4 @@ lock restored. The constants move in the same phase; the module's tests prove no
 - Done when: metering tests (PGlite and Postgres), the repository tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the budget lock has a test that fails without it
+- [x] Phase 1: the budget lock has a test that fails without it (d330229; red with `lockProviderBudgets` removed: 10 of 10 reservations passed and the limit change never waited; green with it on postgres 16.16; metering + tests/repo 47 files passed, typecheck, eslint and the language gate green)

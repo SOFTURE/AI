@@ -1,12 +1,13 @@
 ---
 change_id: metering-budget-lock-test
 title: "metering: a real-Postgres test proves the budget lock"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-tsziva
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
