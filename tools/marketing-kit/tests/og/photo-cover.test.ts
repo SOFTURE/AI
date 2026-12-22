@@ -7,7 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 import jpeg from "jpeg-js";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { getCoverBand, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
+import { COVER_LIGHT_TONE_MIN_CONTRAST, getCoverBand, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
 import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, readTiffOrientation, type PhotoOrientation } from "../../src/og/photo.js";
 import { COLORS, loadInter } from "./helpers.js";
 
@@ -501,6 +501,172 @@ describe("renderPhotoCover: the text box", () => {
   it("answers no text box for the layout photo", async () => {
     expect((await renderCover({ layout: "photo" })).textBox).toBeNull();
     expect((await renderCover({})).textBox).toBeNull();
+  });
+});
+
+describe("renderPhotoCover: the text position", () => {
+  const band = getCoverBand([1080, 1920]);
+  const kickerTitle = { layout: "kicker-title" as const, kicker: "Vietnam", caption: "The adventure starts" };
+
+  it("lists the four positions", () => {
+    expect(PHOTO_COVER_TEXT_POSITIONS).toEqual(["top", "upper", "middle", "lower"]);
+  });
+
+  it("sets the pill and title of top in the band's top quarter, with its head just under the band's top", async () => {
+    const result = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "top" });
+    const box = result.textBox;
+    if (box === null) throw new Error("the top cover has no text box");
+    const lit = findLitBox(jpeg.decode(result.jpeg, { useTArray: true }));
+    // The head sits 48 px under the band's top (row 285), about 17 % of the cover's height.
+    expect([lit.top >= band.top + 40, lit.top <= band.top + 70]).toEqual([true, true]);
+    expect([box.top >= band.top, box.bottom <= band.top + band.height / 4]).toEqual([true, true]);
+    expect(result.textPosition).toBe("top");
+  });
+
+  it("starts the text of upper about a quarter down the cover, above the band's lower third", async () => {
+    const result = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper" });
+    const lit = findLitBox(jpeg.decode(result.jpeg, { useTArray: true }));
+    // The head sits 15 % of the band under its top: row 487 of 1920, about 25 %.
+    expect([lit.top >= 487, lit.top <= 515, lit.bottom < band.top + (2 * band.height) / 3]).toEqual([true, true, true]);
+    expect(result.textPosition).toBe("upper");
+  });
+
+  it("centres the text of middle in the band's middle third", async () => {
+    const result = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "middle" });
+    const lit = findLitBox(jpeg.decode(result.jpeg, { useTArray: true }));
+    const third = band.height / 3;
+    expect([lit.top >= band.top + third, lit.bottom < band.top + 2 * third]).toEqual([true, true]);
+    // Centred: the space above the text and below it in the third differ by little.
+    expect(Math.abs(lit.top - (band.top + third) - (band.top + 2 * third - 1 - lit.bottom))).toBeLessThanOrEqual(40);
+  });
+
+  it("orders the four positions from the top down", async () => {
+    const tops = await Promise.all(PHOTO_COVER_TEXT_POSITIONS.map(async (textPosition) => (await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition })).textBox?.top ?? -1));
+    expect(tops.every((top, index) => index === 0 || top > (tops[index - 1] ?? Infinity))).toBe(true);
+  });
+
+  it("draws lower byte for byte as a cover without a position, and answers lower for it", async () => {
+    const plain = await renderCover({ photo: GREY_PHOTO, ...kickerTitle, accent: true, accentStyle: "box" });
+    const lower = await renderCover({ photo: GREY_PHOTO, ...kickerTitle, accent: true, accentStyle: "box", textPosition: "lower" });
+    expect(lower.jpeg.equals(plain.jpeg)).toBe(true);
+    expect([plain.textPosition, lower.textPosition]).toEqual(["lower", "lower"]);
+    expect(lower.textBox).toEqual(plain.textBox);
+  });
+
+  it("moves only the text and its scrim: the photo is the same where neither reaches", async () => {
+    const photo = (await renderCover({ photo: GREY_PHOTO, layout: "photo" })).jpeg;
+    const top = await renderCover({ photo: GREY_PHOTO, ...kickerTitle, textPosition: "top" });
+    const box = top.textBox;
+    if (box === null) throw new Error("the top cover has no text box");
+    // The scrim of top falls from the frame's top and fades out a fifth of the band under the text; whole JPEG
+    // blocks below that are the photo alone, the same crop as the cover without text.
+    const firstUntouched = Math.ceil((box.bottom + Math.round(band.height / 5)) / 16) * 16;
+    expect(firstUntouched).toBeLessThan(1000);
+    const decodedTop = jpeg.decode(top.jpeg, { useTArray: true });
+    const decodedPhoto = jpeg.decode(photo, { useTArray: true });
+    const start = firstUntouched * 1080 * 4;
+    expect(Buffer.from(decodedTop.data.subarray(start)).equals(Buffer.from(decodedPhoto.data.subarray(start)))).toBe(true);
+    expect(redAt(decodedTop, 20, 100)).toBeLessThan(80);
+  });
+
+  it("sets a soft stripe of scrim around the text of upper and middle, the photo's top and foot untouched", async () => {
+    for (const textPosition of ["upper", "middle"] as const) {
+      const result = await renderCover({ photo: GREY_PHOTO, ...kickerTitle, textPosition });
+      const box = result.textBox;
+      if (box === null) throw new Error(`the ${textPosition} cover has no text box`);
+      const image = jpeg.decode(result.jpeg, { useTArray: true });
+      expect([redAt(image, 20, Math.round((box.top + box.bottom) / 2)) < 80, Math.abs(redAt(image, 20, 60) - 128) <= 4, Math.abs(redAt(image, 20, 1850) - 128) <= 4]).toEqual([true, true, true]);
+    }
+  });
+
+  it("moves the title-bottom caption and the pill too", async () => {
+    const title = await renderCover({ photo: BLACK_PHOTO, caption: "Stop working at 49", textPosition: "top" });
+    const pill = await renderCover({ photo: BLACK_PHOTO, layout: "pill", caption: "Lisbon", textPosition: "top" });
+    expect([title.textBox !== null && title.textBox.bottom <= band.top + band.height / 4, pill.textBox !== null && pill.textBox.bottom <= band.top + band.height / 4]).toEqual([true, true]);
+    expect([title.textPosition, pill.textPosition]).toEqual(["top", "top"]);
+  });
+
+  it("answers no position for the layouts that have their own place", async () => {
+    const centre = await renderCover({ photo: BLACK_PHOTO, layout: "title-center", caption: "Hi" });
+    const bare = await renderCover({ photo: BLACK_PHOTO, layout: "photo" });
+    expect([centre.textPosition, bare.textPosition]).toEqual([null, null]);
+  });
+
+  it.each(["title-top", "title-center", "photo"] as const)("refuses a position on the layout %s", async (layout) => {
+    const result = await cover({ layout, ...(layout === "photo" ? {} : { caption: "Hi" }), textPosition: "top" });
+    expect(result.ok ? "" : result.error).toContain(`the textPosition moves only the layouts "title-bottom", "kicker-title" and "pill", not "${layout}", which has its own place; leave it out.`);
+  });
+
+  it("refuses text that does not fit the part of the band its position keeps to, naming it", async () => {
+    const top = await cover({ ...kickerTitle, caption: "W".repeat(80), textPosition: "top" });
+    expect(top.ok ? "" : top.error).toContain("do not fit the upper half of the centre 4:5 band");
+    const upper = await cover({ ...kickerTitle, caption: "W".repeat(80), textPosition: "upper" });
+    expect(upper.ok ? "" : upper.error).toContain("do not fit the upper two thirds of the centre 4:5 band");
+  });
+
+  it("refuses an unknown position", async () => {
+    const result = await cover({ ...kickerTitle, textPosition: "auto" as "top" });
+    expect(result.ok ? "" : result.error.split("\n").slice(1).map((line) => line.split(":")[0]?.trim())).toEqual(["textPosition"]);
+  });
+
+  it("scales the position with the band: the preview's top text sits where the full cover's does, at half size", async () => {
+    const full = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper" });
+    const half = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper", size: [540, 960] });
+    expect(Math.abs((half.textBox?.top ?? 0) * 2 - (full.textBox?.top ?? 0))).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("renderPhotoCover: the tone auto", () => {
+  /** A bright sky over the upper half, dark people over the lower one. */
+  const SKY_OVER_PEOPLE = makeJpeg(900, 1600, (_x, y) => (y < 800 ? [235, 240, 245] : [40, 35, 30]));
+  const kickerTitle = { layout: "kicker-title" as const, kicker: "Hanoi", caption: "Above the heads" };
+
+  it("lists the tones", () => {
+    expect(PHOTO_COVER_TONES).toEqual(["light", "dark", "auto"]);
+  });
+
+  it("draws dark text over a bright sky, the same cover as the tone dark", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "auto" });
+    const dark = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "dark" });
+    expect([auto.tone, dark.tone, auto.jpeg.equals(dark.jpeg)]).toEqual(["dark", "dark", true]);
+    expect((auto.backdropContrast ?? Infinity) < COVER_LIGHT_TONE_MIN_CONTRAST).toBe(true);
+    expect(dark.backdropContrast).toBeNull();
+    // The title is near-black on the sky: the text box holds pixels far darker than the sky.
+    const image = jpeg.decode(auto.jpeg, { useTArray: true });
+    const box = auto.textBox;
+    if (box === null) throw new Error("the auto cover has no text box");
+    let inked = 0;
+    for (let y = box.top; y < box.bottom; y += 1) {
+      for (let x = box.left; x < box.right; x += 1) if ((image.data[(y * image.width + x) * 4] ?? 255) < 60) inked += 1;
+    }
+    expect(inked > 500).toBe(true);
+    // Above the text the sky stays bright under the light scrim.
+    expect((image.data[(100 * image.width + 540) * 4] ?? 0) > 180).toBe(true);
+  });
+
+  it("draws light text over the dark lower half, the same cover as the tone light", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, tone: "auto" });
+    const light = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle });
+    expect([auto.tone, light.tone, auto.jpeg.equals(light.jpeg)]).toEqual(["light", "light", true]);
+    expect((auto.backdropContrast ?? 0) >= COVER_LIGHT_TONE_MIN_CONTRAST).toBe(true);
+  });
+
+  it("keeps the tone light and measures nothing for a cover without text", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, tone: "auto" });
+    expect([auto.tone, auto.backdropContrast]).toEqual(["light", null]);
+  });
+
+  it("takes the dark tone over a sky even when the light tone would refuse the accent", async () => {
+    const colors = { ...COLORS, accent: "#333333" };
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "auto", accent: true, colors });
+    expect([auto.tone, auto.accent?.style]).toEqual(["dark", "text"]);
+    const low = await cover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, tone: "auto", accent: true, colors });
+    expect(low.ok ? "" : low.error).toMatch(/^Photo cover: the accent #333333 has a contrast of 1\.\d\d:1 against the scrim #0c0c0d, under 3:1;/);
+  });
+
+  it("refuses an accent neither tone reads on", async () => {
+    const result = await cover({ photo: SKY_OVER_PEOPLE, layout: "pill", caption: "Lisbon", tone: "auto", accent: true, colors: { ...COLORS, foreground: "#ffffff", background: "#888888", accent: "#bbbbbb" } });
+    expect(result.ok ? "" : result.error).toMatch(/^Photo cover: the accent #bbbbbb has a contrast of \d\.\d\d:1 against the pill label/);
   });
 });
 

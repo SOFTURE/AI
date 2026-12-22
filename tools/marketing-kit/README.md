@@ -1796,7 +1796,10 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   `eXIf`) is applied first.
 - The text is set in the brand's heading font (the loaded weight nearest 700), centred, in the lighter of the brand's
   `foreground` and `background`, with a soft shadow and a gradient scrim of the darker one behind it. `tone: "dark"`
-  swaps them (dark text over a light scrim); `tone: "light"` is the default. The text keeps to its part of the centre
+  swaps them (dark text over a light scrim); `tone: "light"` is the default. `tone: "auto"` (`PHOTO_COVER_TONES`)
+  reads the photo under the text (its median brightness, the cropped photo drawn at a quarter size) and draws `dark`
+  when the light colour reads under `COVER_LIGHT_TONE_MIN_CONTRAST` (2.2:1) against it, as over a white sky, else
+  `light`; the result's `tone` names the tone drawn and `backdropContrast` the ratio the choice was made on. The text keeps to its part of the centre
   4:5 band (1080×1350 of 1080×1920; `getCoverBand(size)`), which the platforms keep when they crop the cover for the
   profile grid; a long caption wraps. A caption over 80 characters, a kicker over 40, a pill label over 32, text whose
   drawn pixels reach outside its part of the band (measured on the pixels, so it holds for any font) and a character
@@ -1824,6 +1827,19 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   | `title-top` | the caption in the upper half of the band, the scrim falling from the top | `{ layout: "title-top", caption: "Retire at 49?" }` |
   | `kicker-title` | a small kicker line above the caption, in the lower half | `{ layout: "kicker-title", kicker: "Episode 3", caption: "The early retirement plan" }` |
   | `pill` | the caption as a short label in a rounded box of the dark colour (the box is its scrim), in the lower half | `{ layout: "pill", caption: "Lisbon, Portugal" }` |
+
+- `textPosition` (`PHOTO_COVER_TEXT_POSITIONS`) moves the text block of `title-bottom`, `kicker-title` and `pill` up
+  the band, so it can stand over empty sky or background instead of the people, without touching the photo's crop:
+
+  | `textPosition` | Where the text block sits (1080×1920 cover) | Must fit |
+  | --- | --- | --- |
+  | `top` | its head 48 px under the band's top (row 333, about 17 % of the height); the scrim falls from the top | the band's upper half |
+  | `upper` | its head 15 % of the band under its top (row 487, about 25 %); a soft stripe of scrim around it | the band's upper two thirds |
+  | `middle` | centred in the band's middle third; a soft stripe of scrim around it | the middle third |
+  | `lower` | its foot 120 px above the band's lower edge, as always (the default); the scrim rises from the bottom | the lower half |
+
+  Without it, or with `lower`, a cover draws byte for byte as before. The other layouts have their own place and refuse
+  it. The result's `textPosition` says where the block went (null for the layouts that take no position).
 
 - The result is a baseline JPEG (`quality` 90 by default) of exactly the size, with its `width`, `height` and
   `bytes`. No network, no system fonts. An ICC profile in the photo (e.g. Display P3) is not converted: its values are
