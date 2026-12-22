@@ -40,6 +40,16 @@ describe("Tabs", () => {
     expect(panel.textContent).toBe("overview panel");
   });
 
+  it("points aria-controls only at panels that are in the document", () => {
+    const items = [...ITEMS.slice(0, 2), { ...ITEMS[2], isAlwaysMounted: true }];
+    render(<Tabs label="Views" items={items} />);
+    expect(getTab("History").hasAttribute("aria-controls")).toBe(false);
+    for (const name of ["Overview", "Settings"]) {
+      const panelId = getTab(name).getAttribute("aria-controls") ?? "";
+      expect(document.getElementById(panelId)?.getAttribute("role")).toBe("tabpanel");
+    }
+  });
+
   it("keeps only the selected tab in the Tab order", () => {
     render(<Tabs label="Views" items={ITEMS} defaultValue="history" />);
     expect(screen.getAllByRole("tab").map((tab) => tab.tabIndex)).toEqual([-1, 0, -1]);

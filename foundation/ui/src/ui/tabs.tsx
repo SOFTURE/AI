@@ -120,7 +120,7 @@ export function Tabs<Id extends string>({
               role="tab"
               id={tabId(index)}
               aria-selected={isSelected}
-              aria-controls={panelId(index)}
+              aria-controls={isSelected || item.isAlwaysMounted === true ? panelId(index) : undefined}
               tabIndex={index === stopIndex ? 0 : -1}
               data-tab={item.id}
               onClick={() => {

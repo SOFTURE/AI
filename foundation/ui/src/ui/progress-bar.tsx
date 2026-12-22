@@ -92,7 +92,19 @@ export type MiniProgressTone = "success" | "warning" | "danger";
 
 export type MiniProgressSlot = "root" | "indicator" | "label" | "labelOnFill";
 
-export type MiniProgressProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "role"> & {
+/**
+ * The bar's accessible name: both drawn copies of its figure are hidden from screen readers, so a bar needs one of
+ * these, or it reaches them as an unnamed progressbar.
+ */
+export type MiniProgressName =
+  | { readonly "aria-label": string; readonly "aria-labelledby"?: string }
+  | { readonly "aria-label"?: string; readonly "aria-labelledby": string };
+
+export type MiniProgressProps = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "children" | "className" | "role" | "aria-label" | "aria-labelledby"
+> &
+  MiniProgressName & {
   /** 0–100, clamped; a non-finite value reads as 0. */
   readonly value: number;
   /** Text inside the bar, e.g. a formatted amount; the rounded percent when left out. */

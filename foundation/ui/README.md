@@ -449,7 +449,8 @@ indicator is full width and moves by `translateX`. Without a value a third of th
 motion it stands still, full and faint. `MiniProgress` (slots `root`, `indicator`, `label`, `labelOnFill`) is a 20 px
 track that carries its figure: the label is drawn in the text colour and again, clipped to the fill, in the fill's
 text colour (`on-accent` on the accent, the page background on `success`, `warning`, `danger`), so it reads at any
-value. A string label is the bar's value text; both drawn copies are hidden from screen readers.
+value. A string label is the bar's value text; both drawn copies are hidden from screen readers, so the bar's
+name is required: `aria-label` or `aria-labelledby` (`MiniProgressName`).
 
 The screens `@softure-ai/pwa` names (its README shows the wiring), with the props of theme-notion's components one to
 one, plus `classNames` and `unstyled`:

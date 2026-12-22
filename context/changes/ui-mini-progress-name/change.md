@@ -21,7 +21,7 @@ without either is an unnamed `progressbar` (axe `aria-progressbar-name`). The ty
   panel (and `isAlwaysMounted` ones) is in the DOM, so the other tabs point at ids that do not exist.
 
 ## Scope
-- `MiniProgressProps`: a union that requires `aria-label` or `aria-labelledby` (a non-empty string type).
+- `MiniProgressProps`: a union that requires `aria-label` or `aria-labelledby`.
 - `Tabs`: `aria-controls` only on tabs whose panel is mounted.
 - Tests, README/CHANGELOG entry, patch version.
 - Out of scope: theme-notion's own `MiniProgress` (a different component on Radix, a separate package).

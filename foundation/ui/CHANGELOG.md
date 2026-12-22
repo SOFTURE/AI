@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.13
+
+- `MiniProgress` requires `aria-label` or `aria-labelledby` (new type `MiniProgressName`): both drawn copies of its
+  figure are hidden from screen readers, so a bar without either reached them as an unnamed progressbar.
+  - Migrate: a `MiniProgress` without a name no longer compiles; pass `aria-label` (from the app's messages) or
+    `aria-labelledby`. A bar that already had one needs nothing.
+- `Tabs` sets `aria-controls` only on tabs whose panel is in the document (the selected one and `isAlwaysMounted`
+  ones), so no tab points at an id that does not exist. Migrate: nothing.
+
 ## 0.3.12
 
 - `LaunchScreen`, `TopLoadingBar` and `RouteLoading` take `nonce` and stamp their inline counter script with it, for
