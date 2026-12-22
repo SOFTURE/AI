@@ -1086,6 +1086,14 @@ const result = await renderFootageFilm(film, {
 });
 ```
 
+**Clip URLs (0.76.1).** A clip whose `source` is an `http(s)` URL is downloaded once into `<buildDir>/sources`
+(`downloadClip`). The URL may come from a user, so every hop is checked before it is requested: `http:` or `https:`
+without credentials, and every address of its host public (no loopback, private, link-local or other special-purpose
+range, `isPublicAddress`). Redirects are followed by the kit, at most 5. The whole download has one time limit
+(`downloadTimeoutMs`, 10 minutes by default), and the body streams to disk up to `maxDownloadBytes` (2 GiB). A refused
+URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
+clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.
+
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),
 the default sound of each moment (`moments`: a transition but the plain cut, `whoosh`, `whip`, `card`, `paper`,

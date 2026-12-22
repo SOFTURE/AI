@@ -58,6 +58,23 @@ describe("the footage pipeline without ffmpeg", () => {
     return { run, providers };
   }
 
+  it("refuses a clip id that is not a plain id, before any file is touched (issue #1876)", async () => {
+    const { run } = options();
+    const source = join(dir, "talk.mov");
+    writeFileSync(source, "bytes");
+    const result = await prepareFootage(film({ clips: [{ id: "../talk", source, role: "talk", fit: "auto", trim: { start: 0, end: null }, script: null }] }), run);
+    expect(result).toEqual({ ok: false, error: 'clip "../talk": the id must be lowercase letters, digits and hyphens, e.g. calculator-tour', failure: { kind: "input" } });
+    expect(existsSync(join(dir, "build"))).toBe(false);
+  });
+
+  it("refuses a film id that is not a plain id (issue #1876)", async () => {
+    const { run } = options();
+    const source = join(dir, "talk.mov");
+    writeFileSync(source, "bytes");
+    const result = await prepareFootage(film({ id: "street/../../x", clips: [{ id: "talk", source, role: "talk", fit: "auto", trim: { start: 0, end: null }, script: null }] }), run);
+    expect(result).toEqual({ ok: false, error: 'footage film "street/../../x": the id must be lowercase letters, digits and hyphens, e.g. calculator-tour', failure: { kind: "input" } });
+  });
+
   it("lists every paid call with its length and calls no provider without --commit", async () => {
     const { run, providers } = options();
     const result = await transcribeFootage(film(), [clip("talk", "talk", null), clip("street", "broll", null)], run);
