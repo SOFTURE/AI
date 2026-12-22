@@ -76,10 +76,10 @@ describe("findCachedStep", () => {
 
   it("names a downloaded clip with a video extension from a fixed list (issue #1876)", () => {
     const dir = "/build/sources";
-    expect(getDownloadPath("https://cdn.example.com/talk.MOV", dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}\.mov$/);
+    expect(getDownloadPath("https://cdn.example.com/talk.MOV", dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}-checked\.mov$/);
     expect(getDownloadPath("https://cdn.example.com/talk.webm?x=1", dir)).toMatch(/\.webm$/);
     for (const url of ["https://cdn.example.com/a.m3u8", "https://cdn.example.com/a.m3u", "https://cdn.example.com/a.txt", "https://cdn.example.com/a", "https://cdn.example.com/a.concat"]) {
-      expect(getDownloadPath(url, dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}\.mp4$/);
+      expect(getDownloadPath(url, dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}-checked\.mp4$/);
     }
   });
 

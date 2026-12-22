@@ -479,6 +479,19 @@ describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () 
     };
   }
 
+  it("never reads a downloaded manifest saved under a video name: it is an input failure (issue #1876)", async () => {
+    const manifest = `<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" mediaPresentationDuration="PT1S"><Period><AdaptationSet mimeType="video/mp4"><Representation id="1" bandwidth="1000"><BaseURL>file://${source}</BaseURL></Representation></AdaptationSet></Period></MPD>\n`;
+    const fetch = (() => Promise.resolve(new Response(manifest))) as typeof globalThis.fetch;
+    const result = await prepareFootage(film({ source: "https://cdn.example.com/talk.mp4" }), {
+      buildDir: join(dir, "build"),
+      log: (line) => lines.push(line),
+      fetch,
+      resolveHost: () => Promise.resolve(["93.184.215.14"]),
+    });
+    expect(result).toEqual({ ok: false, error: 'clip "talk": the download is not an MP4, MOV, Matroska or WebM video', failure: { kind: "input" } });
+    expect(readdirSync(join(dir, "build", "sources"))).toEqual([]);
+  });
+
   it("never reads a downloaded playlist as one: a local segment it names stays unread (issue #1876)", async () => {
     const segment = join(dir, "segment.ts");
     const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-pix_fmt", "yuv420p", "-f", "mpegts", segment], { encoding: "utf8" });

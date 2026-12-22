@@ -113,7 +113,9 @@ async function requestFollowingRedirects(url: string, signal: AbortSignal, optio
     if (hop === MAX_DOWNLOAD_REDIRECTS) throw new RefusedDownload(`more than ${String(MAX_DOWNLOAD_REDIRECTS)} redirects`);
     const location = response.headers.get("location");
     if (location === null) throw new ServerAnswer(`the server answered ${String(response.status)} without a location`);
-    target = new URL(location, checked).toString();
+    const next = new URL(location, checked);
+    if (checked.protocol === "https:" && next.protocol === "http:") throw new RefusedDownload(`${next.toString()} leaves https for http`);
+    target = next.toString();
   }
 }
 

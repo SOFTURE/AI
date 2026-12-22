@@ -51,15 +51,16 @@ export function getEdlPath(buildDir: string, isPlaceholder: boolean): string {
 export const DOWNLOAD_EXTENSIONS: readonly string[] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
 
 /**
- * Where a URL clip is downloaded to inside `dir` (`<buildDir>/sources`): a hash of the URL with the URL's extension
- * when it is a video one of {@link DOWNLOAD_EXTENSIONS}, else `.mp4`. A playlist extension (`.m3u8`) would make ffmpeg
+ * Where a URL clip's checked copy (`checkDownloadedClip`) lies inside `dir` (`<buildDir>/sources`): a hash of the URL,
+ * `-checked`, and the URL's extension when it is a video one of {@link DOWNLOAD_EXTENSIONS}, else `.mp4`. The suffix
+ * keeps a copy an earlier version downloaded without the check from being read. A playlist extension (`.m3u8`) would make ffmpeg
  * open the copy as a playlist, with what it references.
  */
 export function getDownloadPath(url: string, dir: string): string {
   const name = createHash("sha256").update(url).digest("hex").slice(0, 16);
   const urlExtension = extname(new URL(url).pathname).toLowerCase();
   const extension = DOWNLOAD_EXTENSIONS.includes(urlExtension) ? urlExtension : ".mp4";
-  return join(/* turbopackIgnore: true */ dir, `${name}${extension}`);
+  return join(/* turbopackIgnore: true */ dir, `${name}-checked${extension}`);
 }
 
 /** The clip's local file: the file itself, or a URL's downloaded copy in the build folder; null when there is none yet. */

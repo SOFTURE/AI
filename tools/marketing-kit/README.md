@@ -1111,7 +1111,10 @@ range, `isPublicAddress`). Without an app's own `fetch`, the request goes throug
 URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
 clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.
 The copy keeps the URL's extension only when it is a video one (`DOWNLOAD_EXTENSIONS`: `.mp4`, `.mov`, `.m4v`,
-`.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. A clip `source`
+`.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. Right after the download, the copy is checked (0.77.2, `checkDownloadedClip`): ffprobe opens it with only the
+`file` protocol and the `mov` and `matroska` demuxers (`DOWNLOAD_DEMUXERS`), anything else is an `input` failure,
+and ffmpeg copies its picture and sound into a file its own muxer writes, which every later step reads. A redirect
+from `https:` to `http:` is refused. A clip `source`
 that is a local path is opened as it is, by ffmpeg, with every format it knows: take local paths only from a
 trusted source (the app's own uploads folder, not a path a user typed).
 
