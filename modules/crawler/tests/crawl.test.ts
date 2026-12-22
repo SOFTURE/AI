@@ -344,6 +344,33 @@ describe("reparseSource", () => {
     expect(await reparseSource(test.ctx, test.sources, { source: "maps" })).toEqual({ reparsed: 1, failed: 0, unavailable: 0, expired: 1 });
   });
 
+  it("clears the last error of a task whose re-parse fails", async () => {
+    const test = await setUp(() =>
+      defineCrawlSources({
+        maps: { fetcher: "browser", robots: false, pacing: { minGapMs: 1 }, parse: () => pageUnavailable("app.private") },
+      }),
+    );
+    test.browser.setPage("https://maps.example/p", { html: "<p>This account is private</p>" });
+    const id = await enqueue(test, "maps", "https://maps.example/p");
+    await test.run();
+    expect(await getTask(test, id)).toMatchObject({ status: "unavailable", lastError: "app.private" });
+
+    const throwing = defineCrawlSources({
+      maps: {
+        fetcher: "browser",
+        robots: false,
+        pacing: { minGapMs: 1 },
+        parse: () => {
+          throw new Error("parser bug");
+        },
+      },
+    });
+    const report = await reparseSource(test.ctx, throwing, { source: "maps" });
+
+    expect(report).toEqual({ reparsed: 0, failed: 1, unavailable: 0, expired: 0 });
+    expect(await getTask(test, id)).toMatchObject({ status: "done", result: null, parseError: "crawler.parse_threw", lastError: null });
+  });
+
   it("refuses a source the app did not define", async () => {
     const test = await setUp();
     await expect(reparseSource(test.ctx, test.sources, { source: "nope" })).rejects.toThrow(/unknown source "nope"/);

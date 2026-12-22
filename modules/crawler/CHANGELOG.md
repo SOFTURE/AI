@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.2
+
+- **A failed re-parse clears the last error (#1876):** `reparseSource` stores `lastError: null` on a task whose
+  re-parse fails, as a fresh crawl's parse error does, instead of keeping an earlier code such as the parser's
+  `unavailable` reason.
+
 ## 0.1.1
 
 - **The hourly cap is the jobs queue's (#1814):** `crawlerJobQueues` hands `maxPerHour` to the source queue's
