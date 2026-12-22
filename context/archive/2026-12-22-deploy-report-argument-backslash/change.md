@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-argument-backslash
 title: "deploy: report refuses a --key=value argument holding a backslash (issue #1876)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -26,3 +27,8 @@ A report argument can never carry a psql meta-command: `deploy.sh report` and `s
 
 ## Notes
 - frame skipped: the review finding names the gap and the fix.
+
+## Done
+- `deploy.sh report` and `softure-deploy report` refuse a `--key=value` whose value holds a backslash; the CLI also
+  refuses a SQL file holding one before connecting.
+- Released with the next `@softure-ai/deploy` patch (CHANGELOG `## Unreleased`).

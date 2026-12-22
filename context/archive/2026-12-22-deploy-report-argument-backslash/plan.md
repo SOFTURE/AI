@@ -18,3 +18,7 @@
 - New tests red before, green after; deploy suite, typecheck, lint, shellcheck of the e2e deploy.sh green; CI green.
 
 ## Progress
+- [x] Phase 1: tests first (8bdec74). Red before the fix: 4 tests (server-files 2, remote-cli 2).
+- [x] Phase 2: template, e2e app, CLI, README, CHANGELOG (a459f40).
+- Gates: server-files, remote-cli, e2e-scripts 212 passed; ESLint on the changed files exit 0; shellcheck of the e2e
+  deploy.sh exit 0.
