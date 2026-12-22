@@ -1,7 +1,7 @@
 ---
 change_id: deploy-report-role-unmarked
 title: "deploy: the report role step refuses an unmarked role with a password and reads lo_compat_privileges as Postgres does (issue #1876)"
-status: open
+status: impl_reviewed
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
