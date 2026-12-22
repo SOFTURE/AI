@@ -136,6 +136,8 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
 
 - The query string is never recorded: a request that has one gets `url.query=REDACTED`, because a query can carry a
   reset or unsubscribe token.
+- Client spans keep no query string either: an outgoing `fetch` or `http.request` with one is exported with `url.full`
+  (and the legacy `http.url`) cut before the `?` and `url.query=REDACTED`, because a query can carry an API key.
 - It works whether the app imported `node:http` (or Express) before `startObservability` or not; start it first
   anyway, so the work before it is traced too.
 - Span names carry no route (`GET`, not `GET /orders/:id`): the package does not instrument Express itself. Filter on

@@ -4,8 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.18
 
+- **Outgoing request spans no longer carry the query string.** A client span for an outgoing `fetch` or `node:http`
+  request exported its full URL with the query, and a query can carry an API key or a token. The span now ends with
+  `url.full` (and the legacy `http.url`) cut before the `?` and `url.query=REDACTED`, as server spans do. README
+  "Incoming requests".
+  - Migrate: nothing. A trace query that matched on the query part of an outgoing URL matches nothing from now on.
 - **The page timings route stops reading a report at 16 KB.** `createPageTimingsRoute` trusted `content-length` and
   otherwise read the whole body before measuring it, so a chunked body (or a length header that is not a number) was
   buffered in full. The body is now read chunk by chunk and the stream cancelled once it passes 16 KB; the answer is
