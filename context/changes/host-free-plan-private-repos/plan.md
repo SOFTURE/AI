@@ -14,4 +14,4 @@ and writes repository secrets; a plan that cannot be read is a note.
 - Done when: the host tests, typecheck, lint (with the language gate) and the host build pass.
 
 ## Progress
-- [ ] Phase 1: plan check and repository secrets
+- [x] Phase 1: plan check and repository secrets — c9de366 (host tests 121/121, typecheck, lint, language gate, host build green locally)
