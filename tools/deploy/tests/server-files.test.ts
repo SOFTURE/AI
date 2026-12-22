@@ -8,6 +8,7 @@ import type { AppFacts } from "../src/init/app-facts.js";
 import type { InitAnswers } from "../src/init/answers.js";
 import { planInitFiles } from "../src/init/generate.js";
 import { IMAGE_PINS } from "../src/init/image-pins.js";
+import { readReportRoleSql } from "./report-role-sql.js";
 
 // DF-7: the deploy workflow packs the server files with .env.prod into one archive, and the deploy.sh `init` writes
 // unpacks and installs it. Both halves run here together: the workflow's pack step with bash in a fake checkout of
@@ -123,6 +124,8 @@ if [ "$1" = "compose" ] && [[ " $* " == *" exec "* ]]; then
     *" pg_restore "*) cat > "$EXEC_STDIN.restore"; exit 0 ;;
     # The off-site status file (issue #1210); STATUS_EXIT fails it like a missing backup.runs table.
     *" psql "*" -f - "*) cat > "$EXEC_STDIN.status"; exit "\${STATUS_EXIT:-0}" ;;
+    # The report's read-only role (issue #1876); REPORT_ROLE_EXIT fails it like a role that can change data.
+    *" PGOPTIONS=-c softure.report_role="*) cat > "$EXEC_STDIN.report-role"; exit "\${REPORT_ROLE_EXIT:-0}" ;;
   esac
   cat > "$EXEC_STDIN"
   echo "exec: done"
@@ -321,6 +324,9 @@ function tarDirectory(dir: string, members: string[], extraArgs: string[] = []):
   if (result.status !== 0) throw new Error(`tar failed: ${result.stderr}`);
   return readFileSync(out);
 }
+
+const BACKSLASH_REFUSED =
+  "deploy: the SQL file holds a backslash; psql would read it as a meta-command. Write the SQL without one.\n";
 
 function readDockerLog(): string[] {
   return existsSync(dockerLog) ? readFileSync(dockerLog, "utf8").trim().split("\n") : [];
@@ -2100,9 +2106,13 @@ describe("deploy.sh run: an ops script of the live image (issue #247)", () => {
 
 describe("deploy.sh report: a SQL file read only through psql (issue #247)", () => {
   const COMPOSE = "compose --env-file .env.prod --file docker-compose.yml";
+  // Issue #1876: the report reads as a role that holds SELECT only, kept up to date by the superuser first.
+  const ROLE_STEP =
+    `${COMPOSE} exec -T --env PGOPTIONS=-c softure.report_role=softure_report postgres psql --no-psqlrc --quiet ` +
+    "--set ON_ERROR_STOP=1 --username postgres --dbname acme_app --file -";
   const PSQL =
     `${COMPOSE} exec -T --env PGOPTIONS=-c default_transaction_read_only=on postgres psql --no-psqlrc --quiet ` +
-    "--set ON_ERROR_STOP=1 --single-transaction --username softure_app --dbname acme_app";
+    "--set ON_ERROR_STOP=1 --single-transaction --username softure_report --dbname acme_app";
 
   beforeEach(() => {
     writeCheckout({ facts: { ...NO_DATABASE, hasDatabase: true }, envProd: "POSTGRES_PASSWORD='pw'\n" });
@@ -2111,7 +2121,7 @@ describe("deploy.sh report: a SQL file read only through psql (issue #247)", () 
     rmSync(dockerLog);
   });
 
-  it("sends the file to psql as the app role, read only, with each argument a psql variable", () => {
+  it("prepares the read-only role, then sends the file to psql as it, read only, with each argument a psql variable", () => {
     const sql = "select count(*) from users where created_at >= :'since' and plan = :'plan_name';\n";
     const result = runServer("report --since=2026-01-01 --plan-name=pro=yearly", sql);
     expect(result.stderr).toBe("");
@@ -2119,9 +2129,11 @@ describe("deploy.sh report: a SQL file read only through psql (issue #247)", () 
     expect(result.stdout).toBe("exec: done\n");
     expect(readDockerLog()).toEqual([
       `${COMPOSE} ps --quiet postgres`,
+      ROLE_STEP,
       `${PSQL} --set since=2026-01-01 --set plan_name=pro=yearly --file -`,
     ]);
     expect(readFileSync(join(root, "exec-stdin"), "utf8")).toBe(sql);
+    expect(readFileSync(join(root, "exec-stdin.report-role"), "utf8")).toBe(readReportRoleSql());
   });
 
   it("ends with psql's exit status", () => {
@@ -2129,11 +2141,24 @@ describe("deploy.sh report: a SQL file read only through psql (issue #247)", () 
     expect(result.status).toBe(3);
   });
 
+  it("reads nothing when the role cannot be prepared or can change data", () => {
+    const result = runServer("report", "select 1;", { REPORT_ROLE_EXIT: "3" });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      "deploy: the report role softure_report could not be prepared, or it can change data; nothing was read.\n",
+    );
+    expect(readDockerLog()).toEqual([`${COMPOSE} ps --quiet postgres`, ROLE_STEP]);
+  });
+
   it.each([
     ["report --commit", "select 1;", "deploy: a report is read only; --commit has no meaning here.\n"],
     ["report --verbose", "select 1;", "deploy: report arguments look like --key=value: --verbose\n"],
     ["report", "", "deploy: no SQL arrived on stdin.\n"],
     ["report", "x".repeat(1024 * 1024 + 1), "deploy: the SQL file is larger than 1048576 bytes.\n"],
+    ["report", "select 1;\n\\! id\n", BACKSLASH_REFUSED],
+    ["report", "select 'a' \\g\n", BACKSLASH_REFUSED],
+    ["report", "select E'line\\n';\n", BACKSLASH_REFUSED],
   ])("refuses %j with exit 2 and reads nothing", (command, sql, stderr) => {
     const result = runServer(command, sql);
     expect(result.status).toBe(2);

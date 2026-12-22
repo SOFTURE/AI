@@ -16,6 +16,8 @@ export const TEMPLATES_DIR = fileURLToPath(new URL("../../templates/", import.me
 
 /** The role of the app's DATABASE_URL in the compose file init writes. */
 export const DEFAULT_APP_ROLE = "softure_app";
+/** The role `deploy.sh`'s report reads as unless `reportRole` names another: SELECT only (issue #1876). */
+export const DEFAULT_REPORT_ROLE = "softure_report";
 
 /** The ref of SOFTURE/AI's workflows the callers use without `--workflows-ref`. */
 const DEFAULT_WORKFLOWS_REF = "master";
@@ -241,12 +243,11 @@ function getPostgresImage(major: string, variant: "debian" | "alpine"): string {
 }
 
 /**
- * The role `deploy.sh`'s report reads as: the `reportRole` answer, else the app's DATABASE_URL role in a compose file
- * init keeps, else the default.
+ * The role `deploy.sh`'s report reads as: the `reportRole` answer, else `softure_report`. Never the app's own role,
+ * which may write (issue #1876); deploy.sh grants the role SELECT only and refuses one that can change data.
  */
-function getReportRole(options: { answers: InitAnswers; facts: AppFacts; replacesCompose: boolean }): string {
-  const composeRole = options.replacesCompose ? null : options.facts.compose?.appDatabaseRole;
-  return options.answers.reportRole ?? composeRole ?? DEFAULT_APP_ROLE;
+function getReportRole(answers: InitAnswers): string {
+  return answers.reportRole ?? DEFAULT_REPORT_ROLE;
 }
 
 /** The compose lines of the worker's limits (`--worker-cpus`, `--worker-memory`, `--worker-tmpfs`), in that order. */
@@ -305,7 +306,7 @@ function buildValues(options: PlanInitFilesOptions): Record<string, string | boo
     postgresToolsImage: getPostgresImage(getPostgresVersion(facts), "alpine"),
     nodeImage: IMAGE_PINS.node,
     nodeWorkerImage: IMAGE_PINS.nodeDebian,
-    reportRole: getReportRole({ answers, facts, replacesCompose: options.replacesCompose ?? false }),
+    reportRole: getReportRole(answers),
     workflowsRef: answers.workflowsRef ?? DEFAULT_WORKFLOWS_REF,
     workflowsPinned: answers.workflowsRef !== undefined,
     esbuildVersion: TEMPLATE_VERSIONS.esbuild,

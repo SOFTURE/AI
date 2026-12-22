@@ -1020,8 +1020,8 @@ softure-deploy init --domain=example.com --image=ghcr.io/acme/app [--dir=.] [--n
   by hand), `--name` (compose project, server folder `/srv/<name>`, database name; default from `package.json`) and
   `--workflows-ref` (the commit SHA every caller pins, see [Which ref callers pin](#deploy-workflow); without it they call
   `master` and a warning prints the command that gives the release commit) and `--cdn=cloudflare` (the origin lock
-  below; `cloudflare` is the only value) and `--report-role` (with a database, the Postgres role `deploy.sh`'s
-  `report` reads as, ahead of the one read from a kept compose file; see below) and `--edge=<network>` (an app that
+  below; `cloudflare` is the only value) and `--report-role` (with a database, the read-only Postgres role
+  `deploy.sh`'s `report` creates and reads as, default `softure_report`; see below) and `--edge=<network>` (an app that
   joins another stack's Traefik, below; not with `--cdn` or `--acme-email`, which belong to that stack) and `--tunnel`
   (an app that a Cloudflare Tunnel publishes, below; not with `--edge`, `--cdn`, `--acme-email`, `--www` or a
   `--paths` other than `/`, which all configure a Traefik). With the job worker: `--worker-dockerfile=<path>` (its own
@@ -1038,13 +1038,11 @@ softure-deploy init --domain=example.com --image=ghcr.io/acme/app [--dir=.] [--n
   and so is, with a database, one whose `serverExternalPackages` does not name `@softure-ai/db` (without it
   `next build` cannot resolve the driver the app does not install; see the `@softure-ai/db` README, §2).
   An existing `docker/prod/docker-compose.yml` (kept, or replaced with `--force`) gives `deploy.sh` the Postgres
-  major of the `postgres` service's image (`postgres:17-alpine` → a tools image with `pg_dump` 17; otherwise 16), and
-  a kept one also the role of the `app` service's `DATABASE_URL`, which `report` reads as (otherwise `softure_app`).
-  With a database, a value the file has but init cannot read (a tag such as `latest`, a role from a variable) is a
-  warning naming the default it used. When the app takes the whole URL from a variable (`DATABASE_URL:
-  ${DATABASE_URL:?}`) or creates its app role under another name, name that role with `--report-role=<role>`: it
-  wins over the compose file's role and the default, also with `--force`, and a drift test that renders
-  `planInitFiles` with the same answers (`reportRole`) gets the same `deploy.sh`. Nothing is read from `softure.config`.
+  major of the `postgres` service's image (`postgres:17-alpine` → a tools image with `pg_dump` 17; otherwise 16).
+  With a database, a tag init cannot read (such as `latest`) is a warning naming the default it used. `report` reads
+  as `softure_report`, never the app's role (issue #1876); `--report-role=<role>` names another read-only role, also
+  with `--force`, and a drift test that renders `planInitFiles` with the same answers (`reportRole`) gets the same
+  `deploy.sh`. Nothing is read from `softure.config`.
 - **Build info:** the `app` service gets `SOFTURE_RELEASE: ${TAG}` (the release tag `deploy.sh` sets), and the
   Dockerfile declares `ARG SOFTURE_BUILD_COMMIT` right before `npm run build`, which the deploy workflow fills with the
   tag's commit. With `withBuildInfo` in `next.config` and the build info route of `@softure-ai/ops`, the workflow's
@@ -1779,19 +1777,26 @@ a value with a blank passes, and a `--<key>-file=<path>` is read by the script i
 with `--local` are a usage error. The exit status is the script's; an unset `DATABASE_URL`, a script the folder lacks
 (listed with the ones it has) or a runner that cannot start is exit 1 with nothing run.
 
-**`report`.** The file travels on stdin (at most 1 MiB) to `psql` in the postgres container, as the app's role (`REPORT_ROLE` in `deploy.sh`, see `init`), in one
-transaction with `default_transaction_read_only=on` and `ON_ERROR_STOP`: an `INSERT`, `UPDATE` or DDL fails and
-nothing is written. Each `--key=value` is a psql variable (`-` in the key becomes `_`), so values are quoted by psql,
-never pasted into the SQL:
+**`report`.** The file travels on stdin (at most 1 MiB) to `psql` in the postgres container, in one transaction
+with `default_transaction_read_only=on` and `ON_ERROR_STOP`, as a role that may only read (`REPORT_ROLE` in
+`deploy.sh`: `softure_report`, or `--report-role` of `init`; issue #1876). Before each report `deploy.sh` prepares that
+role as the postgres service's superuser (`POSTGRES_USER` of `.env.prod`, else `postgres`): it creates it when missing
+(LOGIN without a password, so only the container's local socket lets it in) and grants it CONNECT and, in every schema
+but the system ones, USAGE and SELECT on all tables and sequences, so a table created since the last report is read
+too. A role that is a superuser or has another role attribute, belongs to a role that writes or reaches server files
+or programs, or may `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` any table is refused, with nothing granted and nothing
+read: name a role of its own, never the app's. So an `INSERT`, `UPDATE` or DDL fails on the role's privileges and
+nothing is written, whatever the file sets. A file holding a backslash is refused before anything runs: psql would
+read it as a meta-command, and a report needs none (write `chr(10)` for a newline, `[0-9]` for `\d`). Each
+`--key=value` is a psql variable (`-` in the key becomes `_`), so values are quoted by psql, never pasted into the SQL:
 
 ```sql
 -- reports/signups.sql
 select date_trunc('day', created_at) as day, count(*) from users where created_at >= :'since' group by 1 order by 1;
 ```
 
-The output is psql's table; the exit status psql's (3 for a failed statement). Read only guards against mistakes; it
-is not a sandbox: a file that switches the setting off, or a psql meta-command, runs. Whoever holds a key bound to
-`deploy.sh` can deploy any image anyway, so the key is the boundary, not the file.
+The output is psql's table; the exit status psql's (3 for a failed statement), or 1 when the role could not be
+prepared. A function the app declared `SECURITY DEFINER` runs with its owner's rights, as for any caller.
 
 **What a value can hold.** The server splits the command line on blanks and evaluates none of it (no shell, no
 expansion), so a value with a blank cannot pass: the CLI refuses it before connecting and points at

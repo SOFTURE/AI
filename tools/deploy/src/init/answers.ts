@@ -97,7 +97,7 @@ const initAnswersSchema = z
     }),
     workflowsRef: z.string().regex(COMMIT_SHA, "a full commit SHA of SOFTURE/AI (40 hex characters)").optional(),
     cdn: z.enum(CDNS, { error: "cloudflare, the only CDN init knows" }).optional(),
-    /** The role `deploy.sh`'s report reads as, for an app whose compose file does not name it in DATABASE_URL. */
+    /** The read-only role `deploy.sh`'s report creates and reads as (default `softure_report`); never a role that writes. */
     reportRole: z
       .string()
       .regex(POSTGRES_ROLE, "a Postgres role name: letters, digits and _, starting with a letter or _, at most 63")
