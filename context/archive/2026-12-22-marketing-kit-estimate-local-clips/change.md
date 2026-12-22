@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-estimate-local-clips
 title: "marketing-kit: the estimate reads only local clip files"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-s0uzd0
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

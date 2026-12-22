@@ -14,4 +14,4 @@ One phase, tests first.
 - Done when: paid, isolate-ranges and pipeline tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the estimate reads only local clip files
+- [x] Phase 1: the estimate reads only local clip files (453e4f5; paid tests incl. the new URL cases, typecheck and lint green locally; isolate-ranges times out one ffmpeg-heavy test in this container on master as well, green in CI)
