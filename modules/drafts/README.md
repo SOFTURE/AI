@@ -8,8 +8,9 @@ edits it or asks the AI for a change, and only an approved draft goes out, throu
 - **Drafts** per kind (`reply`, `follow-up`, app-defined) and subject (the app's entity id, e.g. a mail thread), with
   the context the AI saw, a title and a body, and a status: `pending`, `approved`, `rejected`, `superseded`, `sent`,
   `failed`.
-- **Versions**: the first AI answer (`generated`), an AI answer to a reviewer's feedback (`revised`) and a person's own
-  change (`edited`), each with who asked, the feedback and the model.
+- **Versions**: the first AI answer (`generated`), the app's own text stored with `addDraft` (`added`), an AI answer
+  to a reviewer's feedback (`revised`) and a person's own change (`edited`), each with who asked, the feedback and the
+  model.
 - **Supersede**: a new draft for the same subject and kind replaces the pending one, so the inbox never shows two
   answers to one thread (a partial unique index holds it in the database).
 - **Approve -> send**: approving enqueues the `drafts.send` job (at once or at a chosen time); the job calls the app's
@@ -140,7 +141,7 @@ export function DraftsBadge() {
 
 ## 5. Migrations and tables
 
-Schema `drafts`, `migrations/0001_create_drafts.sql`:
+Schema `drafts`, `migrations/0001_create_drafts.sql` and `0002_add_added_version_source.sql` (the `added` source):
 
 - `drafts.drafts`: one row per draft with its newest title and body, status, version, `send_at`, `remind_at`,
   `error_code`, `external_id`, who decided and when, `superseded_by`; one pending row per `(kind, subject_id)`.

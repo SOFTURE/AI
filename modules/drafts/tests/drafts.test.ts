@@ -150,6 +150,16 @@ describe("supersede", () => {
 });
 
 describe("versions", () => {
+  it("marks a draft the app wrote itself as added, not as written by the model", async () => {
+    const test = (current = await createTestDrafts());
+    const added = await addDraft(test.ctx, { ...REPLY, actorId: "user-1", body: "Yes, we do." });
+    if (!added.ok) throw new Error("refused");
+    const stored = await getDraft(test.ctx, added.value.id);
+    expect(stored?.versions).toEqual([{ version: 1, source: "added", title: null, body: "Yes, we do.", feedback: null, actorId: "user-1", model: null, createdAt: NOW }]);
+    const generated = await createDraft(test.ctx, { ...REPLY, subjectId: "thread-2" });
+    expect(generated.ok && generated.value.versions.map((version) => version.source)).toEqual(["generated"]);
+  });
+
   it("stores a person's edit as the next version and keeps the history", async () => {
     const test = (current = await createTestDrafts());
     const created = await addDraft(test.ctx, { ...REPLY, title: "Shipping", body: "Yes, we do." });
@@ -158,7 +168,7 @@ describe("versions", () => {
     const edited = await editDraft(test.ctx, created.value.id, { body: "Yes, we ship to Berlin in 2 days.", actorId: "user-2", expectedVersion: 1 });
     expect(edited.ok && edited.value).toMatchObject({ version: 2, title: "Shipping", body: "Yes, we ship to Berlin in 2 days." });
     expect(edited.ok && edited.value.versions.map((version) => [version.version, version.source, version.actorId, version.body])).toEqual([
-      [1, "generated", null, "Yes, we do."],
+      [1, "added", null, "Yes, we do."],
       [2, "edited", "user-2", "Yes, we ship to Berlin in 2 days."],
     ]);
     const cleared = await editDraft(test.ctx, created.value.id, { title: "", body: "Yes, we ship to Berlin in 2 days.", actorId: "user-2" });

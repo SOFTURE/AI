@@ -5,8 +5,11 @@
 export const DRAFT_STATUSES = ["pending", "approved", "rejected", "superseded", "sent", "failed"] as const;
 export type DraftStatus = (typeof DRAFT_STATUSES)[number];
 
-/** How a version came about: the first AI answer, an AI answer to a person's feedback, or a person's own edit. */
-export const DRAFT_VERSION_SOURCES = ["generated", "revised", "edited"] as const;
+/**
+ * How a version came about: the first AI answer, the app's own text (`addDraft`), an AI answer to a person's
+ * feedback, or a person's own edit.
+ */
+export const DRAFT_VERSION_SOURCES = ["generated", "added", "revised", "edited"] as const;
 export type DraftVersionSource = (typeof DRAFT_VERSION_SOURCES)[number];
 
 /** A kind name: lowercase letters, digits, `_` and `-`, starting with a letter, up to 40 characters. */
