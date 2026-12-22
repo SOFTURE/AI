@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-role-own-cleanup
 title: "deploy: the report role step cleans up only a role deploy created, and keeps that clean-up when it refuses (issue #1876)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -27,3 +28,9 @@ clean-up even when the role is then refused, names a role's own default privileg
 
 ## Notes
 - frame skipped: the review finding names the gaps and the fix.
+
+## Done
+- The report role step cleans up only a role it created (marked by a comment), in a statement that stays when the
+  role is refused; default privileges of the role get their own refusal; `lo_compat_privileges` is read as a report
+  session gets it; the README notes that a report may send notifications.
+- Version `@softure-ai/deploy` 0.7.24, published by the combined release run.
