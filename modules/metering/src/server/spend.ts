@@ -18,6 +18,7 @@ import type {
 } from "../contract.js";
 import type { BudgetDefinition, ProviderDefinition } from "../options.js";
 import { charges } from "../schema.js";
+import { MAX_ACCOUNT_ID_LENGTH, MAX_AMOUNT, MAX_STEP_LENGTH } from "./input-limits.js";
 import { getEffectiveLimit, lockProviderBudgets, readStoredBudgetLimits } from "./limits.js";
 import { getMeteringOptions, getProviderDefinition } from "./options.js";
 import { getPeriodBounds } from "./periods.js";
@@ -27,10 +28,6 @@ export type MeteringContext = ModuleContext<Queryable>;
 /** The app's own string attributes stored with a charge, e.g. `{ jobId }`. */
 export type ChargeAttributes = Readonly<Record<string, string>>;
 
-/** `numeric(24, 8)` holds up to 16 digits before the point. */
-const MAX_AMOUNT = 1e15;
-const MAX_STEP_LENGTH = 100;
-const MAX_ACCOUNT_ID_LENGTH = 200;
 const MAX_ATTRIBUTE_LENGTH = 100;
 const MAX_ATTRIBUTE_VALUE_LENGTH = 500;
 
