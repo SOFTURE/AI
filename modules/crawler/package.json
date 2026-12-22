@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/crawler",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "SOFTURE AI crawler module: paced fetching of public pages, one jobs queue per source with its own pacing, hourly cap and concurrency, block detection that pauses only that source with a growing pause, gone pages told apart from transient failures, gzipped page snapshots in files with dedupe and expiry, re-parsing stored pages without fetching again, an SSRF-guarded HTTP fetcher that honours robots.txt, an optional Playwright fetcher with a persistent profile per source, and an admin page.",
   "license": "MIT",
   "type": "module",

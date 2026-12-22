@@ -25,4 +25,4 @@ without a free client, and still without connect spans.
   context before the instrumentation's own patch runs. It stays inside the instrumentation's wrap and unwrap, so
   disable, re-enable and a second start keep one wrapper.
 - Connect spans stay off.
-- Released as a patch together with the other observability fix in flight (0.8.20), where the timing allows.
+- Released in 0.8.20 with the other observability fix (bump in PR #1930); the entry moved under `## 0.8.20` when master was merged in.

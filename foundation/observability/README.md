@@ -626,7 +626,8 @@ try {
 ```
 
 - Console: `info orders: order saved orderId=42`; `warn` and `error` go to `console.error`, the rest to `console.log`.
-  Line breaks in the message are escaped, so one call is always one line.
+  Line breaks in the message, in the `error=` text and in the header of a printed stack are escaped, so a call can
+  never print a line that looks like another log line.
 - OpenTelemetry: one log record per call, with the logger name as the instrumentation scope, the severity, the
   message as the body and the fields as attributes; inside an active span it carries the trace and span ids.
 - Field values: strings, numbers, booleans and arrays of one of them stay as they are; a `Date` becomes its ISO
