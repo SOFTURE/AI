@@ -321,7 +321,7 @@ describe("reparseSource", () => {
     });
     const report = await reparseSource(test.ctx, upper, { source: "site" });
 
-    expect(report).toEqual({ reparsed: 1, failed: 0, unavailable: 1, expired: 0 });
+    expect(report).toEqual({ reparsed: 1, failed: 0, unavailable: 1, expired: 0, skipped: 0 });
     expect(await getTask(test, one)).toMatchObject({ status: "done", result: { title: "HAIR CLINIC" } });
     expect(await getTask(test, two)).toMatchObject({ status: "unavailable", lastError: "app.not_a_clinic", result: null });
     expect(test.server.requests.length).toBe(fetches);
@@ -338,10 +338,10 @@ describe("reparseSource", () => {
     await test.run();
     const since = new Date(test.clock.now().getTime() - SECOND_MS);
 
-    expect(await reparseSource(test.ctx, test.sources, { source: "maps", since })).toEqual({ reparsed: 1, failed: 0, unavailable: 0, expired: 0 });
+    expect(await reparseSource(test.ctx, test.sources, { source: "maps", since })).toEqual({ reparsed: 1, failed: 0, unavailable: 0, expired: 0, skipped: 0 });
 
     test.clock.advance(15 * DAY_SECONDS * SECOND_MS);
-    expect(await reparseSource(test.ctx, test.sources, { source: "maps" })).toEqual({ reparsed: 1, failed: 0, unavailable: 0, expired: 1 });
+    expect(await reparseSource(test.ctx, test.sources, { source: "maps" })).toEqual({ reparsed: 1, failed: 0, unavailable: 0, expired: 1, skipped: 0 });
   });
 
   it("clears the last error of a task whose re-parse fails", async () => {
@@ -367,8 +367,43 @@ describe("reparseSource", () => {
     });
     const report = await reparseSource(test.ctx, throwing, { source: "maps" });
 
-    expect(report).toEqual({ reparsed: 0, failed: 1, unavailable: 0, expired: 0 });
+    expect(report).toEqual({ reparsed: 0, failed: 1, unavailable: 0, expired: 0, skipped: 0 });
     expect(await getTask(test, id)).toMatchObject({ status: "done", result: null, parseError: "crawler.parse_threw", lastError: null });
+  });
+
+  it("leaves a task whose refresh was queued while its page was re-parsed", async () => {
+    const test = await setUp();
+    test.server.setRoute("/clinic", { body: LISTING });
+    const id = await enqueue(test, "site", `${test.server.origin}/clinic`);
+    await test.run();
+    let releaseParser = () => {};
+    const parserReleased = new Promise<void>((resolve) => {
+      releaseParser = resolve;
+    });
+    let markParserStarted = () => {};
+    const parserStarted = new Promise<void>((resolve) => {
+      markParserStarted = resolve;
+    });
+    const waiting = defineCrawlSources({
+      site: {
+        pacing: { minGapMs: 1 },
+        parse: async (page) => {
+          markParserStarted();
+          await parserReleased;
+          return ok({ title: readTitleText(page).toUpperCase() });
+        },
+      },
+    });
+
+    const reparse = reparseSource(test.ctx, waiting, { source: "site" });
+    await parserStarted;
+    const refreshed = await enqueueCrawl(test.ctx, test.sources, { source: "site", url: `${test.server.origin}/clinic`, refresh: true });
+    releaseParser();
+    const report = await reparse;
+
+    expect(refreshed.ok).toBe(true);
+    expect(report).toEqual({ reparsed: 0, failed: 0, unavailable: 0, expired: 0, skipped: 1 });
+    expect(await getTask(test, id)).toMatchObject({ status: "pending", result: { title: "Hair clinic" } });
   });
 
   it("refuses a source the app did not define", async () => {

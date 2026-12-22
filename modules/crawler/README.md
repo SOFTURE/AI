@@ -167,7 +167,8 @@ crawler fails the job when the task's own limits are used. An operator pauses or
 
 **Re-parsing:** `reparseSource(ctx, sources, { source, since? })` runs the current parser over the snapshots of the
 source's `done` and `unavailable` tasks (fetched at or after `since`) and returns `{ reparsed, failed, unavailable,
-expired }`; a task whose snapshot expired is left as it was. Run it from a script or a manual jobs schedule.
+expired, skipped }`; a task whose snapshot expired is left as it was, and so is a task that changed while its page was
+parsed (`skipped`, for example a refresh queued meanwhile). Run it from a script or a manual jobs schedule.
 
 ## 4. Mounting
 
