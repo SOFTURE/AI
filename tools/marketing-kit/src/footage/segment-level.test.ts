@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { diffEdl, edlSchema, validateEdl, type Edl, type EdlSegment } from "./edl.js";
 import { buildSpeechArgs } from "./render.js";
-import { describeLevelMatch, getLevelFilter, isNeutralLevel, measureSoundLoudness, readSoundLoudness, resolveSegmentLevels } from "./segment-level.js";
+import { describeLevelGate, describeLevelMatch, findGateThreshold, getLevelFilter, isNeutralLevel, measureSoundLoudness, measureSoundWindows, readSoundLoudness, readSoundWindows, resolveSegmentLevels } from "./segment-level.js";
 
 const segment = (fields: Partial<EdlSegment> = {}): EdlSegment => ({ id: "seg_01", clip: "jump", start: 0, end: 6, transition: "cut", motion: "none", ...fields });
 
@@ -28,6 +28,53 @@ describe("getLevelFilter", () => {
 
   it("refuses a match that was not resolved, naming the segment", () => {
     expect(() => getLevelFilter({ gainDb: 0, match: { clip: "snd", start: 0, end: 4 } }, "seg_01")).toThrow("Segment seg_01: its level's match is not resolved; run resolveSegmentLevels before building the speech track.");
+  });
+});
+
+describe("a level's gate", () => {
+  it("puts a soft peak gate before the gain and the limiter, lowering by at most its reduction", () => {
+    expect(isNeutralLevel({ gainDb: 0, gate: { reductionDb: 15, thresholdDb: -20 } })).toBe(false);
+    expect(getLevelFilter({ gainDb: 0, gate: { reductionDb: 15, thresholdDb: -20 } }, "seg_01")).toBe("agate=mode=downward:detection=peak:link=maximum:threshold=0.1:range=0.177828:ratio=4:attack=3:release=300");
+    expect(getLevelFilter({ gainDb: -6, peakCeilingDb: -3, gate: { reductionDb: 40, thresholdDb: -6 } }, "seg_01")).toBe(
+      "agate=mode=downward:detection=peak:link=maximum:threshold=0.501187:range=0.01:ratio=4:attack=3:release=300,volume=-6dB,aresample=192000,alimiter=limit=0.68391:level=false:latency=true,aresample=48000",
+    );
+  });
+
+  it("refuses a gate whose threshold was not resolved, naming the segment", () => {
+    expect(() => getLevelFilter({ gainDb: 0, gate: { reductionDb: 15 } }, "seg_03")).toThrow("Segment seg_03: its level's gate has no threshold; run resolveSegmentLevels before building the speech track.");
+  });
+
+  it("reads the windows' peaks, a silent window as -120 dBFS", () => {
+    const log = ["[Parsed_ametadata_3 @ 0x1] frame:0    pts:0       pts_time:0", "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-34.512", "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-inf", "[Parsed_ametadata_3 @ 0x1] lavfi.astats.Overall.Peak_level=-0.4"].join("\n");
+    expect(readSoundWindows(log)).toEqual([-34.512, -120, -0.4]);
+    expect(readSoundWindows("nothing")).toEqual([]);
+  });
+
+  it("sets the threshold halfway from the median window up to the loudest, in dB", () => {
+    expect(findGateThreshold([-40, -38, -41, -39, -2, -40, -40, -120])).toEqual({ floorDb: -40, peakDb: -2, thresholdDb: -21 });
+    expect(findGateThreshold([-40, -38])).toEqual({ floorDb: -39, peakDb: -38, thresholdDb: null });
+  });
+
+  it("leaves the gate off for silence and for a sound whose loudest moment rises less than 9 dB over its floor", () => {
+    expect(findGateThreshold([])).toEqual({ floorDb: -120, peakDb: -120, thresholdDb: null });
+    expect(findGateThreshold([-120, -120])).toEqual({ floorDb: -120, peakDb: -120, thresholdDb: null });
+    expect(findGateThreshold([-30, -30, -21.1])).toEqual({ floorDb: -30, peakDb: -21.1, thresholdDb: null });
+    expect(findGateThreshold([-30, -30, -21])).toEqual({ floorDb: -30, peakDb: -21, thresholdDb: -25.5 });
+  });
+
+  it("finds a threshold for a very quiet room and none for a sound loud all through", () => {
+    expect(findGateThreshold([-110, -110, -110, 0]).thresholdDb).toBe(-55);
+    expect(findGateThreshold([-1, -1, -1, 0, 0]).thresholdDb).toBeNull();
+    expect(findGateThreshold([-119, -119, -100]).thresholdDb).toBe(-70);
+  });
+
+  it("describes a gate for the build log, kept or left off", () => {
+    expect(describeLevelGate({ segment: "seg_01", floorDb: -40.1, peakDb: -0.4, thresholdDb: -20.3, reductionDb: 15, afterDb: -55 })).toBe(
+      "level: seg_01 gate: the sound between the hits -40.1 → -55 dBFS (lowered by up to 15 dB), hits above -20.3 dBFS kept (loudest -0.4 dBFS).",
+    );
+    expect(describeLevelGate({ segment: "seg_02", floorDb: -30, peakDb: -25, thresholdDb: null, reductionDb: 15, afterDb: null })).toBe(
+      "level: seg_02 gate left off: no hit stands out of its sound (loudest -25 dBFS over a floor of -30 dBFS).",
+    );
   });
 });
 
@@ -75,6 +122,22 @@ describe("the EDL's level", () => {
     expect(validateEdl(edl, clips, "film")).toEqual([]);
     const matched: Edl = { ...edl, segments: [segment({ level: { gainDb: 0, match: { clip: "music", start: 0, end: 0.1 } } })] };
     expect(validateEdl(matched, clips, "film")).toEqual(['segments[0].level.match.clip: no clip "music" in the film', "segments[0].level.match: shorter than 0.25 s"]);
+  });
+
+  it("reads a gate with its reduction defaulting to 15 dB and refuses one out of range", () => {
+    const read = edlSchema.parse({ ...edl, segments: [segment({ level: { gainDb: 0, gate: {} } as never })] });
+    expect(read.segments[0]?.level).toEqual({ gainDb: 0, gate: { reductionDb: 15 } });
+    expect(edlSchema.safeParse({ ...edl, segments: [segment({ level: { gainDb: 0, gate: { reductionDb: 2 } } })] }).success).toBe(false);
+    expect(edlSchema.safeParse({ ...edl, segments: [segment({ level: { gainDb: 0, gate: { reductionDb: 41 } } })] }).success).toBe(false);
+    expect(edlSchema.safeParse({ ...edl, segments: [segment({ level: { gainDb: 0, gate: { reductionDb: 15, thresholdDb: -71 } } })] }).success).toBe(false);
+    expect(edlSchema.safeParse({ ...edl, segments: [segment({ level: { gainDb: 0, gate: { reductionDb: 15, thresholdDb: 0 } } })] }).success).toBe(false);
+  });
+
+  it("names a gate in the cut's diff", () => {
+    const gated: Edl = { ...edl, segments: [segment({ level: { gainDb: 0, gate: { reductionDb: 15 } } }), edl.segments[1] as EdlSegment] };
+    expect(diffEdl(edl, gated)).toEqual(["seg_01: sound between the hits lowered by 15 dB"]);
+    const resolved: Edl = { ...edl, segments: [segment({ level: { gainDb: -2, gate: { reductionDb: 12, thresholdDb: -20 } } }), edl.segments[1] as EdlSegment] };
+    expect(diffEdl(gated, resolved)).toEqual(["seg_01: sound between the hits lowered by 12 dB under -20 dBFS, -2 dB"]);
   });
 
   it("names a level change in the cut's diff", () => {
@@ -182,6 +245,73 @@ describe.runIf(hasFfmpeg)("segment levels with ffmpeg", () => {
     const music = await measure(sources.snd as string, { start: 6, end: 13 });
     const jumps = await measure(render(resolved.edl, "matched-lower"), { start: 0, end: 6 });
     expect(Math.abs(jumps.shortTermMax - (music.shortTermMax - 4))).toBeLessThanOrEqual(1);
+  }, 120_000);
+
+  const windowsOf = async (file: string, from: number, to: number): Promise<number[]> => (await measureSoundWindows("test", file)).slice(Math.round(from * 50), Math.round(to * 50));
+  const median = (values: number[]): number => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)] as number;
+  };
+  const resolveGate = (edl: Edl) => resolveSegmentLevels(edl, { sources, dir, buildArgs: (single, file) => buildSpeechArgs(single, sources, file, { fadeSeconds: 0.02 }) });
+
+  it("lowers the room between the claps by the gate's reduction and keeps the claps as they are", async () => {
+    const edl = cut({ gainDb: 0, gate: { reductionDb: 15 } });
+    const resolved = await resolveGate(edl);
+    const level = resolved.edl.segments[0]?.level;
+    // The room hums at about -37 dBFS and the claps peak at about -0.4: the threshold sits halfway, near -19.
+    expect(level?.gate?.reductionDb).toBe(15);
+    expect(level?.gate?.thresholdDb).toBeGreaterThan(-22);
+    expect(level?.gate?.thresholdDb).toBeLessThan(-16);
+    expect(resolved.edl.segments[1]).toEqual(edl.segments[1]);
+    expect(resolved.matches).toEqual([]);
+    expect(resolved.gates).toHaveLength(1);
+    const report = resolved.gates[0];
+    expect((report?.floorDb ?? 0) - (report?.afterDb ?? 0)).toBeGreaterThan(14);
+    const plain = render(cut(), "gate-plain");
+    const gated = render(resolved.edl, "gated");
+    const [before, after] = [await windowsOf(plain, 0, 6), await windowsOf(gated, 0, 6)];
+    // The room, 0.5 s after each clap: lowered by 15 dB within 1 dB.
+    const room = (peaks: number[]): number => median([0, 1, 2, 3, 4].map((second) => peaks[second * 50 + 25] as number));
+    expect(Math.abs(room(before) - room(after) - 15)).toBeLessThanOrEqual(1);
+    // The claps: their loudest window within 0.5 dB of the plain one.
+    const clap = (peaks: number[]): number => Math.max(...[1, 2, 3, 4].map((second) => peaks[second * 50 + 1] as number));
+    expect(Math.abs(clap(before) - clap(after))).toBeLessThanOrEqual(0.5);
+    // The music after the segment is untouched.
+    const [musicA, musicB] = [await measure(plain, { start: 6.1, end: 9.9 }), await measure(gated, { start: 6.1, end: 9.9 })];
+    expect(Math.abs(musicB.integrated - musicA.integrated)).toBeLessThanOrEqual(0.1);
+  }, 120_000);
+
+  it("fades the room down after a clap over a few hundred ms rather than cutting it", async () => {
+    const resolved = await resolveGate(cut({ gainDb: 0, gate: { reductionDb: 15 } }));
+    const peaks = await windowsOf(render(resolved.edl, "gate-release"), 1, 2);
+    // 1.06 s: the clap ends. 60 ms later the room is still near its level, by 0.5 s it is down: no step to silence.
+    const at = (second: number): number => peaks[Math.round(second * 50)] as number;
+    const room = at(0.5);
+    expect(at(0.12) - room).toBeGreaterThan(5);
+    expect(at(0.12) - at(0.14)).toBeLessThan(6);
+    expect(room).toBeGreaterThan(-70);
+  }, 120_000);
+
+  it("leaves the gate off for a steady sound and keeps the rest of the level", async () => {
+    const edl: Edl = { version: 2, film: "film", segments: [segment({ id: "seg_01", clip: "snd", start: 0, end: 4, level: { gainDb: -3, gate: { reductionDb: 15 } } })] };
+    const resolved = await resolveGate(edl);
+    expect(resolved.edl.segments[0]?.level).toEqual({ gainDb: -3 });
+    expect(resolved.gates).toEqual([{ segment: "seg_01", floorDb: expect.any(Number) as number, peakDb: expect.any(Number) as number, thresholdDb: null, reductionDb: 15, afterDb: null }]);
+  }, 60_000);
+
+  it("keeps a resolved threshold as it is and matches through the gate", async () => {
+    const fixed = cut({ gainDb: 0, gate: { reductionDb: 10, thresholdDb: -20 } });
+    expect((await resolveGate(fixed)).edl).toBe(fixed);
+    const edl = cut({ gainDb: 0, gate: { reductionDb: 15 }, match: { clip: "snd", start: 6, end: 13 } });
+    const resolved = await resolveGate(edl);
+    const level = resolved.edl.segments[0]?.level;
+    expect(level?.match).toBeUndefined();
+    expect(level?.gate?.thresholdDb).toBeTypeOf("number");
+    expect(level?.peakCeilingDb).toBe(-3);
+    const music = await measure(sources.snd as string, { start: 6, end: 13 });
+    const jumps = await measure(render(resolved.edl, "gated-matched"), { start: 0, end: 6 });
+    expect(Math.abs(jumps.shortTermMax - music.shortTermMax)).toBeLessThanOrEqual(1);
+    expect(jumps.truePeak).toBeLessThanOrEqual(-3);
   }, 120_000);
 
   it("keeps the level's own gain when the reference is silent", async () => {
