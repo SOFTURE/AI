@@ -310,6 +310,26 @@ export {
   type ResolvedOverlaysResult,
 } from "./footage/overlays.js";
 export {
+  DARK_INK,
+  DARK_INK_CSS,
+  LIGHT_INK_MIN_CONTRAST,
+  buildGreyCropArgs,
+  chooseTextInk,
+  createGreyCropReader,
+  findFilmTextInks,
+  getBareTextAreas,
+  getLuminanceContrast,
+  getTextInkSamples,
+  measureTextInks,
+  toRelativeLuminance,
+  type BareTextArea,
+  type FilmTextInks,
+  type GreyCropReader,
+  type TextInk,
+  type TextInkSample,
+  type TextInks,
+} from "./footage/text-ink.js";
+export {
   OVERLAY_EASES,
   OVERLAY_TYPING_DELAY,
   POP_FROM_SCALE,

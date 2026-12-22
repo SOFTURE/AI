@@ -320,6 +320,8 @@ export type ResolvedOverlay =
       box: OverlayBox;
       /** Each line on its own tight box (`style.backdrop` highlight); absent: the card. */
       backdrop?: "highlight";
+      /** Its place row in dark ink over a bright picture (`text-ink.ts`, a highlight title's row only); absent: the title's colour. */
+      placeInk?: "dark";
     })
   | (Drawn & { kind: "search_bar"; text: string; fontSize: number; box: OverlayBox })
   | (Drawn & {
@@ -362,7 +364,14 @@ export type ResolvedOverlay =
       /** The film second its tick starts being drawn; null without one. */
       tickAt: number | null;
     })
-  | (Drawn & { kind: "end_word"; text: string; fontSize: number; box: OverlayBox })
+  | (Drawn & {
+      kind: "end_word";
+      text: string;
+      fontSize: number;
+      box: OverlayBox;
+      /** Dark ink over a bright picture (`text-ink.ts`); absent: its own colour or white. */
+      ink?: "dark";
+    })
   | (Drawn & {
       kind: "sticker";
       icon: OverlayStickerIcon;

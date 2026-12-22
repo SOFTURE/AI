@@ -1030,6 +1030,21 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   (`<film>.jpg`) from the second `cover.at`, by default the middle of the first talking segment; `"cover": false`
   writes none.
 
+### Text over a bright picture
+
+Text the film draws straight on the picture, with no card, pill, mark or paper of its own, is white with a soft dark
+shadow: a `hook_title`'s place row when the title stands on highlight marks (`style.backdrop: "highlight"`), an
+`end_word` without its own `colors.text`, and every chunk of the `phrase` caption style. Before it draws, the draft
+(`renderFootageDraft`) and the render (`renderFootage`) look at the picture under each such text while it shows (three
+small grey crops of its clip, at 15, 50 and 85 % of its span) and draw it in dark ink (`#111111`, a soft light shadow)
+where white would be lost: when white's contrast against the median of that picture is below 2.2:1
+(`LIGHT_INK_MIN_CONTRAST`), as over a white sky or snow. Everything else keeps white, so a film over a dark or mid
+picture renders exactly as before. A text in a split screen or panels, or whose picture cannot be read, stays white;
+each text that turned dark is logged (`text ink: place:0 (0.5-3.5 s) is dark over a bright picture`). A camera zoom
+is not modelled: the crop is the unzoomed clip under the text, grown by a tenth. The pieces are exported for an app
+that wants to judge a picture itself: `chooseTextInk`, `getBareTextAreas`, `measureTextInks`, `findFilmTextInks`,
+`createGreyCropReader`, `DARK_INK`.
+
 ### Clip tempo
 
 Any footage clip can play faster (`tempo` above 1) or slower (below 1), from 0.5 to 2, its pitch kept: a person who
