@@ -5,6 +5,7 @@ import { defineModule, resolveMigrationsDir } from "@softure-ai/core";
 import { draftsMessages } from "./messages/index.js";
 import { draftsOptionsSchema } from "./options.js";
 import { checkDraftsTable } from "./server/health.js";
+import { draftsPrivacyContributor } from "./server/privacy.js";
 
 export const MODULE_ID = "drafts";
 
@@ -16,7 +17,7 @@ export const MODULE_ID = "drafts";
 export const drafts = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.2.0",
+    version: "0.3.0",
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "^0.1.21" },
     dbSchema: "drafts",
@@ -29,12 +30,13 @@ export const drafts = defineModule({
       { kind: "page", path: "app/drafts/[id]/page.tsx", export: "DraftPage" },
       { kind: "route-handler", path: "app/api/softure/drafts/counts/route.ts", export: "draftCountsRoute" },
     ],
-    privacy: { exports: false, deletes: false },
+    privacy: { exports: false, deletes: true },
   },
   messages: draftsMessages,
   options: draftsOptionsSchema,
   migrations: { dir: resolveMigrationsDir(import.meta.url, "../migrations/") },
   health: checkDraftsTable,
+  privacy: draftsPrivacyContributor,
 });
 
 export {

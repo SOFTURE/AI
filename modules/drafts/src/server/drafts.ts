@@ -256,6 +256,28 @@ export async function listDrafts(ctx: Pick<DraftsContext, "db">, options: ListDr
   return rows.map(toDraft);
 }
 
+export interface DeleteDraftsInput {
+  /** The app's entity whose drafts go, e.g. a mail thread id of a person who asked to be forgotten. */
+  readonly subjectId: string;
+  /** Only drafts of this kind; leave out for every kind. */
+  readonly kind?: string;
+}
+
+/**
+ * Deletes every draft of a subject (of one kind, when given), in every status, with all its versions, in one
+ * statement. A queued send of a deleted draft is skipped. Answers how many drafts were deleted;
+ * `drafts.invalid_input` for a subject or kind out of bounds.
+ */
+export async function deleteDrafts(ctx: Pick<DraftsContext, "db">, input: DeleteDraftsInput): Promise<Result<{ readonly deletedDrafts: number }, "drafts.invalid_input">> {
+  const parsed = z.strictObject({ subjectId: z.string().min(1).max(MAX_SUBJECT_ID_LENGTH), kind: z.string().regex(DRAFT_KIND_PATTERN).optional() }).safeParse(input);
+  if (!parsed.success) return err("drafts.invalid_input");
+  const conditions: SQL[] = [eq(drafts.subjectId, parsed.data.subjectId)];
+  if (parsed.data.kind !== undefined) conditions.push(eq(drafts.kind, parsed.data.kind));
+  // Versions go with their draft (ON DELETE CASCADE); a draft another one superseded keeps a null link.
+  const deleted = await ctx.db.delete(drafts).where(and(...conditions)).returning({ id: drafts.id });
+  return ok({ deletedDrafts: deleted.length });
+}
+
 /** Pending drafts, all together and per kind (kinds with none are left out). */
 export async function countPendingDrafts(ctx: Pick<DraftsContext, "db">): Promise<DraftCounts> {
   const rows = await ctx.db.select({ kind: drafts.kind, count: count() }).from(drafts).where(eq(drafts.status, "pending")).groupBy(drafts.kind).orderBy(drafts.kind);
