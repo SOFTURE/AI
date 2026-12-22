@@ -13,4 +13,4 @@ has passed.
 - Done when: analytics tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the drop log
+- [x] Phase 1: the drop log (fa8f284; analytics tests 194/194, typecheck, ESLint and the language gate green locally)

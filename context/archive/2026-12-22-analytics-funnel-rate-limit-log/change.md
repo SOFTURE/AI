@@ -1,12 +1,13 @@
 ---
 change_id: analytics-funnel-rate-limit-log
 title: "analytics: the funnel rate limit says when it starts dropping counts"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-wwunp5
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
