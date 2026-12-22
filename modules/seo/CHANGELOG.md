@@ -9,6 +9,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - `createPageMarkdown` no longer fails a Markdown request when the rendered page has a canonical link that is not a
   URL, or when its body cannot be read (#1876): the frontmatter keeps the page's own address, and a page that cannot
   be read or converted is reported through `onError` and left to the page.
+- A sitemap contributor's entry is now checked field by field (#1876): a `lastModified` that is not a valid `Date`, a
+  `changeFrequency` outside the sitemap's values or a `priority` that is not a number from 0 to 1 is logged and left
+  out of the entry, which keeps its URL; an entry that is not an object is logged and left out. `formatSitemapXml`
+  escapes `changefreq` and `priority` like `loc`.
 
 ## 0.2.6
 

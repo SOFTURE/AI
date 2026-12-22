@@ -1,5 +1,5 @@
 // sitemap.xml text, asserted on literals: the same XML Next writes for the same entries, escaped.
-import { buildSitemap, formatSitemapXml, resolveStaticSeoSettings } from "@softure-ai/seo";
+import { buildSitemap, formatSitemapXml, resolveStaticSeoSettings, type SitemapUrl } from "@softure-ai/seo";
 import { describe, expect, it } from "vitest";
 
 const HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
@@ -26,6 +26,13 @@ describe("formatSitemapXml", () => {
     expect(formatSitemapXml([{ url: "https://example.com/a?b=1&c=<2>'\"" }])).toContain(
       "<loc>https://example.com/a?b=1&amp;c=&lt;2&gt;&apos;&quot;</loc>",
     );
+  });
+
+  it("escapes the XML special characters in changefreq and priority", () => {
+    const entry = { url: "https://example.com/", changeFrequency: "daily</changefreq><x>", priority: "1<y>" } as unknown as SitemapUrl;
+    const xml = formatSitemapXml([entry]);
+    expect(xml).toContain("<changefreq>daily&lt;/changefreq&gt;&lt;x&gt;</changefreq>");
+    expect(xml).toContain("<priority>1&lt;y&gt;</priority>");
   });
 
   it("refuses an invalid date instead of writing a broken lastmod", () => {
