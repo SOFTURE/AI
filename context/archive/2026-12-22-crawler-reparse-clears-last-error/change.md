@@ -1,12 +1,13 @@
 ---
 change_id: crawler-reparse-clears-last-error
 title: "crawler: a failed re-parse clears the task's last error"
-status: plan-reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-t0086d
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

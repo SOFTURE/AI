@@ -12,4 +12,4 @@ One phase, test first: a re-parse that fails on a task that was `unavailable` en
 - Done when: the crawler tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: clear lastError on a failed re-parse
+- [x] Phase 1: clear lastError on a failed re-parse (cf9b383; test first, red with `lastError: "app.private"`; crawler 38 tests, typecheck, eslint and the language gate green; version 0.1.2 in package.json, module.json and the lockfile)
