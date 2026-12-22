@@ -247,6 +247,19 @@ describe("robots.txt and the hourly cap", () => {
     expect(test.server.requests).toEqual(["/robots.txt"]);
   });
 
+  it("tries a task again later when its robots.txt cannot be reached, without fetching the page", async () => {
+    const test = await setUp();
+    test.server.setRoute("/robots.txt", { status: 503, body: "try later" });
+    test.server.setRoute("/clinic", { body: LISTING });
+    const id = await enqueue(test, "site", `${test.server.origin}/clinic`);
+
+    const report = await test.run();
+
+    expect(report).toEqual({ succeeded: 0, retried: 1, failed: 0, stale: 0 });
+    expect(await getTask(test, id)).toMatchObject({ status: "pending", failures: 0, transientFailures: 1, lastError: "crawler.robots_unreachable", fetchedAt: null });
+    expect(test.server.requests).toEqual(["/robots.txt"]);
+  });
+
   it("holds a source at its hourly cap until its oldest claim leaves the hour, without a pause", async () => {
     const test = await setUp(() =>
       defineCrawlSources({ maps: { fetcher: "browser", robots: false, pacing: { minGapMs: 1 }, maxPerHour: 1, parse: readTitle } }),

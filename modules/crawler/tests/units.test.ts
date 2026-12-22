@@ -1,7 +1,7 @@
 import { ok } from "@softure-ai/core";
 import { crawlerJobQueues, crawlerMessages, defineCrawlSources, getSourceOfQueue, type CrawledPage } from "@softure-ai/crawler";
 import { classifyPage, createRobotsChecker, enqueueCrawl, getCrawlTask, getProductToken, getVisibleText, isPathAllowed, listCrawlTasks, parseRobots } from "@softure-ai/crawler/server";
-import { loopbackHttpSeam, startFixtureServer } from "@softure-ai/crawler/testing";
+import { loopbackHttpSeam, startFixtureServer, type FixtureServer } from "@softure-ai/crawler/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestCrawler, NOW, type TestCrawler } from "./support.js";
 
@@ -113,22 +113,77 @@ describe("classifyPage", () => {
   });
 });
 
+const toLoopback = {
+  ...loopbackHttpSeam,
+  resolveHost: (_hostname: string, _family: number, callback: (error: Error | null, addresses: { address: string; family: number }[]) => void) =>
+    callback(null, [{ address: "127.0.0.1", family: 4 }]),
+};
+const BOT = "softure-ai-crawler";
+
 describe("the robots.txt cache", () => {
+  let server: FixtureServer | undefined;
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  async function startChecker(options: { readonly maxEntries?: number; readonly maxCacheBytes?: number; readonly now?: () => number } = {}) {
+    server = await startFixtureServer();
+    const checker = createRobotsChecker({ http: { allowedPorts: [server.port], timeoutMs: 5000, maxBytes: 1024 * 1024 }, cacheSeconds: 3600, now: () => NOW.getTime(), ...options }, toLoopback);
+    return { server, checker, urlOf: (host: string) => `http://${host}:${String(server?.port)}/page` };
+  }
+
+  function countRobotsReads(fixture: FixtureServer): number {
+    return fixture.requests.filter((path) => path === "/robots.txt").length;
+  }
+
   it("drops the oldest origin once it holds maxEntries, so that origin's robots.txt is read again", async () => {
-    const server = await startFixtureServer();
-    try {
-      const seam = { ...loopbackHttpSeam, resolveHost: (_hostname: string, _family: number, callback: (error: Error | null, addresses: { address: string; family: number }[]) => void) => callback(null, [{ address: "127.0.0.1", family: 4 }]) };
-      const checker = createRobotsChecker({ http: { allowedPorts: [server.port], timeoutMs: 5000, maxBytes: 1024 * 1024 }, cacheSeconds: 3600, maxEntries: 2, now: () => NOW.getTime() }, seam);
-      const userAgent = "softure-ai-crawler";
+    const { server: fixture, checker, urlOf } = await startChecker({ maxEntries: 2 });
 
-      for (const host of ["a.test", "b.test", "c.test", "a.test"]) {
-        expect(await checker.isAllowed(`http://${host}:${server.port}/page`, userAgent)).toBe(true);
-      }
-
-      expect(server.requests.filter((path) => path === "/robots.txt")).toHaveLength(4);
-    } finally {
-      await server.close();
+    for (const host of ["a.test", "b.test", "c.test", "a.test"]) {
+      expect(await checker.isAllowed(urlOf(host), BOT)).toBe(true);
     }
+
+    expect(countRobotsReads(fixture)).toBe(4);
+  });
+
+  it("drops the oldest origin once the stored rules pass maxCacheBytes", async () => {
+    const { server: fixture, checker, urlOf } = await startChecker({ maxCacheBytes: 12_000 });
+    const rules = Array.from({ length: 100 }, (_, index) => `Disallow: /private-${String(index)}`).join("\n");
+    fixture.setRoute("/robots.txt", { body: `User-agent: *\n${rules}\n`, contentType: "text/plain" });
+
+    for (const host of ["a.test", "b.test", "a.test"]) {
+      expect(await checker.isAllowed(urlOf(host), BOT)).toBe(true);
+    }
+
+    expect(countRobotsReads(fixture)).toBe(3);
+  });
+
+  it("reads robots.txt once for checks of one origin that start together", async () => {
+    const { server: fixture, checker, urlOf } = await startChecker();
+    fixture.setRoute("/robots.txt", { body: "User-agent: *\nDisallow: /private\n", contentType: "text/plain", delayMs: 50 });
+
+    const verdicts = await Promise.all([checker.check(urlOf("a.test"), BOT), checker.check(urlOf("a.test"), BOT), checker.check(urlOf("a.test"), BOT)]);
+
+    expect(verdicts).toEqual(["allowed", "allowed", "allowed"]);
+    expect(countRobotsReads(fixture)).toBe(1);
+  });
+
+  it("calls a robots.txt that answers 503 unreachable, never allowed, and reads it again after five minutes", async () => {
+    let now = NOW.getTime();
+    const { server: fixture, checker, urlOf } = await startChecker({ now: () => now });
+    fixture.setRoute("/robots.txt", { status: 503, body: "try later" });
+
+    expect(await checker.check(urlOf("a.test"), BOT)).toBe("unreachable");
+    expect(await checker.isAllowed(urlOf("a.test"), BOT)).toBe(false);
+    expect(countRobotsReads(fixture)).toBe(1);
+
+    fixture.setRoute("/robots.txt", { body: "User-agent: *\nDisallow: /private\n", contentType: "text/plain" });
+    now += 5 * 60 * 1000;
+
+    expect(await checker.check(urlOf("a.test"), BOT)).toBe("allowed");
+    expect(await checker.check(`http://a.test:${String(fixture.port)}/private/x`, BOT)).toBe("disallowed");
+    expect(countRobotsReads(fixture)).toBe(2);
   });
 });
 
@@ -165,6 +220,12 @@ describe("robots.txt", () => {
     expect(isPathAllowed(parseRobots("", "x"), "/a")).toBe(true);
     expect(isPathAllowed(parseRobots("User-agent: *\nDisallow: /a*b*c$ # comment", "x"), "/a-x-b-y-c")).toBe(false);
     expect(isPathAllowed(parseRobots("User-agent: *\nDisallow: /a*b*c$", "x"), "/a-x-b-y-cd")).toBe(true);
+  });
+
+  it("keeps at most 5000 rules of a robots.txt", () => {
+    const robots = `User-agent: *\n${Array.from({ length: 6000 }, (_, index) => `Disallow: /p${String(index)}`).join("\n")}\n`;
+
+    expect(parseRobots(robots, "x").rules).toHaveLength(5000);
   });
 
   it("reads a hostile robots.txt in linear time", () => {

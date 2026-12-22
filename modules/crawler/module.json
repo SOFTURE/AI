@@ -1,6 +1,6 @@
 {
   "id": "crawler",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "runtimes": ["node"],
   "dependsOn": { "jobs": "^0.1.22", "files": "^0.14.1", "security": "^0.2.18?" },
   "dbSchema": "crawler",
