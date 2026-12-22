@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.80.0
+
+- **The photo cover's text block takes a precise height, inside the networks' safe zones.** `renderPhotoCover` takes
+  `textOffsetPercent` (0 to 100) for `title-bottom`, `kicker-title` and `pill`, instead of `textPosition` (`auto` included): the drawn
+  block sits that far down the text area, the centre 4:5 band without the top bar and the foot the Reels, TikTok and
+  Shorts apps draw over (rows 288 to 1248 of a 1080×1920 cover), 0 at its top, 100 at its foot, a soft stripe of
+  scrim around it. A block taller than the area is refused naming its rows; with `textPosition` too, or on another
+  layout, it is refused. The result answers `textOffsetPercent` (null otherwise). New exports `getCoverTextArea`,
+  `COVER_SAFE_TOP` (0.15), `COVER_SAFE_BOTTOM` (0.35). Covers without it draw byte for byte as before.
+
 ## 0.79.0
 
 - **The photo cover finds the people on the photo and keeps its text off them.** `renderPhotoCover` takes

@@ -1841,6 +1841,16 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   Without it, or with `lower`, a cover draws byte for byte as before. The other layouts have their own place and refuse
   it. The result's `textPosition` says where the block went (null for the layouts that take no position).
 
+- `textOffsetPercent` (0 to 100, fractions allowed) gives the same layouts a precise height instead of a
+  `textPosition`: the drawn block (its shadow included) sits that far down the text area, `getCoverTextArea(size)`,
+  the centre 4:5 band without the top bar and the foot the networks' apps draw over (`COVER_SAFE_TOP` 15 %,
+  `COVER_SAFE_BOTTOM` 35 % of the height: rows 288 to 1248 of a 1080×1920 cover). 0 puts its top at the area's top,
+  100 its foot at the area's foot, 50 centres it; the scrim is a soft stripe around it. Every value fits a block that
+  fits the area; a taller block is refused naming the area's rows. Refused together with `textPosition` (`auto` included), and by the
+  other layouts; `people`, when asked for, says whom the block covers. The result's `textOffsetPercent` answers it (`textPosition` is then null). The safe zones are the
+  largest of Reels, TikTok and Shorts (top: Google's 288 px of 1920, TikTok's 240; foot: Meta's and Google's 35 %,
+  672 px, TikTok's 660), checked 2026-12-22; they are not the right-hand buttons' column, so keep a block short.
+
 - **The people on the photo.** `findPeople: true` finds the people on the photo with a local detector (YOLOX-Nano,
   `findPhotoPeople`, about a second of CPU, no network) and the result's `people` answers them: `people` (each person
   the crop shows, as a box in the cover's pixels with the detector's score; a person less than a quarter in view or
