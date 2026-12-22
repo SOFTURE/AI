@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.11.1
+
+- The share target's route (`createShareTargetRoute`) answers 403 to a share another site started (`Sec-Fetch-Site`
+  `cross-site` or `same-site`), on `GET` and `POST`, before it reads the user or the share: `handle` never runs and a
+  signed-out share is not kept for after the sign-in. The share sheet (`none`), the app's own pages (`same-origin`)
+  and clients without the header work as before.
+  - Migrate: nothing. A link on another site that opened the share action now gets 403; point it to a page of the app
+    instead.
+
 ## 0.11.0
 
 - `useWriteQueue({ name, send })` in `@softure-ai/pwa/react` keeps writes made offline in `localStorage`

@@ -1,7 +1,7 @@
 // `GET|POST <action>`: the share target's route. The system opens it in the installed app with what the user shared;
 // the route reads the link, text and title, hands the files on as they stream in, and lets the app's `handle` answer
 // where to go next (303). A signed-out user goes to the sign-in page, which returns to this route with the link and
-// text.
+// text. A share started by another site is refused (403): only the share sheet and the app's own pages start one.
 import {
   isAcceptedFile,
   isSameOriginPath,
@@ -81,6 +81,16 @@ const ENCODER = new TextEncoder();
 
 function answer(status: number): Response {
   return new Response(null, { status, headers: { "cache-control": "no-store" } });
+}
+
+/**
+ * Whether another site started the request (`Sec-Fetch-Site` `cross-site` or `same-site`). The share sheet opens the
+ * action as `none`, the app's own pages (the sign-in page resuming a share) as `same-origin`; a client that sends no
+ * such header sends no browser cookie from another site either.
+ */
+function isFromAnotherSite(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  return site === "cross-site" || site === "same-site";
 }
 
 function redirectTo(path: string): Response {
@@ -194,6 +204,7 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
 
   return {
     async GET(request) {
+      if (isFromAnotherSite(request)) return answer(403);
       const query = new URL(request.url).searchParams;
       const fields: TextFields = {
         url: toValue(query.get(target.params.url)),
@@ -207,6 +218,7 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
     },
 
     async POST(request) {
+      if (isFromAnotherSite(request)) return answer(403);
       const boundary = getMultipartBoundary(request.headers.get("content-type"));
       if (boundary === null || request.body === null) return answer(415);
       const parts = readMultipart(request.body, boundary);

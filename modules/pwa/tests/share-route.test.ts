@@ -250,3 +250,66 @@ describe("createShareTargetRoute: signed in", () => {
     expect(() => createShareTargetRoute({ shareTarget: { action: "/share" }, handle, maxFieldBytes: 1.5 })).toThrow("maxFieldBytes must be a positive integer, got 1.5");
   });
 });
+
+describe("createShareTargetRoute: where the share comes from", () => {
+  const FROM_ANOTHER_SITE = ["cross-site", "same-site"] as const;
+
+  function getFrom(site: string | null, path = "/share?text=https%3A%2F%2Fa.example%2F"): Request {
+    return new Request(`${ORIGIN}${path}`, site === null ? {} : { headers: { "sec-fetch-site": site } });
+  }
+
+  it.each(FROM_ANOTHER_SITE)("answers 403 to a %s GET without asking for the user or running handle", async (site) => {
+    const handle = vi.fn(() => Promise.resolve("/"));
+    const getUser = vi.fn(() => Promise.resolve({ id: "u1" }));
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser, signInPath: "/login", handle });
+    const response = await GET(getFrom(site));
+    expect(response.status).toBe(403);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(getUser).not.toHaveBeenCalled();
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it.each(FROM_ANOTHER_SITE)("answers 403 to a signed-out %s GET instead of keeping the share for after sign-in", async (site) => {
+    const handle = vi.fn(() => Promise.resolve("/"));
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(null), signInPath: "/login", handle });
+    const response = await GET(getFrom(site));
+    expect(response.status).toBe(403);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it.each(FROM_ANOTHER_SITE)("answers 403 to a %s POST without reading its body", async (site) => {
+    const handle = vi.fn(() => Promise.resolve("/"));
+    const { POST } = createShareTargetRoute({ shareTarget: MEDIA_TARGET, handle });
+    const form = new FormData();
+    form.set("text", "https://a.example/");
+    form.append("media", new File(["a"], "a.png", { type: "image/png" }));
+    const request = new Request(`${ORIGIN}/share`, { method: "POST", body: form, headers: { "sec-fetch-site": site } });
+    const response = await POST(request);
+    expect(response.status).toBe(403);
+    expect(request.bodyUsed).toBe(false);
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it.each(["none", "same-origin", null])("runs a share whose Sec-Fetch-Site is %s", async (site) => {
+    const { handle, received } = recordingHandle();
+    const { GET, POST } = createShareTargetRoute({ shareTarget: MEDIA_TARGET, handle });
+    expect((await GET(getFrom(site))).headers.get("location")).toBe("/jobs/1");
+    const form = new FormData();
+    form.set("text", "https://b.example/");
+    const headers: Record<string, string> = site === null ? {} : { "sec-fetch-site": site };
+    expect((await POST(new Request(`${ORIGIN}/share`, { method: "POST", body: form, headers }))).headers.get("location")).toBe("/jobs/1");
+    expect(received.map((share) => share.url)).toEqual(["https://a.example/", "https://b.example/"]);
+  });
+
+  it("resumes a signed-out share from the sign-in page (same-origin) once the user is signed in", async () => {
+    const { handle, received } = recordingHandle();
+    let current: { id: string } | null = null;
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(current), signInPath: "/login", handle });
+    const toSignIn = await GET(getFrom("none"));
+    const next = new URL(toSignIn.headers.get("location") ?? "", ORIGIN).searchParams.get("next") ?? "";
+    current = { id: "u1" };
+    expect((await GET(getFrom("same-origin", next))).headers.get("location")).toBe("/jobs/1");
+    expect(received.map((share) => share.url)).toEqual(["https://a.example/"]);
+  });
+});
