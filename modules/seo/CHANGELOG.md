@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
+## Unreleased
+
+- A path with a space is a path on the site again (#1876): `buildCanonicalUrl` encodes the space (`%20`) as before
+  0.2.10 instead of refusing it, so one such page no longer breaks the blog's metadata or an IndexNow batch. A
+  backslash and control characters are still refused.
+
 ## 0.2.10
 
 - A path on the site (the options' paths, `buildCanonicalUrl`, a sitemap contributor's entry) is refused when it holds a

@@ -56,7 +56,7 @@ export function getSiteOrigin(origin: string, host: "as-is" | "apex" | "www"): s
  */
 export function buildCanonicalUrl(path: string, settings: Pick<SeoSettings, "siteOrigin" | "trailingSlash">): string {
   if (!isSitePath(path)) {
-    throw new Error(`buildCanonicalUrl: "${path}" is not a path on the site; pass a path starting with a single /, without a backslash, a space or a control character`);
+    throw new Error(`buildCanonicalUrl: "${path}" is not a path on the site; pass a path starting with a single /, without a backslash or a control character`);
   }
   const url = new URL(path, settings.siteOrigin);
   url.search = "";
