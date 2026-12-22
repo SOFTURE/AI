@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`blog@x.y.z`).
 
+## 0.5.8
+
+- **The Markdown piece of the proxy keeps its reads (#1876):** `createBlogMarkdown` keeps a read (a published text,
+  or none) for 60 s (`ttlMs`) in a process cache of at most 500 slugs (`maxEntries`), as the redirect piece keeps its
+  decisions; a failed read is not remembered. `createBlogProxy` passes `ttlMs`, `maxEntries` and `now` to both pieces.
+- The redirect piece keeps the decisions for unknown paths apart from its redirects and 410s, so made-up paths never
+  push a real decision out of the cache.
+  - Migrate: nothing.
+
 ## 0.5.7
 
 - **A request path that cannot name a text costs no read (#1876):** `getTextBySlug`, and with it the article and term

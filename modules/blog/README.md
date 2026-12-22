@@ -402,7 +402,8 @@ blog({
 
 **Own page components.** An app whose blog keeps its own look mounts its own pages and keeps the rest.
 `generate*Metadata`, `generateBlogStaticParams` and `BlogArticleOgImage` mount next to its own page as
-above. For a text the app already read (`getTextBySlug`), `/next` builds the same metadata and JSON-LD
+above. `getTextBySlug` answers a segment that cannot be a slug (not kebab-case, or over 100 characters) as
+no text without a read. For a text the app already read (`getTextBySlug`), `/next` builds the same metadata and JSON-LD
 the ready-made pages use, with no database read, so the app can extend them:
 
 ```tsx
@@ -976,7 +977,9 @@ of a published article or term whose `Accept` names `text/markdown` with at leas
 `text/html` (never `*/*`: browsers and crawlers keep the page) with `toArticleMarkdown(article)`: the
 title, description, the day the facts were checked, the summary, the stored body, sources and FAQ.
 Plugin blocks keep their source unless the plugin has `markdown`. The answer carries `Vary: Accept` and
-`cache-control: private`, so a shared cache never hands Markdown to a browser. Put it before the redirects:
+`cache-control: private`, so a shared cache never hands Markdown to a browser. A read (a published text, or
+none) holds for 60 s (`ttlMs`) in a process cache of at most 500 slugs (`maxEntries`); a failed read is not
+remembered. Put it before the redirects:
 
 ```ts
 const blogMarkdown = createBlogMarkdown(softureConfig);
@@ -987,7 +990,7 @@ export async function proxy(request: NextRequest) {
 ```
 
 `createBlogProxy(config, options)` is both pieces in that order, with one `getContext` (and `ttlMs`,
-`onError`):
+`maxEntries`, `onError`):
 
 ```ts
 const blogProxy = createBlogProxy(softureConfig);

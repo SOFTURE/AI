@@ -84,6 +84,15 @@ describe("createCachedBlogPathDecider", () => {
     expect(onError).toHaveBeenCalledWith('@softure-ai/blog proxy: lookup of the article "a" failed: connection refused');
   });
 
+  it("keeps a 410 or a redirect while made-up paths pass", async () => {
+    const lookup = createLookup({ a: { status: "withdrawn", kind: "article" } });
+    const decide = createCachedBlogPathDecider(ROUTES, lookup, { maxEntries: 2 });
+    expect(await decide(article("a"))).toEqual({ kind: "gone" });
+    for (const slug of ["x1", "x2", "x3", "x4", "x5"]) expect(await decide(article(slug))).toEqual({ kind: "pass" });
+    expect(await decide(article("a"))).toEqual({ kind: "gone" });
+    expect(lookup.findText.mock.calls.filter(([slug]) => slug === "a")).toHaveLength(1);
+  });
+
   it("drops the oldest decision past the limit", async () => {
     const lookup = createLookup({});
     const decide = createCachedBlogPathDecider(ROUTES, lookup, { maxEntries: 2 });
