@@ -1,6 +1,6 @@
 {
   "id": "drafts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "runtimes": ["node", "workers"],
   "dependsOn": { "jobs": "^0.1.21" },
   "dbSchema": "drafts",
@@ -13,5 +13,5 @@
     { "kind": "page", "path": "app/drafts/[id]/page.tsx", "export": "DraftPage" },
     { "kind": "route-handler", "path": "app/api/softure/drafts/counts/route.ts", "export": "draftCountsRoute" }
   ],
-  "privacy": { "exports": false, "deletes": false }
+  "privacy": { "exports": false, "deletes": true }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/drafts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "SOFTURE AI drafts module: an approval inbox for AI-written messages. Drafts per kind and subject with versions (generated, revised, edited), generation and revision through @softure-ai/llm, supersede of the pending draft for the same subject, approve -> a jobs send through the app's hook -> sent or failed, scheduled send, reminders on a working-day calendar per time zone, an inbox and draft view, and a counts hook for a nav badge.",
   "license": "MIT",
   "type": "module",

@@ -17,6 +17,7 @@ edits it or asks the AI for a change, and only an approved draft goes out, throu
   `onApproved`, whose answer marks the draft `sent` (with the app's id of what went out) or `failed` (with its code).
 - **Reminders** on a working-day calendar per time zone: "remind me in 3 working days" skips the weekend and holidays
   and keeps the local time across DST changes; the `drafts.remind` schedule hands due reminders to `onReminderDue`.
+- **Deletion**: `deleteDrafts` for a subject's drafts, and a GDPR user deletion that clears the user's ids (§11).
 - **UI**: the inbox with a counter per kind, the draft view (context, edit, ask for a change, approve with an optional
   send time, reject, history), and `useDraftCounts` for a nav badge.
 
@@ -105,6 +106,7 @@ Every function takes `{ db, clock, config }`; `db` may be the caller's transacti
 | `approveDraft(ctx, id, { actorId, sendAt?, expectedVersion? })` | `approved` and the `drafts.send` job in one transaction, due at `sendAt` |
 | `rejectDraft(ctx, id, { actorId, expectedVersion? })` | `rejected`; it stays in the history |
 | `getDraft`, `listDrafts({ status?, kind?, subjectId?, limit? })`, `countPendingDrafts` | reads; `listDrafts` lists pending ones by default, newest first |
+| `deleteDrafts(ctx, { subjectId, kind? })` | deletes the subject's drafts in every status with their versions (§11) |
 | `setDraftReminder(ctx, id, { at } \| { workingDays })`, `clearDraftReminder` | one reminder per draft, any status |
 
 Writes answer `drafts.not_pending` for a decided or superseded draft and `drafts.conflict` when `expectedVersion` is
@@ -178,8 +180,14 @@ class are logged, never a draft's text.
 ## 11. GDPR
 
 The module does not know who a draft is about: the subject id and the context are the app's. An app whose drafts hold
-a person's data deletes them with its own subject (`listDrafts({ subjectId, status: "all" })`), or keeps personal data
-out of `context` and passes ids. Actor ids in versions are the app's user ids.
+a person's data deletes them with its own subject: `deleteDrafts(ctx, { subjectId })` (or `{ subjectId, kind }`)
+removes every draft of the subject in every status with all its versions, and a queued send of a deleted draft is
+skipped. Or keep personal data out of `context` and pass ids.
+
+The user ids the module stores itself (who asked for a version, `versions.actor_id`, and who approved or rejected a
+draft, `drafts.decided_by`) are cleared when `@softure-ai/privacy` deletes that user (`privacy.deletes`); the drafts
+stay, since they are about the app's subject. Without the privacy module, call `clearUserFromDrafts(ctx, userId)`.
+The module has no export: it holds no data about a user beyond those ids.
 
 ## 12. Limitations
 
