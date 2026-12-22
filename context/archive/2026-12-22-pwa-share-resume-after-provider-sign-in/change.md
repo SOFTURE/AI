@@ -1,12 +1,13 @@
 ---
 change_id: pwa-share-resume-after-provider-sign-in
 title: "pwa: a signed-out share resumes after a sign-in through another site"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-5yrwml
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

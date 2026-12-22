@@ -14,4 +14,4 @@ cross-site share sets no cookie, a cross-site `POST` stays refused, the reserved
 - Done when: pwa tests, typecheck, lint pass.
 
 ## Progress
-- [ ] Phase 1: the resume key
+- [x] Phase 1: the resume key (b82bd57; tests first: 8 red, then share-route 34/34, pwa 492/492, typecheck, eslint, language gate)
