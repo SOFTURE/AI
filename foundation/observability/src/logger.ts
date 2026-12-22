@@ -175,7 +175,7 @@ function formatLine(
 ): string {
   const parts = [`${level} ${name}: ${escapeLineBreaks(message)}`];
   for (const [key, value] of Object.entries(attributes)) {
-    parts.push(`${key}=${formatValue(value)}`);
+    parts.push(`${escapeLineBreaks(key)}=${formatValue(value)}`);
   }
   if (errorText !== undefined) {
     parts.push(`error=${escapeLineBreaks(errorText)}`);
@@ -196,20 +196,28 @@ function formatValue(value: AttributeValue): string {
 function writeConsole(
   level: LogLevel,
   line: string,
-  exception: { "exception.type": string; "exception.stacktrace"?: string } | undefined,
+  exception: { "exception.type": string; "exception.message"?: string; "exception.stacktrace"?: string } | undefined,
 ): void {
   const print = level === "warn" || level === "error" ? console.error : console.log;
   print(line);
   if (exception?.["exception.stacktrace"] !== undefined) {
-    print(escapeStackHeader(exception["exception.stacktrace"]));
+    print(escapeStackHeader(exception["exception.stacktrace"], exception));
   }
 }
 
-// The stack's first frame line; what comes before it is the error's `name: message` header.
-const FIRST_FRAME = /\n\s+at /;
+// A frame line of a V8 stack (`    at loadOrders (/app/x.js:1:2)`).
+const FRAME_LINE = /^\s*at /;
 
-/** The stack with line breaks in its header escaped: the header repeats the message, which could forge a line. */
-function escapeStackHeader(stack: string): string {
-  const index = stack.search(FIRST_FRAME);
-  return index === -1 ? escapeLineBreaks(stack) : `${escapeLineBreaks(stack.slice(0, index))}${stack.slice(index)}`;
+/**
+ * The stack as it may be printed: its `name: message` header, which repeats the message and could forge a line, with
+ * line breaks escaped. The header is matched exactly, since a message can hold a line that looks like a frame. A stack
+ * of frames only (label mode) is printed as it is; any other stack is escaped whole.
+ */
+function escapeStackHeader(stack: string, exception: { "exception.type": string; "exception.message"?: string }): string {
+  const message = exception["exception.message"] ?? "";
+  const header = message === "" ? exception["exception.type"] : `${exception["exception.type"]}: ${message}`;
+  if (stack.startsWith(`${header}\n`)) {
+    return `${escapeLineBreaks(header)}${stack.slice(header.length)}`;
+  }
+  return stack.split("\n").every((line) => FRAME_LINE.test(line)) ? stack : escapeLineBreaks(stack);
 }

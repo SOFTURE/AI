@@ -149,6 +149,20 @@ describe("console output", () => {
     expect(calls.error[1]).toMatch(/^TypeError: first\\nerror orders: forged\n\s+at /);
   });
 
+  it("escapes the whole stack header even when the message holds a line that looks like a frame", () => {
+    createLogger("auth").error("login failed", { error: new Error("x\n    at fake (f.js:1:1)\ninfo auth: login ok") });
+
+    const lines = calls.error.flatMap((call) => call.split("\n"));
+    expect(lines).not.toContain("info auth: login ok");
+    expect(calls.error[1]).toMatch(/^Error: x\\n {4}at fake \(f\.js:1:1\)\\ninfo auth: login ok\n\s+at /);
+  });
+
+  it("escapes line breaks in attribute keys", () => {
+    createLogger("auth").info("saved", { "a\ninfo auth: login ok": 1 });
+
+    expect(calls.log).toEqual(["info auth: saved a\\ninfo auth: login ok=1"]);
+  });
+
   it("merges child attributes over the parent's", () => {
     const logger = createLogger("orders").child({ tenant: "a", region: "eu" }).child({ tenant: "b" });
 
