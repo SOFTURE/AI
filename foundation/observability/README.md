@@ -138,6 +138,8 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
   reset or unsubscribe token.
 - Client spans keep no query string either: an outgoing `fetch` or `http.request` with one is exported with `url.full`
   (and the legacy `http.url`) cut before the `?` and `url.query=REDACTED`, because a query can carry an API key.
+  Next.js names its fetch spans after the full URL (`fetch GET https://...`); the name and `next.span_name` lose the
+  query too.
 - It works whether the app imported `node:http` (or Express) before `startObservability` or not; start it first
   anyway, so the work before it is traced too.
 - Span names carry no route (`GET`, not `GET /orders/:id`): the package does not instrument Express itself. Filter on
@@ -647,6 +649,11 @@ error or of its causes; what is logged identifies the error without its text:
 - `exception.stacktrace` holds the first two frames of the app (`at loadOrders (/app/.next/server/…:12:7)`), without
   the message line. Frames in `node_modules` and Node's internals are skipped, unless there are no others. When the
   error's message was changed after its stack was taken, no frames are logged.
+
+Label mode reaches the traces too. Errors that other libraries record on their own spans (Next.js puts a failed
+render's exception and message on its route span) are recorded as the type, the label and the app frames, and an
+`ERROR` span status carries the label of the last error recorded on that span, or no message. A query span keeps its
+`PostgreSQL error (code: <SQLSTATE>)` status. In `full` mode spans are exported as the libraries wrote them.
 
 A logged `error` that is not an `Error` (a string reason, a result value, a plain object) keeps its type in
 `exception.type` (`string`, `number`, `null`, `object`, or an object's class name). In `full` mode

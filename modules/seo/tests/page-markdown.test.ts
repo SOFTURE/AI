@@ -221,6 +221,82 @@ describe("createPageMarkdown", () => {
     expect(onError).toHaveBeenCalledExactlyOnceWith("@softure-ai/seo: converting /pricing to Markdown failed: connection reset");
   });
 
+  it("renders a page once per cache period, once for concurrent requests", async () => {
+    let clock = 0;
+    const { answer, fetchPage } = setup({}, { cacheSeconds: 60, now: () => clock });
+    const [first, second] = await Promise.all([answer(request("/pricing", { accept: MARKDOWN })), answer(request("/pricing", { accept: MARKDOWN }))]);
+    expect(await first?.text()).toBe(PRICING_MARKDOWN);
+    expect(await second?.text()).toBe(PRICING_MARKDOWN);
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    clock = 59_999;
+    expect(await (await answer(request("/pricing", { accept: MARKDOWN })))?.text()).toBe(PRICING_MARKDOWN);
+    expect((await answer(request("/pricing", { accept: MARKDOWN, method: "HEAD" })))?.body).toBeNull();
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    clock = 60_000;
+    await answer(request("/pricing", { accept: MARKDOWN }));
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders on every request with cacheSeconds 0", async () => {
+    const { answer, fetchPage } = setup({}, { cacheSeconds: 0 });
+    await answer(request("/pricing", { accept: MARKDOWN }));
+    await answer(request("/pricing", { accept: MARKDOWN }));
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not keep a render that failed", async () => {
+    const fetchPage = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce(htmlResponse(PRICING_HTML));
+    const { answer } = setup({}, { fetch: fetchPage });
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(await (await answer(request("/pricing", { accept: MARKDOWN })))?.text()).toBe(PRICING_MARKDOWN);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a redirect", 302, { location: "/plans" }],
+    ["an error page", 500, { "content-type": "text/html" }],
+    ["a page that is not HTML", 200, { "content-type": "application/json" }],
+  ])("cancels the body of %s it does not read", async (_name, status, headers) => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const { answer } = setup({}, { fetch: () => Promise.resolve(new Response(body, { status, headers })) });
+    await answer(request("/pricing", { accept: MARKDOWN }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a page larger than maxHtmlBytes to the page, reports it and stops reading", async () => {
+    const cancel = vi.fn();
+    let chunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunks += 1;
+        if (chunks > 1000) controller.close();
+        else controller.enqueue(new Uint8Array(64));
+      },
+      cancel,
+    });
+    const page = new Response(body, { status: 200, headers: { "content-type": "text/html" } });
+    const { answer, onError } = setup({}, { fetch: () => Promise.resolve(page), maxHtmlBytes: 100 });
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledExactlyOnceWith("@softure-ai/seo: converting /pricing to Markdown failed: the page is larger than 100 bytes");
+  });
+
+  it("refuses a page whose content-length is over maxHtmlBytes without reading it", async () => {
+    const cancel = vi.fn();
+    const page = new Response(new ReadableStream<Uint8Array>({ cancel }), { status: 200, headers: { "content-type": "text/html", "content-length": "101" } });
+    const { answer, onError } = setup({}, { fetch: () => Promise.resolve(page), maxHtmlBytes: 100 });
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledExactlyOnceWith("@softure-ai/seo: converting /pricing to Markdown failed: the page is larger than 100 bytes");
+  });
+
+  it.each([0, -1, 1.5, Number.NaN])("refuses maxHtmlBytes %s", (maxHtmlBytes) => {
+    expect(() => createPageMarkdown(buildConfig(), { maxHtmlBytes })).toThrow(`maxHtmlBytes must be a whole number above 0, got ${String(maxHtmlBytes)}`);
+  });
+
   it("drops the app's selectors and converts another root when asked", async () => {
     const html = '<html><body><article><p>Body</p><div class="toc">Contents</div></article></body></html>';
     const { answer } = setup({}, { fetch: () => Promise.resolve(htmlResponse(html)), root: "article", remove: [".toc"] });

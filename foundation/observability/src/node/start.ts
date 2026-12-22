@@ -24,6 +24,7 @@ import { registerMemoryMetrics } from "./memory-metrics.js";
 import { isPgInstalled, loadPgModule, startPgInstrumentation } from "./pg-queries.js";
 import { RequestDbTimeProcessor } from "./request-db-time.js";
 import { ServerSpanMetricsProcessor } from "./server-span-metrics.js";
+import { SpanErrorDetailsProcessor } from "./span-error-details.js";
 import { StableHttpAttributesProcessor } from "./stable-http-attributes.js";
 
 export type ObservabilityHandle = {
@@ -152,6 +153,7 @@ function register(options: ObservabilityOptions): Registration {
             ...serverSpanMetrics,
             ...requestDbTime,
             new StableHttpAttributesProcessor({ copyStableNames: options.traces?.stableHttpAttributes === true }),
+            new SpanErrorDetailsProcessor(),
             new BatchSpanProcessor({
               exporter: new OTLPTraceExporter({
                 url: config.traces.url,

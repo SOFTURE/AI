@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.8.19
+
+- **`errorDetails: "label"` now reaches the errors other libraries record on spans.** Next.js records a failed
+  render's exception on its route span and copies the message into the span status, so label mode kept the message
+  out of the logs but not out of the traces. In label mode a recorded exception is now its type, label and app
+  frames, and an `ERROR` status carries the label (or no message). Query spans keep their SQLSTATE status; `full`
+  mode is unchanged. README "Errors and personal data".
+  - Migrate: nothing.
+- The console line's `error=` text escapes line breaks, as the message already did.
+- **Next.js fetch spans no longer carry the query string in their name.** Next.js names a server-side `fetch` span
+  `fetch GET <full URL>` and repeats it in `next.span_name`; 0.8.18 cut only `url.full`. The span's name and
+  `next.span_name` now lose the query as well. README "Incoming requests".
+  - Migrate: nothing. A trace query on the query part of a fetch span's name matches nothing from now on.
+
 ## 0.8.18
 
 - **Outgoing request spans no longer carry the query string.** A client span for an outgoing `fetch` or `node:http`

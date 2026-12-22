@@ -1,0 +1,114 @@
+// The report's read-only role (issue #1876) on a real Postgres: a fresh database and role per test on the server in
+// SOFTURE_TEST_POSTGRES_URL (the CI service; locally the cases skip without it, as in db-cli.test.ts).
+import { randomBytes } from "node:crypto";
+import pg from "pg";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readReportRoleSql } from "./report-role-sql.js";
+
+const ADMIN_URL = process.env.SOFTURE_TEST_POSTGRES_URL || undefined;
+
+let databaseName: string;
+let reportRole: string;
+let appRole: string;
+let admin: pg.Client;
+
+function getDatabaseUrl(): string {
+  const url = new URL(ADMIN_URL ?? "");
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+}
+
+/** A connection to the test database: the superuser's, or one deploy.sh's report would open (role and read-only set). */
+async function connect(options?: string): Promise<pg.Client> {
+  const client = new pg.Client({ connectionString: getDatabaseUrl(), ...(options === undefined ? {} : { options }) });
+  await client.connect();
+  return client;
+}
+
+/** deploy.sh's role step: the heredoc's SQL as the superuser, the role name in softure.report_role. */
+async function prepareReportRole(role: string): Promise<void> {
+  const client = await connect(`-c softure.report_role=${role}`);
+  try {
+    await client.query(readReportRoleSql());
+  } finally {
+    await client.end();
+  }
+}
+
+/** The report as deploy.sh runs it: one transaction, read-only by default, as the report role. */
+async function runReport(sql: string): Promise<unknown[]> {
+  const client = await connect(`-c default_transaction_read_only=on -c role=${reportRole}`);
+  try {
+    const result = await client.query(`BEGIN;\n${sql}\nCOMMIT;`);
+    const results: pg.QueryResult[] = Array.isArray(result) ? result : [result];
+    return results.flatMap((entry): unknown[] => entry.rows as unknown[]);
+  } finally {
+    await client.end();
+  }
+}
+
+async function countNotes(): Promise<number> {
+  const result = await admin.query<{ count: string }>("SELECT count(*) FROM app.notes");
+  return Number(result.rows[0]?.count);
+}
+
+describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", () => {
+  beforeEach(async () => {
+    const suffix = randomBytes(4).toString("hex");
+    databaseName = `report_${suffix}`;
+    reportRole = `report_${suffix}`;
+    appRole = `app_${suffix}`;
+    const server = new pg.Client({ connectionString: ADMIN_URL });
+    await server.connect();
+    try {
+      await server.query(`CREATE DATABASE ${databaseName}`);
+      await server.query(`CREATE ROLE ${appRole} LOGIN PASSWORD 'pw'`);
+    } finally {
+      await server.end();
+    }
+    admin = await connect();
+    await admin.query(`CREATE SCHEMA app;
+      CREATE TABLE app.notes (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body text NOT NULL);
+      INSERT INTO app.notes (body) VALUES ('first');
+      GRANT USAGE ON SCHEMA app TO ${appRole};
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO ${appRole};`);
+  });
+
+  afterEach(async () => {
+    await admin.end();
+    const server = new pg.Client({ connectionString: ADMIN_URL });
+    await server.connect();
+    try {
+      await server.query(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
+      await server.query(`DROP ROLE IF EXISTS ${reportRole}`);
+      await server.query(`DROP ROLE IF EXISTS ${appRole}`);
+    } finally {
+      await server.end();
+    }
+  });
+
+  it("creates a role that reads every schema's tables, including tables created after an earlier report", async () => {
+    await prepareReportRole(reportRole);
+    expect(await runReport("SELECT body FROM app.notes;")).toEqual([{ body: "first" }]);
+    await admin.query("CREATE SCHEMA later; CREATE TABLE later.items (name text); INSERT INTO later.items VALUES ('x');");
+    await prepareReportRole(reportRole);
+    expect(await runReport("SELECT name FROM later.items;")).toEqual([{ name: "x" }]);
+  });
+
+  it.each([
+    ["switches the transaction to read-write", "SET TRANSACTION READ WRITE;\nINSERT INTO app.notes (body) VALUES ('x');"],
+    [
+      "ends the transaction and turns the setting off",
+      "COMMIT;\nSET default_transaction_read_only = off;\nBEGIN READ WRITE;\nDELETE FROM app.notes;",
+    ],
+    ["moves a sequence", "SET TRANSACTION READ WRITE;\nSELECT nextval('app.notes_id_seq');"],
+  ])("refuses a file that %s and changes no row", async (_name, sql) => {
+    await prepareReportRole(reportRole);
+    await expect(runReport(sql)).rejects.toThrow(/permission denied/);
+    expect(await countNotes()).toBe(1);
+  });
+
+  it("refuses a role that can change data and grants it nothing", async () => {
+    await expect(prepareReportRole(appRole)).rejects.toThrow(`the report role ${appRole} can change data`);
+  });
+});

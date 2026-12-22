@@ -1104,7 +1104,9 @@ const result = await renderFootageFilm(film, {
 **Clip URLs (0.76.1).** A clip whose `source` is an `http(s)` URL is downloaded once into `<buildDir>/sources`
 (`downloadClip`). The URL may come from a user, so every hop is checked before it is requested: `http:` or `https:`
 without credentials, and every address of its host public (no loopback, private, link-local or other special-purpose
-range, `isPublicAddress`). Redirects are followed by the kit, at most 5. The whole download has one time limit
+range, `isPublicAddress`). Without an app's own `fetch`, the request goes through the kit's transport
+(`createPinnedFetch`), whose socket lookup runs the same check, so the address checked is the address connected to
+(0.76.2); an app's `fetch` gets the check before each request only. Redirects are followed by the kit, at most 5. The whole download has one time limit
 (`downloadTimeoutMs`, 10 minutes by default), and the body streams to disk up to `maxDownloadBytes` (2 GiB). A refused
 URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
 clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.

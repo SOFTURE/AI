@@ -1,7 +1,9 @@
 // `GET|POST <action>`: the share target's route. The system opens it in the installed app with what the user shared;
 // the route reads the link, text and title, hands the files on as they stream in, and lets the app's `handle` answer
 // where to go next (303). A signed-out user goes to the sign-in page, which returns to this route with the link and
-// text. A share started by another site is refused (403): only the share sheet and the app's own pages start one.
+// text. A share started by another site is refused (403): only the share sheet and the app's own pages start one. A
+// signed-out share's resume carries a one-off key that a cookie on the action's path matches, so it resumes also when
+// the sign-in came back through another site (an OpenID Connect provider).
 import {
   isAcceptedFile,
   isSameOriginPath,
@@ -78,6 +80,11 @@ const DEFAULT_MAX_FIELD_BYTES = 16 * 1024;
 const OCTET_STREAM = "application/octet-stream";
 const ROLES = ["url", "text", "title"] as const;
 const ENCODER = new TextEncoder();
+/** The resume key's query parameter and the cookie that holds it while the user signs in. */
+const RESUME_PARAM = "share-resume";
+const RESUME_COOKIE = "softure-pwa-share";
+const RESUME_MAX_AGE_SECONDS = 15 * 60;
+const RESUME_KEY_PATTERN = /^[0-9a-f-]{36}$/;
 
 function answer(status: number): Response {
   return new Response(null, { status, headers: { "cache-control": "no-store" } });
@@ -93,8 +100,29 @@ function isFromAnotherSite(request: Request): boolean {
   return site === "cross-site" || site === "same-site";
 }
 
-function redirectTo(path: string): Response {
-  return new Response(null, { status: 303, headers: { location: path, "cache-control": "no-store" } });
+function redirectTo(path: string, setCookie?: string): Response {
+  const headers = new Headers({ location: path, "cache-control": "no-store" });
+  if (setCookie !== undefined) headers.set("set-cookie", setCookie);
+  return new Response(null, { status: 303, headers });
+}
+
+function getResumeCookie(target: ResolvedShareTarget, request: Request, key: string, maxAge: number): string {
+  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  return `${RESUME_COOKIE}=${key}; Path=${target.action}; Max-Age=${String(maxAge)}; HttpOnly; SameSite=Lax${secure}`;
+}
+
+function readCookie(request: Request, name: string): string | null {
+  for (const pair of (request.headers.get("cookie") ?? "").split(";")) {
+    const separator = pair.indexOf("=");
+    if (separator !== -1 && pair.slice(0, separator).trim() === name) return pair.slice(separator + 1).trim();
+  }
+  return null;
+}
+
+/** Whether the request resumes this browser's signed-out share: its key matches the cookie the route set. */
+function isOwnResume(request: Request, key: string | null): boolean {
+  if (key === null || !RESUME_KEY_PATTERN.test(key)) return false;
+  return readCookie(request, RESUME_COOKIE) === key;
 }
 
 function toValue(value: string | null): string | null {
@@ -106,15 +134,15 @@ function checkPositiveInteger(value: number, name: string): number {
   return value;
 }
 
-/** The share's path again, with its link, text and title, for the sign-in page to return to. */
-function getResumePath(target: ResolvedShareTarget, fields: TextFields): string {
+/** The share's path again, with its link, text, title and resume key, for the sign-in page to return to. */
+function getResumePath(target: ResolvedShareTarget, fields: TextFields, key: string): string {
   const query = new URLSearchParams();
   for (const role of ROLES) {
     const value = fields[role];
     if (value !== null) query.set(target.params[role], value);
   }
-  const search = query.toString();
-  return search.length === 0 ? target.action : `${target.action}?${search}`;
+  query.set(RESUME_PARAM, key);
+  return `${target.action}?${query.toString()}`;
 }
 
 function getSignInRedirect(signInPath: string, returnParam: string, resumePath: string): string {
@@ -180,6 +208,9 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
   const maxFiles = checkPositiveInteger(options.maxFiles ?? DEFAULT_MAX_FILES, "maxFiles");
   const maxFieldBytes = checkPositiveInteger(options.maxFieldBytes ?? DEFAULT_MAX_FIELD_BYTES, "maxFieldBytes");
   const returnParam = options.returnParam ?? "next";
+  if (Object.values(target.params).includes(RESUME_PARAM)) {
+    throw new Error(`@softure-ai/pwa: shareTarget field name "${RESUME_PARAM}" is reserved for the sign-in resume`);
+  }
   if (options.getUser !== undefined && !isSameOriginPath(options.signInPath)) {
     throw new Error(`@softure-ai/pwa: signInPath must be a same-origin path, got "${options.signInPath}"`);
   }
@@ -192,20 +223,24 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
     if (user !== null) return { user };
     const kept = await fields();
     if (kept === null) return answer(413);
-    return redirectTo(getSignInRedirect(options.signInPath, returnParam, getResumePath(target, kept)));
+    const key = crypto.randomUUID();
+    const resumePath = getResumePath(target, kept, key);
+    return redirectTo(getSignInRedirect(options.signInPath, returnParam, resumePath), getResumeCookie(target, request, key, RESUME_MAX_AGE_SECONDS));
   }
 
-  async function runHandle(context: ShareHandleContext<TUser>, share: SharedContent): Promise<Response> {
+  async function runHandle(context: ShareHandleContext<TUser>, share: SharedContent, setCookie?: string): Promise<Response> {
     const path = await options.handle(context, share);
     // A path elsewhere would make the share an open redirect: a bug in the app's handle.
     if (!isSameOriginPath(path)) throw new Error(`@softure-ai/pwa: the share handle must answer a same-origin path, got "${path}"`);
-    return redirectTo(path);
+    return redirectTo(path, setCookie);
   }
 
   return {
     async GET(request) {
-      if (isFromAnotherSite(request)) return answer(403);
       const query = new URL(request.url).searchParams;
+      const resumeKey = query.get(RESUME_PARAM);
+      // A sign-in through another site comes back cross-site: only this browser's own resume key lets it through.
+      if (isFromAnotherSite(request) && !isOwnResume(request, resumeKey)) return answer(403);
       const fields: TextFields = {
         url: toValue(query.get(target.params.url)),
         text: toValue(query.get(target.params.text)),
@@ -214,7 +249,10 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
       if (ROLES.some((role) => ENCODER.encode(fields[role] ?? "").length > maxFieldBytes)) return answer(413);
       const signedIn = await getUserOrRedirect(request, () => Promise.resolve(fields));
       if (signedIn instanceof Response) return signedIn;
-      return runHandle({ user: signedIn.user, request }, { url: findSharedUrl(fields), text: fields.text, title: fields.title, files: NO_FILES });
+      // A resume key is used once: the cookie goes with the share it kept.
+      const clearCookie = resumeKey === null ? undefined : getResumeCookie(target, request, "", 0);
+      const share: SharedContent = { url: findSharedUrl(fields), text: fields.text, title: fields.title, files: NO_FILES };
+      return runHandle({ user: signedIn.user, request }, share, clearCookie);
     },
 
     async POST(request) {

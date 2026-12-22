@@ -135,6 +135,12 @@ describe("console output", () => {
     expect(calls.log).toEqual(["info orders: first\\nerror orders: forged\\r"]);
   });
 
+  it("escapes line breaks in the error text too", () => {
+    createLogger("orders").error("save failed", { error: new TypeError("first\nerror orders: forged") });
+
+    expect(calls.error[0]).toBe("error orders: save failed error=TypeError: first\\nerror orders: forged");
+  });
+
   it("merges child attributes over the parent's", () => {
     const logger = createLogger("orders").child({ tenant: "a", region: "eu" }).child({ tenant: "b" });
 

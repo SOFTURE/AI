@@ -1344,9 +1344,11 @@ export { getProviderFootageFailure, isRetryableFootageFailure, type FootageError
 export {
   DEFAULT_DOWNLOAD_TIMEOUT_MS,
   DEFAULT_MAX_DOWNLOAD_BYTES,
+  createPinnedFetch,
   downloadClip,
   MAX_DOWNLOAD_REDIRECTS,
   type ClipDownloadOptions,
+  type PinnedFetchOptions,
   type ResolveHost,
 } from "./footage/download.js";
 export { isPublicAddress } from "./footage/public-address.js";

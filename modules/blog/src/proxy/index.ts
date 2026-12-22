@@ -20,8 +20,10 @@
 //   return (await blogProxy(request)) ?? guard(request) ?? NextResponse.next();
 import { pickLocalizedText, systemClock, type SoftureConfig } from "@softure-ai/core";
 import { getConfiguredDatabase } from "@softure-ai/db/request";
+import type { BlogArticle } from "../contract.js";
 import { findArticleBySlug, findSlugRedirect, getPublishedArticle, type BlogContext } from "../db/articles.js";
 import { prefersMarkdown } from "../pages/accept.js";
+import { createBoundedCache } from "../pages/bounded-cache.js";
 import { toArticleMarkdown } from "../render/article-markdown.js";
 import { matchBlogPath } from "../pages/paths.js";
 import { buildGonePage, createCachedBlogPathDecider, type BlogPathLookup, type CachedDeciderOptions } from "../pages/redirects.js";
@@ -94,6 +96,11 @@ export interface BlogMarkdownOptions {
   readonly getContext?: () => Promise<BlogContext>;
   /** Where a failed read is reported; `console.error` by default. The request then goes on to the page. */
   readonly onError?: (message: string) => void;
+  /** How long a read holds; a publish shows in the Markdown answer at the latest after this. Default 60 s. */
+  readonly ttlMs?: number;
+  /** The most texts kept (an unknown slug counts too); paths a scanner makes up cannot grow the memory. Default 500. */
+  readonly maxEntries?: number;
+  readonly now?: () => number;
 }
 
 const MARKDOWN_HEADERS = {
@@ -107,6 +114,8 @@ const MARKDOWN_HEADERS = {
  * Answers a GET or HEAD of a published article or term whose `Accept` asks for Markdown
  * (`prefersMarkdown`) with the text as Markdown (`toArticleMarkdown`, the app's block plugins giving
  * their Markdown form). `null` for everything else, and when the read fails: the page answers then.
+ * A read (a published text or none) holds for `ttlMs` in a cache of at most `maxEntries`; a failed
+ * read is not remembered.
  */
 export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownOptions = {}): BlogMarkdown {
   const routes = getBlogRoutes(config);
@@ -115,6 +124,7 @@ export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownO
   const onError = options.onError ?? ((message: string) => console.error(message));
   const { blocks } = getBlogOptions(config);
   const messages = getBlogMessages(config).pages;
+  const reads = createBoundedCache<BlogArticle | null>({ ttlMs: options.ttlMs ?? 60_000, maxEntries: options.maxEntries ?? 500, now: options.now ?? Date.now });
 
   return async (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
@@ -122,12 +132,15 @@ export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownO
     const url = new URL(request.url);
     const match = matchBlogPath(url.pathname, routes, reservedSlugs);
     if (match === null) return null;
-    let article;
-    try {
-      article = await getPublishedArticle(await getContext(), match.slug);
-    } catch (error) {
-      onError(`@softure-ai/blog: reading ${url.pathname} as Markdown failed: ${error instanceof Error ? error.message : String(error)}`);
-      return null;
+    let article = reads.get(match.slug);
+    if (article === undefined) {
+      try {
+        article = await getPublishedArticle(await getContext(), match.slug);
+      } catch (error) {
+        onError(`@softure-ai/blog: reading ${url.pathname} as Markdown failed: ${error instanceof Error ? error.message : String(error)}`);
+        return null;
+      }
+      reads.set(match.slug, article);
     }
     if (article?.kind !== match.kind) return null;
     const body = toArticleMarkdown(article, { blocks, messages });
@@ -149,6 +162,9 @@ export function createBlogProxy(config: SoftureConfig, options: BlogProxyOptions
   const markdown = createBlogMarkdown(config, {
     ...(options.getContext === undefined ? {} : { getContext: options.getContext }),
     ...(options.onError === undefined ? {} : { onError: options.onError }),
+    ...(options.ttlMs === undefined ? {} : { ttlMs: options.ttlMs }),
+    ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
+    ...(options.now === undefined ? {} : { now: options.now }),
   });
   const redirects = createBlogRedirects(config, options);
   return async (request) => (await markdown(request)) ?? (await redirects(request));

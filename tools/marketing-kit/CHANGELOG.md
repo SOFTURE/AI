@@ -16,6 +16,14 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `measureTextInks`, `findFilmTextInks`, `createGreyCropReader`, `buildGreyCropArgs`, `DARK_INK`, `DARK_INK_CSS`,
   `LIGHT_INK_MIN_CONTRAST`. Each text that turned dark is logged (`text ink: ...`).
 
+## 0.76.2
+
+- **The clip download checks the address it connects to.** Without a `fetch` of the app's own, `downloadClip` (and
+  so `prepareFootage`) sends each hop through `node:http`/`node:https` with a socket lookup that resolves the host and
+  refuses it unless every address is public, the same `input` failure as the check before the request; no pooled
+  socket is reused. Before, the check resolved the host and the global `fetch` resolved it again to connect. New
+  export `createPinnedFetch`. An app that passes its own `fetch` keeps it, with the check before each request only.
+
 ## 0.76.1
 
 - **Clip URLs are downloaded only from public hosts, with a time limit and a size cap.** `prepareFootage` (and every

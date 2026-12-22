@@ -82,6 +82,8 @@ async function countStep(ctx: AnalyticsContext, fields: URLSearchParams, visit: 
 interface Bucket {
   tokens: number;
   updatedAt: number;
+  /** When a drop was last logged; null before the first. */
+  loggedAt: number | null;
 }
 
 /** Each config's buckets by step id: at most `MAX_STEPS` each, dropped with the config. */
@@ -102,15 +104,30 @@ function takeAllowance(ctx: AnalyticsContext, stepId: string): boolean {
   }
   const now = ctx.clock.now().getTime();
   const capacity = rateLimit.perMinute;
-  const bucket = buckets.get(stepId) ?? { tokens: capacity, updatedAt: now };
+  const bucket = buckets.get(stepId) ?? { tokens: capacity, updatedAt: now, loggedAt: null };
   // A clock that moved back refills nothing.
   const elapsed = Math.max(0, now - bucket.updatedAt);
   bucket.tokens = Math.min(capacity, bucket.tokens + (elapsed * capacity) / MINUTE_MS);
   bucket.updatedAt = now;
   buckets.set(stepId, bucket);
-  if (bucket.tokens < 1) return false;
+  if (bucket.tokens < 1) {
+    warnDropOncePerMinute(bucket, { stepId, perMinute: capacity, now });
+    return false;
+  }
   bucket.tokens -= 1;
   return true;
+}
+
+/**
+ * Says that a step's requests are being dropped, at most once a minute per step: during a flood real
+ * visits are lost too, and the operator must be able to see it. Names the step and the limit only.
+ */
+function warnDropOncePerMinute(bucket: Bucket, drop: { stepId: string; perMinute: number; now: number }): void {
+  if (bucket.loggedAt !== null && drop.now - bucket.loggedAt < MINUTE_MS) return;
+  bucket.loggedAt = drop.now;
+  console.warn(
+    `@softure-ai/analytics: the funnel step "${drop.stepId}" is over its rate limit (${String(drop.perMinute)} a minute); its requests are not counted until it refills`,
+  );
 }
 
 /**
