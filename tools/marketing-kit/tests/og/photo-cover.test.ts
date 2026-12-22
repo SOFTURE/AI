@@ -7,7 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 import jpeg from "jpeg-js";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { COVER_LIGHT_TONE_MIN_CONTRAST, getCoverBand, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
+import { COVER_LIGHT_TONE_MIN_CONTRAST, COVER_SAFE_BOTTOM, COVER_SAFE_TOP, getCoverBand, getCoverTextArea, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
 import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, readTiffOrientation, type PhotoOrientation } from "../../src/og/photo.js";
 import { COLORS, loadInter } from "./helpers.js";
 
@@ -613,6 +613,111 @@ describe("renderPhotoCover: the text position", () => {
     const full = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper" });
     const half = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper", size: [540, 960] });
     expect(Math.abs((half.textBox?.top ?? 0) * 2 - (full.textBox?.top ?? 0))).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("renderPhotoCover: the text offset", () => {
+  const area = getCoverTextArea([1080, 1920]);
+  const kickerTitle = { layout: "kicker-title" as const, kicker: "Vietnam", caption: "The adventure starts" };
+  const offsetBox = async (textOffsetPercent: number, changes: Partial<PhotoCoverInput> = {}) => {
+    const result = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textOffsetPercent, ...changes });
+    if (result.textBox === null) throw new Error(`the cover at ${String(textOffsetPercent)} has no text box`);
+    return { result, box: result.textBox };
+  };
+
+  it("keeps the text area clear of the networks' top bar and bottom buttons: rows 288 to 1248 of 1920", () => {
+    expect([COVER_SAFE_TOP, COVER_SAFE_BOTTOM]).toEqual([0.15, 0.35]);
+    expect(area).toEqual({ top: 288, bottom: 1248 });
+    expect(getCoverTextArea([540, 960])).toEqual({ top: 144, bottom: 624 });
+  });
+
+  it("keeps the area inside the centre band when the frame is wider than 9:16", () => {
+    // A square frame's band starts below its top bar, so the band's own top bounds the area.
+    const band = getCoverBand([1080, 1080]);
+    expect(getCoverTextArea([1080, 1080])).toEqual({ top: Math.max(band.top, 162), bottom: Math.min(band.top + band.height, 702) });
+  });
+
+  it("sets 0 at the area's top, 100 at its foot and 50 in its middle", async () => {
+    const [zero, half, full] = await Promise.all([offsetBox(0), offsetBox(50), offsetBox(100)]);
+    expect(zero.box.top).toBe(area.top);
+    expect(full.box.bottom).toBe(area.bottom);
+    const height = zero.box.bottom - zero.box.top;
+    expect(Math.abs(half.box.top - (area.top + (area.bottom - area.top - height) / 2))).toBeLessThanOrEqual(1);
+    expect([half.box.bottom - half.box.top, full.box.bottom - full.box.top]).toEqual([height, height]);
+  });
+
+  it("ends 100 above the networks' bottom buttons, higher than the lower position", async () => {
+    const full = await offsetBox(100);
+    const lower = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle });
+    expect(full.box.bottom).toBeLessThanOrEqual(1920 - 672);
+    expect(full.box.bottom).toBeLessThan(lower.textBox?.bottom ?? 0);
+  });
+
+  it("moves the block in the same shape: the drawn text is the same pixels shifted", async () => {
+    const [a, b] = await Promise.all([offsetBox(10), offsetBox(70)]);
+    const shift = b.box.top - a.box.top;
+    expect(shift).toBeGreaterThan(0);
+    const imageA = jpeg.decode(a.result.jpeg, { useTArray: true });
+    const imageB = jpeg.decode(b.result.jpeg, { useTArray: true });
+    const litA = findLitBox(imageA);
+    const litB = findLitBox(imageB);
+    expect([litB.top - litA.top, litB.bottom - litA.bottom, litB.left, litB.right]).toEqual([shift, shift, litA.left, litA.right]);
+  });
+
+  it("answers the offset and no position, and takes fractions", async () => {
+    const { result } = await offsetBox(37.5);
+    expect([result.textOffsetPercent, result.textPosition]).toEqual([37.5, null]);
+    const positioned = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "top" });
+    expect([positioned.textOffsetPercent, positioned.textPosition]).toEqual([null, "top"]);
+  });
+
+  it("sets a soft stripe of scrim around the text, the photo's top and foot untouched", async () => {
+    const { result, box } = await offsetBox(40, { photo: GREY_PHOTO });
+    const image = jpeg.decode(result.jpeg, { useTArray: true });
+    expect([redAt(image, 20, Math.round((box.top + box.bottom) / 2)) < 80, Math.abs(redAt(image, 20, 60) - 128) <= 4, Math.abs(redAt(image, 20, 1850) - 128) <= 4]).toEqual([true, true, true]);
+  });
+
+  it("moves the title-bottom caption and the pill too", async () => {
+    const title = await renderCover({ photo: BLACK_PHOTO, caption: "Stop working at 49", textOffsetPercent: 0 });
+    const pill = await renderCover({ photo: BLACK_PHOTO, layout: "pill", caption: "Lisbon", textOffsetPercent: 100 });
+    expect([title.textBox?.top, pill.textBox?.bottom]).toEqual([area.top, area.bottom]);
+  });
+
+  it("scales with the cover: the half-size preview's block sits at half the rows", async () => {
+    const full = await offsetBox(30);
+    const half = await offsetBox(30, { size: [540, 960] });
+    expect(Math.abs((half.box.top * 2) - full.box.top)).toBeLessThanOrEqual(8);
+  });
+
+  it("reads the tone auto under the offset text", async () => {
+    const sky = makeJpeg(1080, 1920, (_x, y) => (y < 900 ? [235, 240, 245] : [40, 35, 30]));
+    const result = await renderCover({ photo: sky, ...kickerTitle, tone: "auto", textOffsetPercent: 0 });
+    expect([result.tone, result.textOffsetPercent]).toEqual(["dark", 0]);
+  });
+
+  it("refuses the offset together with a position", async () => {
+    const result = await cover({ ...kickerTitle, textPosition: "top", textOffsetPercent: 20 });
+    expect(result.ok ? "" : result.error).toContain("the textPosition and the textOffsetPercent both place the text block; give one of them.");
+  });
+
+  it.each(["title-top", "title-center", "photo"] as const)("refuses an offset on the layout %s", async (layout) => {
+    const result = await cover({ layout, ...(layout === "photo" ? {} : { caption: "Hi" }), textOffsetPercent: 50 });
+    expect(result.ok ? "" : result.error).toContain(`the textOffsetPercent moves only the layouts "title-bottom", "kicker-title" and "pill", not "${layout}", which has its own place; leave it out.`);
+  });
+
+  it.each([
+    [-1, "the textOffsetPercent is under 0; 0 sets the text at the top of the text area"],
+    [100.5, "the textOffsetPercent is over 100; 100 sets the text at the foot of the text area"],
+  ])("refuses the offset %s, naming the nearest that fits", async (textOffsetPercent, sentence) => {
+    const result = await cover({ ...kickerTitle, textOffsetPercent });
+    expect(result.ok ? "" : result.error).toContain(`textOffsetPercent: ${sentence}`);
+  });
+
+  it("refuses a block taller than the text area at any offset, naming the area's rows", async () => {
+    // A 4:5 frame: the band is the whole frame and the area rows 203 to 878, too short for this block.
+    expect(getCoverTextArea([1080, 1350])).toEqual({ top: 203, bottom: 878 });
+    const tall = await cover({ ...kickerTitle, caption: "W".repeat(80), size: [1080, 1350], textOffsetPercent: 50 });
+    expect(tall.ok ? "" : tall.error).toContain("do not fit rows 203 to 878 of the centre 4:5 band, clear of the networks' top bar and bottom buttons; shorten them");
   });
 });
 

@@ -66,6 +66,20 @@ export const PHOTO_COVER_TEXT_POSITIONS = ["top", "upper", "middle", "lower"] as
 export type PhotoCoverTextPosition = (typeof PHOTO_COVER_TEXT_POSITIONS)[number];
 
 /**
+ * The top of a vertical cover the networks' apps cover with their top bar, as a fraction of its height: the largest
+ * of Reels, TikTok and Shorts (Google's vertical safe zone, 288 of 1920 px; TikTok 240 of 1920; Meta 14 %), checked
+ * 2026-12-22.
+ */
+export const COVER_SAFE_TOP = 0.15;
+
+/**
+ * The foot of a vertical cover the networks' apps cover with the name, caption, sound and buttons, as a fraction of
+ * its height: the largest of Reels, TikTok and Shorts (Meta's and Google's 35 %, 672 of 1920 px; TikTok 660 of
+ * 1920), checked 2026-12-22.
+ */
+export const COVER_SAFE_BOTTOM = 0.35;
+
+/**
  * `light`: light text over a dark scrim. `dark`: dark text over a light scrim. `auto`: the photo under the text decides,
  * `dark` over a bright one (a white sky, snow, a lit wall), `light` otherwise.
  */
@@ -154,6 +168,7 @@ const coverOptionsSchema = z.object({
   accent: z.boolean().optional(),
   accentStyle: z.enum(PHOTO_COVER_ACCENT_STYLES).optional(),
   textPosition: z.enum(PHOTO_COVER_TEXT_POSITIONS).optional(),
+  textOffsetPercent: z.number().min(0, "the textOffsetPercent is under 0; 0 sets the text at the top of the text area").max(100, "the textOffsetPercent is over 100; 100 sets the text at the foot of the text area").optional(),
   cornerRadius: z.enum(CORNER_RADII).optional(),
   quality: z.number().int().min(1).max(100).default(PHOTO_COVER_QUALITY),
 });
@@ -189,6 +204,13 @@ export interface PhotoCoverInput {
    * default, today's place. Refused by the other layouts, which have their own place.
    */
   textPosition?: PhotoCoverTextPosition;
+  /**
+   * A precise height for the text block of `title-bottom`, `kicker-title` or `pill`, instead of `textPosition`: how
+   * far down the text area (`getCoverTextArea`, the centre 4:5 band clear of the networks' top bar and bottom buttons)
+   * the drawn block sits, 0 (its top at the area's top) to 100 (its foot at the area's foot). Every value fits when the
+   * text fits the area at all. Refused with `textPosition` and by the other layouts.
+   */
+  textOffsetPercent?: number;
   /** The light colour is the lighter of `foreground` and `background`, the dark colour the darker. */
   colors: BrandColors;
   /** The brand's fonts (`loadOgFonts`); the text is set in the heading (display) family. */
@@ -233,8 +255,13 @@ export interface PhotoCover {
    * accent box); null without the accent.
    */
   accent: { style: "text" | "box"; contrast: number } | null;
-  /** Where the text block was placed (`PHOTO_COVER_TEXT_POSITIONS`); null for the layouts that take no position. */
+  /**
+   * Where the text block was placed (`PHOTO_COVER_TEXT_POSITIONS`); null for the layouts that take no position and
+   * for a block placed by `textOffsetPercent`.
+   */
   textPosition: PhotoCoverTextPosition | null;
+  /** The `textOffsetPercent` the block was placed at; null when it was placed by `textPosition` or takes no place. */
+  textOffsetPercent: number | null;
   /** The tone the cover was drawn in: the one asked for, or the one `auto` chose (`light` for layout `photo`). */
   tone: PhotoCoverTone;
   /**
@@ -250,7 +277,7 @@ type CoverText =
   | { layout: "kicker-title"; caption: string; kicker: string }
   | { layout: "pill"; caption: string };
 
-type CoverRegion = "lower half" | "upper half" | "upper two thirds" | "middle third";
+type CoverRegion = "lower half" | "upper half" | "upper two thirds" | "middle third" | "safe area";
 
 /**
  * Where a text block sits: the part of the band it keeps to (`region`), how it is anchored in it (its foot above the
@@ -259,7 +286,7 @@ type CoverRegion = "lower half" | "upper half" | "upper two thirds" | "middle th
  */
 interface TextPlacement {
   region: CoverRegion;
-  anchor: { kind: "foot" } | { kind: "head"; offset: (band: CoverBand, scale: number) => number } | { kind: "centre" };
+  anchor: { kind: "foot" } | { kind: "head"; offset: (band: CoverBand, scale: number) => number } | { kind: "centre" } | { kind: "offset"; percent: number };
   scrim: "below" | "above" | "around";
 }
 
@@ -286,8 +313,25 @@ const POSITION_PLACEMENTS: Record<PhotoCoverTextPosition, TextPlacement> = {
   lower: LOWER_PLACEMENT,
 };
 
-/** The rows of `region` in the band: `top` included, `bottom` excluded. */
-function getRegionRows(band: CoverBand, region: CoverRegion): { top: number; bottom: number } {
+/**
+ * The rows of a cover of `size` its text may use at any height (`textOffsetPercent`): the centre 4:5 band without
+ * the top bar (`COVER_SAFE_TOP`) and the foot (`COVER_SAFE_BOTTOM`) the networks' apps draw over. `top` included,
+ * `bottom` excluded; 288 to 1248 on a 1080×1920 cover.
+ */
+export function getCoverTextArea(size: readonly [number, number]): { top: number; bottom: number } {
+  const band = getCoverBand(size);
+  const [, height] = size;
+  return { top: Math.max(band.top, Math.round(height * COVER_SAFE_TOP)), bottom: Math.min(band.top + band.height, height - Math.round(height * COVER_SAFE_BOTTOM)) };
+}
+
+/** The place of a text block set `percent` of the way down the text area (`getCoverTextArea`). */
+function getOffsetPlacement(percent: number): TextPlacement {
+  return { region: "safe area", anchor: { kind: "offset", percent }, scrim: "around" };
+}
+
+/** The rows of `region` on a cover of `size` with the band `band`: `top` included, `bottom` excluded. */
+function getRegionRows(size: readonly [number, number], band: CoverBand, region: CoverRegion): { top: number; bottom: number } {
+  if (region === "safe area") return getCoverTextArea(size);
   const bandBottom = band.top + band.height;
   if (region === "lower half") return { top: band.top + Math.floor(band.height / 2), bottom: bandBottom };
   if (region === "upper half") return { top: band.top, bottom: band.top + Math.floor(band.height / 2) };
@@ -303,11 +347,17 @@ function resolveCoverText(options: {
   accent?: boolean | undefined;
   accentStyle?: PhotoCoverAccentStyle | undefined;
   textPosition?: PhotoCoverTextPosition | undefined;
+  textOffsetPercent?: number | undefined;
 }): OgResult<CoverText | null> {
   const { caption, kicker } = options;
   const layout = options.layout ?? (caption === undefined ? "photo" : "title-bottom");
-  if (options.textPosition !== undefined && !(POSITIONED_LAYOUTS as readonly string[]).includes(layout)) {
-    return err(`the textPosition moves only the layouts "title-bottom", "kicker-title" and "pill", not "${layout}", which has its own place; leave it out`);
+  if (options.textPosition !== undefined && options.textOffsetPercent !== undefined) {
+    return err("the textPosition and the textOffsetPercent both place the text block; give one of them");
+  }
+  for (const [field, value] of [["textPosition", options.textPosition], ["textOffsetPercent", options.textOffsetPercent]] as const) {
+    if (value !== undefined && !(POSITIONED_LAYOUTS as readonly string[]).includes(layout)) {
+      return err(`the ${field} moves only the layouts "title-bottom", "kicker-title" and "pill", not "${layout}", which has its own place; leave it out`);
+    }
   }
   if (options.accentStyle !== undefined && options.accent !== true) return err("the accentStyle needs accent: true; leave it out or set the accent");
   if (options.accent === true && layout !== "kicker-title" && layout !== "pill") {
@@ -453,19 +503,23 @@ function getCoverRadius(token: CornerRadius | undefined, own: number, scale: num
   return token === "pill" ? 999 : Math.round(CORNER_RADIUS_PX[token] * scale);
 }
 
-/** Where the text block sits: its foot above the band's lower edge, its head below the band's top, or centred in its region. */
-function getBlockPlacement(layout: TextLayout, scale: number): Record<string, number | string> {
+/**
+ * Where the text block sits: its foot above the band's lower edge, its head below the band's top, centred in its
+ * region, or (an offset) its head `shift` rows under the region's top.
+ */
+function getBlockPlacement(layout: TextLayout, scale: number, shift: number): Record<string, number | string> {
   const [, height] = layout.size;
   const { band, placement } = layout;
   const { anchor } = placement;
   if (anchor.kind === "foot") return { bottom: height - (band.top + band.height) + Math.round(CAPTION_BOTTOM_PADDING * scale) };
   if (anchor.kind === "head") return { top: band.top + anchor.offset(band, scale) };
-  const rows = getRegionRows(band, placement.region);
+  const rows = getRegionRows(layout.size, band, placement.region);
+  if (anchor.kind === "offset") return { top: rows.top + shift };
   return { top: rows.top, height: rows.bottom - rows.top, justifyContent: "center" };
 }
 
 /** The text alone on a transparent frame, laid out by its layout and centred across the band. */
-function buildTextTree(layout: TextLayout): OgNode {
+function buildTextTree(layout: TextLayout, shift: number): OgNode {
   const [width, height] = layout.size;
   const { band, fonts, ink, text } = layout;
   const scale = band.width / BAND_BASE_WIDTH;
@@ -540,7 +594,7 @@ function buildTextTree(layout: TextLayout): OgNode {
           alignItems: "center",
           left: band.left + side,
           width: band.width - 2 * side,
-          ...getBlockPlacement(layout, scale),
+          ...getBlockPlacement(layout, scale, shift),
         },
       },
       ...children,
@@ -586,9 +640,9 @@ function findDrawnBox(pixels: Uint8Array, width: number, height: number): CoverB
   return bottom < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 };
 }
 
-/** The text as SVG and the box it draws, or an error when it does not fit its part of the band. */
-async function layOutText(layout: TextLayout): Promise<OgResult<{ svg: string; box: CoverBox }>> {
-  const tree = buildTextTree(layout);
+/** The text as SVG and the box it draws, with the block's head `shift` rows down for an offset placement. */
+async function drawText(layout: TextLayout, shift: number): Promise<OgResult<{ svg: string; box: CoverBox }>> {
+  const tree = buildTextTree(layout, shift);
   const glyphs = checkTextGlyphs(tree, layout.fonts, layout.text);
   if (!glyphs.ok) return glyphs;
   const [width, height] = layout.size;
@@ -603,13 +657,34 @@ async function layOutText(layout: TextLayout): Promise<OgResult<{ svg: string; b
   const box = findDrawnBox(pixels, width, height);
   const { name, isPlural } = describeText(layout.text);
   if (box === null) return err(`${name} ${isPlural ? "draw" : "draws"} nothing`);
+  return ok({ svg, box });
+}
+
+/** The text as SVG and the box it draws, or an error when it does not fit its part of the band. */
+async function layOutText(layout: TextLayout): Promise<OgResult<{ svg: string; box: CoverBox }>> {
   const { band } = layout;
+  const { anchor, region } = layout.placement;
+  const rows = getRegionRows(layout.size, band, region);
+  let drawn = await drawText(layout, 0);
+  if (!drawn.ok) return drawn;
+  if (anchor.kind === "offset") {
+    // Laid out with its head at the area's top, the drawn block (shadow included) is moved so its own top sits
+    // `percent` of the free rows down: 0 and 100 touch the area's edges, and every value fits a block that fits.
+    const first = drawn.value.box;
+    const free = rows.bottom - rows.top - (first.bottom - first.top);
+    const shift = rows.top + Math.round((anchor.percent / 100) * free) - first.top;
+    if (free >= 0 && shift !== 0) {
+      drawn = await drawText(layout, shift);
+      if (!drawn.ok) return drawn;
+    }
+  }
+  const { svg, box } = drawn.value;
+  const { name, isPlural } = describeText(layout.text);
   // The text keeps to the part of the band its layout names, so the photo's subject elsewhere stays clear.
-  const { region } = layout.placement;
-  const rows = getRegionRows(band, region);
   const isInside = box.top >= rows.top && box.bottom <= rows.bottom && box.left >= band.left && box.right <= band.left + band.width;
   if (!isInside) {
-    return err(`${name} ${isPlural ? "do" : "does"} not fit the ${region} of the centre 4:5 band (${String(band.width)}×${String(band.height)}); shorten ${isPlural ? "them" : "it"}`);
+    const where = region === "safe area" ? `rows ${String(rows.top)} to ${String(rows.bottom)} of the centre 4:5 band, clear of the networks' top bar and bottom buttons` : `the ${region} of the centre 4:5 band (${String(band.width)}×${String(band.height)})`;
+    return err(`${name} ${isPlural ? "do" : "does"} not fit ${where}; shorten ${isPlural ? "them" : "it"}`);
   }
   return ok({ svg, box });
 }
@@ -662,6 +737,7 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     accent: input.accent,
     accentStyle: input.accentStyle,
     textPosition: input.textPosition,
+    textOffsetPercent: input.textOffsetPercent,
     cornerRadius: input.cornerRadius,
     quality: input.quality,
   });
@@ -680,8 +756,14 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   const size = options.size;
   const [width, height] = size;
   const band = getCoverBand(size);
-  const textPosition = text.value !== null && POSITIONED_LAYOUTS.includes(text.value.layout) ? (options.textPosition ?? "lower") : null;
-  const placed = text.value === null ? null : { text: text.value, placement: textPosition === null ? LAYOUT_PLACEMENTS[text.value.layout] : POSITION_PLACEMENTS[textPosition] };
+  const isPositioned = text.value !== null && POSITIONED_LAYOUTS.includes(text.value.layout);
+  const textOffsetPercent = isPositioned ? (options.textOffsetPercent ?? null) : null;
+  const textPosition = isPositioned && textOffsetPercent === null ? (options.textPosition ?? "lower") : null;
+  const getPlacement = (layout: CoverText["layout"]): TextPlacement => {
+    if (textOffsetPercent !== null) return getOffsetPlacement(textOffsetPercent);
+    return textPosition === null ? LAYOUT_PLACEMENTS[layout] : POSITION_PLACEMENTS[textPosition];
+  };
+  const placed = text.value === null ? null : { text: text.value, placement: getPlacement(text.value.layout) };
   const inkOptions = { layout: text.value?.layout ?? null, accent: options.accent ?? false, accentStyle: options.accentStyle ?? "text" } as const;
   const layOut = (ink: CoverInk) =>
     placed === null
@@ -732,7 +814,7 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   try {
     const image = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render();
     const encoded = jpeg.encode({ data: Buffer.from(image.pixels), width: image.width, height: image.height }, options.quality).data;
-    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox: drawn === null ? null : { ...drawn.value.box }, focusPoint, accent: ink.value.accent, textPosition, tone, backdropContrast });
+    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox: drawn === null ? null : { ...drawn.value.box }, focusPoint, accent: ink.value.accent, textPosition, textOffsetPercent, tone, backdropContrast });
   } catch (error) {
     return err(`${name}: drawing the cover failed: ${error instanceof Error ? error.message : String(error)}.`);
   }
