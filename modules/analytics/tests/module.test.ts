@@ -1,6 +1,6 @@
 // The module definition: its manifest, its options and their defaults, its health check.
 import { readFileSync } from "node:fs";
-import { analytics, DEFAULT_CHANNEL_CAP, DEFAULT_CHANNEL_PATTERN } from "@softure-ai/analytics";
+import { analytics, DEFAULT_CHANNEL_CAP, DEFAULT_CHANNEL_PATTERN, DEFAULT_FUNNEL_RATE_LIMIT } from "@softure-ai/analytics";
 import { ok, toModuleJson } from "@softure-ai/core";
 import { getChannelOptions } from "@softure-ai/analytics/server";
 import { describe, expect, it } from "vitest";
@@ -29,11 +29,11 @@ describe("the analytics module", () => {
     }
   });
 
-  it("fills in the defaults: ?z=, lowercase words, at most 32 characters, no steps, a cap of 100", () => {
+  it("fills in the defaults: ?z=, lowercase words, at most 32 characters, no steps, a cap of 100, 600 a minute per step", () => {
     expect(analytics().options).toEqual({
       origins: [],
       channel: { param: "z", legacyParams: [], pattern: DEFAULT_CHANNEL_PATTERN, maxLength: 32, normalize: "none" },
-      funnel: { steps: [], channelCap: DEFAULT_CHANNEL_CAP, wire: { stepFields: ["step"], channelField: null } },
+      funnel: { steps: [], channelCap: DEFAULT_CHANNEL_CAP, wire: { stepFields: ["step"], channelField: null }, rateLimit: { perMinute: DEFAULT_FUNNEL_RATE_LIMIT } },
     });
     expect(analytics({ funnel: { steps: [{ id: "landing" }] } }).options.funnel.steps).toEqual([{ id: "landing", via: "beacon" }]);
     expect(analytics({ channel: { param: "ref" } }).options.channel).toEqual({ param: "ref", legacyParams: [], pattern: DEFAULT_CHANNEL_PATTERN, maxLength: 32, normalize: "none" });

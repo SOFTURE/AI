@@ -175,6 +175,21 @@ const stepSchema = z
     if (step.pages !== undefined && step.via !== "pixel") context.addIssue({ code: "custom", path: ["pages"], message: "only a pixel step names its pages" });
   });
 
+/** The funnel endpoint's default allowance: counted requests a minute per step and process. */
+export const DEFAULT_FUNNEL_RATE_LIMIT = 600;
+
+/**
+ * The funnel endpoint's limit: a token bucket per step, held in memory by each process and keyed by
+ * nothing about the visitor. `false` turns it off, for an app with its own limiter in front.
+ */
+const rateLimitSchema = z.union([
+  z.literal(false),
+  z.strictObject({
+    /** Requests a minute one step counts; the rest get the same answer and count nothing. */
+    perMinute: z.number().int().min(1).max(1_000_000),
+  }),
+]);
+
 const funnelOptionsSchema = z
   .strictObject({
     /** The funnel's steps in the order a visitor reaches them; the report keeps this order. */
@@ -186,6 +201,11 @@ const funnelOptionsSchema = z
      */
     channelCap: z.number().int().min(1).max(10_000).default(DEFAULT_CHANNEL_CAP),
     wire: wireSchema.prefault({}),
+    /**
+     * The public endpoint's rate limit per step (`perMinute`, a token bucket per process), or `false`.
+     * A beacon or pixel over it gets the counted answer and counts nothing, and writes nothing.
+     */
+    rateLimit: rateLimitSchema.default({ perMinute: DEFAULT_FUNNEL_RATE_LIMIT }),
     /**
      * The channel of a beacon or pixel sent from a page without a tag, derived from the page's URL:
      * `(page) => (page.pathname.startsWith("/blog/") ? "blog" : null)`. Its result passes the channel

@@ -17,7 +17,7 @@ export const MODULE_ID = "analytics";
 export const analytics = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.3.6",
+    version: "0.4.0",
     runtimes: ["node", "workers"],
     dependsOn: { security: "^0.2.0?", jobs: "^0.1.1?" },
     dbSchema: "analytics",
@@ -42,6 +42,7 @@ export {
   CHANNEL_NORMALIZATIONS,
   DEFAULT_CHANNEL_CAP,
   DEFAULT_CHANNEL_PATTERN,
+  DEFAULT_FUNNEL_RATE_LIMIT,
   FUNNEL_STEP_SOURCES,
   MAX_CHANNEL_LENGTH,
   MAX_STEP_LENGTH,
