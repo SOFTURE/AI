@@ -1,12 +1,13 @@
 ---
 change_id: observability-pool-query-context
 title: "observability: a pooled query's span stays in its caller's trace when the pool is busy"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1933
 branch: claude/project-thread-215pit
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

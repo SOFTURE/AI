@@ -1,6 +1,6 @@
 ---
 change_id: observability-pool-query-context
-status: in_progress
+status: archived
 ---
 
 # Plan: observability-pool-query-context
@@ -18,5 +18,5 @@ Files: `foundation/observability/tests/pg.test.ts`, `foundation/observability/sr
 CHANGELOG `## Unreleased` entry.
 
 ## Progress
-- [ ] Phase 1: bind the pool connect callback
-- [ ] Phase 2: docs
+- [x] Phase 1: bind the pool connect callback (7dbea7d; new test red on master: the waiting query's parent was the other request's span; green after; 380 observability tests green)
+- [x] Phase 2: docs (CHANGELOG `## Unreleased`, in 7dbea7d)
