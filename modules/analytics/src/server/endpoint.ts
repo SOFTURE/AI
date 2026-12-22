@@ -17,9 +17,11 @@
 // otherwise count that step from every page linking to it.
 //
 // The origin check is a noise filter, not a defence: headers come from the client, and a forged
-// Referer passes. The counts are anonymous statistics, inflating them opens nothing, and the daily
-// channel cap bounds the table's growth. There is no per-address rate limit on purpose: it would
-// store the address of every visitor, and the module promises to store none.
+// Referer passes. The rate limit is the defence against a flood: a token bucket per step
+// (`funnel.rateLimit`), held in this process's memory, so a request over it writes nothing and gets
+// the counted answer. It is keyed by step, never by address: a per-address limit would store the
+// address of every visitor, and the module promises to store none. The daily channel cap bounds the
+// table's growth.
 import type { SoftureConfig } from "@softure-ai/core";
 import { readSmallBody } from "@softure-ai/security";
 import { deriveChannel, isFirstParty, parseChannel, readChannel } from "./channel.js";
@@ -32,6 +34,7 @@ export const MAX_BEACON_BYTES = 256;
 /** The default field (body of a beacon, query of a pixel) that names the step: `funnel.wire.stepFields[0]`. */
 export const STEP_FIELD = "step";
 
+const MINUTE_MS = 60_000;
 const NO_STORE = { "cache-control": "no-store" };
 /** A transparent 1×1 GIF: the smallest image every browser accepts. */
 const PIXEL = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (character) => character.charCodeAt(0));
@@ -69,10 +72,45 @@ async function countStep(ctx: AnalyticsContext, fields: URLSearchParams, visit: 
   const { funnel, channel: channelOptions } = getAnalyticsOptions(ctx.config);
   const step = findPublicStep(funnel.steps, readSingle(fields, funnel.wire.stepFields), via);
   if (step === null || !isStepPage(step, visit.page)) return true;
+  if (!takeAllowance(ctx, step.id)) return true;
   const channelFields = toFieldList(funnel.wire.channelField);
   const sent = channelFields.length === 0 ? null : parseChannel(readSingle(fields, channelFields), channelOptions);
   const channel = sent ?? visit.channel ?? deriveChannel(ctx.config, { hook: funnel.channelFromReferer, label: "funnel.channelFromReferer" }, visit.page);
   return recordFunnelStepQuietly(ctx, { step: step.id, channel });
+}
+
+interface Bucket {
+  tokens: number;
+  updatedAt: number;
+}
+
+/** Each config's buckets by step id: at most `MAX_STEPS` each, dropped with the config. */
+const bucketsByConfig = new WeakMap<SoftureConfig, Map<string, Bucket>>();
+
+/**
+ * Takes one request from the step's allowance; false when it is spent. A token bucket that holds
+ * `perMinute` requests and refills at that rate, so a quiet minute allows a burst of a full minute's
+ * worth and a flood counts `perMinute` a minute.
+ */
+function takeAllowance(ctx: AnalyticsContext, stepId: string): boolean {
+  const { rateLimit } = getAnalyticsOptions(ctx.config).funnel;
+  if (rateLimit === false) return true;
+  let buckets = bucketsByConfig.get(ctx.config);
+  if (buckets === undefined) {
+    buckets = new Map();
+    bucketsByConfig.set(ctx.config, buckets);
+  }
+  const now = ctx.clock.now().getTime();
+  const capacity = rateLimit.perMinute;
+  const bucket = buckets.get(stepId) ?? { tokens: capacity, updatedAt: now };
+  // A clock that moved back refills nothing.
+  const elapsed = Math.max(0, now - bucket.updatedAt);
+  bucket.tokens = Math.min(capacity, bucket.tokens + (elapsed * capacity) / MINUTE_MS);
+  bucket.updatedAt = now;
+  buckets.set(stepId, bucket);
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
 }
 
 /**

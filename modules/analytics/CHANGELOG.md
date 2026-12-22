@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`analytics@x.y.z`).
 
+## 0.4.0
+
+- The public funnel endpoint is rate-limited: `funnel.rateLimit` (default `{ perMinute: 600 }`) is a
+  token bucket per step held in each process's memory, keyed by nothing about the visitor. A beacon or
+  pixel past it gets the same answer as a counted one (204 or the GIF), counts nothing and writes
+  nothing. `false` turns it off for an app with its own limiter in front. `DEFAULT_FUNNEL_RATE_LIMIT`
+  is exported.
+  - Migrate: nothing, unless one step really gets more than 600 beacons or pixels a minute on one
+    instance: raise `funnel.rateLimit.perMinute`.
+
 ## 0.3.6
 
 - `getFunnelDays(ctx, { days })` and `formatFunnelDays(report)` in `./server`: the funnel one day at a time (every

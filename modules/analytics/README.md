@@ -127,6 +127,7 @@ analytics({
     ],
     channelCap: 100,
     wire: { stepFields: ["step"], channelField: null },
+    rateLimit: { perMinute: 600 }, // or false
     // channelFromReferer: (page) => (page.pathname.startsWith("/blog/") ? "blog" : null),
     // isKnownChannel: (channel, ctx) => hasSignupsFrom(ctx.db, channel),
   },
@@ -145,6 +146,7 @@ analytics({
 | `funnel.steps` | `[]` | up to 32 steps, ids kebab-case and at most 32 characters, each listed once; `via` is `beacon` (default), `pixel` or `server` |
 | `funnel.steps[].pages` | none (any first-party page) | only on a `pixel` step: 1 to 32 pathnames (starting with a single `/`, no query or fragment; percent-encoded like the browser's, so `/café` matches), compared exactly with the `pathname` of the page the pixel was requested from, as the browser sends it (`/` is only the root; a trailing slash or a `basePath` is part of it; the origin is not compared), or `(page: URL) => boolean` for dynamic routes or to tell origins apart; a pixel from any other page answers the same GIF and counts nothing; a throw is logged and counts nothing |
 | `funnel.channelCap` | `100` | an integer from 1 to 10 000 |
+| `funnel.rateLimit` | `{ perMinute: 600 }` | `false`, or `perMinute` an integer from 1 to 1 000 000: the beacons and pixels one step counts a minute in each process (a token bucket, so a quiet minute allows a burst of that size); a request past it gets the same answer (204 or the GIF) and counts nothing |
 | `funnel.wire.stepFields` | `["step"]` | 1 to 4 field names (the `param` rule), each once; the endpoint takes the step from any of them (one value in all, or none counts); the package's beacon and pixel send the first (`getFunnelStepField`) |
 | `funnel.wire.channelField` | `null` | a field name that is not a step field, or a list of 1 to 4 of them, each once: a valid channel in the body or query wins over the page's; an invalid one, or two values across the fields, is ignored |
 | `funnel.channelFromReferer` | none | `(page: URL) => string \| null`, called for a counted step whose page has no tag; the answer passes the channel rule; a throw is logged and counts no channel |
@@ -445,9 +447,11 @@ belong to the app's own privacy contributor.
   have tagged it with, but not the page's own tag when the two differ, and none on a direct visit.
   Such pages pass `searchParams`, or sit behind the proxy's auth guard, which keeps the tag on the
   pages it protects (`carry`).
-- **The funnel is a noise filter, not a defence.** Its endpoint checks that a request comes from one
-  of the app's pages, but those headers come from the client: a forged `Referer` passes. The counts
-  open nothing and the cap bounds the table, so the endpoint has no per-address rate limit on
-  purpose: one would store every visitor's address.
+- **The funnel's origin check is a noise filter, not a defence.** Its endpoint checks that a request
+  comes from one of the app's pages, but those headers come from the client: a forged `Referer`
+  passes. The defence against a flood is `funnel.rateLimit`: a token bucket per step in each
+  process's memory (600 a minute by default), so a flood counts at most that many and writes nothing
+  past it. The limit is per step, never per address: a per-address limit would store every visitor's
+  address. With several instances each has its own bucket, so the bound is per instance.
 - **Counts are visits that reached a step**, each step at most once per page view; a visitor who
   opens the page twice counts twice. There is no unique-visitor number without an identifier.
