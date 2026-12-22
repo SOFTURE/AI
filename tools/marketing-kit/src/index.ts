@@ -1353,6 +1353,7 @@ export {
   type ResolveHost,
 } from "./footage/download.js";
 export { isPublicAddress } from "./footage/public-address.js";
+export { checkDownloadedClip, DOWNLOAD_DEMUXERS } from "./footage/checked-download.js";
 export {
   formatMessage,
   getMarketingMessages,

@@ -72,11 +72,11 @@ describe("downloadClip", () => {
   });
 
   it("refuses a redirect to a link-local address and never fetches it", async () => {
-    const { fetch, urls } = createFetch(() => redirect("http://169.254.169.254/latest/"));
+    const { fetch, urls } = createFetch(() => redirect("https://169.254.169.254/latest/"));
     const result = await downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch }));
     expect(result).toEqual({
       ok: false,
-      error: "downloading https://cdn.example.com/talk.mp4: http://169.254.169.254/latest/ is not a public address",
+      error: "downloading https://cdn.example.com/talk.mp4: https://169.254.169.254/latest/ is not a public address",
       failure: { kind: "input" },
     });
     expect(urls).toEqual(["https://cdn.example.com/talk.mp4"]);
@@ -114,6 +114,13 @@ describe("downloadClip", () => {
     const result = await downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch }));
     expect(result).toEqual({ ok: false, error: "downloading https://cdn.example.com/talk.mp4: file:///etc/hosts is not an http or https URL without credentials", failure: { kind: "input" } });
     expect(urls).toHaveLength(1);
+  });
+
+  it("refuses a redirect from https to http before requesting it (issue #1876)", async () => {
+    const { fetch, urls } = createFetch(() => redirect("http://mirror.example.com/talk.mp4"));
+    const result = await downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch }));
+    expect(result).toEqual({ ok: false, error: "downloading https://cdn.example.com/talk.mp4: http://mirror.example.com/talk.mp4 leaves https for http", failure: { kind: "input" } });
+    expect(urls).toEqual(["https://cdn.example.com/talk.mp4"]);
   });
 
   it("refuses a URL with credentials", async () => {

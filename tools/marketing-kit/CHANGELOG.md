@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.77.2
+
+- **A downloaded clip is read only as an MP4, MOV, Matroska or WebM video.** ffmpeg picks a demuxer by a file's
+  content, not only its name. Right after the download, `prepareFootage` now checks the copy (`checkDownloadedClip`):
+  ffprobe opens it with only the `file` protocol and the `mov` and `matroska` demuxers (`DOWNLOAD_DEMUXERS`), and
+  anything else is an `input` failure ("the download is not an MP4, MOV, Matroska or WebM video"). ffmpeg then copies
+  its first video stream and its audio streams unchanged into a file its own muxer writes (MOV keeps rotation and the
+  recording tags, the creation time included); every later step reads that file. The checked copy is named
+  `<hash>-checked<ext>`, so a copy an earlier version downloaded is downloaded and checked again once.
+- **A redirect from `https:` to `http:` is refused** (`downloadClip`), as an `input` failure.
+- The `fetch` run option says that a `fetch` of the app's own gets only the check before each request.
+
 ## 0.77.1
 
 - **A downloaded clip is saved with a video extension.** `getDownloadPath` keeps the URL's extension only when it is

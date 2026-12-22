@@ -20,6 +20,7 @@ import { getCaptionHighlight } from "./caption-highlight.js";
 import { getOverlayTextsByRole, isHandFontNeeded, resolveEdlOverlays } from "./overlays.js";
 import { HAND_FONT } from "./hand-font.js";
 import { findMissingCaptionGlyphs, getCaptionBounds, getFootageCaptionLayout, toCaptionDisplayText } from "./captions.js";
+import { checkDownloadedClip } from "./checked-download.js";
 import { downloadClip, type ResolveHost } from "./download.js";
 import { err, getProviderFootageFailure, ok, type FootageResult } from "./failure.js";
 import { findLowDiskProblems, getFreeBytes, getRenderTempDir, type FreeBytesReader } from "./disk.js";
@@ -149,7 +150,8 @@ export interface FootageRunOptions {
   log: (line: string) => void;
   /**
    * Downloads clip URLs; injected in tests. It is asked never to follow redirects: the download follows them itself
-   * and requests only hops on public hosts (`downloadClip`).
+   * and requests only hops on public hosts (`downloadClip`). Leave it out in production: the kit's own transport also
+   * checks the address it connects to, which a `fetch` passed here does not; only the check before each request runs.
    */
   fetch?: typeof globalThis.fetch;
   /** Resolves a clip URL's host before it is requested; `dns.lookup` by default, injected in tests. */
@@ -313,7 +315,12 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
       sources[clip.id] = clip.source;
       continue;
     }
-    const downloaded = await downloadClip(clip.source, getDownloadPath(clip.source, join(buildDir, "sources")), {
+    const checkedFile = getDownloadPath(clip.source, join(buildDir, "sources"));
+    if (existsSync(checkedFile)) {
+      sources[clip.id] = checkedFile;
+      continue;
+    }
+    const downloaded = await downloadClip(clip.source, `${checkedFile}.download`, {
       log,
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       ...(options.resolveHost === undefined ? {} : { resolveHost: options.resolveHost }),
@@ -322,7 +329,9 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
       ...(options.maxDownloadBytes === undefined ? {} : { maxBytes: options.maxDownloadBytes }),
     });
     if (!downloaded.ok) return err(`clip "${clip.id}": ${downloaded.error}`, downloaded.failure);
-    sources[clip.id] = downloaded.value;
+    const checked = await checkDownloadedClip(downloaded.value, checkedFile, signal === undefined ? {} : { signal });
+    if (!checked.ok) return err(`clip "${clip.id}": ${checked.error}`, checked.failure);
+    sources[clip.id] = checked.value;
   }
   const probed = await probeFootage(film.clips, sources, signal === undefined ? {} : { signal });
   if (!probed.ok) return err(probed.errors.join("\n"));
