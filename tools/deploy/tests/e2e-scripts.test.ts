@@ -420,7 +420,7 @@ describe("free-host-ports.sh, the e2e server's guard for the stack's host ports"
       'done',
     ].join("\n"),
     docker: [
-      'if [ "$1" = ps ]; then port="${*##*publish=}"; awk -v port="$port" \'$2 == port { print $1 }\' "$STATE/containers"; exit 0; fi',
+      'if [ "$1" = ps ]; then for arg in "$@"; do port="${arg#publish=}"; done; awk -v port="$port" \'$2 == port { print $1 }\' "$STATE/containers"; exit 0; fi',
       'echo "docker $*" >> "$STATE/calls"',
       'port="$(awk -v id="$3" \'$1 == id { print $2 }\' "$STATE/containers")"',
       'drop "\\"docker-proxy\\".*:$port |:$port .*\\"docker-proxy\\""',
