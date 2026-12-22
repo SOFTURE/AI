@@ -126,6 +126,50 @@ describe("createBlogMarkdown", () => {
     expect(await piece(ask("/blog/index-funds", "text/markdown", "POST"))).toBeNull();
   });
 
+  it("reads a text once per TTL, then again", async () => {
+    let now = 0;
+    let reads = 0;
+    const getContext = () => {
+      reads += 1;
+      return Promise.resolve(test.ctx);
+    };
+    const piece = createBlogMarkdown(test.config, { getContext, ttlMs: 1000, now: () => now });
+    expect((await piece(ask("/blog/index-funds")))?.status).toBe(200);
+    expect((await piece(ask("/blog/index-funds")))?.status).toBe(200);
+    expect(await piece(ask("/blog/missing"))).toBeNull();
+    expect(await piece(ask("/blog/missing"))).toBeNull();
+    expect(reads).toBe(2);
+    now = 1001;
+    await piece(ask("/blog/index-funds"));
+    expect(reads).toBe(3);
+  });
+
+  it("keeps at most 500 texts and drops the oldest", async () => {
+    let reads = 0;
+    const getContext = () => {
+      reads += 1;
+      return Promise.resolve(test.ctx);
+    };
+    const piece = createBlogMarkdown(test.config, { getContext });
+    for (let index = 0; index < 600; index += 1) await piece(ask(`/blog/made-up-${index}`));
+    expect(reads).toBe(600);
+    await piece(ask("/blog/made-up-599"));
+    expect(reads).toBe(600);
+    await piece(ask("/blog/made-up-0"));
+    expect(reads).toBe(601);
+  });
+
+  it("does not remember a failed read", async () => {
+    let calls = 0;
+    const getContext = () => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error("connection refused")) : Promise.resolve(test.ctx);
+    };
+    const piece = createBlogMarkdown(test.config, { getContext, onError: () => undefined });
+    expect(await piece(ask("/blog/index-funds"))).toBeNull();
+    expect((await piece(ask("/blog/index-funds")))?.status).toBe(200);
+  });
+
   it("passes requests on when the database fails", async () => {
     const errors: string[] = [];
     const piece = createBlogMarkdown(test.config, { getContext: () => Promise.reject(new Error("connection refused")), onError: (message) => errors.push(message) });

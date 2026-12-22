@@ -8,6 +8,7 @@
 // which runs on Node.js since Next 16 and may query the database. The lookup is injected, so this
 // file is tested without one and the proxy piece (`@softure-ai/blog/proxy`) adds the cache.
 import type { BlogArticleKind, BlogArticleStatus } from "../contract.js";
+import { createBoundedCache } from "./bounded-cache.js";
 import { getTextPath, type BlogPathMatch, type BlogRoutes } from "./paths.js";
 
 export type BlogPathDecision =
@@ -55,19 +56,22 @@ export interface CachedDeciderOptions {
 
 /**
  * Decisions with a memory: the proxy runs on every request and the pages are cached (ISR), so
- * without one every cached view would cost a query. A failed lookup is not remembered and passes the
- * request on: the page answers by itself, and a database outage never turns the blog into a 500.
+ * without one every cached view would cost a query. "Pass" decisions (unknown paths, the bulk of what a
+ * scanner sends) are kept apart from redirects and 410s, so made-up paths never push a real decision
+ * out. A failed lookup is not remembered and passes the request on: the page answers by itself, and a
+ * database outage never turns the blog into a 500.
  */
 export function createCachedBlogPathDecider(
   routes: BlogRoutes,
   lookup: BlogPathLookup,
   { ttlMs = 60_000, maxEntries = 500, now = Date.now, onError = (message) => console.error(message) }: CachedDeciderOptions = {},
 ): (match: BlogPathMatch) => Promise<BlogPathDecision> {
-  const cache = new Map<string, { readonly decision: BlogPathDecision; readonly expiresAt: number }>();
+  const decisions = createBoundedCache<BlogPathDecision>({ ttlMs, maxEntries, now });
+  const passes = createBoundedCache<BlogPathDecision>({ ttlMs, maxEntries, now });
   return async (match) => {
     const key = `${match.kind}:${match.slug}`;
-    const cached = cache.get(key);
-    if (cached !== undefined && cached.expiresAt > now()) return cached.decision;
+    const cached = decisions.get(key) ?? passes.get(key);
+    if (cached !== undefined) return cached;
     let decision: BlogPathDecision;
     try {
       decision = await decideBlogPath(match, routes, lookup);
@@ -75,12 +79,9 @@ export function createCachedBlogPathDecider(
       onError(`@softure-ai/blog proxy: lookup of the ${match.kind} "${match.slug}" failed: ${error instanceof Error ? error.message : String(error)}`);
       return PASS;
     }
-    cache.delete(key);
-    if (cache.size >= maxEntries) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    cache.set(key, { decision, expiresAt: now() + ttlMs });
+    const [kept, other] = decision.kind === "pass" ? [passes, decisions] : [decisions, passes];
+    other.delete(key);
+    kept.set(key, decision);
     return decision;
   };
 }
