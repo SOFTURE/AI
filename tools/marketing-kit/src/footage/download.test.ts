@@ -1,8 +1,10 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { downloadClip, MAX_DOWNLOAD_REDIRECTS, type ClipDownloadOptions } from "./download.js";
+import { createPinnedFetch, downloadClip, MAX_DOWNLOAD_REDIRECTS, type ClipDownloadOptions } from "./download.js";
 
 const PUBLIC_HOSTS: Record<string, string[]> = { "cdn.example.com": ["93.184.215.14"], "mirror.example.com": ["2606:4700::6810:84e5"] };
 
@@ -200,5 +202,79 @@ describe("downloadClip", () => {
       controller.abort(reason);
     }));
     await expect(downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch, signal: controller.signal }))).rejects.toBe(reason);
+  });
+});
+
+describe("downloadClip with its own transport", () => {
+  let dir: string;
+  let server: Server;
+  let port: number;
+  let requests: string[];
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "clip-download-pinned-"));
+    requests = [];
+    server = createServer((request, response) => {
+      requests.push(request.url ?? "");
+      if (request.url === "/moved") {
+        response.writeHead(302, { location: "/clip.mp4" }).end();
+      } else if (request.url === "/empty") {
+        response.writeHead(204).end();
+      } else if (request.url === "/hang") {
+        response.writeHead(200).write("first bytes");
+      } else {
+        response.end("local bytes");
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterEach(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses a host whose address turns private between the check and the connection, and sends nothing", async () => {
+    let lookups = 0;
+    const resolveHost = (): Promise<string[]> => Promise.resolve(++lookups === 1 ? ["93.184.215.14"] : ["127.0.0.1"]);
+    const url = `http://rebind.test:${String(port)}/clip.mp4`;
+    const result = await downloadClip(url, join(dir, "clip.mp4"), { log: () => undefined, resolveHost });
+    expect(result).toEqual({ ok: false, error: `downloading ${url}: rebind.test resolves to an address that is not public`, failure: { kind: "input" } });
+    expect(lookups).toBe(2);
+    expect(requests).toEqual([]);
+  });
+
+  describe("createPinnedFetch", () => {
+    const resolveHost = (): Promise<string[]> => Promise.resolve(["127.0.0.1"]);
+    const send = (): typeof globalThis.fetch => createPinnedFetch({ resolveHost, isAllowedAddress: () => true });
+    const at = (path: string): string => `http://local.test:${String(port)}${path}`;
+
+    it("answers the body of the address the lookup allowed", async () => {
+      const response = await send()(at("/clip.mp4"), { redirect: "manual" });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("local bytes");
+    });
+
+    it("answers a redirect as it is", async () => {
+      const response = await send()(at("/moved"), { redirect: "manual" });
+      expect([response.status, response.headers.get("location")]).toEqual([302, "/clip.mp4"]);
+      expect(requests).toEqual(["/moved"]);
+    });
+
+    it("answers a status without a body", async () => {
+      const response = await send()(at("/empty"), { redirect: "manual" });
+      expect([response.status, response.body]).toEqual([204, null]);
+    });
+
+    it("rejects with the signal's reason on an abort", async () => {
+      const controller = new AbortController();
+      const reason = new Error("stop");
+      const response = await send()(at("/hang"), { redirect: "manual", signal: controller.signal });
+      const reading = response.text();
+      controller.abort(reason);
+      await expect(reading).rejects.toBe(reason);
+    });
   });
 });

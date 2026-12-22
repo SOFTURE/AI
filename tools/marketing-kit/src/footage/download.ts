@@ -1,10 +1,14 @@
 // The download of a URL clip (`FootageClip.source`). The URL may come from someone else (a tool or a queue worker
 // that takes it from a user), so every hop is checked before it is requested: `http:` or `https:` without
-// credentials, and every address of its host public. Redirects are followed here, never by the transport. One time
-// limit covers the whole download; the body streams to a `.part` file and stops at a byte cap.
+// credentials, and every address of its host public. Without a caller's `fetch`, the request goes through
+// `node:http`/`node:https` whose socket lookup runs the same check, so the address checked is the one connected to.
+// Redirects are followed here, never by the transport. One time limit covers the whole download; the body streams
+// to a `.part` file and stops at a byte cap.
 import { lookup } from "node:dns/promises";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { isIP } from "node:net";
+import { request as requestHttp, type IncomingMessage, type RequestOptions } from "node:http";
+import { request as requestHttps } from "node:https";
+import { isIP, type LookupFunction } from "node:net";
 import { dirname } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -26,9 +30,12 @@ export type ResolveHost = (hostname: string) => Promise<string[]>;
 
 export interface ClipDownloadOptions {
   log: (line: string) => void;
-  /** The transport; the global `fetch` by default. It is asked never to follow redirects. */
+  /**
+   * The transport, asked never to follow redirects. By default `createPinnedFetch`, which checks every address at
+   * connect time too; a caller's `fetch` gets only the check before each request.
+   */
   fetch?: typeof globalThis.fetch;
-  /** Resolves a host name before it is requested; `dns.lookup` with every address by default. */
+  /** Resolves a host name, before each request and in the default transport's socket lookup; `dns.lookup` by default. */
   resolveHost?: ResolveHost;
   /** The caller's stop: an abort rejects with its reason. */
   signal?: AbortSignal;
@@ -96,7 +103,7 @@ class ServerAnswer extends Error {}
 
 /** Requests `url` and each redirect it leads to, checking every hop first; answers the first response that is not a redirect. */
 async function requestFollowingRedirects(url: string, signal: AbortSignal, options: ClipDownloadOptions): Promise<Response> {
-  const send = options.fetch ?? globalThis.fetch;
+  const send = options.fetch ?? createPinnedFetch({ resolveHost: options.resolveHost ?? resolveWithDns });
   let target = url;
   for (let hop = 0; ; hop += 1) {
     const checked = await checkHop(target, options.resolveHost ?? resolveWithDns);
@@ -144,4 +151,91 @@ async function writeCapped(response: Response, part: string, maxBytes: number, s
     createWriteStream(part),
     { signal },
   );
+}
+
+/** Statuses whose response has no body by definition. */
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
+
+export interface PinnedFetchOptions {
+  resolveHost: ResolveHost;
+  /** The address rule; `isPublicAddress` by default (a test seam, to reach a server on loopback). */
+  isAllowedAddress?: (address: string) => boolean;
+}
+
+/**
+ * A GET-only `fetch` over `node:http`/`node:https` whose socket lookup resolves the host with `resolveHost` and fails
+ * with an `input` refusal unless every address passes `isAllowedAddress`: the address that is checked is the one
+ * connected to. No pooled socket (`agent: false`), no redirect followed, no content encoding asked for. An abort of
+ * `init.signal` rejects with its reason. An IP literal skips the lookup: `downloadClip` checks literals itself.
+ */
+export function createPinnedFetch(options: PinnedFetchOptions): typeof globalThis.fetch {
+  const isAllowedAddress = options.isAllowedAddress ?? isPublicAddress;
+  const lookup: LookupFunction = (hostname, lookupOptions, callback) => {
+    options.resolveHost(hostname).then(
+      (addresses) => {
+        const first = addresses[0];
+        if (first === undefined || !addresses.every((address) => isAllowedAddress(address))) {
+          callback(new RefusedDownload(`${hostname} resolves to an address that is not public`), "", 0);
+          return;
+        }
+        if (lookupOptions.all === true) {
+          // The `all` form passes the list where the single form passes one address.
+          (callback as unknown as (error: null, entries: { address: string; family: number }[]) => void)(null, addresses.map((address) => ({ address, family: isIP(address) })));
+          return;
+        }
+        callback(null, first, isIP(first));
+      },
+      (error: unknown) => {
+        callback(error instanceof Error ? error : new Error(String(error)), "", 0);
+      },
+    );
+  };
+  const pinnedFetch = (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+    const target = new URL(input instanceof Request ? input.url : input.toString());
+    const signal = init.signal ?? undefined;
+    const sent: RequestOptions = { method: "GET", agent: false, lookup, headers: { accept: "*/*" } };
+    return new Promise<Response>((resolve, reject) => {
+      signal?.throwIfAborted();
+      const request = target.protocol === "https:" ? requestHttps(target, sent) : requestHttp(target, sent);
+      let incoming: IncomingMessage | undefined;
+      // One abort ends the request, the body stream and the pending answer with the signal's reason.
+      const onAbort = (): void => {
+        const reason = signal?.reason as Error;
+        request.destroy(reason);
+        incoming?.destroy(reason);
+        reject(reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      request.on("error", (error) => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(error);
+      });
+      request.on("response", (answer) => {
+        incoming = answer;
+        answer.on("close", () => signal?.removeEventListener("abort", onAbort));
+        try {
+          resolve(toResponse(answer));
+        } catch (error) {
+          answer.destroy();
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+      request.end();
+    });
+  };
+  return pinnedFetch;
+}
+
+/** A `Response` over the incoming message: its status, headers and its body as a stream. */
+function toResponse(incoming: IncomingMessage): Response {
+  const headers = new Headers();
+  for (let index = 0; index + 1 < incoming.rawHeaders.length; index += 2) {
+    headers.append(incoming.rawHeaders[index] ?? "", incoming.rawHeaders[index + 1] ?? "");
+  }
+  const status = incoming.statusCode ?? 0;
+  if (NULL_BODY_STATUSES.has(status)) {
+    incoming.resume();
+    return new Response(null, { status, headers });
+  }
+  return new Response(Readable.toWeb(incoming) as ReadableStream<Uint8Array>, { status, headers });
 }
