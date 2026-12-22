@@ -48,6 +48,9 @@ describe("buildCanonicalUrl", () => {
     const settings = createSettings();
     expect(() => buildCanonicalUrl("https://evil.example/", settings)).toThrow('buildCanonicalUrl: "https://evil.example/" is not a path on the site');
     expect(() => buildCanonicalUrl("//evil.example/", settings)).toThrow("is not a path on the site");
+    for (const path of ["/\\evil.example/", "/\t/evil.example/", "/a b", "/x\u0000"]) {
+      expect(() => buildCanonicalUrl(path, settings)).toThrow("is not a path on the site");
+    }
   });
 });
 

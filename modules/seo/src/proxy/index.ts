@@ -169,6 +169,8 @@ export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownO
     const { pathname } = new URL(request.url);
     // `//host/x` is a valid pathname that `new URL(pathname, base)` reads as another host.
     if (pathname.startsWith("//")) return null;
+    // `/x//` and `/x///` are one page in the canonical rule but would each take a slot of the render cache.
+    if (/\/\/$/.test(pathname)) return null;
     try {
       if (!(await isPagePath(pathname))) return null;
     } catch (error) {
