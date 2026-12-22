@@ -6,6 +6,12 @@ version in production, the version gets a line `verified in: <app>@<commit>` ([d
 
 ## 0.8.20
 
+- **A query that waits for a pooled client stays in its own request's trace.** With connect spans off, the `pg`
+  instrumentation handed the callback of `Pool.prototype.connect` on without the caller's context. When every client
+  was busy, `pool.query()` got its client from another request's `release()`, and the query span became a child of
+  that other request: per-request query counts read from traces mixed two requests. The callback is now bound to the
+  caller's context; connect spans stay off.
+  - Migrate: nothing.
 - The stack a `warn` or `error` call prints in `full` mode escapes line breaks in its `name: message` header, as the
   log line already did, so an error message cannot forge a console line. The frames are printed as before.
   - Migrate: nothing.
