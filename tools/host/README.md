@@ -36,6 +36,10 @@ looks up an unscoped package named `softure-host`, which is not this one. The co
 
 - Node.js 22, `ansible-core` 2.14+ (`ansible-playbook`, `ansible-galaxy`), `ssh`, and `gh` signed in with admin
   rights on the app's repository.
+- A repository that can have GitHub Environments: any public repository, or a private one whose owner is on GitHub
+  Pro, Team or Enterprise. GitHub Free has no Environments in private repositories
+  ([docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments));
+  for such a repository use `--repository-secrets` (see `app add`).
 - An SSH login to the server as the admin user (key-based; Ansible cannot type passwords).
 - For Cloudflare: `CLOUDFLARE_API_TOKEN` in the environment, scoped to the zone (DNS edit, Zone settings read,
   Access apps and policies edit). Without it the Cloudflare step is skipped with one line.
@@ -120,7 +124,7 @@ in as the admin user. The bootstrap adds the server's host key to your `known_ho
 ## `softure-host app add`
 
 ```bash
-softure-host app add --inventory=<file> --app=<slug> [--check] [--rotate-key]
+softure-host app add --inventory=<file> --app=<slug> [--check] [--rotate-key] [--repository-secrets]
 ```
 
 In order:
@@ -139,7 +143,11 @@ In order:
    When the admin cannot read Docker (not installed, no `docker` group, no passwordless sudo) the edge checks are
    skipped with one line.
 1. **GitHub Environment.** `production` is created with the deployment policy "`v*` tags" **before** anything reads
-   its secrets (a dry run against a repository without it reads nothing under it).
+   its secrets (a dry run against a repository without it reads nothing under it). When it does not exist yet, the CLI
+   first reads the repository and, for a private one, its owner's plan (issue #1954): on GitHub Free the run stops
+   before any change, in `--check` too, and names the ways out (make the repository public, move to Pro or Team, or
+   `--repository-secrets`). A plan the signed-in account cannot see (another user's, an organisation you do not
+   own) is one note line, and the run goes on.
 2. **Server** (`ansible/app.yml`, as the admin user): `/srv/<slug>` owned by the deploy user, the first copy of the
    app's `docker/server/deploy.sh` from its default branch (never overwritten: releases replace it), and the
    release key line `command="/srv/<slug>/deploy.sh",restrict <key> <slug>-release` in the deploy user's
@@ -169,6 +177,11 @@ In order:
    own secrets, such as mail API keys), then the next step: run the app's release workflow. A name counts as set when
    it is a `production` secret, a repository or `production` variable, or one `app add` has just written (such as
    `APP_HOST`), since the release renders `.env.prod` from secrets and variables alike (issue #1434).
+
+**`--repository-secrets`** (issue #1954): no Environment and no deployment policy; step 4 writes repository secrets
+and step 6 counts them. The release workflow from `softure-deploy init` reads them the same way (a job's secrets are
+its environment's over the repository's), but the "`v*` tags only" policy is gone: any workflow run on any branch or
+tag of the repository can read the deploy key, so keep write access to the repository to the people who may deploy.
 
 A deploy key is issued (ed25519, made in memory) when the Environment has no `DEPLOY_SSH_KEY`, or with
 `--rotate-key`. Otherwise the server's line stays as it is; when the server has no line while GitHub holds a key,

@@ -88,6 +88,28 @@ interface WorldOptions {
   environmentVariables?: string[];
   /** The app's deploy.json; absent answers 404. */
   deployJson?: string;
+  /** The repository and its owner as gh sees them; absent is a public repository of the organisation acme. */
+  repository?: RepositoryWorld;
+}
+
+interface RepositoryWorld {
+  isPrivate: boolean;
+  ownerType: "User" | "Organization";
+  /** The owner's plan as GET /user or GET /orgs/acme shows it; absent when the operator cannot see it. */
+  plan?: string;
+  /** The operator signed in to gh; acme for the owner itself. */
+  signedIn?: string;
+}
+
+function answerRepository(line: string, repository: RepositoryWorld | undefined): { stdout: string } | undefined {
+  const world = repository ?? { isPrivate: false, ownerType: "Organization" };
+  const plan = world.plan === undefined ? {} : { plan: { name: world.plan } };
+  if (line === "gh api repos/acme/notes") {
+    return { stdout: JSON.stringify({ private: world.isPrivate, owner: { login: "acme", type: world.ownerType } }) };
+  }
+  if (line === "gh api user") return { stdout: JSON.stringify({ login: world.signedIn ?? "acme", ...(world.signedIn === undefined ? plan : {}) }) };
+  if (line === "gh api orgs/acme") return { stdout: JSON.stringify({ login: "acme", ...plan }) };
+  return undefined;
 }
 
 function listNames(names: string[] | undefined): { stdout: string } {
@@ -103,6 +125,8 @@ function createWorld(options: WorldOptions): Responder {
     if (line.endsWith("environments/production/deployment-branch-policies")) {
       return { stdout: JSON.stringify({ branch_policies: options.tagPolicy === true ? [{ name: "v*", type: "tag" }] : [] }) };
     }
+    const repositoryAnswer = answerRepository(line, options.repository);
+    if (repositoryAnswer !== undefined) return repositoryAnswer;
     if (line.startsWith("gh secret list")) return listNames(options.secrets);
     if (line === "gh variable list --env production --repo acme/notes --json name") return listNames(options.environmentVariables);
     if (line === "gh variable list --repo acme/notes --json name") return listNames(options.repositoryVariables);
@@ -143,7 +167,7 @@ describe("softure-host", () => {
   it("prints the usage for help, and exits 2 without a command or on an unknown one", async () => {
     const io = createIo();
     await expect(runCli(["help"], io, createDeps(() => undefined))).resolves.toBe(0);
-    expect(io.out.join("")).toContain("app add --inventory=<file> --app=<slug> [--check] [--rotate-key]");
+    expect(io.out.join("")).toContain("app add --inventory=<file> --app=<slug> [--check] [--rotate-key] [--repository-secrets]");
     await expect(runCli([], createIo(), createDeps(() => undefined))).resolves.toBe(2);
     const unknown = createIo();
     await expect(runCli(["app", "remove"], unknown, createDeps(() => undefined))).resolves.toBe(2);
@@ -218,6 +242,7 @@ describe("softure-host app add", () => {
       "gh api -H Accept: application/vnd.github.raw repos/acme/notes/contents/docker/prod/docker-compose.yml",
       "ssh -o BatchMode=yes -p 22 admin@srv.example.com sh -s -- deploy softure-cloudflare-only",
       "gh api repos/acme/notes/environments/production --silent",
+      "gh api repos/acme/notes",
       "gh api -X PUT repos/acme/notes/environments/production --input -",
       "gh api repos/acme/notes/environments/production/deployment-branch-policies",
       "gh api -X POST repos/acme/notes/environments/production/deployment-branch-policies -f name=v* -f type=tag",
@@ -263,6 +288,55 @@ describe("softure-host app add", () => {
     }
     expect(printed).toContain(`github: ${STILL_TO_SET} RESEND_API_KEY\n`);
     expect(printed).toMatch(/server: issued a new release key for notes \(SHA256:/);
+  });
+
+  it("stops before any change on a private repository of a free account, in --check too (issue #1954)", async () => {
+    for (const ownerType of ["User", "Organization"] as const) {
+      for (const flags of [["--check"], []]) {
+        const io = createIo();
+        const deps = createDeps(createWorld({ environment: false, secrets: [], repository: { isPrivate: true, ownerType, plan: "free" } }));
+        await expect(runCli(["app", "add", `--inventory=${writeInventory()}`, "--app=notes", ...flags], io, deps)).resolves.toBe(1);
+        expect(io.err.join("")).toContain(
+          "app add: acme/notes is private and acme is on the GitHub free plan, which has no Environments for private repositories; stopped before any change. " +
+            "Make the repository public, move acme to GitHub Pro or Team, or re-run with --repository-secrets",
+        );
+        expect(deps.runner.calls.filter(isWrite)).toEqual([]);
+        expect(deps.runner.calls.some((call) => call.program === "ansible-playbook")).toBe(false);
+      }
+    }
+  });
+
+  it("creates the Environment of a private repository on a paid plan (issue #1954)", async () => {
+    const io = createIo();
+    const deps = createDeps(createWorld({ environment: false, secrets: [], repository: { isPrivate: true, ownerType: "User", plan: "pro" } }));
+    await expect(runCli(["app", "add", `--inventory=${writeInventory()}`, "--app=notes"], io, deps)).resolves.toBe(0);
+    expect(deps.runner.calls.map(formatCall)).toContain("gh api -X PUT repos/acme/notes/environments/production --input -");
+  });
+
+  it("goes on with a note when it cannot see the plan of a private repository's owner (issue #1954)", async () => {
+    const io = createIo();
+    const deps = createDeps(
+      createWorld({ environment: false, secrets: [], repository: { isPrivate: true, ownerType: "User", signedIn: "someone-else" } }),
+    );
+    await expect(runCli(["app", "add", `--inventory=${writeInventory()}`, "--app=notes", "--check"], io, deps)).resolves.toBe(0);
+    expect(io.out.join("")).toContain(
+      "github: note: acme/notes is private and the plan of acme cannot be read; Environments need GitHub Pro or Team there (or --repository-secrets)\n",
+    );
+  });
+
+  it("writes repository secrets and no Environment with --repository-secrets (issue #1954)", async () => {
+    const io = createIo();
+    const deps = createDeps(createWorld({ environment: false, secrets: [], repository: { isPrivate: true, ownerType: "User", plan: "free" } }));
+    await expect(runCli(["app", "add", `--inventory=${writeInventory()}`, "--app=notes", "--repository-secrets"], io, deps)).resolves.toBe(0);
+    const lines = deps.runner.calls.map(formatCall);
+    expect(lines.some((line) => line.includes("environments") || line.includes("--env"))).toBe(false);
+    expect(lines).toContain("gh secret list --repo acme/notes --json name");
+    expect(lines).toContain("gh secret set DEPLOY_SSH_HOST --repo acme/notes");
+    const printed = io.out.join("");
+    expect(printed).toContain(
+      "github: --repository-secrets: the secrets go to the repository, with no production environment and no deployment policy (any branch or tag can deploy)\n",
+    );
+    expect(printed).toMatch(/github: set the repository secrets DEPLOY_SSH_HOST, /);
   });
 
   it("keeps the key and the passwords GitHub already has", async () => {

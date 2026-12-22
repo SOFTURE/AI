@@ -40,6 +40,49 @@ export async function hasEnvironment(runner: Runner, repo: string): Promise<bool
   return fail(`gh: cannot read the ${ENVIRONMENT} environment of ${repo}: ${describe(result)}`);
 }
 
+/** Where `app add` keeps the deploy secrets: the `production` Environment, or the repository itself (issue #1954). */
+export type SecretScope = "environment" | "repository";
+
+/**
+ * Whether the repository can have Environments. GitHub offers them in a private repository only from GitHub Pro /
+ * Team up; on the free plan an Environment cannot be created there (issue #1954).
+ */
+export type EnvironmentSupport =
+  | { kind: "available" }
+  | { kind: "unavailable"; owner: string; plan: string }
+  | { kind: "unknown"; owner: string };
+
+const repositorySchema = z.object({ private: z.boolean(), owner: z.object({ login: z.string(), type: z.string() }) });
+const accountSchema = z.object({ login: z.string(), plan: z.object({ name: z.string() }).optional() });
+
+/** The plan of the repository's owner, or undefined when the signed-in operator cannot see it. */
+async function readOwnerPlan(runner: Runner, owner: { login: string; type: string }): Promise<string | undefined> {
+  // GET /user shows the plan of the signed-in account only; GET /orgs/{org} shows it to the organisation's owners.
+  const path = owner.type === "Organization" ? `orgs/${owner.login}` : "user";
+  const result = await runner.capture("gh", ["api", path]);
+  if (result.status !== 0) return undefined;
+  let data: unknown;
+  try {
+    data = JSON.parse(result.stdout) as unknown;
+  } catch {
+    return undefined;
+  }
+  const parsed = accountSchema.safeParse(data);
+  if (!parsed.success || parsed.data.login.toLowerCase() !== owner.login.toLowerCase()) return undefined;
+  return parsed.data.plan?.name;
+}
+
+/** Reads the repository's visibility and, for a private one, its owner's plan. Read-only. */
+export async function readEnvironmentSupport(runner: Runner, repo: string): Promise<EnvironmentSupport> {
+  const what = `read the repository ${repo}`;
+  const repository = parseJson(repositorySchema, await runGh(runner, ["api", `repos/${repo}`], what), what);
+  if (!repository.private) return { kind: "available" };
+  const owner = repository.owner.login;
+  const plan = await readOwnerPlan(runner, repository.owner);
+  if (plan === undefined) return { kind: "unknown", owner };
+  return plan.toLowerCase() === "free" ? { kind: "unavailable", owner, plan } : { kind: "available" };
+}
+
 /** Creates the Environment with custom deployment policies (the tag policy follows). */
 export async function createEnvironment(runner: Runner, repo: string): Promise<void> {
   const body = JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
@@ -66,10 +109,18 @@ export async function addTagPolicy(runner: Runner, repo: string): Promise<void> 
 
 const secretListSchema = z.array(z.object({ name: z.string() }));
 
-/** The names of the Environment's secrets (never their values: GitHub does not return them). */
-export async function listSecretNames(runner: Runner, repo: string): Promise<Set<string>> {
-  const what = `list the ${ENVIRONMENT} secrets of ${repo}`;
-  const text = await runGh(runner, ["secret", "list", "--env", ENVIRONMENT, "--repo", repo, "--json", "name"], what);
+function scopeArgs(scope: SecretScope): string[] {
+  return scope === "environment" ? ["--env", ENVIRONMENT] : [];
+}
+
+function describeScope(scope: SecretScope): string {
+  return scope === "environment" ? ENVIRONMENT : "repository";
+}
+
+/** The names of the Environment's (or the repository's) secrets, never their values: GitHub does not return them. */
+export async function listSecretNames(runner: Runner, repo: string, scope: SecretScope = "environment"): Promise<Set<string>> {
+  const what = `list the ${describeScope(scope)} secrets of ${repo}`;
+  const text = await runGh(runner, ["secret", "list", ...scopeArgs(scope), "--repo", repo, "--json", "name"], what);
   return new Set(parseJson(secretListSchema, text, what).map((secret) => secret.name));
 }
 
@@ -79,16 +130,20 @@ const variableListSchema = z.array(z.object({ name: z.string() }));
  * The names of the repository's variables, or with `environment` those of the Environment (names only, never values).
  * The release renders `.env.prod` from secrets and variables alike, so either satisfies a name the compose file needs.
  */
-export async function listVariableNames(runner: Runner, repo: string, scope: "repository" | "environment"): Promise<Set<string>> {
+export async function listVariableNames(runner: Runner, repo: string, scope: SecretScope): Promise<Set<string>> {
   const what = `list the ${scope === "environment" ? `${ENVIRONMENT} ` : "repository "}variables of ${repo}`;
-  const envArgs = scope === "environment" ? ["--env", ENVIRONMENT] : [];
-  const text = await runGh(runner, ["variable", "list", ...envArgs, "--repo", repo, "--json", "name"], what);
+  const text = await runGh(runner, ["variable", "list", ...scopeArgs(scope), "--repo", repo, "--json", "name"], what);
   return new Set(parseJson(variableListSchema, text, what).map((variable) => variable.name));
 }
 
 /** Sets one Environment secret; the value goes to `gh` on stdin, never on its command line. */
 export async function setSecret(runner: Runner, repo: string, name: string, value: string): Promise<void> {
-  await runGh(runner, ["secret", "set", name, "--env", ENVIRONMENT, "--repo", repo], `set the secret ${name} of ${repo}`, value);
+  await runGh(runner, ["secret", "set", name, ...scopeArgs("environment"), "--repo", repo], `set the secret ${name} of ${repo}`, value);
+}
+
+/** Sets one repository secret (`app add --repository-secrets`, issue #1954); the value goes to `gh` on stdin. */
+export async function setRepositorySecret(runner: Runner, repo: string, name: string, value: string): Promise<void> {
+  await runGh(runner, ["secret", "set", name, ...scopeArgs("repository"), "--repo", repo], `set the repository secret ${name} of ${repo}`, value);
 }
 
 /** Sets one repository variable (not secret: it is printed in workflow logs anyway). */
