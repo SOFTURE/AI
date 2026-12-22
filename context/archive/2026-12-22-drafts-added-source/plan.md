@@ -13,4 +13,4 @@ One phase, test first: `addDraft` then `getDraft` gives `versions[0].source === 
 - Done when: the drafts tests, the repository tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: an app-written first version has the source `added`
+- [x] Phase 1: an app-written first version has the source `added` (12a8b54; tests first, 2 red then green: drafts tests 64 passed incl. the 0002 relabel test, tests/repo passed, typecheck and lint green locally)

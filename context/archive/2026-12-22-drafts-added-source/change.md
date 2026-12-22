@@ -1,12 +1,13 @@
 ---
 change_id: drafts-added-source
 title: "drafts: a draft the app wrote itself is no longer labelled as written by AI"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-0do8ii
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
