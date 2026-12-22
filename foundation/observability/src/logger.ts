@@ -210,14 +210,19 @@ const FRAME_LINE = /^\s*at /;
 
 /**
  * The stack as it may be printed: its `name: message` header, which repeats the message and could forge a line, with
- * line breaks escaped. The header is matched exactly, since a message can hold a line that looks like a frame. A stack
- * of frames only (label mode) is printed as it is; any other stack is escaped whole.
+ * line breaks escaped. The header is matched exactly, since a message can hold a line that looks like a frame, and only
+ * frame lines may follow it (a message cut after the stack was taken leaves its rest there). A stack of frames only
+ * (label mode) is printed as it is; any other stack is escaped whole.
  */
 function escapeStackHeader(stack: string, exception: { "exception.type": string; "exception.message"?: string }): string {
   const message = exception["exception.message"] ?? "";
   const header = message === "" ? exception["exception.type"] : `${exception["exception.type"]}: ${message}`;
-  if (stack.startsWith(`${header}\n`)) {
+  if (stack.startsWith(`${header}\n`) && isFramesOnly(stack.slice(header.length + 1))) {
     return `${escapeLineBreaks(header)}${stack.slice(header.length)}`;
   }
-  return stack.split("\n").every((line) => FRAME_LINE.test(line)) ? stack : escapeLineBreaks(stack);
+  return isFramesOnly(stack) ? stack : escapeLineBreaks(stack);
+}
+
+function isFramesOnly(text: string): boolean {
+  return text.split("\n").every((line) => FRAME_LINE.test(line));
 }
