@@ -1,13 +1,21 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "project": "SOFTURE AI",
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-19T12:57:48Z",
+  "updated_at": "2026-12-22T15:21:23Z",
   "active_roadmap": null,
   "queued": [],
   "open_changes": [
+    {
+      "change_id": "bump-skills-0-50",
+      "title": "Bump @softure-ai/skills to 0.50.0",
+      "status": "open",
+      "roadmap_item": null,
+      "updated": "2026-12-22",
+      "stage": null
+    },
     {
       "change_id": "jobs-change-poll",
       "title": "jobs: a screen that shows running work asks whether the queue changed, not the whole page",
@@ -51,5 +59,6 @@
   ],
   "owner_queue": [],
   "owner_queue_pending": [],
+  "release_pending": null,
   "last_release": null
 }
