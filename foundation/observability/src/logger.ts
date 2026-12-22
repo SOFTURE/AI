@@ -201,6 +201,15 @@ function writeConsole(
   const print = level === "warn" || level === "error" ? console.error : console.log;
   print(line);
   if (exception?.["exception.stacktrace"] !== undefined) {
-    print(exception["exception.stacktrace"]);
+    print(escapeStackHeader(exception["exception.stacktrace"]));
   }
+}
+
+// The stack's first frame line; what comes before it is the error's `name: message` header.
+const FIRST_FRAME = /\n\s+at /;
+
+/** The stack with line breaks in its header escaped: the header repeats the message, which could forge a line. */
+function escapeStackHeader(stack: string): string {
+  const index = stack.search(FIRST_FRAME);
+  return index === -1 ? escapeLineBreaks(stack) : `${escapeLineBreaks(stack.slice(0, index))}${stack.slice(index)}`;
 }

@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- The stack a `warn` or `error` call prints in `full` mode escapes line breaks in its `name: message` header, as the
+  log line already did, so an error message cannot forge a console line. The frames are printed as before.
+  - Migrate: nothing.
+
 ## 0.8.19
 
 - **`errorDetails: "label"` now reaches the errors other libraries record on spans.** Next.js records a failed
