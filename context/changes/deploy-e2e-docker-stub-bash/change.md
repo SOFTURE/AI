@@ -1,12 +1,13 @@
 ---
 change_id: deploy-e2e-docker-stub-bash
 title: "deploy e2e tests: the docker stub reads the publish filter under bash too"
-status: in-progress
+status: archived
 roadmap_item: null
 issue: 1951
 branch: claude/project-thread-2xp780
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
