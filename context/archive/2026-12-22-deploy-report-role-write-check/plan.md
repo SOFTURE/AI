@@ -25,3 +25,10 @@
 - New tests red before, green after on a real Postgres; deploy suite, typecheck, lint, shellcheck green; CI green.
 
 ## Progress
+- [x] Phase 1: tests first (925441f). Red before the fix: 6 real-Postgres tests (NOINHERIT membership, column UPDATE,
+  TRIGGER, REFERENCES, sequence UPDATE, sequence USAGE).
+- [x] Phase 2: template, e2e app, README, CHANGELOG, deploy 0.7.20 with the workflows' CLI defaults (76012ae);
+  `image-pins --check`: every pin matches.
+- Gates: `npm run typecheck` exit 0; `npm run lint:language` exit 0; shellcheck of the e2e deploy.sh exit 0;
+  `npx vitest run tools/deploy tests/repo/deploy-workflows.test.ts tests/repo/deploy-cloudflare-action.test.ts` with a
+  local Postgres 16: 60 files, 1410 passed.

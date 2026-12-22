@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-role-write-check
 title: "deploy: the report role check refuses every way a role could change table data (issue #1876)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -28,3 +29,8 @@ guarantee as it is.
 
 ## Notes
 - frame skipped: the review finding lists the missed grants and the fix.
+
+## Done
+- The report role check refuses any membership and any privilege but SELECT on tables, columns and sequences.
+- The README states what read only covers.
+- Version `@softure-ai/deploy` 0.7.20 (with deploy-report-argument-backslash); published by the combined release run.
