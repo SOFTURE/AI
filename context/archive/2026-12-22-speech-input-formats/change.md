@@ -1,12 +1,13 @@
 ---
 change_id: speech-input-formats
 title: "speech: ffmpeg reads only the input itself, in a known audio or video container"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-qs4k0q
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

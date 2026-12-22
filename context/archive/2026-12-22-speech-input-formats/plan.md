@@ -12,4 +12,4 @@ and an input outside the list fails as unsupported.
 - Done when: the speech tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: input whitelists
+- [x] Phase 1: input whitelists (9bda26a; tests first, red on the two new cases; speech 64 tests, typecheck, eslint and the language gate green; mp4, m4a, webm, ogg, mp3, flac, 3gp, aiff, wma, caf, aac and mkv decode through the whitelist)
