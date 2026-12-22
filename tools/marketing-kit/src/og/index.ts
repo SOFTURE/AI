@@ -39,6 +39,7 @@ export {
   PHOTO_COVER_QUALITY,
   PHOTO_COVER_SIZE,
   PHOTO_COVER_TEXT_POSITIONS,
+  PHOTO_COVER_TEXT_POSITION_OPTIONS,
   PHOTO_COVER_TONES,
   COVER_LIGHT_TONE_MIN_CONTRAST,
   getCoverBand,
@@ -47,15 +48,19 @@ export {
   renderPhotoCover,
   type CoverBand,
   type CoverBox,
+  type CoverPeople,
   type CoverPoint,
   type PhotoCover,
   type PhotoCoverAccentStyle,
   type PhotoCoverInput,
   type PhotoCoverLayout,
   type PhotoCoverTextPosition,
+  type PhotoCoverTextPositionOption,
   type PhotoCoverTone,
   type PhotoCoverToneOption,
 } from "./photo-cover.js";
+export { findPhotoPeople, loadPeopleNetwork, PEOPLE_MODEL, PEOPLE_RULES, type PhotoPeople, type PhotoPerson } from "./people.js";
+export { type CoverPerson, type CoverPositionCheck } from "./cover-people.js";
 export {
   getCoverCrop,
   getOrientationMatrix,

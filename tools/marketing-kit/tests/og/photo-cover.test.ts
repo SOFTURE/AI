@@ -605,7 +605,7 @@ describe("renderPhotoCover: the text position", () => {
   });
 
   it("refuses an unknown position", async () => {
-    const result = await cover({ ...kickerTitle, textPosition: "auto" as "top" });
+    const result = await cover({ ...kickerTitle, textPosition: "bottom" as "top" });
     expect(result.ok ? "" : result.error.split("\n").slice(1).map((line) => line.split(":")[0]?.trim())).toEqual(["textPosition"]);
   });
 
