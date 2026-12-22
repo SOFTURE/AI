@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.8.18
 
 - **Outgoing request spans no longer carry the query string.** A client span for an outgoing `fetch` or `node:http`
   request exported its full URL with the query, and a query can carry an API key or a token. The span now ends with
