@@ -74,6 +74,15 @@ describe("findCachedStep", () => {
     expect(await findCachedStep(film({ keyTerms: ["Acme"] }), "transcribe", "talk", options())).toBe(false);
   });
 
+  it("names a downloaded clip with a video extension from a fixed list (issue #1876)", () => {
+    const dir = "/build/sources";
+    expect(getDownloadPath("https://cdn.example.com/talk.MOV", dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}\.mov$/);
+    expect(getDownloadPath("https://cdn.example.com/talk.webm?x=1", dir)).toMatch(/\.webm$/);
+    for (const url of ["https://cdn.example.com/a.m3u8", "https://cdn.example.com/a.m3u", "https://cdn.example.com/a.txt", "https://cdn.example.com/a", "https://cdn.example.com/a.concat"]) {
+      expect(getDownloadPath(url, dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}\.mp4$/);
+    }
+  });
+
   it("answers false for an unknown clip, a step the film skips and a URL clip not downloaded yet", async () => {
     await cacheTranscript(film());
     expect(await findCachedStep(film(), "transcribe", "gone", options())).toBe(false);
