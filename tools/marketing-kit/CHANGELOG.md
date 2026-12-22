@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.79.0
+
+- **The photo cover finds the people on the photo and keeps its text off them.** `renderPhotoCover` takes
+  `findPeople: true`: a local detector (YOLOX-Nano, Apache 2.0, run in TypeScript from `models/`, about a second of
+  CPU, no network; new export `findPhotoPeople`) finds the people, and the result's new `people` answers each person
+  the crop shows as a box on the cover, whom the drawn text covers (`covered`), every text position with whom it would
+  cover and how busy the photo is under it (`positions`), and the position that covers no one over the quietest part
+  of the photo (`clearPosition`). `textPosition: "auto"` (new export `PHOTO_COVER_TEXT_POSITION_OPTIONS`) draws there
+  (or, when every position covers someone, where the fewest pixels of people are covered) and answers the position it
+  chose. `people` takes an earlier finding back so the same photo is not searched twice; `peopleModelsDir` names the
+  detector's folder for a bundled app. Without these options a cover draws byte for byte as before and answers
+  `people: null`. New exports `PhotoCoverTextPositionOption`, `CoverPeople`, `PhotoPeople`, `PEOPLE_MODEL`.
+
 ## 0.78.0
 
 - **The photo cover's text block goes high, in the middle or low.** `renderPhotoCover` takes `textPosition`

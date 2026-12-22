@@ -476,8 +476,11 @@ export {
   OG_TEMPLATE_IDS,
   PHOTO_COVER_LAYOUTS,
   PHOTO_COVER_TEXT_POSITIONS,
+  PHOTO_COVER_TEXT_POSITION_OPTIONS,
   PHOTO_COVER_TONES,
   COVER_LIGHT_TONE_MIN_CONTRAST,
+  findPhotoPeople,
+  PEOPLE_MODEL,
   getOgPalette,
   FONT_USES,
   findMissingCharacters,
@@ -502,8 +505,11 @@ export {
   type PhotoCoverInput,
   type PhotoCoverLayout,
   type PhotoCoverTextPosition,
+  type PhotoCoverTextPositionOption,
   type PhotoCoverTone,
   type PhotoCoverToneOption,
+  type CoverPeople,
+  type PhotoPeople,
 } from "./og/index.js";
 export { buildPosts, postsMarkdown, type PlatformPost, type PostsInput } from "./posts/posts.js";
 export { createActionScene, getLocator, runAction, type LocatorSource } from "./record/actions.js";
