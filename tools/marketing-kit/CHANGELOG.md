@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.77.3
+
+- **The estimate reads only local clip files.** `estimateFootageFilm` and `estimateSpeechRanges` probe a clip's own
+  file or a URL clip's checked copy in `<buildDir>/sources` (the one `prepareFootage` downloads and checks), and never
+  a URL. A URL clip with no copy yet fails the estimate with `clip "<id>": not downloaded yet; prepareFootage
+  downloads and checks it before an estimate.` An app that estimates a film with URL clips runs `prepareFootage`
+  first.
+
 ## 0.77.2
 
 - **A downloaded clip is read only as an MP4, MOV, Matroska or WebM video.** ffmpeg picks a demuxer by a file's
