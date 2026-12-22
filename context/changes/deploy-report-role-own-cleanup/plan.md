@@ -25,5 +25,11 @@
 - New tests red before, green after on a real Postgres; deploy suite, typecheck, lint, shellcheck green; CI green.
 
 ## Progress
-- [ ] Phase 1: tests first.
-- [ ] Phase 2: template, e2e app, README, CHANGELOG, deploy 0.7.24.
+- [x] Phase 1: tests first (5710a45). Red before the fix: 3 real-Postgres tests (a role deploy did not create keeps
+  its large object and is refused; default privileges refused by name with the password still cleared;
+  `lo_compat_privileges` on for the database, off for the superuser).
+- [x] Phase 2: template, e2e app, README, CHANGELOG, deploy 0.7.24 with the workflows' CLI defaults (42a75a1);
+  `image-pins --check`: every pin matches.
+- Gates: `npm run typecheck` exit 0; `npm run lint:language` exit 0; shellcheck of the e2e deploy.sh exit 0;
+  `npx vitest run tools/deploy tests/repo/deploy-workflows.test.ts tests/repo/deploy-cloudflare-action.test.ts` with a
+  local Postgres 16: 60 files, 1431 passed.

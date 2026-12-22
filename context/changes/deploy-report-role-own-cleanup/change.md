@@ -1,7 +1,7 @@
 ---
 change_id: deploy-report-role-own-cleanup
 title: "deploy: the report role step cleans up only a role deploy created, and keeps that clean-up when it refuses (issue #1876)"
-status: open
+status: impl_reviewed
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
