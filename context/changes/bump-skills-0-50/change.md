@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-50
 title: "Bump @softure-ai/skills to 0.50.0"
-status: open
+status: archived
 roadmap_item: null
 issue: 1952
 branch: claude/project-thread-66on6t
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -29,3 +30,12 @@ condition whole, and lets `autonomy.reports.every: 0` mean no report routine.
 - research skipped: a devDependency bump; the owner's issue summarises the release notes of 0.50.0, and the doctor
   run after the install is the check that matters (`state-stale`, `owner-step-duplicate`).
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Done
+- `@softure-ai/skills` ^0.49.0 to ^0.50.1 (manifest and lock; installed, lockfile and npm latest agree; 0.50.1 is the
+  patch on top of the 0.50.0 the owner named).
+- The installer updated the managed block of `AGENTS.md`; `npx softure-skills state` wrote `context/state.json` with
+  schema version 5 and `release_pending: null`.
+- `doctor --fix --write` made no edit: no `owner-step-duplicate`. The doctor exits 0, the sweep lists nothing
+  incomplete, `doctor --audit` finds no high or critical advisory; typecheck, lint (with the language gate), build and
+  the repository tests pass.
