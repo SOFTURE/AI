@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-role-unmarked
 title: "deploy: the report role step refuses an unmarked role with a password and reads lo_compat_privileges as Postgres does (issue #1876)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -25,3 +26,9 @@ adopted (marked) when it is clean, and `lo_compat_privileges` counts as on for e
 
 ## Notes
 - frame skipped: the review finding names the gaps and the fix.
+
+## Done
+- An unmarked report role with a password is refused with its own error; the clean default `softure_report` of older
+  deploys is adopted; `lo_compat_privileges` counts as on for every value Postgres reads as on, configuration lines
+  only when applied. README and CHANGELOG give the adoption step.
+- Version `@softure-ai/deploy` 0.7.25, published by the combined release run.
