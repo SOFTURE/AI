@@ -12,4 +12,4 @@ One phase: a test that pins the props-only copy, then the README and CHANGELOG t
 - Done when: ui tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: pin and document
+- [x] Phase 1: pin and document (67c2701; `npx vitest run foundation/ui/tests/app-components-960.test.tsx` 25 passed, pre-commit typecheck and lint green)

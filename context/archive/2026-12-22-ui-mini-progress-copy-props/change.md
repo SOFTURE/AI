@@ -1,12 +1,13 @@
 ---
 change_id: ui-mini-progress-copy-props
 title: "ui: document that MiniProgress takes its copy by props, not from the provider"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-ocpr92
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
