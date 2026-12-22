@@ -455,6 +455,7 @@ export {
   getDefaultOgSize,
   OG_TEMPLATE_IDS,
   PHOTO_COVER_LAYOUTS,
+  PHOTO_COVER_TEXT_POSITIONS,
   getOgPalette,
   FONT_USES,
   findMissingCharacters,
@@ -478,6 +479,7 @@ export {
   type PhotoCover,
   type PhotoCoverInput,
   type PhotoCoverLayout,
+  type PhotoCoverTextPosition,
   type PhotoCoverTone,
 } from "./og/index.js";
 export { buildPosts, postsMarkdown, type PlatformPost, type PostsInput } from "./posts/posts.js";

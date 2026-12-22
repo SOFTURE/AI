@@ -38,6 +38,7 @@ export {
   PHOTO_COVER_LAYOUTS,
   PHOTO_COVER_QUALITY,
   PHOTO_COVER_SIZE,
+  PHOTO_COVER_TEXT_POSITIONS,
   getCoverBand,
   getCoverCaptionSize,
   isPointUnderCoverText,
@@ -49,6 +50,7 @@ export {
   type PhotoCoverAccentStyle,
   type PhotoCoverInput,
   type PhotoCoverLayout,
+  type PhotoCoverTextPosition,
   type PhotoCoverTone,
 } from "./photo-cover.js";
 export {

@@ -1792,6 +1792,19 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   | `kicker-title` | a small kicker line above the caption, in the lower half | `{ layout: "kicker-title", kicker: "Episode 3", caption: "The early retirement plan" }` |
   | `pill` | the caption as a short label in a rounded box of the dark colour (the box is its scrim), in the lower half | `{ layout: "pill", caption: "Lisbon, Portugal" }` |
 
+- `textPosition` (`PHOTO_COVER_TEXT_POSITIONS`) moves the text block of `title-bottom`, `kicker-title` and `pill` up
+  the band, so it can stand over empty sky or background instead of the people, without touching the photo's crop:
+
+  | `textPosition` | Where the text block sits (1080×1920 cover) | Must fit |
+  | --- | --- | --- |
+  | `top` | its head 48 px under the band's top (row 333, about 17 % of the height); the scrim falls from the top | the band's upper half |
+  | `upper` | its head 15 % of the band under its top (row 487, about 25 %); a soft stripe of scrim around it | the band's upper two thirds |
+  | `middle` | centred in the band's middle third; a soft stripe of scrim around it | the middle third |
+  | `lower` | its foot 120 px above the band's lower edge, as always (the default); the scrim rises from the bottom | the lower half |
+
+  Without it, or with `lower`, a cover draws byte for byte as before. The other layouts have their own place and refuse
+  it. The result's `textPosition` says where the block went (null for the layouts that take no position).
+
 - The result is a baseline JPEG (`quality` 90 by default) of exactly the size, with its `width`, `height` and
   `bytes`. No network, no system fonts. An ICC profile in the photo (e.g. Display P3) is not converted: its values are
   taken as sRGB.

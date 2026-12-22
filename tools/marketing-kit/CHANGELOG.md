@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.78.0
+
+- **The photo cover's text block goes high, in the middle or low.** `renderPhotoCover` takes `textPosition`
+  (`PHOTO_COVER_TEXT_POSITIONS`: `top`, `upper`, `middle`, `lower`) for `title-bottom`, `kicker-title` and `pill`, so
+  the kicker and title can stand over empty sky or background instead of the people, the photo's crop unchanged. `top`
+  puts the block's head 48 px under the centre 4:5 band's top (about 17 % of a 1080×1920 cover) and keeps it to the
+  band's upper half, the scrim falling from the top; `upper` puts its head 15 % of the band lower (about 25 %) within
+  the upper two thirds, a soft stripe of scrim around it; `middle` centres it in the middle third; `lower` is the
+  default, today's place, drawn byte for byte as before. Text that does not fit its position's part of the band is
+  refused, naming it. The other layouts have their own place and refuse a position. The result answers
+  `textPosition` (null for the layouts that take none). New exports `PHOTO_COVER_TEXT_POSITIONS`,
+  `PhotoCoverTextPosition`.
+
 ## 0.76.2
 
 - **The clip download checks the address it connects to.** Without a `fetch` of the app's own, `downloadClip` (and
