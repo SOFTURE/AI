@@ -16,4 +16,4 @@ One phase, tests first, in `src/proxy/index.ts`.
 - Done when: the seo tests, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: render cache, body cap, cancelled bodies (tests first: 10 new tests red, then green; seo 155 tests, typecheck and lint green locally)
+- [x] Phase 1: render cache, body cap, cancelled bodies (69f0ad7; tests first: 10 new tests red, then green; seo 155 tests, typecheck and lint green locally)

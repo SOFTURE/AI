@@ -1,12 +1,13 @@
 ---
 change_id: seo-markdown-render-cache
 title: "seo: the Markdown answer reuses a recent render, caps the page it reads and releases unused bodies"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-3pu57l
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
