@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.5
+
+- **robots.txt checks bounded and stricter (#1876):** one robots.txt keeps at most 5000 rules, and the cache has a
+  memory budget (`createRobotsChecker` `maxCacheBytes`, default 32 MiB) beside its 1000 sites. A robots.txt that
+  answers 5xx or cannot be reached is no longer read as "allow all": the page is not fetched and the task is tried
+  again later as a transient failure (`crawler.robots_unreachable`), with the verdict kept for at most 5 minutes.
+  Checks of one site that start together share one robots.txt read. `RobotsChecker` gains `check` (`allowed`,
+  `disallowed`, `unreachable`).
+
 ## 0.1.4
 
 - **A re-parse leaves a task that changed meanwhile (#1876):** `reparseSource` stores its verdict only on a task that

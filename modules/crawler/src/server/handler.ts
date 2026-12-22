@@ -95,9 +95,14 @@ async function runCrawlTask(ctx: JobHandlerContext, input: RunInput): Promise<Jo
   if (task === undefined) return failJob("crawler.task_not_found", { expected: true });
   if (task.status !== "pending") return ok({ resultRef: task.id });
 
-  if ((source.robots ?? runtime.honoursRobots) && !(await runtime.robots.isAllowed(task.url, runtime.userAgent))) {
-    await finishTask(ctx, task, { status: "unavailable", lastError: "crawler.robots_disallowed" });
-    return ok({ resultRef: task.id });
+  if (source.robots ?? runtime.honoursRobots) {
+    const robots = await runtime.robots.check(task.url, runtime.userAgent);
+    // robots.txt could not be read: its rules are unknown, so the page waits and the task is tried again later.
+    if (robots === "unreachable") return retryTransient(ctx, task, source, "crawler.robots_unreachable");
+    if (robots === "disallowed") {
+      await finishTask(ctx, task, { status: "unavailable", lastError: "crawler.robots_disallowed" });
+      return ok({ resultRef: task.id });
+    }
   }
 
   const fetcher = source.fetcher === "browser" ? runtime.browser : runtime.http;

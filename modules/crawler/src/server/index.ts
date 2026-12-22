@@ -3,7 +3,7 @@
 export { classifyPage, type PageVerdict } from "./classify.js";
 export type { CrawlerContext } from "./context.js";
 export { createCrawlerJobHandlers, type CrawlerFetchers, type CreateCrawlerJobHandlersOptions } from "./handler.js";
-export { createHttpFetcher, createRobotsChecker, type CrawlerHttpSeam, type RobotsChecker, type RobotsCheckerOptions } from "./http-fetcher.js";
+export { createHttpFetcher, createRobotsChecker, type CrawlerHttpSeam, type RobotsChecker, type RobotsCheckerOptions, type RobotsVerdict } from "./http-fetcher.js";
 export { getCrawlerOptions, getCrawlerPanelRoute } from "./options.js";
 export { getCrawlerOverview, type CrawlerOverview, type CrawlSourceOverview, type CrawlSourceState } from "./overview.js";
 export { getVisibleText } from "./page-text.js";

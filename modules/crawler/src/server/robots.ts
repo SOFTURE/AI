@@ -1,6 +1,8 @@
 // robots.txt: the group for the crawler's product token (else `*`), its Allow and Disallow rules with `*` and `$`,
-// the longest match wins and Allow wins a tie (RFC 9309). A site without a readable robots.txt allows everything;
-// a robots.txt the server refuses with 401 or 403 is read as "disallow all", as the RFC says.
+// the longest match wins and Allow wins a tie (RFC 9309). A site whose robots.txt is missing (another 4xx) allows
+// everything, as the RFC says. A robots.txt the server refuses with 401 or 403 is read as "disallow all": the RFC lets a
+// crawler fetch then, and this crawler is stricter on purpose. One the crawler cannot reach (5xx, a network failure)
+// is a complete disallow for now (RFC 9309 §2.3.1.4); the checker reports it so the task is tried again later.
 
 export interface RobotsRules {
   readonly rules: readonly RobotsRule[];
@@ -10,6 +12,9 @@ interface RobotsRule {
   readonly isAllow: boolean;
   readonly pattern: string;
 }
+
+/** The most rules kept from one robots.txt: far above real sites, and a bound on what one file can hold in memory. */
+export const ROBOTS_MAX_RULES = 5000;
 
 export const ALLOW_ALL: RobotsRules = { rules: [] };
 export const DISALLOW_ALL: RobotsRules = { rules: [{ isAllow: false, pattern: "/" }] };
@@ -49,7 +54,23 @@ export function parseRobots(robotsTxt: string, productToken: string): RobotsRule
   }
   const named = groups.filter((group) => group.agents.some((agent) => agent !== "*" && productToken.startsWith(agent)));
   const chosen = named.length > 0 ? named : groups.filter((group) => group.agents.includes("*"));
-  return { rules: chosen.flatMap((group) => group.rules) };
+  const kept = chosen.flatMap((group) => group.rules).slice(0, ROBOTS_MAX_RULES);
+  // A copy of each pattern, so a cached rule does not keep the whole robots.txt text alive as its parent string.
+  return { rules: kept.map((rule) => ({ isAllow: rule.isAllow, pattern: copyString(rule.pattern) })) };
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function copyString(value: string): string {
+  return decoder.decode(encoder.encode(value));
+}
+
+/** The approximate memory of `robots` in bytes: UTF-16 pattern characters and a fixed overhead per rule. */
+export function estimateRobotsBytes(robots: RobotsRules): number {
+  let bytes = 64;
+  for (const rule of robots.rules) bytes += 64 + rule.pattern.length * 2;
+  return bytes;
 }
 
 /** Whether `path` (path and query of the URL) may be fetched under `robots`. */

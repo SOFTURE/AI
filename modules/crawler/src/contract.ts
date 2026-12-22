@@ -18,6 +18,7 @@ export type CrawlerErrorCode =
   | "crawler.blocked"
   | "crawler.unavailable"
   | "crawler.robots_disallowed"
+  | "crawler.robots_unreachable"
   | "crawler.http_error"
   | "crawler.timeout"
   | "crawler.fetch_failed"
