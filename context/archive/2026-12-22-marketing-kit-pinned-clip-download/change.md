@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-pinned-clip-download
 title: "marketing-kit: the clip download checks the address it connects to"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-s0uzd0
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

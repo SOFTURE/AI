@@ -15,4 +15,4 @@ One phase, tests first: a pinned GET transport in `download.ts`, used when no `f
 - Done when: marketing-kit download and pipeline tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: pinned transport
+- [x] Phase 1: pinned transport (96def37; download and pipeline tests, typecheck and lint green locally)
