@@ -409,23 +409,26 @@ describe("free-host-ports.sh, the e2e server's guard for the stack's host ports"
     ps: 'pid="$4"; unit="$(awk -v pid="$pid" \'$1 == pid { print $2 }\' "$STATE/units")"; echo "${unit:-session-1.scope}"',
     kill: [
       'echo "kill $*" >> "$STATE/calls"',
-      'if ! grep -qx "$1" "$STATE/sticky"; then sed -i "/pid=$1,/d" "$STATE/listen"; fi',
+      'if ! grep -qx "$1" "$STATE/sticky"; then drop "pid=$1,"; fi',
     ].join("\n"),
     systemctl: [
       'if [ "$1" = list-sockets ]; then cat "$STATE/sockets"; exit 0; fi',
       'shift',
       'for unit in "$@"; do',
       '  echo "systemctl stop $unit" >> "$STATE/calls"',
-      '  for pid in $(awk -v unit="$unit" \'$2 == unit { print $1 }\' "$STATE/units"); do sed -i "/pid=$pid,/d" "$STATE/listen"; done',
+      '  for pid in $(awk -v unit="$unit" \'$2 == unit { print $1 }\' "$STATE/units"); do drop "pid=$pid,"; done',
       'done',
     ].join("\n"),
     docker: [
       'if [ "$1" = ps ]; then port="${*##*publish=}"; awk -v port="$port" \'$2 == port { print $1 }\' "$STATE/containers"; exit 0; fi',
       'echo "docker $*" >> "$STATE/calls"',
       'port="$(awk -v id="$3" \'$1 == id { print $2 }\' "$STATE/containers")"',
-      'sed -i "/docker-proxy.*/{/:$port /d}" "$STATE/listen"',
+      'drop "\\"docker-proxy\\".*:$port |:$port .*\\"docker-proxy\\""',
     ].join("\n"),
   };
+
+  // Removes the sockets whose line matches an extended regex; plain grep and mv, since BSD and GNU `sed -i` differ.
+  const DROP = 'drop() { grep -Ev -- "$1" "$STATE/listen" > "$STATE/listen.new" || true; mv "$STATE/listen.new" "$STATE/listen"; }';
 
   let state: string;
   let bin: string;
@@ -454,7 +457,7 @@ describe("free-host-ports.sh, the e2e server's guard for the stack's host ports"
     mkdirSync(state);
     mkdirSync(bin);
     for (const [name, body] of Object.entries(STUBS)) {
-      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+      writeFileSync(join(bin, name), `#!/bin/sh\n${DROP}\n${body}\n`);
       chmodSync(join(bin, name), 0o755);
     }
   });
