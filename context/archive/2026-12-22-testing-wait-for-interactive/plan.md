@@ -1,6 +1,6 @@
 ---
 change_id: testing-wait-for-interactive
-status: in_progress
+status: archived
 ---
 
 # Plan: navigations wait until a Next.js page is interactive
@@ -40,7 +40,10 @@ Gates: typecheck, lint (incl. language), the package's tests, build.
 
 ## Progress
 
-- [ ] Phase 1: the wait and its tracker
-- [ ] Phase 2: the `test` fixtures
-- [ ] Phase 3: docs, changelog, gates
-- [ ] Implementation review
+- [x] Phase 1: the wait and its tracker (b6e930d; red first: 5 of 9 browser tests failed against a no-op stub,
+  `vitest run foundation/testing/tests/playwright-hydration.test.ts playwright-actions.test.ts`: 15 of 15 pass)
+- [x] Phase 2: the `test` fixtures (71f38fa; the Playwright-runner fixture `tests/fixtures/hydration`: 6 of 6 pass,
+  run from Vitest: 10 of 10)
+- [x] Phase 3: docs, changelog, gates (README, CHANGELOG `## 0.9.0`, version 0.9.0; `npm run typecheck` 0,
+  `npm run lint` 0, `vitest run foundation/testing tests/repo`: 1584 passed, 118 skipped; build 0)
+- [x] Implementation review (reviews/impl-review.md, approved)
