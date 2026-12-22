@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-text-ink
 title: "marketing-kit: text drawn straight on the picture turns dark over a bright picture"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-l1ya9f
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -24,8 +25,8 @@ text dark instead, by itself, in the draft and in the render alike.
 
 ## Scope
 - A measurement (`text-ink.ts`): for each bare text, its box and its span, a few small greyscale crops of the clip
-  under it (ffmpeg), and a choice of ink: `light` (as today) unless the white text's contrast against the bright part
-  of the picture (its 75th percentile) is below 3:1 and dark ink reads better.
+  under it (ffmpeg), and a choice of ink: `light` (as today) unless the white text's contrast against the median of
+  the picture is below 2.2:1 and dark ink reads better.
 - The draft (`renderFootageDraft`) and the render (`renderFootage`) measure after the overlays resolve and draw each
   bare text in its ink: dark ink is near-black with a soft light shadow.
 - An overlay with its own text colour (`colors.text`) keeps it (the caller chose it); a hook title's place row is
@@ -36,7 +37,8 @@ text dark instead, by itself, in the draft and in the render alike.
 
 ## Decisions (auto)
 - Generic, no switch: the owner asked for it to happen by itself. Light stays the default; dark only where white fails.
-- Threshold 3:1 (WCAG's large-text minimum) against the 75th percentile, so a bright cloud behind part of the line counts.
+- Threshold 2.2:1 against the median of the picture under the text (white with its shadow still reads a little over
+  2:1; the median keeps a dark text off a mostly dark picture). The draft frame of the reported case confirms it.
 - Camera framing and Ken Burns zooms are not modelled: the crop is the unzoomed clip under the box, padded by 10 %.
 - Three samples per text (at 15 %, 50 % and 85 % of its span), 48 px wide crops: a few ms each.
 

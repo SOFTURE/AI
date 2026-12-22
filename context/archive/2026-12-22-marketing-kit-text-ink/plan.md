@@ -25,5 +25,5 @@ decision and the mapping are unit-tested without ffmpeg; one test reads a real c
 - Done when: the kit's tests, typecheck, lint and build pass.
 
 ## Progress
-- [ ] Phase 1: measure and choose the ink
-- [ ] Phase 2: draw in the ink (draft and render)
+- [x] Phase 1: measure and choose the ink (ee68252; text-ink.test.ts first, 19 cases incl. a real ffmpeg crop of a white-over-black clip: dark up top, light below)
+- [x] Phase 2: draw in the ink (draft and render) (ee68252; 25 text-ink tests; whole kit 2382 passed, 191 skipped; typecheck, eslint, language gate green; draft frame before/after over a bright sky: /mnt/project-files/marketing-kit-text-ink/01-place-row-draft-before-after-1080-light.webp)
