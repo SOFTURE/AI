@@ -990,7 +990,8 @@ fi
 # socket lets it in) when missing, then given CONNECT and, in every schema but the system ones, USAGE and SELECT on all
 # tables and sequences, so tables created since the last report are read too. Fails, granting nothing, when the role is
 # a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
-# or holds any privilege but SELECT on a table, a column or a sequence: such a role is no read-only role.
+# holds any privilege but SELECT on a table, a column or a sequence, owns a schema, relation, function, type or the
+# database, or may CREATE in the database or a schema (also through PUBLIC): such a role is no read-only role.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
@@ -1022,8 +1023,24 @@ BEGIN
               THEN has_table_privilege(report_role, relation.oid, 'MAINTAIN') ELSE false END
           ELSE false
         END)
+    OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspowner = report_role::regrole)
+    OR EXISTS (SELECT 1 FROM pg_class WHERE relowner = report_role::regrole)
+    OR EXISTS (SELECT 1 FROM pg_proc WHERE proowner = report_role::regrole)
+    OR EXISTS (SELECT 1 FROM pg_type WHERE typowner = report_role::regrole)
+    OR EXISTS (SELECT 1 FROM pg_database WHERE datname = current_database() AND datdba = report_role::regrole)
   THEN
     RAISE EXCEPTION 'the report role % can change data; name a role that only reads', report_role;
+  END IF;
+  -- CREATE through PUBLIC counts: Postgres 13 and 14 grant it on public to every role.
+  SELECT nspname INTO schema_name FROM pg_namespace
+  WHERE nspname <> 'information_schema' AND nspname !~ '^pg_' AND has_schema_privilege(report_role, oid, 'CREATE')
+  ORDER BY nspname LIMIT 1;
+  IF schema_name IS NOT NULL THEN
+    RAISE EXCEPTION 'the report role % may create objects in schema %; revoke that (for public granted to every role: REVOKE CREATE ON SCHEMA public FROM PUBLIC)',
+      report_role, schema_name;
+  END IF;
+  IF has_database_privilege(report_role, current_database(), 'CREATE') THEN
+    RAISE EXCEPTION 'the report role % may create schemas in database %; revoke that', report_role, current_database();
   END IF;
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), report_role);
   FOR schema_name IN SELECT nspname FROM pg_namespace WHERE nspname <> 'information_schema' AND nspname !~ '^pg_' LOOP
