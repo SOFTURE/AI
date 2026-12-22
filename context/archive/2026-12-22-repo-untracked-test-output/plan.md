@@ -13,4 +13,4 @@ master; then remove the folders and ignore them.
   at `visual/baselines`.
 
 ## Progress
-- [ ] Phase 1: the guard and the cleanup
+- [x] Phase 1: the guard and the cleanup (f8bc5c0; test red on master with 113 paths, green after; eslint and language gate green)

@@ -1,12 +1,13 @@
 ---
 change_id: repo-untracked-test-output
 title: "repo: no test-runner output is tracked (dead Playwright results and snapshots removed, a guard keeps them out)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-8p1c2b
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -42,3 +43,8 @@ next to their tests) and can be mistaken for the live baselines. foundation/test
 - research skipped: the review traced the configs and the commit that added the files; the change deletes files no
   config reads.
 - frame skipped: the problem and fix are mechanical.
+
+## Done
+Test-runner output removed (theme-notion `test-results/` and `visual/gallery.spec.ts-snapshots/`, foundation/testing
+`test-results/`), root `.gitignore` ignores both shapes, `tests/repo/test-output.test.ts` guards the repository.
+Commit f8bc5c0. No release (no published file changed).
