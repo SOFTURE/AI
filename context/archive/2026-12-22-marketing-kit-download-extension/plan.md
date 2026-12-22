@@ -12,4 +12,4 @@ One phase, tests first.
 - Done when: paid, pipeline and download tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: fixed download extension
+- [x] Phase 1: fixed download extension (0478419; paid, pipeline with ffmpeg and download tests, typecheck and lint green locally)

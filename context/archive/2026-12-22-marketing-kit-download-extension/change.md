@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-download-extension
 title: "marketing-kit: a downloaded clip gets a video extension from a fixed list"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-s0uzd0
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
