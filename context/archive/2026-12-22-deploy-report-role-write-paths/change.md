@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-role-write-paths
 title: "deploy: the report role check covers large objects, parameter grants, foreign data and what a report leaves on its role (issue #1876)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -26,3 +27,8 @@ what an earlier report may have left on its own role, so every report keeps runn
 
 ## Notes
 - frame skipped: the review finding names the gaps and the fix.
+
+## Done
+- The report role check refuses large object writes, `lo_compat_privileges`, parameter grants and foreign data, and
+  the role step clears the role's password, settings and large objects before checking.
+- Version `@softure-ai/deploy` 0.7.23, published by the combined release run.
