@@ -1,12 +1,13 @@
 ---
 change_id: ui-mini-progress-name
 title: "ui: MiniProgress requires an accessible name; Tabs points aria-controls only at mounted panels"
-status: planned
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-ocpr92
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

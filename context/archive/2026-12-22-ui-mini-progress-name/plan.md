@@ -16,4 +16,4 @@ then a Tabs test for `aria-controls` on unmounted panels; then the type union an
 - Done when: ui and theme-flat-paint tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: named MiniProgress, Tabs aria-controls
+- [x] Phase 1: named MiniProgress, Tabs aria-controls (6744a9e; red first: typecheck TS2578 on both `@ts-expect-error` and the Tabs test failing; after: `npx vitest run foundation/ui themes/theme-flat-paint` 772 passed, `npm run typecheck` and ESLint green)
