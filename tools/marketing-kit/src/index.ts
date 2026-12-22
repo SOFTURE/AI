@@ -476,6 +476,8 @@ export {
   OG_TEMPLATE_IDS,
   PHOTO_COVER_LAYOUTS,
   PHOTO_COVER_TEXT_POSITIONS,
+  PHOTO_COVER_TONES,
+  COVER_LIGHT_TONE_MIN_CONTRAST,
   getOgPalette,
   FONT_USES,
   findMissingCharacters,
@@ -501,6 +503,7 @@ export {
   type PhotoCoverLayout,
   type PhotoCoverTextPosition,
   type PhotoCoverTone,
+  type PhotoCoverToneOption,
 } from "./og/index.js";
 export { buildPosts, postsMarkdown, type PlatformPost, type PostsInput } from "./posts/posts.js";
 export { createActionScene, getLocator, runAction, type LocatorSource } from "./record/actions.js";
@@ -597,10 +600,13 @@ export {
 } from "./footage/declick.js";
 export { MOUTH_CLICK_RULES, findMouthClicks, type MouthClicks } from "./footage/mouth-clicks.js";
 export {
+  AUDIO_CONTAINERS,
   MIN_CLIP_SECONDS,
+  VIDEO_CONTAINERS,
   describeProbe,
   findFootageProblems,
   getAudioMap,
+  getInputGuardArgs,
   getTrimmedDuration,
   normalizeRotation,
   probeFile,
@@ -609,6 +615,7 @@ export {
   runFfprobe,
   type FootageProbe,
   type HdrKind,
+  type MediaFormats,
   type ProbeResult,
   type ProbedClip,
 } from "./footage/probe.js";
@@ -1254,6 +1261,7 @@ export {
   estimateFootageFilm,
   estimateSpeechRanges,
   findCachedStep,
+  DOWNLOAD_EXTENSIONS,
   getDownloadPath,
   type EstimateFootageOptions,
   type FootageCacheOptions,
@@ -1354,6 +1362,7 @@ export {
   type ResolveHost,
 } from "./footage/download.js";
 export { isPublicAddress } from "./footage/public-address.js";
+export { checkDownloadedClip, DOWNLOAD_DEMUXERS } from "./footage/checked-download.js";
 export {
   formatMessage,
   getMarketingMessages,

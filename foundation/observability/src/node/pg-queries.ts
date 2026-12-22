@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import { SpanStatusCode, type Exception, type MeterProvider, type Span, type TracerProvider } from "@opentelemetry/api";
+import { context, SpanStatusCode, type Exception, type MeterProvider, type Span, type TracerProvider } from "@opentelemetry/api";
 import { PgInstrumentation, type PgInstrumentationConfig } from "@opentelemetry/instrumentation-pg";
 
 /** The longest statement text a span keeps; a longer one is cut and ends with `…`. */
@@ -131,6 +131,36 @@ type GlobalWithPgInstrumentation = typeof globalThis & {
   [PG_INSTRUMENTATION_KEY]?: PgInstrumentation;
 };
 
+type PoolConnect = (this: unknown, callback?: unknown) => unknown;
+type PoolConnectPatch = (original: PoolConnect) => PoolConnect;
+// The instrumentation's own pool `connect` patch: private in its declarations, read by its `pg-pool` module patch each
+// time that patch runs.
+type PoolConnectPatchOwner = { _getPoolConnectPatch: () => PoolConnectPatch };
+
+const CALLER_CONTEXT_BOUND = Symbol.for("softure.observability.pgPoolConnectBound");
+
+/**
+ * Keeps a pooled query in its caller's trace. With `ignoreConnectSpans` the instrumentation hands the callback of
+ * `Pool.prototype.connect` on unbound; `pool.query()` takes its client through that callback, and when the pool is
+ * busy it runs from another caller's `release()`, in that caller's context. The callback is bound to the caller's
+ * context here, inside the instrumentation's own patch, so its wrap and unwrap stay one layer.
+ */
+function bindPoolConnectToCaller(instrumentation: PgInstrumentation): void {
+  const owner = instrumentation as unknown as PoolConnectPatchOwner & { [CALLER_CONTEXT_BOUND]?: true };
+  if (owner[CALLER_CONTEXT_BOUND] === true) return;
+  const getPatch = owner._getPoolConnectPatch.bind(owner);
+  owner._getPoolConnectPatch = () => {
+    const patch = getPatch();
+    return (original) => {
+      const connect = patch(original);
+      return function bound(this: unknown, callback?: unknown) {
+        return connect.call(this, typeof callback === "function" ? context.bind(context.active(), callback) : callback);
+      };
+    };
+  };
+  owner[CALLER_CONTEXT_BOUND] = true;
+}
+
 export type PgInstrumentationTarget = {
   tracerProvider: TracerProvider;
   meterProvider: MeterProvider;
@@ -138,7 +168,7 @@ export type PgInstrumentationTarget = {
 
 /**
  * Query spans for the `pg` driver: one client span per query, only under an active span (a traced request or job),
- * without connect spans, named and described by `describeQuerySpan`, with the count of returned rows. Bound values
+ * always a child of the span that ran the query (also when it waited for a pooled client), without connect spans, named and described by `describeQuerySpan`, with the count of returned rows. Bound values
  * and returned values are never recorded, and a failed query's status names only its SQLSTATE. Returns the
  * function that turns them off again.
  */
@@ -146,6 +176,7 @@ export function startPgInstrumentation(target: PgInstrumentationTarget): () => v
   const global = globalThis as GlobalWithPgInstrumentation;
   const instrumentation = global[PG_INSTRUMENTATION_KEY] ?? new PgInstrumentation({ ...PG_CONFIG, enabled: false });
   global[PG_INSTRUMENTATION_KEY] = instrumentation;
+  bindPoolConnectToCaller(instrumentation);
   instrumentation.setConfig(PG_CONFIG);
   instrumentation.setTracerProvider(target.tracerProvider);
   instrumentation.setMeterProvider(target.meterProvider);

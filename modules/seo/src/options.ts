@@ -1,8 +1,9 @@
 // The options an app passes to `seo({ ... })` in softure.config.ts, parsed at startup.
 import { z } from "zod";
+import { isSitePath } from "./site-path.js";
 import type { SitemapContributor, SitemapEntry } from "./sitemap.js";
 
-const PATH_HINT = "must be a path starting with a single /";
+const PATH_HINT = "must be a path starting with a single /, without a backslash or a control character";
 const ORIGIN_HINT = "must be an http(s) origin without a path, e.g. https://example.com";
 // indexnow.org: 8 to 128 characters, letters, digits and dashes.
 export const INDEXNOW_KEY_PATTERN = /^[a-zA-Z0-9-]{8,128}$/;
@@ -17,7 +18,7 @@ const MODULE_DIRECTIVE_HINT = "is written by the module itself; set it through r
 const DIRECTIVE_VALUE_HINT = "must be a non-empty value on one line (no CR or LF)";
 const CONTRIBUTOR_HINT = "must be a function (context) => SitemapEntry[] | Promise<SitemapEntry[]>";
 
-const pathSchema = z.string().refine((path) => path.startsWith("/") && !path.startsWith("//"), PATH_HINT);
+const pathSchema = z.string().refine(isSitePath, PATH_HINT);
 
 const directiveValueSchema = z.string().refine((value) => value.trim() !== "" && !/[\r\n]/.test(value), DIRECTIVE_VALUE_HINT);
 

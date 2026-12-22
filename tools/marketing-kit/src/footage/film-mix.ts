@@ -1,5 +1,6 @@
 import type { FootageSfxCue } from "./compose.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
+import { AUDIO_CONTAINERS, getInputGuardArgs } from "./probe.js";
 import { getSoundTempoFilter, type TempoStretch } from "./tempo.js";
 
 /**
@@ -42,10 +43,13 @@ export function buildFilmMixArgs(input: FilmMixInput): string[] {
   if (!Number.isFinite(input.seconds) || input.seconds <= 0) throw new Error(`buildFilmMixArgs: the film's length must be a positive number of seconds, got ${String(input.seconds)}.`);
   const length = String(r3(input.seconds));
   const format = `aresample=${FOOTAGE_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo`;
-  const sources: { file: string; filter: string }[] = [
-    { file: input.speech.file, filter: `atrim=duration=${r3(input.speech.seconds)},${format}` },
-    ...(input.music === null ? [] : [{ file: input.music.file, filter: `atrim=duration=${r3(input.music.seconds)},${format}` }]),
-    ...input.sfx.map((cue) => ({ file: cue.src, filter: getCueFilter(cue, format, input.stretch ?? "atempo") })),
+  // The music and the sound effects can be an app's uploads: they are read only as listed audio containers. The speech
+  // is the kit's own file.
+  const guard = getInputGuardArgs(AUDIO_CONTAINERS);
+  const sources: { file: string; filter: string; guard: string[] }[] = [
+    { file: input.speech.file, filter: `atrim=duration=${r3(input.speech.seconds)},${format}`, guard: [] },
+    ...(input.music === null ? [] : [{ file: input.music.file, filter: `atrim=duration=${r3(input.music.seconds)},${format}`, guard }]),
+    ...input.sfx.map((cue) => ({ file: cue.src, filter: getCueFilter(cue, format, input.stretch ?? "atempo"), guard })),
   ];
   const chains = sources.map((source, index) => `[${index}:a]${source.filter}[a${index}]`);
   const labels = sources.map((_, index) => `[a${index}]`).join("");
@@ -55,7 +59,7 @@ export function buildFilmMixArgs(input: FilmMixInput): string[] {
     "-v",
     "error",
     "-y",
-    ...sources.flatMap((source) => ["-i", source.file]),
+    ...sources.flatMap((source) => [...source.guard, "-i", source.file]),
     "-filter_complex",
     graph,
     "-map",

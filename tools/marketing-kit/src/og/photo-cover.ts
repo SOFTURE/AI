@@ -65,8 +65,25 @@ export const PHOTO_COVER_TEXT_POSITIONS = ["top", "upper", "middle", "lower"] as
 
 export type PhotoCoverTextPosition = (typeof PHOTO_COVER_TEXT_POSITIONS)[number];
 
-/** `light`: light text over a dark scrim. `dark`: dark text over a light scrim. */
-export type PhotoCoverTone = "light" | "dark";
+/**
+ * `light`: light text over a dark scrim. `dark`: dark text over a light scrim. `auto`: the photo under the text decides,
+ * `dark` over a bright one (a white sky, snow, a lit wall), `light` otherwise.
+ */
+export const PHOTO_COVER_TONES = ["light", "dark", "auto"] as const;
+
+export type PhotoCoverToneOption = (typeof PHOTO_COVER_TONES)[number];
+
+/** The tone a cover is drawn in. */
+export type PhotoCoverTone = Exclude<PhotoCoverToneOption, "auto">;
+
+/**
+ * With `tone: "auto"`, the least contrast the light colour keeps against the photo under the text (WCAG ratio, against
+ * the median of the area) before the text turns dark: the bound the footage's bare texts use (`LIGHT_INK_MIN_CONTRAST`).
+ */
+export const COVER_LIGHT_TONE_MIN_CONTRAST = 2.2;
+
+/** The scale the photo is drawn at to read its brightness under the text: its brightness, not its detail, matters. */
+const TONE_SAMPLE_SCALE = 0.25;
 
 /** Sizes in this file are written for a 1080 px wide band and scaled with its width. */
 const BAND_BASE_WIDTH = 1080;
@@ -133,7 +150,7 @@ const coverOptionsSchema = z.object({
     .min(1, "the kicker is empty")
     .max(MAX_COVER_KICKER_LENGTH, `the kicker is longer than ${String(MAX_COVER_KICKER_LENGTH)} characters`)
     .optional(),
-  tone: z.enum(["light", "dark"]).optional(),
+  tone: z.enum(PHOTO_COVER_TONES).optional(),
   accent: z.boolean().optional(),
   accentStyle: z.enum(PHOTO_COVER_ACCENT_STYLES).optional(),
   textPosition: z.enum(PHOTO_COVER_TEXT_POSITIONS).optional(),
@@ -154,8 +171,11 @@ export interface PhotoCoverInput {
   caption?: string;
   /** The small line above the title; required by `kicker-title` and refused by the other layouts. */
   kicker?: string;
-  /** `light` text over a dark scrim, or `dark` text over a light one; `light` by default. */
-  tone?: PhotoCoverTone;
+  /**
+   * `light` text over a dark scrim, `dark` text over a light one, or `auto`: `dark` when the light colour reads under
+   * `COVER_LIGHT_TONE_MIN_CONTRAST` against the photo under the text, else `light`; `light` by default.
+   */
+  tone?: PhotoCoverToneOption;
   /**
    * Draws the brand's `accent` colour: the kicker of `kicker-title` in it, or the `pill` box in it (opaque) with the
    * label in `foreground` or `background`, whichever reads better. Refused by the other layouts, and refused when the
@@ -215,6 +235,13 @@ export interface PhotoCover {
   accent: { style: "text" | "box"; contrast: number } | null;
   /** Where the text block was placed (`PHOTO_COVER_TEXT_POSITIONS`); null for the layouts that take no position. */
   textPosition: PhotoCoverTextPosition | null;
+  /** The tone the cover was drawn in: the one asked for, or the one `auto` chose (`light` for layout `photo`). */
+  tone: PhotoCoverTone;
+  /**
+   * With `tone: "auto"` and text, the light colour's contrast against the median of the photo under the text (the
+   * ratio the choice was made on); null otherwise.
+   */
+  backdropContrast: number | null;
 }
 
 /** The text a cover draws, by layout. */
@@ -311,6 +338,49 @@ function readPhoto(photo: string | Buffer): OgResult<Buffer> {
 
 /** A contrast ratio as errors write it, rounded down so a ratio just under the bound never reads as the bound. */
 const describeContrast = (ratio: number) => `${(Math.floor(ratio * 100) / 100).toFixed(2)}:1`;
+
+/** The lighter of the brand's foreground and background, opaque: the light tone's text colour. */
+function getLightColour(colors: BrandColors): string {
+  const foreground = toOpaqueHex(colors.foreground);
+  const background = toOpaqueHex(colors.background);
+  return getRelativeLuminance(foreground) >= getRelativeLuminance(background) ? foreground : background;
+}
+
+/** The sRGB channel value (0-255) as linear light, for relative luminance. */
+const toLinear = (value: number): number => {
+  const unit = value / 255;
+  return unit <= 0.039_28 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+};
+
+/**
+ * The median relative luminance of the photo under `box` on the cover: the cropped photo alone drawn at a quarter of
+ * the cover's size (on black, where the photo does not reach) and read pixel by pixel.
+ */
+function measurePhotoLuminance(input: { size: readonly [number, number]; layer: string; box: CoverBox }): OgResult<number> {
+  const [width, height] = input.size;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}"><rect width="${String(width)}" height="${String(height)}" fill="#000"/>${input.layer}</svg>`;
+  try {
+    const image = new Resvg(svg, { fitTo: { mode: "width", value: Math.max(1, Math.round(width * TONE_SAMPLE_SCALE)) }, font: { loadSystemFonts: false } }).render();
+    const scale = image.width / width;
+    const left = Math.max(0, Math.floor(input.box.left * scale));
+    const top = Math.max(0, Math.floor(input.box.top * scale));
+    const right = Math.min(image.width, Math.max(left + 1, Math.ceil(input.box.right * scale)));
+    const bottom = Math.min(image.height, Math.max(top + 1, Math.ceil(input.box.bottom * scale)));
+    // `pixels` copies the whole frame on every read: read it once.
+    const pixels = image.pixels;
+    const values: number[] = [];
+    for (let y = top; y < bottom; y += 1) {
+      for (let x = left; x < right; x += 1) {
+        const at = (y * image.width + x) * 4;
+        values.push(0.2126 * toLinear(pixels[at] ?? 0) + 0.7152 * toLinear(pixels[at + 1] ?? 0) + 0.0722 * toLinear(pixels[at + 2] ?? 0));
+      }
+    }
+    values.sort((a, b) => a - b);
+    return ok(values[Math.floor(values.length / 2)] ?? 0);
+  } catch (error) {
+    return err(`reading the photo under the text failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
 
 /** The colours a cover's text is drawn in. */
 interface CoverInk {
@@ -610,25 +680,48 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   const size = options.size;
   const [width, height] = size;
   const band = getCoverBand(size);
-  const ink = getCoverInk(input.colors, { tone: options.tone ?? "light", layout: text.value?.layout ?? null, accent: options.accent ?? false, accentStyle: options.accentStyle ?? "text" });
-  if (!ink.ok) return err(`${name}: ${ink.error}.`);
   const textPosition = text.value !== null && POSITIONED_LAYOUTS.includes(text.value.layout) ? (options.textPosition ?? "lower") : null;
   const placed = text.value === null ? null : { text: text.value, placement: textPosition === null ? LAYOUT_PLACEMENTS[text.value.layout] : POSITION_PLACEMENTS[textPosition] };
-  const drawn =
+  const inkOptions = { layout: text.value?.layout ?? null, accent: options.accent ?? false, accentStyle: options.accentStyle ?? "text" } as const;
+  const layOut = (ink: CoverInk) =>
     placed === null
-      ? null
-      : await layOutText({ size, band, text: placed.text, placement: placed.placement, fonts: input.fonts, ink: ink.value, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
-  if (drawn !== null && !drawn.ok) return err(`${name}: ${drawn.error}.`);
+      ? Promise.resolve(null)
+      : layOutText({ size, band, text: placed.text, placement: placed.placement, fonts: input.fonts, ink, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
 
   const oriented = getOrientedSize(info.value);
   const crop = getCoverCrop(oriented, size, options.focus);
   const focusPoint = { x: crop.x + options.focus.x * oriented.width * crop.scale, y: crop.y + options.focus.y * oriented.height * crop.scale };
   const matrix = getOrientationMatrix(info.value.orientation, info.value.width, info.value.height).join(" ");
-  const layers = [
-    `<rect width="${String(width)}" height="${String(height)}" fill="${ink.value.shade}"/>`,
+  const photoLayer =
     `<image href="${toDataUri(`image/${info.value.format}`, bytes.value)}" width="${String(info.value.width)}" height="${String(info.value.height)}" preserveAspectRatio="none" ` +
-      `transform="translate(${String(crop.x)} ${String(crop.y)}) scale(${String(crop.scale)}) matrix(${matrix})"/>`,
-  ];
+    `transform="translate(${String(crop.x)} ${String(crop.y)}) scale(${String(crop.scale)}) matrix(${matrix})"/>`;
+
+  const asked = options.tone ?? "light";
+  let tone: PhotoCoverTone = asked === "auto" ? "light" : asked;
+  let ink = getCoverInk(input.colors, { tone, ...inkOptions });
+  if (!ink.ok && asked !== "auto") return err(`${name}: ${ink.error}.`);
+  let drawn = ink.ok ? await layOut(ink.value) : null;
+  let backdropContrast: number | null = null;
+  if (asked === "auto" && placed !== null) {
+    // The light tone's text box is where the text goes; with a refused light accent, the dark tone's box.
+    const probeInk = ink.ok ? ink : getCoverInk(input.colors, { tone: "dark", ...inkOptions });
+    if (!probeInk.ok) return err(`${name}: ${probeInk.error}.`);
+    const probe = drawn ?? (await layOut(probeInk.value));
+    if (probe !== null && !probe.ok) return err(`${name}: ${probe.error}.`);
+    if (probe !== null) {
+      const light = getLightColour(input.colors);
+      const median = measurePhotoLuminance({ size, layer: photoLayer, box: probe.value.box });
+      if (!median.ok) return err(`${name}: ${median.error}.`);
+      backdropContrast = (getRelativeLuminance(light) + 0.05) / (median.value + 0.05);
+      tone = backdropContrast < COVER_LIGHT_TONE_MIN_CONTRAST ? "dark" : "light";
+      ink = getCoverInk(input.colors, { tone, ...inkOptions });
+      if (!ink.ok) return err(`${name}: ${ink.error}.`);
+      drawn = tone === "light" && drawn !== null ? drawn : await layOut(ink.value);
+    }
+  }
+  if (!ink.ok) return err(`${name}: ${ink.error}.`);
+  if (drawn !== null && !drawn.ok) return err(`${name}: ${drawn.error}.`);
+  const layers = [`<rect width="${String(width)}" height="${String(height)}" fill="${ink.value.shade}"/>`, photoLayer];
   if (drawn !== null && placed !== null) {
     layers.push(
       buildScrim({ size, band, layout: placed.text.layout, placement: placed.placement, text: { top: drawn.value.box.top, bottom: drawn.value.box.bottom - 1 }, shade: ink.value.shade }),
@@ -639,7 +732,7 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   try {
     const image = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render();
     const encoded = jpeg.encode({ data: Buffer.from(image.pixels), width: image.width, height: image.height }, options.quality).data;
-    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox: drawn === null ? null : { ...drawn.value.box }, focusPoint, accent: ink.value.accent, textPosition });
+    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox: drawn === null ? null : { ...drawn.value.box }, focusPoint, accent: ink.value.accent, textPosition, tone, backdropContrast });
   } catch (error) {
     return err(`${name}: drawing the cover failed: ${error instanceof Error ? error.message : String(error)}.`);
   }

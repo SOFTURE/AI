@@ -7,7 +7,7 @@ import { Resvg } from "@resvg/resvg-js";
 import jpeg from "jpeg-js";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { getCoverBand, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
+import { COVER_LIGHT_TONE_MIN_CONTRAST, getCoverBand, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
 import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, readTiffOrientation, type PhotoOrientation } from "../../src/og/photo.js";
 import { COLORS, loadInter } from "./helpers.js";
 
@@ -613,6 +613,60 @@ describe("renderPhotoCover: the text position", () => {
     const full = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper" });
     const half = await renderCover({ photo: BLACK_PHOTO, ...kickerTitle, textPosition: "upper", size: [540, 960] });
     expect(Math.abs((half.textBox?.top ?? 0) * 2 - (full.textBox?.top ?? 0))).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("renderPhotoCover: the tone auto", () => {
+  /** A bright sky over the upper half, dark people over the lower one. */
+  const SKY_OVER_PEOPLE = makeJpeg(900, 1600, (_x, y) => (y < 800 ? [235, 240, 245] : [40, 35, 30]));
+  const kickerTitle = { layout: "kicker-title" as const, kicker: "Hanoi", caption: "Above the heads" };
+
+  it("lists the tones", () => {
+    expect(PHOTO_COVER_TONES).toEqual(["light", "dark", "auto"]);
+  });
+
+  it("draws dark text over a bright sky, the same cover as the tone dark", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "auto" });
+    const dark = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "dark" });
+    expect([auto.tone, dark.tone, auto.jpeg.equals(dark.jpeg)]).toEqual(["dark", "dark", true]);
+    expect((auto.backdropContrast ?? Infinity) < COVER_LIGHT_TONE_MIN_CONTRAST).toBe(true);
+    expect(dark.backdropContrast).toBeNull();
+    // The title is near-black on the sky: the text box holds pixels far darker than the sky.
+    const image = jpeg.decode(auto.jpeg, { useTArray: true });
+    const box = auto.textBox;
+    if (box === null) throw new Error("the auto cover has no text box");
+    let inked = 0;
+    for (let y = box.top; y < box.bottom; y += 1) {
+      for (let x = box.left; x < box.right; x += 1) if ((image.data[(y * image.width + x) * 4] ?? 255) < 60) inked += 1;
+    }
+    expect(inked > 500).toBe(true);
+    // Above the text the sky stays bright under the light scrim.
+    expect((image.data[(100 * image.width + 540) * 4] ?? 0) > 180).toBe(true);
+  });
+
+  it("draws light text over the dark lower half, the same cover as the tone light", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, tone: "auto" });
+    const light = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle });
+    expect([auto.tone, light.tone, auto.jpeg.equals(light.jpeg)]).toEqual(["light", "light", true]);
+    expect((auto.backdropContrast ?? 0) >= COVER_LIGHT_TONE_MIN_CONTRAST).toBe(true);
+  });
+
+  it("keeps the tone light and measures nothing for a cover without text", async () => {
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, tone: "auto" });
+    expect([auto.tone, auto.backdropContrast]).toEqual(["light", null]);
+  });
+
+  it("takes the dark tone over a sky even when the light tone would refuse the accent", async () => {
+    const colors = { ...COLORS, accent: "#333333" };
+    const auto = await renderCover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, textPosition: "top", tone: "auto", accent: true, colors });
+    expect([auto.tone, auto.accent?.style]).toEqual(["dark", "text"]);
+    const low = await cover({ photo: SKY_OVER_PEOPLE, ...kickerTitle, tone: "auto", accent: true, colors });
+    expect(low.ok ? "" : low.error).toMatch(/^Photo cover: the accent #333333 has a contrast of 1\.\d\d:1 against the scrim #0c0c0d, under 3:1;/);
+  });
+
+  it("refuses an accent neither tone reads on", async () => {
+    const result = await cover({ photo: SKY_OVER_PEOPLE, layout: "pill", caption: "Lisbon", tone: "auto", accent: true, colors: { ...COLORS, foreground: "#ffffff", background: "#888888", accent: "#bbbbbb" } });
+    expect(result.ok ? "" : result.error).toMatch(/^Photo cover: the accent #bbbbbb has a contrast of \d\.\d\d:1 against the pill label/);
   });
 });
 

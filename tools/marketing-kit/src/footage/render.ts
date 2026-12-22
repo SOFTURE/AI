@@ -3,6 +3,7 @@ import { getSoundSpan, type Edl } from "./edl.js";
 import { DEFAULT_EDIT, type FootageEdit } from "./film.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
 import { volumeExpression, type VolumeKeyframe } from "./music.js";
+import { AUDIO_CONTAINERS, getInputGuardArgs } from "./probe.js";
 import { getLevelFilter } from "./segment-level.js";
 import { getSoundTempoFilter, type SoundSpeed, type TempoStretch } from "./tempo.js";
 
@@ -159,7 +160,8 @@ export function buildMusicArgs(options: MusicArgsOptions): string[] {
     `afade=t=in:d=${MUSIC_FADE_IN}`,
     `afade=t=out:st=${r3(Math.max(0, seconds - fadeOut))}:d=${fadeOut}`,
   ];
-  return ["-v", "error", "-y", "-stream_loop", "-1", "-i", options.input, "-t", String(seconds), "-af", filters.join(","), "-c:a", "libmp3lame", "-q:a", "2", options.output];
+  // The music file can be an app's upload: it is read only as a listed audio container, whatever checked it before.
+  return ["-v", "error", "-y", "-stream_loop", "-1", ...getInputGuardArgs(AUDIO_CONTAINERS), "-i", options.input, "-t", String(seconds), "-af", filters.join(","), "-c:a", "libmp3lame", "-q:a", "2", options.output];
 }
 
 /** A small silent copy of the cut, what Video to Music scores: each segment read from its own seek into its clip. */

@@ -479,6 +479,35 @@ describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () 
     };
   }
 
+  it("never reads a downloaded manifest saved under a video name: it is an input failure (issue #1876)", async () => {
+    const manifest = `<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" mediaPresentationDuration="PT1S"><Period><AdaptationSet mimeType="video/mp4"><Representation id="1" bandwidth="1000"><BaseURL>file://${source}</BaseURL></Representation></AdaptationSet></Period></MPD>\n`;
+    const fetch = (() => Promise.resolve(new Response(manifest))) as typeof globalThis.fetch;
+    const result = await prepareFootage(film({ source: "https://cdn.example.com/talk.mp4" }), {
+      buildDir: join(dir, "build"),
+      log: (line) => lines.push(line),
+      fetch,
+      resolveHost: () => Promise.resolve(["93.184.215.14"]),
+    });
+    expect(result).toEqual({ ok: false, error: 'clip "talk": the download is not an MP4, MOV, Matroska or WebM video', failure: { kind: "input" } });
+    expect(readdirSync(join(dir, "build", "sources"))).toEqual([]);
+  });
+
+  it("never reads a downloaded playlist as one: a local segment it names stays unread (issue #1876)", async () => {
+    const segment = join(dir, "segment.ts");
+    const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-pix_fmt", "yuv420p", "-f", "mpegts", segment], { encoding: "utf8" });
+    if (made.status !== 0) throw new Error(`ffmpeg could not make the segment: ${made.stderr}`);
+    const playlist = `#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile://${segment}\n#EXT-X-ENDLIST\n`;
+    const fetch = (() => Promise.resolve(new Response(playlist))) as typeof globalThis.fetch;
+    const result = await prepareFootage(film({ source: "https://cdn.example.com/talk.m3u8" }), {
+      buildDir: join(dir, "build"),
+      log: (line) => lines.push(line),
+      fetch,
+      resolveHost: () => Promise.resolve(["93.184.215.14"]),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? null : result.error).toMatch(/^clip "talk": /);
+  });
+
   /** A normalized clip's picture size, by ffprobe. */
   function probeSize(file: string): { width: number; height: number } {
     const probed = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], { encoding: "utf8" });

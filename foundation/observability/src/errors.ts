@@ -28,9 +28,11 @@ export function describeError(error: unknown, details: ErrorDetails): ExceptionA
       : { "exception.type": error.name, "exception.message": describeErrorLabel(error), "exception.stacktrace": frames };
   }
 
-  return error.stack === undefined
-    ? { "exception.type": error.name, "exception.message": error.message }
-    : { "exception.type": error.name, "exception.message": error.message, "exception.stacktrace": error.stack };
+  // `stack` is writable and can be anything, `null` included.
+  const stack: unknown = error.stack;
+  return typeof stack === "string"
+    ? { "exception.type": error.name, "exception.message": error.message, "exception.stacktrace": stack }
+    : { "exception.type": error.name, "exception.message": error.message };
 }
 
 /**
@@ -126,21 +128,25 @@ function readSafeCode(value: unknown): string | null {
 /**
  * The first frames of the app (outside `node_modules`, Node's internals and frames without a file; the first frames
  * when there are none), one per line, without the `<name>: <message>` header. `null` when the stack does not start
- * with the error's own header: its message changed after the stack was taken, and the text after it could be part of
- * a message.
+ * with the error's own header, or a line after it is not a frame: its message changed after the stack was taken, and
+ * the text after it could be part of a message.
  */
 function readAppFrames(error: Error): string | null {
-  const stack = error.stack;
+  const stack: unknown = error.stack;
   const header = error.message === "" ? error.name : `${error.name}: ${error.message}`;
-  if (stack === undefined || !stack.startsWith(`${header}\n`)) {
+  if (typeof stack !== "string" || !stack.startsWith(`${header}\n`)) {
     return null;
   }
 
-  const frames = stack
+  const lines = stack
     .slice(header.length + 1)
     .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("at "));
+    .map((line) => line.trim());
+  // A line that is not a frame belongs to a message cut after the stack was taken.
+  if (lines.some((line) => !line.startsWith("at "))) {
+    return null;
+  }
+  const frames = lines;
   const appFrames = frames.filter(
     (frame) => !frame.includes("node_modules") && !/[( ]node:/.test(frame) && !/\((?:<anonymous>|native)\)$/.test(frame),
   );

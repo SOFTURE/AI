@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`blog@x.y.z`).
 
+## 0.5.9
+
+- **The refresh route empties the proxy's caches (#1876):** `refreshBlogCache` also empties the remembered Markdown
+  reads and the 301/410 decisions of the proxy in that process, so a text withdrawn with `--withdraw` stops answering
+  as Markdown at once instead of up to 60 s later. Other processes of the app follow within `ttlMs`.
+- The Markdown piece keeps misses (unknown or unpublished slugs) apart from texts, so made-up slugs never push a real
+  text out of its cache.
+  - Migrate: nothing.
+
 ## 0.5.8
 
 - **The Markdown piece of the proxy keeps its reads (#1876):** `createBlogMarkdown` keeps a read (a published text,

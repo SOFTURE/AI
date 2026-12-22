@@ -39,3 +39,9 @@ moves the crop. The app needs to put the same text block higher, over the sky, w
 
 ## Notes
 - frame skipped: a concrete, seen failure with an agreed outcome (the app owner's own words).
+
+## Follow-up in the same pull request
+
+- The owner noted that text moved to the top sits over a bright sky; `tone: "auto"` reads the photo under the text and
+  draws dark text over a light scrim there (the footage's 2.2:1 bound). Tested in `tests/og/photo-cover.test.ts`
+  ("the tone auto"); `light` and `dark` unchanged byte for byte.

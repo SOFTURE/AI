@@ -31,7 +31,7 @@ export function getSeoSiteUrls(config: SoftureConfig): SiteUrls {
 export const seo = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.2.9",
+    version: "0.2.11",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: null,

@@ -16,6 +16,60 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   refused, naming it. The other layouts have their own place and refuse a position. The result answers
   `textPosition` (null for the layouts that take none). New exports `PHOTO_COVER_TEXT_POSITIONS`,
   `PhotoCoverTextPosition`.
+- **The photo cover's text picks its tone from the photo under it.** `tone: "auto"` (new export `PHOTO_COVER_TONES`)
+  reads the median brightness of the cropped photo under the text block and draws dark text over a light scrim when
+  the light colour reads under `COVER_LIGHT_TONE_MIN_CONTRAST` (2.2:1, the footage's bare-text bound) against it, as
+  over a white sky, else today's light text over a dark scrim. The result carries `tone` (the tone drawn) and
+  `backdropContrast` (the measured ratio; null unless `auto` measured). `light` stays the default; `light` and `dark`
+  draw byte for byte as before. New exports `PhotoCoverToneOption`, `COVER_LIGHT_TONE_MIN_CONTRAST`.
+
+## 0.77.5
+
+- **The music and the sound effects are read only as listed audio containers when the film is rendered.**
+  `buildMusicArgs` (the music track of `renderFootage` and the draft), `buildFilmMixArgs` (the music and every sound
+  effect file) and the draft's music input now carry `getInputGuardArgs(AUDIO_CONTAINERS)` before their `-i`, so a
+  music or effect file that was not checked by `prepareFootage` is refused there too. README: the lower-level
+  helpers take files already accepted by `probeFile` or `probeAudio`.
+
+## 0.77.4
+
+- **Local media files are read only as listed containers.** ffmpeg picks a demuxer by a file's content, and some
+  demuxers read other files or URLs the content names. `probeFile` (a local clip, so `prepareFootage` and the
+  estimates) now opens a file with only the `file` protocol and `VIDEO_CONTAINERS` (`mov`, `matroska`); `probeAudio`
+  (a film's `music.file`), `inspectRecordingFile` and `measureAudioQuality` with `AUDIO_CONTAINERS` (`mp3`, `aac`,
+  `wav`, `ogg`, `flac`, `caf`, `mov`, `matroska`). Another container is refused before anything it names is opened:
+  `<path>: not an MP4, MOV, Matroska or WebM video`, or `<path>: not an MP3, AAC, WAV, Ogg, FLAC, CAF, MP4, MOV,
+  Matroska or WebM audio file` (`unreadable` for the audio checks, so a picture handed in as a recording is now
+  `unreadable`, not `has_picture`). `runFfprobe` always opens through the `file` protocol and takes `formats`;
+  `getInputGuardArgs(formats)` gives the same input options to an app's own ffmpeg call.
+
+## 0.77.3
+
+- **The estimate reads only local clip files.** `estimateFootageFilm` and `estimateSpeechRanges` probe a clip's own
+  file or a URL clip's checked copy in `<buildDir>/sources` (the one `prepareFootage` downloads and checks), and never
+  a URL. A URL clip with no copy yet fails the estimate with `clip "<id>": not downloaded yet; prepareFootage
+  downloads and checks it before an estimate.` An app that estimates a film with URL clips runs `prepareFootage`
+  first.
+
+## 0.77.2
+
+- **A downloaded clip is read only as an MP4, MOV, Matroska or WebM video.** ffmpeg picks a demuxer by a file's
+  content, not only its name. Right after the download, `prepareFootage` now checks the copy (`checkDownloadedClip`):
+  ffprobe opens it with only the `file` protocol and the `mov` and `matroska` demuxers (`DOWNLOAD_DEMUXERS`), and
+  anything else is an `input` failure ("the download is not an MP4, MOV, Matroska or WebM video"). ffmpeg then copies
+  its first video stream and its audio streams unchanged into a file its own muxer writes (MOV keeps rotation and the
+  recording tags, the creation time included); every later step reads that file. The checked copy is named
+  `<hash>-checked<ext>`, so a copy an earlier version downloaded is downloaded and checked again once.
+- **A redirect from `https:` to `http:` is refused** (`downloadClip`), as an `input` failure.
+- The `fetch` run option says that a `fetch` of the app's own gets only the check before each request.
+
+## 0.77.1
+
+- **A downloaded clip is saved with a video extension.** `getDownloadPath` keeps the URL's extension only when it is
+  one of `DOWNLOAD_EXTENSIONS` (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`), else the copy is saved as `.mp4`, so ffmpeg
+  never opens a downloaded file as a playlist or another format it picks by extension. A copy downloaded earlier
+  under another extension is downloaded again once. The README says that a clip's local `source` path must come from
+  a trusted source.
 
 ## 0.77.0
 

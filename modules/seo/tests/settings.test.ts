@@ -44,10 +44,17 @@ describe("buildCanonicalUrl", () => {
     expect(buildCanonicalUrl("/pricing?z=ads#plans", createSettings({ origin: "https://example.com" }))).toBe("https://example.com/pricing");
   });
 
+  it("encodes a space in a path instead of refusing it", () => {
+    expect(buildCanonicalUrl("/my page", createSettings({ origin: "https://example.com" }))).toBe("https://example.com/my%20page");
+  });
+
   it("refuses what is not a path on the site", () => {
     const settings = createSettings();
     expect(() => buildCanonicalUrl("https://evil.example/", settings)).toThrow('buildCanonicalUrl: "https://evil.example/" is not a path on the site');
     expect(() => buildCanonicalUrl("//evil.example/", settings)).toThrow("is not a path on the site");
+    for (const path of ["/\\evil.example/", "/\t/evil.example/", "/x\u0000", "/x\u007f"]) {
+      expect(() => buildCanonicalUrl(path, settings)).toThrow("is not a path on the site");
+    }
   });
 });
 

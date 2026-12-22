@@ -2,6 +2,7 @@
 // the canonical URL rule. robots, the sitemap, `metadata.alternates.canonical` and IndexNow all read
 // it, so a page cannot be listed under one host and canonicalised under another.
 import type { SeoOptions } from "./options.js";
+import { isSitePath } from "./site-path.js";
 
 export interface SeoRoutes {
   readonly sitemap: string;
@@ -54,8 +55,8 @@ export function getSiteOrigin(origin: string, host: "as-is" | "apex" | "www"): s
  * (the root stays `/`), without query or hash. For `metadata.alternates.canonical` and the sitemap.
  */
 export function buildCanonicalUrl(path: string, settings: Pick<SeoSettings, "siteOrigin" | "trailingSlash">): string {
-  if (!path.startsWith("/") || path.startsWith("//")) {
-    throw new Error(`buildCanonicalUrl: "${path}" is not a path on the site; pass a path starting with a single /`);
+  if (!isSitePath(path)) {
+    throw new Error(`buildCanonicalUrl: "${path}" is not a path on the site; pass a path starting with a single /, without a backslash or a control character`);
   }
   const url = new URL(path, settings.siteOrigin);
   url.search = "";

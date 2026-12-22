@@ -4,6 +4,24 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.22
+
+- **The report role check finds every object the role owns** (#1876). `deploy.sh` now refuses a report role that owns
+  any object, of any kind and in any database, shared ones such as databases and tablespaces too, instead of looking
+  at a few object kinds of the app's database. It also looks the role up by its exact name, so a `--report-role` with
+  capital letters is checked and used as itself (0.7.21 folded it to lower case). The README says that the role step's
+  `USAGE` on every schema lets a report call the functions every role may execute there. Take the new `deploy.sh`
+  from `softure-deploy init --force` and release it.
+
+## 0.7.21
+
+- **The report role may neither create nor own objects** (#1876). `deploy.sh` also refuses a report role that may
+  `CREATE` in the database or in any non-system schema, also through a grant to every role, or that owns a schema,
+  relation, function, type or the database; the error names the schema and the fix. Postgres 13 and 14 grant
+  `CREATE` on `public` to every role by default: run `REVOKE CREATE ON SCHEMA public FROM PUBLIC` once on such a
+  database (the default since Postgres 15), or the report is refused. Take the new `deploy.sh` from
+  `softure-deploy init --force` and release it.
+
 ## 0.7.20
 
 - **`report` refuses a backslash in an argument value** (#1876). A `--key=value` whose value holds a backslash is

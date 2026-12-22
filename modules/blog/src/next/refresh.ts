@@ -11,6 +11,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { errorLogLabel, getModule, type SoftureConfig } from "@softure-ai/core";
 import { getSoftureConfig } from "@softure-ai/core/next";
 import { revalidateTag } from "next/cache";
+import { clearBlogProxyCaches } from "../pages/bounded-cache.js";
 import { BLOG_REFRESH_RATE_LIMIT_BUCKET, BLOG_REFRESH_SECRET_ENV, MIN_REFRESH_SECRET_LENGTH } from "../discovery/refresh.js";
 import { getBlogContext } from "./context.js";
 import { BLOG_CACHE_TAG } from "./data.js";
@@ -29,8 +30,8 @@ function answer(status: number, headers: Readonly<Record<string, string>> = {}):
 }
 
 /**
- * `POST <routes.refresh>`: expires every cached read of the blog, so the next request reads the
- * tables again. Answers 204 refreshed, 401 for a missing or wrong secret, 429 over the `blog-refresh`
+ * `POST <routes.refresh>`: expires every cached read of the blog (the pages' data cache and the proxy's
+ * caches in this process), so the next request reads the tables again. Answers 204 refreshed, 401 for a missing or wrong secret, 429 over the `blog-refresh`
  * bucket (per client address; callers without one share a single count), 503 when counting fails,
  * 500 when the secret is not set or shorter than 32 characters. A missing security module or bucket
  * is a setup error, thrown.
@@ -60,6 +61,8 @@ export async function refreshBlogCache(request: Request): Promise<Response> {
   if (!hasSecret(request.headers.get("authorization"), secret)) return answer(401, { "www-authenticate": "Bearer" });
   // `expire: 0`: the next request waits for fresh reads. The "max" profile would serve the old page once more.
   revalidateTag(BLOG_CACHE_TAG, { expire: 0 });
+  // The proxy's remembered reads and decisions in this process, so a withdrawn text stops answering at once.
+  clearBlogProxyCaches();
   return answer(204);
 }
 

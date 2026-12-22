@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DOWNLOAD_DEMUXERS } from "./checked-download.js";
 import type { FootageClip } from "./film.js";
 import { runProcess } from "./process.js";
 import { readFootageRecording, type FootageRecording } from "./recording.js";
@@ -134,10 +135,46 @@ export function readFootageProbe(json: unknown): ProbeResult {
   };
 }
 
-/** Runs ffprobe (`-show_streams -show_format -of json`) on one file or URL and parses its JSON; an error names the file. Rejects only on abort. */
-export async function runFfprobe(path: string, options: { signal?: AbortSignal } = {}): Promise<{ ok: true; json: unknown } | { ok: false; error: string }> {
-  const result = await runProcess({ command: "ffprobe", args: ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], ...options });
+/**
+ * The containers a local media file may be read as, and the sentence that refuses any other. ffmpeg picks a demuxer by
+ * a file's content, and some demuxers (manifests, playlists, concat lists) read other files or URLs the content names;
+ * a file outside the list is refused before anything it names is opened. ffmpeg checks the list against the demuxer
+ * it detects, so a file that passes is detected the same way by every later ffmpeg step.
+ */
+export interface MediaFormats {
+  /** ffmpeg demuxer names, for `-format_whitelist`. */
+  demuxers: readonly string[];
+  /** What the file is not, when its container is outside the list. */
+  refusal: string;
+}
+
+/** A clip: `mov` covers MP4, MOV and M4V, `matroska` covers MKV and WebM. */
+export const VIDEO_CONTAINERS: MediaFormats = { demuxers: DOWNLOAD_DEMUXERS, refusal: "not an MP4, MOV, Matroska or WebM video" };
+
+/** A music bed or a voice recording: the accepted music types (`MUSIC_FILE_TYPES`), and CAF. */
+export const AUDIO_CONTAINERS: MediaFormats = {
+  demuxers: ["mp3", "aac", "wav", "ogg", "flac", "caf", "mov", "matroska"],
+  refusal: "not an MP3, AAC, WAV, Ogg, FLAC, CAF, MP4, MOV, Matroska or WebM audio file",
+};
+
+/**
+ * The ffmpeg and ffprobe input options that open a file only through the `file` protocol and, with `formats`, only
+ * as one of its containers. They go right before the input they guard.
+ */
+export function getInputGuardArgs(formats?: MediaFormats): string[] {
+  return ["-protocol_whitelist", "file", ...(formats === undefined ? [] : ["-format_whitelist", formats.demuxers.join(",")])];
+}
+
+/**
+ * Runs ffprobe (`-show_streams -show_format -of json`) on one local file and parses its JSON; an error names the file.
+ * The file is opened only through the `file` protocol and, with `formats`, only as one of its containers (else the
+ * error is the refusal). Rejects only on abort.
+ */
+export async function runFfprobe(path: string, options: { signal?: AbortSignal; formats?: MediaFormats } = {}): Promise<{ ok: true; json: unknown } | { ok: false; error: string }> {
+  const { formats, ...run } = options;
+  const result = await runProcess({ command: "ffprobe", args: ["-v", "error", ...getInputGuardArgs(formats), "-show_streams", "-show_format", "-of", "json", path], ...run });
   if (result.kind === "not-started") return { ok: false, error: `ffprobe did not start for ${path}: ${result.error}` };
+  if (result.code !== 0 && formats !== undefined && result.stderr.includes("not on whitelist")) return { ok: false, error: `${path}: ${formats.refusal}` };
   if (result.code !== 0) return { ok: false, error: `ffprobe cannot read ${path}: ${result.stderr.trim() || `code ${String(result.code)}`}` };
   try {
     return { ok: true, json: JSON.parse(result.stdout) as unknown };
@@ -146,9 +183,12 @@ export async function runFfprobe(path: string, options: { signal?: AbortSignal }
   }
 }
 
-/** Runs ffprobe on one file (or URL) without blocking; an error names the file and the reason. Rejects only on abort. */
+/**
+ * Runs ffprobe on one local video file without blocking, read only as one of {@link VIDEO_CONTAINERS}; an error names the
+ * file and the reason. Rejects only on abort.
+ */
 export async function probeFile(path: string, options: { signal?: AbortSignal } = {}): Promise<ProbeResult> {
-  const output = await runFfprobe(path, options);
+  const output = await runFfprobe(path, { ...options, formats: VIDEO_CONTAINERS });
   if (!output.ok) return output;
   const read = readFootageProbe(output.json);
   return read.ok ? read : { ok: false, error: `${path}: ${read.error}` };

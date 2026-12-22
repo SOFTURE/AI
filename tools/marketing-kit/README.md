@@ -1110,6 +1110,22 @@ range, `isPublicAddress`). Without an app's own `fetch`, the request goes throug
 (`downloadTimeoutMs`, 10 minutes by default), and the body streams to disk up to `maxDownloadBytes` (2 GiB). A refused
 URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
 clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.
+The copy keeps the URL's extension only when it is a video one (`DOWNLOAD_EXTENSIONS`: `.mp4`, `.mov`, `.m4v`,
+`.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. Right after the download, the copy is checked (0.77.2, `checkDownloadedClip`): ffprobe opens it with only the
+`file` protocol and the `mov` and `matroska` demuxers (`DOWNLOAD_DEMUXERS`), anything else is an `input` failure,
+and ffmpeg copies its picture and sound into a file its own muxer writes, which every later step reads. A redirect
+from `https:` to `http:` is refused. Local files are read only as listed containers too (0.77.4): ffprobe opens a
+local clip (`probeFile`, so `prepareFootage` and the estimates) with only the `file` protocol and `VIDEO_CONTAINERS`
+(`mov`, `matroska`), and a music file (`probeAudio`, so `music.file`) or a voice recording (`inspectRecordingFile`,
+`measureAudioQuality`) with `AUDIO_CONTAINERS` (`mp3`, `aac`, `wav`, `ogg`, `flac`, `caf`, `mov`, `matroska`); a
+manifest, playlist or concat list is refused before anything it names is opened. ffmpeg checks the list against the
+demuxer it detects, so a file that passes is read the same way by every later step. The music track and the film's
+mix read the music file and the sound effect files with the same audio guard (0.77.5), so a music file swapped after
+`prepareFootage` is still refused. The exported lower-level helpers (`normalizeFootage`, `mapSoundFile`,
+`detectSpeechActivity`, `measureFootageMotion` and the like) take files already accepted by `probeFile` or
+`probeAudio`; an app's own ffmpeg call can use `getInputGuardArgs(VIDEO_CONTAINERS | AUDIO_CONTAINERS)` before its
+`-i`. A clip `source` that is a local path still names a file the kit reads: take local paths only from the app's own
+folders, not a path a user typed.
 
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),
@@ -1351,7 +1367,9 @@ import { checkFootageTools, estimateFootageFilm, findCachedStep, renderFootageFi
 const problems = await checkFootageTools({ tempDir, buildDir }); // ffmpeg + ffprobe, hevc decoder, zscale + tonemap + lut3d, hyperframes' browser, 1 GiB free
 if (problems.length > 0) throw new Error(problems.join("\n"));
 
-// Probes only: no normalize, no provider call. Rates are the app's own credits per second for each paid step;
+// Probes local files only: no download, no normalize, no provider call. A URL clip is priced from the checked copy
+// `prepareFootage` leaves in `buildDir`; without one the estimate fails, so run `prepareFootage` first.
+// Rates are the app's own credits per second for each paid step;
 // `keyTerms` is added to `transcribe` for a film with key terms (keyterm prompting's surcharge).
 const estimate = await estimateFootageFilm(film, { cacheDir, buildDir, providers, rates: { transcribe: 0.5, isolate: 1, music: 4, keyTerms: 0.12 } });
 // estimate.value: { items: [{ step, item, provider, units, unit: "seconds", credits, cached }], totalCredits }
@@ -1778,7 +1796,10 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   `eXIf`) is applied first.
 - The text is set in the brand's heading font (the loaded weight nearest 700), centred, in the lighter of the brand's
   `foreground` and `background`, with a soft shadow and a gradient scrim of the darker one behind it. `tone: "dark"`
-  swaps them (dark text over a light scrim); `tone: "light"` is the default. The text keeps to its part of the centre
+  swaps them (dark text over a light scrim); `tone: "light"` is the default. `tone: "auto"` (`PHOTO_COVER_TONES`)
+  reads the photo under the text (its median brightness, the cropped photo drawn at a quarter size) and draws `dark`
+  when the light colour reads under `COVER_LIGHT_TONE_MIN_CONTRAST` (2.2:1) against it, as over a white sky, else
+  `light`; the result's `tone` names the tone drawn and `backdropContrast` the ratio the choice was made on. The text keeps to its part of the centre
   4:5 band (1080×1350 of 1080×1920; `getCoverBand(size)`), which the platforms keep when they crop the cover for the
   profile grid; a long caption wraps. A caption over 80 characters, a kicker over 40, a pill label over 32, text whose
   drawn pixels reach outside its part of the band (measured on the pixels, so it holds for any font) and a character

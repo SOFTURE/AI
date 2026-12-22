@@ -47,11 +47,20 @@ export function getEdlPath(buildDir: string, isPlaceholder: boolean): string {
   return join(buildDir, isPlaceholder ? "edl.placeholder.json" : "edl.json");
 }
 
-/** Where a URL clip is downloaded to inside `dir` (`<buildDir>/sources`). */
+/** The extensions a downloaded clip keeps; any other becomes `.mp4`, so ffmpeg never picks a demuxer by it. */
+export const DOWNLOAD_EXTENSIONS: readonly string[] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
+
+/**
+ * Where a URL clip's checked copy (`checkDownloadedClip`) lies inside `dir` (`<buildDir>/sources`): a hash of the URL,
+ * `-checked`, and the URL's extension when it is a video one of {@link DOWNLOAD_EXTENSIONS}, else `.mp4`. The suffix
+ * keeps a copy an earlier version downloaded without the check from being read. A playlist extension (`.m3u8`) would make ffmpeg
+ * open the copy as a playlist, with what it references.
+ */
 export function getDownloadPath(url: string, dir: string): string {
   const name = createHash("sha256").update(url).digest("hex").slice(0, 16);
-  const extension = extname(new URL(url).pathname).toLowerCase() || ".mp4";
-  return join(/* turbopackIgnore: true */ dir, `${name}${extension}`);
+  const urlExtension = extname(new URL(url).pathname).toLowerCase();
+  const extension = DOWNLOAD_EXTENSIONS.includes(urlExtension) ? urlExtension : ".mp4";
+  return join(/* turbopackIgnore: true */ dir, `${name}-checked${extension}`);
 }
 
 /** The clip's local file: the file itself, or a URL's downloaded copy in the build folder; null when there is none yet. */
@@ -206,8 +215,10 @@ const round = (value: number, digits: number): number => {
 };
 
 /**
- * What a footage film will cost in the caller's credits, before anything runs: every clip probed (a URL clip not yet
- * downloaded is probed at its URL), nothing normalized, no provider called. Talking clips need speech to text (and
+ * What a footage film will cost in the caller's credits, before anything runs: every clip probed from a local file
+ * (the clip's own file, or a URL clip's checked copy in `<buildDir>/sources` that `prepareFootage` leaves), nothing
+ * downloaded, nothing normalized, no provider called. A URL clip with no checked copy yet fails the estimate without
+ * its URL being read: run `prepareFootage` first. Talking clips need speech to text (and
  * isolation when the film cleans the voice); generated music lasts the cut's length when the cut is known, else the
  * clips' length plus the end card. A cached step costs 0. With key terms, transcription costs `rates.transcribe` plus
  * the keyterm surcharge `rates.keyTerms`; invalid key terms fail the estimate.
@@ -221,8 +232,9 @@ export async function estimateFootageFilm(film: FootageFilm, options: EstimateFo
   const files: Record<string, string> = {};
   for (const clip of film.clips) {
     const local = findLocalSource(clip, options.buildDir);
-    if (local === null && !isUrl(clip.source)) return err(`clip "${clip.id}": no file at ${clip.source}`);
-    files[clip.id] = local ?? clip.source;
+    if (local === null && isUrl(clip.source)) return err(`clip "${clip.id}": not downloaded yet; prepareFootage downloads and checks it before an estimate.`);
+    if (local === null) return err(`clip "${clip.id}": no file at ${clip.source}`);
+    files[clip.id] = local;
   }
   const probed = await probeFootage(film.clips, files, options.signal === undefined ? {} : { signal: options.signal });
   if (!probed.ok) return err(probed.errors.join("\n"));
@@ -275,7 +287,7 @@ export async function estimateFootageFilm(film: FootageFilm, options: EstimateFo
 /**
  * What isolating only the cut's ranges will cost (`isolateSpeechRanges`), for a confirmation step: the `isolate` items
  * of `estimateFootageFilm` with `isolate: "segments"`, one per range as it will be sent, a cached range at 0, a range
- * shorter than the provider's minimum marked `skipped` at 0.
+ * shorter than the provider's minimum marked `skipped` at 0. Like `estimateFootageFilm`, it reads only local clip files.
  */
 export async function estimateSpeechRanges(film: FootageFilm, options: Omit<EstimateFootageOptions, "isolate">): Promise<TtsResult<FootageEstimate>> {
   const estimate = await estimateFootageFilm(film, { ...options, isolate: "segments" });

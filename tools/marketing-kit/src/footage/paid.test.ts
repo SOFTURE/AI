@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createFakeIsolationProvider, createFakeMusicProvider, createFakeSttProvider } from "./fake.js";
 import { DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
-import { estimateFootageFilm, findCachedStep, getClipCacheKey, getDownloadPath, getEdlPath, getPromptMusicCache, getTranscriptCache, getVideoMusicCache } from "./paid.js";
+import { estimateFootageFilm, estimateSpeechRanges, findCachedStep, getClipCacheKey, getDownloadPath, getEdlPath, getPromptMusicCache, getTranscriptCache, getVideoMusicCache } from "./paid.js";
 import { toPaidAudio } from "./providers.js";
 
 describe("findCachedStep", () => {
@@ -72,6 +73,15 @@ describe("findCachedStep", () => {
     expect(getTranscriptCache(film({ keyTerms: ["Acme"] }), clipKey, options()).key).not.toBe(named);
     await cacheTranscript(film());
     expect(await findCachedStep(film({ keyTerms: ["Acme"] }), "transcribe", "talk", options())).toBe(false);
+  });
+
+  it("names a downloaded clip with a video extension from a fixed list (issue #1876)", () => {
+    const dir = "/build/sources";
+    expect(getDownloadPath("https://cdn.example.com/talk.MOV", dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}-checked\.mov$/);
+    expect(getDownloadPath("https://cdn.example.com/talk.webm?x=1", dir)).toMatch(/\.webm$/);
+    for (const url of ["https://cdn.example.com/a.m3u8", "https://cdn.example.com/a.m3u", "https://cdn.example.com/a.txt", "https://cdn.example.com/a", "https://cdn.example.com/a.concat"]) {
+      expect(getDownloadPath(url, dir)).toMatch(/^\/build\/sources\/[0-9a-f]{16}-checked\.mp4$/);
+    }
   });
 
   it("answers false for an unknown clip, a step the film skips and a URL clip not downloaded yet", async () => {
@@ -170,5 +180,72 @@ describe("estimateFootageFilm with key terms", () => {
     const withoutSurcharge = { transcribe: rates.transcribe, isolate: rates.isolate, music: rates.music };
     const unpriced = await estimateFootageFilm(film(source, { keyTerms: ["Acme"] }), { ...options, rates: withoutSurcharge });
     expect(unpriced.ok && unpriced.value.totalCredits).toBe(plain.value.totalCredits);
+  });
+});
+
+describe("estimateFootageFilm with a URL clip", () => {
+  let dir: string;
+  let server: Server;
+  let requests: number;
+  let url: string;
+  const providers = { stt: createFakeSttProvider(), isolation: createFakeIsolationProvider(), music: createFakeMusicProvider() };
+  const rates = { transcribe: 2, isolate: 1, music: 5 };
+  const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "footage-estimate-url-"));
+    requests = 0;
+    server = createServer((_request, response) => {
+      requests += 1;
+      response.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("expected a port");
+    url = `http://127.0.0.1:${String(address.port)}/talk.mp4`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function film(source: string): FootageFilm {
+    return {
+      id: "street",
+      title: "Street",
+      format: "9:16",
+      language: "en",
+      clips: [{ id: "talk", source, role: "talk", fit: "auto", trim: { start: 0, end: null }, script: null }],
+      isolateVoice: false,
+      cut: { fillers: [], pauseSeconds: 0.6, padSeconds: 0.1, maxSeconds: null },
+      transitions: DEFAULT_TRANSITIONS,
+      music: { source: { kind: "none" }, volume: 0.35, duckedVolume: 0.1 },
+      captions: true,
+      endCard: null,
+    };
+  }
+
+  it("refuses a clip that is not downloaded yet without reading its URL", async () => {
+    const options = { cacheDir: join(dir, "cache"), buildDir: join(dir, "build"), providers, rates };
+    const error = 'clip "talk": not downloaded yet; prepareFootage downloads and checks it before an estimate.';
+    expect(await estimateFootageFilm(film(url), options)).toEqual({ ok: false, error });
+    expect(await estimateSpeechRanges(film(url), options)).toEqual({ ok: false, error });
+    expect(await estimateFootageFilm(film(url), { cacheDir: join(dir, "cache"), providers, rates })).toEqual({ ok: false, error });
+    expect(requests).toBe(0);
+  });
+
+  it.runIf(hasFfmpeg)("prices a downloaded clip from its checked copy", async () => {
+    const source = join(dir, "talk.mp4");
+    const made = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=108x192:d=2", "-f", "lavfi", "-i", "sine=d=2", "-shortest", "-pix_fmt", "yuv420p", source]);
+    expect(made.status).toBe(0);
+    const buildDir = join(dir, "build");
+    mkdirSync(join(buildDir, "sources"), { recursive: true });
+    copyFileSync(source, getDownloadPath(url, join(buildDir, "sources")));
+    const estimate = await estimateFootageFilm(film(url), { cacheDir: join(dir, "cache"), buildDir, providers, rates });
+    if (!estimate.ok) throw new Error(estimate.error);
+    expect(estimate.value.items.map((item) => item.step)).toEqual(["transcribe"]);
+    expect(estimate.value.items[0]?.units).toBeGreaterThan(1.9);
+    expect(requests).toBe(0);
   });
 });

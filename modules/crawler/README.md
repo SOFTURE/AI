@@ -88,8 +88,8 @@ modules: [
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `userAgent` | `Mozilla/5.0 (compatible; softure-ai-crawler)` | the `user-agent` of every fetch; its token (`acme-bot`) is the name looked up in robots.txt |
-| `robots.honour` | `true` | skip URLs robots.txt disallows (the task ends `unavailable`, `crawler.robots_disallowed`); a source may set `robots: false` |
-| `robots.cacheSeconds` | `3600` | how long a site's robots.txt stays in the worker's memory; the worker keeps at most 1000 sites and drops the oldest first |
+| `robots.honour` | `true` | skip URLs robots.txt disallows (the task ends `unavailable`, `crawler.robots_disallowed`); a robots.txt that cannot be reached (5xx, a timeout, a network failure) holds the page and the task is tried again (`crawler.robots_unreachable`, a transient failure); a source may set `robots: false` |
+| `robots.cacheSeconds` | `3600` | how long a site's robots.txt stays in the worker's memory (an unreachable one is not kept: each retry reads it again); the worker keeps at most 1000 sites and about 32 MiB of rules and drops the oldest first; a robots.txt with more than 5000 rules for the crawler is read as disallow all |
 | `http.timeoutMs` | `30000` | the HTTP fetcher's limit for one page (the source's `timeoutMs` still applies) |
 | `http.maxBytes` | 5 MiB | body bytes kept after decompression; a longer page is cut |
 | `http.allowedPorts` | `[80, 443]` | ports a URL and its redirects may name |

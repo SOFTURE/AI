@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 import { z } from "zod";
 
-import { runFfprobe } from "./probe.js";
+import { AUDIO_CONTAINERS, runFfprobe } from "./probe.js";
 
 /**
  * Music beds: the audio files an app accepts to lay quietly under the voice. One list of accepted types, checked the
@@ -120,9 +120,12 @@ export function readAudioProbe(json: unknown): AudioProbeResult {
   };
 }
 
-/** Probes one music file (or URL) with ffprobe; a failure carries its reason and names the file. Rejects only on abort. */
+/**
+ * Probes one local music file with ffprobe, read only as one of `AUDIO_CONTAINERS`; a failure carries its reason and
+ * names the file. Rejects only on abort.
+ */
 export async function probeAudio(path: string, options: { signal?: AbortSignal } = {}): Promise<AudioProbeResult> {
-  const output = await runFfprobe(path, options);
+  const output = await runFfprobe(path, { ...options, formats: AUDIO_CONTAINERS });
   if (!output.ok) return { ok: false, reason: "unreadable", error: output.error };
   const read = readAudioProbe(output.json);
   return read.ok ? read : { ...read, error: `${path}: ${read.error}` };
