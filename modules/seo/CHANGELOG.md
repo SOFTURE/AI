@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
-## Unreleased
+## 0.2.10
 
 - A path on the site (the options' paths, `buildCanonicalUrl`, a sitemap contributor's entry) is refused when it holds a
   backslash, a space or a control character, not only when it starts with `//` (#1876): the URL parser can read such
