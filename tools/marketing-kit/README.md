@@ -1846,10 +1846,24 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   the centre 4:5 band without the top bar and the foot the networks' apps draw over (`COVER_SAFE_TOP` 15 %,
   `COVER_SAFE_BOTTOM` 35 % of the height: rows 288 to 1248 of a 1080×1920 cover). 0 puts its top at the area's top,
   100 its foot at the area's foot, 50 centres it; the scrim is a soft stripe around it. Every value fits a block that
-  fits the area; a taller block is refused naming the area's rows. Refused together with `textPosition`, and by the
-  other layouts. The result's `textOffsetPercent` answers it (`textPosition` is then null). The safe zones are the
+  fits the area; a taller block is refused naming the area's rows. Refused together with `textPosition` (`auto` included), and by the
+  other layouts; `people`, when asked for, says whom the block covers. The result's `textOffsetPercent` answers it (`textPosition` is then null). The safe zones are the
   largest of Reels, TikTok and Shorts (top: Google's 288 px of 1920, TikTok's 240; foot: Meta's and Google's 35 %,
   672 px, TikTok's 660), checked 2026-12-22; they are not the right-hand buttons' column, so keep a block short.
+
+- **The people on the photo.** `findPeople: true` finds the people on the photo with a local detector (YOLOX-Nano,
+  `findPhotoPeople`, about a second of CPU, no network) and the result's `people` answers them: `people` (each person
+  the crop shows, as a box in the cover's pixels with the detector's score; a person less than a quarter in view or
+  narrower than 2 % of the width is left out), `covered` (the indexes of the people the drawn `textBox` meets: any
+  shared pixel counts), `positions` (for `title-bottom`, `kicker-title` and `pill`: each position the text fits at,
+  with its text box, whom it would cover and how busy the photo is under it, `detail` 0 to 1), `clearPosition` (the
+  position covering no one over the least busy photo, so empty sky or a plain wall first; null when every one covers
+  someone) and `found` (the detector's finding on the whole photo). `textPosition: "auto"`
+  (`PHOTO_COVER_TEXT_POSITION_OPTIONS`) finds them too and draws at `clearPosition`, or, when every position covers
+  someone, at the one covering the fewest pixels of people; the result's `textPosition` is the one chosen. Pass
+  `people: result.people.found` to draw the same photo again (another size, a preview) without finding them again. An
+  app that bundles the kit copies `models/yolox-nano-416.json` and `models/yolox-nano-416.f16` next to its bundle and
+  names that folder in `peopleModelsDir`. A missed person (a back turned in the dark, a tiny figure) is not avoided.
 
 - The result is a baseline JPEG (`quality` 90 by default) of exactly the size, with its `width`, `height` and
   `bytes`. No network, no system fonts. An ICC profile in the photo (e.g. Display P3) is not converted: its values are
@@ -1881,6 +1895,7 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
 | satori, @resvg/resvg-js | MPL-2.0 | npm dependencies, unmodified; resvg ships a prebuilt native binary per platform |
 | jpeg-js | BSD-3-Clause | npm dependency, unmodified, pure JavaScript (the photo cover's JPEG encoder) |
 | Silero VAD 6.3 weights | MIT | `models/silero-vad-16k.f32`, the 16 kHz network's weights extracted from Silero's ONNX model, unmodified, run by `speech-activity.ts`; licence in `models/LICENSE-silero-vad.txt`, credited in [NOTICE](NOTICE) |
+| YOLOX-Nano weights | Apache-2.0 | `models/yolox-nano-416.f16` and `models/yolox-nano-416.json`, the weights (float16) and the list of operations of Megvii's YOLOX-Nano ONNX model, run by `src/og/people.ts`; licence in `models/LICENSE-yolox.txt`, credited in [NOTICE](NOTICE) |
 | CAM++ (3D-Speaker) weights | Apache-2.0 | `models/campplus-voxceleb-16k.f16`, the speaker embedding network of 3D-Speaker's `speech_campplus_sv_en_voxceleb_16k` with its batch norms folded, stored as float16, run by `speaker-embedding.ts`; licence in `models/LICENSE-campplus.txt`, credited in [NOTICE](NOTICE) |
 
 ## Limitations

@@ -10,6 +10,8 @@ import { h, type OgNode } from "./element.js";
 import { pickWeight, toFontFamilyCss, type OgFonts } from "./fonts.js";
 import { describeCharacter, findMissingGlyphs } from "./glyphs.js";
 import { toOpaqueHex, withAlpha } from "./palette.js";
+import { findCoveredPeople, getSharedArea, measureDetail, photoPeopleSchema, pickAutoPosition, pickClearPosition, placePeopleOnCover, samplePhoto, type CoverPerson, type CoverPositionCheck } from "./cover-people.js";
+import { findPhotoPeople, loadPeopleNetwork, type PhotoPeople } from "./people.js";
 import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, type FocusPoint } from "./photo.js";
 import { err, ok, type OgResult } from "./result.js";
 import { CORNER_RADII, CORNER_RADIUS_PX, type CornerRadius } from "../footage/brand-style.js";
@@ -78,6 +80,16 @@ export const COVER_SAFE_TOP = 0.15;
  * 1920), checked 2026-12-22.
  */
 export const COVER_SAFE_BOTTOM = 0.35;
+
+/**
+ * The text positions a cover can be asked for: one of `PHOTO_COVER_TEXT_POSITIONS`, or `auto`, where the people on the
+ * photo are found (`findPhotoPeople`) and the text goes to the position that covers no one, over the least busy part
+ * of the photo (empty sky or a plain wall first); when every position covers someone, the one covering the fewest
+ * pixels of people.
+ */
+export const PHOTO_COVER_TEXT_POSITION_OPTIONS = [...PHOTO_COVER_TEXT_POSITIONS, "auto"] as const;
+
+export type PhotoCoverTextPositionOption = (typeof PHOTO_COVER_TEXT_POSITION_OPTIONS)[number];
 
 /**
  * `light`: light text over a dark scrim. `dark`: dark text over a light scrim. `auto`: the photo under the text decides,
@@ -167,8 +179,11 @@ const coverOptionsSchema = z.object({
   tone: z.enum(PHOTO_COVER_TONES).optional(),
   accent: z.boolean().optional(),
   accentStyle: z.enum(PHOTO_COVER_ACCENT_STYLES).optional(),
-  textPosition: z.enum(PHOTO_COVER_TEXT_POSITIONS).optional(),
+  textPosition: z.enum(PHOTO_COVER_TEXT_POSITION_OPTIONS).optional(),
   textOffsetPercent: z.number().min(0, "the textOffsetPercent is under 0; 0 sets the text at the top of the text area").max(100, "the textOffsetPercent is over 100; 100 sets the text at the foot of the text area").optional(),
+  findPeople: z.boolean().optional(),
+  people: photoPeopleSchema.optional(),
+  peopleModelsDir: z.string().min(1).optional(),
   cornerRadius: z.enum(CORNER_RADII).optional(),
   quality: z.number().int().min(1).max(100).default(PHOTO_COVER_QUALITY),
 });
@@ -203,14 +218,31 @@ export interface PhotoCoverInput {
    * Where the text block of `title-bottom`, `kicker-title` or `pill` sits (`PHOTO_COVER_TEXT_POSITIONS`); `lower` by
    * default, today's place. Refused by the other layouts, which have their own place.
    */
-  textPosition?: PhotoCoverTextPosition;
+  textPosition?: PhotoCoverTextPositionOption;
   /**
-   * A precise height for the text block of `title-bottom`, `kicker-title` or `pill`, instead of `textPosition`: how
-   * far down the text area (`getCoverTextArea`, the centre 4:5 band clear of the networks' top bar and bottom buttons)
-   * the drawn block sits, 0 (its top at the area's top) to 100 (its foot at the area's foot). Every value fits when the
-   * text fits the area at all. Refused with `textPosition` and by the other layouts.
+   * A precise height for the text block of `title-bottom`, `kicker-title` or `pill`, instead of `textPosition` (`auto`
+   * included): how far down the text area (`getCoverTextArea`, the centre 4:5 band clear of the networks' top bar and
+   * bottom buttons) the drawn block sits, 0 (its top at the area's top) to 100 (its foot at the area's foot). Every
+   * value fits when the text fits the area at all. Refused with `textPosition` and by the other layouts. `people`
+   * still says whom the block covers when they are asked for.
    */
   textOffsetPercent?: number;
+  /**
+   * Finds the people on the photo (`findPhotoPeople`, about a second of CPU) and answers them in `people`: whom the
+   * text covers and, for the layouts a `textPosition` moves, which position covers no one. `textPosition: "auto"`
+   * finds them too. Off by default.
+   */
+  findPeople?: boolean;
+  /**
+   * The people `findPhotoPeople` (or an earlier cover's `people.found`) already found on this photo: used instead of
+   * finding them again, as when the same cover is drawn again at another size.
+   */
+  people?: PhotoPeople;
+  /**
+   * The folder holding the detector's `yolox-nano-416.json` and `.f16`, for an app that bundles the kit and copies the
+   * files next to the bundle; the kit's own `models/` by default.
+   */
+  peopleModelsDir?: string;
   /** The light colour is the lighter of `foreground` and `background`, the dark colour the darker. */
   colors: BrandColors;
   /** The brand's fonts (`loadOgFonts`); the text is set in the heading (display) family. */
@@ -256,12 +288,14 @@ export interface PhotoCover {
    */
   accent: { style: "text" | "box"; contrast: number } | null;
   /**
-   * Where the text block was placed (`PHOTO_COVER_TEXT_POSITIONS`); null for the layouts that take no position and
-   * for a block placed by `textOffsetPercent`.
+   * Where the text block was placed (`PHOTO_COVER_TEXT_POSITIONS`; with `auto`, the position it chose); null for the
+   * layouts that take no position and for a block placed by `textOffsetPercent`.
    */
   textPosition: PhotoCoverTextPosition | null;
   /** The `textOffsetPercent` the block was placed at; null when it was placed by `textPosition` or takes no place. */
   textOffsetPercent: number | null;
+  /** The people on the photo and whom the text covers; null unless asked for (`findPeople`, `people`, `textPosition: "auto"`). */
+  people: CoverPeople | null;
   /** The tone the cover was drawn in: the one asked for, or the one `auto` chose (`light` for layout `photo`). */
   tone: PhotoCoverTone;
   /**
@@ -269,6 +303,23 @@ export interface PhotoCover {
    * ratio the choice was made on); null otherwise.
    */
   backdropContrast: number | null;
+}
+
+/** The people on a cover's photo, as `PhotoCover.people` answers them. */
+export interface CoverPeople {
+  /** The detector's finding on the whole photo, to pass back as `people` when the cover is drawn again. */
+  found: PhotoPeople;
+  /** The people the crop shows, on the cover in pixels, the best score first. */
+  people: CoverPerson[];
+  /** The indexes (in `people`) of the people the drawn text box meets; empty when it covers no one or there is no text. */
+  covered: number[];
+  /**
+   * Each position the text fits at, for the layouts a `textPosition` moves: its text box, whom it covers and how busy
+   * the photo is under it. Empty for the other layouts.
+   */
+  positions: CoverPositionCheck<PhotoCoverTextPosition>[];
+  /** The position that covers no one over the least busy photo; null when every position covers someone or none applies. */
+  clearPosition: PhotoCoverTextPosition | null;
 }
 
 /** The text a cover draws, by layout. */
@@ -346,7 +397,7 @@ function resolveCoverText(options: {
   kicker?: string | undefined;
   accent?: boolean | undefined;
   accentStyle?: PhotoCoverAccentStyle | undefined;
-  textPosition?: PhotoCoverTextPosition | undefined;
+  textPosition?: PhotoCoverTextPositionOption | undefined;
   textOffsetPercent?: number | undefined;
 }): OgResult<CoverText | null> {
   const { caption, kicker } = options;
@@ -640,6 +691,7 @@ function findDrawnBox(pixels: Uint8Array, width: number, height: number): CoverB
   return bottom < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 };
 }
 
+/** The text as SVG and the box it draws, or an error when it does not fit its part of the band. */
 /** The text as SVG and the box it draws, with the block's head `shift` rows down for an offset placement. */
 async function drawText(layout: TextLayout, shift: number): Promise<OgResult<{ svg: string; box: CoverBox }>> {
   const tree = buildTextTree(layout, shift);
@@ -723,6 +775,52 @@ function buildScrim(input: { size: readonly [number, number]; band: CoverBand; l
 
 const toDataUri = (type: string, bytes: Buffer | string) => `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
 
+/** The people on the photo, found with the kit's detector or the one in `modelsDir`; an error when either cannot be read. */
+function findPeopleOnPhoto(photo: Buffer, modelsDir: string | undefined): OgResult<PhotoPeople> {
+  let network: ReturnType<typeof loadPeopleNetwork>;
+  try {
+    network = loadPeopleNetwork(modelsDir);
+  } catch (error) {
+    return err(`loading the people detector${modelsDir === undefined ? "" : ` from ${modelsDir}`} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return findPhotoPeople(photo, network);
+}
+
+/**
+ * The ink the text positions are laid out with to see where each would go: the asked tone's, else the other tone's
+ * when the accent refuses it (`auto` starts from light, as its own probe does). The box hardly moves with the ink.
+ */
+function getProbeInk(colors: BrandColors, options: { asked: PhotoCoverToneOption; layout: CoverText["layout"] | null; accent: boolean; accentStyle: PhotoCoverAccentStyle }): OgResult<CoverInk> {
+  const first: PhotoCoverTone = options.asked === "dark" ? "dark" : "light";
+  const ink = getCoverInk(colors, { ...options, tone: first });
+  return ink.ok ? ink : getCoverInk(colors, { ...options, tone: first === "light" ? "dark" : "light" });
+}
+
+/**
+ * Every text position laid out once: where its text would go, whom it would cover, and how busy the photo is there.
+ * A position the text does not fit at is left out.
+ */
+async function checkTextPositions(input: {
+  size: readonly [number, number];
+  layer: string;
+  people: CoverPerson[];
+  layOut: (placement: TextPlacement, ink: CoverInk) => Promise<OgResult<{ svg: string; box: CoverBox }> | null>;
+  ink: OgResult<CoverInk>;
+}): Promise<OgResult<CoverPositionCheck<PhotoCoverTextPosition>[]>> {
+  if (!input.ink.ok) return err(input.ink.error);
+  const sample = samplePhoto({ size: input.size, layer: input.layer });
+  if (!sample.ok) return err(sample.error);
+  const checks: CoverPositionCheck<PhotoCoverTextPosition>[] = [];
+  for (const position of PHOTO_COVER_TEXT_POSITIONS) {
+    const laid = await input.layOut(POSITION_PLACEMENTS[position], input.ink.value);
+    if (laid === null || !laid.ok) continue;
+    const covers = findCoveredPeople(laid.value.box, input.people);
+    const coveredArea = covers.reduce((sum, index) => sum + getSharedArea(laid.value.box, (input.people[index] as CoverPerson).box), 0);
+    checks.push({ position, textBox: { ...laid.value.box }, covers, coveredArea, detail: measureDetail(sample.value, laid.value.box) });
+  }
+  return ok(checks);
+}
+
 /** Renders the cover: the photo cropped to `size` around the focus point, the layout's text (if any) over a soft scrim. */
 export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult<PhotoCover>> {
   const name = describeCover(input.id);
@@ -738,6 +836,9 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     accentStyle: input.accentStyle,
     textPosition: input.textPosition,
     textOffsetPercent: input.textOffsetPercent,
+    findPeople: input.findPeople,
+    people: input.people,
+    peopleModelsDir: input.peopleModelsDir,
     cornerRadius: input.cornerRadius,
     quality: input.quality,
   });
@@ -757,18 +858,11 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   const [width, height] = size;
   const band = getCoverBand(size);
   const isPositioned = text.value !== null && POSITIONED_LAYOUTS.includes(text.value.layout);
-  const textOffsetPercent = isPositioned ? (options.textOffsetPercent ?? null) : null;
-  const textPosition = isPositioned && textOffsetPercent === null ? (options.textPosition ?? "lower") : null;
-  const getPlacement = (layout: CoverText["layout"]): TextPlacement => {
-    if (textOffsetPercent !== null) return getOffsetPlacement(textOffsetPercent);
-    return textPosition === null ? LAYOUT_PLACEMENTS[layout] : POSITION_PLACEMENTS[textPosition];
-  };
-  const placed = text.value === null ? null : { text: text.value, placement: getPlacement(text.value.layout) };
   const inkOptions = { layout: text.value?.layout ?? null, accent: options.accent ?? false, accentStyle: options.accentStyle ?? "text" } as const;
-  const layOut = (ink: CoverInk) =>
-    placed === null
+  const layOutAt = (placement: TextPlacement, ink: CoverInk) =>
+    text.value === null
       ? Promise.resolve(null)
-      : layOutText({ size, band, text: placed.text, placement: placed.placement, fonts: input.fonts, ink, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
+      : layOutText({ size, band, text: text.value, placement, fonts: input.fonts, ink, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
 
   const oriented = getOrientedSize(info.value);
   const crop = getCoverCrop(oriented, size, options.focus);
@@ -779,6 +873,31 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     `transform="translate(${String(crop.x)} ${String(crop.y)}) scale(${String(crop.scale)}) matrix(${matrix})"/>`;
 
   const asked = options.tone ?? "light";
+  const isPeopleAsked = options.findPeople === true || options.people !== undefined || options.textPosition === "auto";
+  let found: PhotoPeople | null = null;
+  let checks: CoverPositionCheck<PhotoCoverTextPosition>[] = [];
+  let onCover: CoverPerson[] = [];
+  if (isPeopleAsked) {
+    const finding = options.people === undefined ? findPeopleOnPhoto(bytes.value, options.peopleModelsDir) : ok(options.people);
+    if (!finding.ok) return err(`${name}: ${finding.error}.`);
+    found = finding.value;
+    onCover = placePeopleOnCover({ found, photo: oriented, crop, size });
+    if (isPositioned) {
+      const probed = await checkTextPositions({ size, layer: photoLayer, people: onCover, layOut: layOutAt, ink: getProbeInk(input.colors, { asked, ...inkOptions }) });
+      if (!probed.ok) return err(`${name}: ${probed.error}.`);
+      checks = probed.value;
+    }
+  }
+  // `auto` with no position the text fits at falls back to the default, whose layout answers why the text cannot be drawn.
+  const textOffsetPercent = isPositioned ? (options.textOffsetPercent ?? null) : null;
+  const textPosition: PhotoCoverTextPosition | null =
+    isPositioned && textOffsetPercent === null ? ((options.textPosition === "auto" ? pickAutoPosition(checks) : options.textPosition) ?? "lower") : null;
+  const getPlacement = (layout: CoverText["layout"]): TextPlacement => {
+    if (textOffsetPercent !== null) return getOffsetPlacement(textOffsetPercent);
+    return textPosition === null ? LAYOUT_PLACEMENTS[layout] : POSITION_PLACEMENTS[textPosition];
+  };
+  const placed = text.value === null ? null : { text: text.value, placement: getPlacement(text.value.layout) };
+  const layOut = (ink: CoverInk) => (placed === null ? Promise.resolve(null) : layOutAt(placed.placement, ink));
   let tone: PhotoCoverTone = asked === "auto" ? "light" : asked;
   let ink = getCoverInk(input.colors, { tone, ...inkOptions });
   if (!ink.ok && asked !== "auto") return err(`${name}: ${ink.error}.`);
@@ -814,7 +933,10 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   try {
     const image = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render();
     const encoded = jpeg.encode({ data: Buffer.from(image.pixels), width: image.width, height: image.height }, options.quality).data;
-    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox: drawn === null ? null : { ...drawn.value.box }, focusPoint, accent: ink.value.accent, textPosition, textOffsetPercent, tone, backdropContrast });
+    const textBox = drawn === null ? null : { ...drawn.value.box };
+    const people: CoverPeople | null =
+      found === null ? null : { found, people: onCover, covered: textBox === null ? [] : findCoveredPeople(textBox, onCover), positions: checks, clearPosition: pickClearPosition(checks) };
+    return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox, focusPoint, accent: ink.value.accent, textPosition, textOffsetPercent, tone, backdropContrast, people });
   } catch (error) {
     return err(`${name}: drawing the cover failed: ${error instanceof Error ? error.message : String(error)}.`);
   }

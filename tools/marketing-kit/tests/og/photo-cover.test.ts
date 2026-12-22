@@ -605,7 +605,7 @@ describe("renderPhotoCover: the text position", () => {
   });
 
   it("refuses an unknown position", async () => {
-    const result = await cover({ ...kickerTitle, textPosition: "auto" as "top" });
+    const result = await cover({ ...kickerTitle, textPosition: "bottom" as "top" });
     expect(result.ok ? "" : result.error.split("\n").slice(1).map((line) => line.split(":")[0]?.trim())).toEqual(["textPosition"]);
   });
 
@@ -698,6 +698,8 @@ describe("renderPhotoCover: the text offset", () => {
   it("refuses the offset together with a position", async () => {
     const result = await cover({ ...kickerTitle, textPosition: "top", textOffsetPercent: 20 });
     expect(result.ok ? "" : result.error).toContain("the textPosition and the textOffsetPercent both place the text block; give one of them.");
+    const auto = await cover({ ...kickerTitle, textPosition: "auto", textOffsetPercent: 20 });
+    expect(auto.ok ? "" : auto.error).toContain("the textPosition and the textOffsetPercent both place the text block; give one of them.");
   });
 
   it.each(["title-top", "title-center", "photo"] as const)("refuses an offset on the layout %s", async (layout) => {

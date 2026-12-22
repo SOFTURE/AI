@@ -32,3 +32,11 @@ This package ships the weights of CAM++ in models/:
   (models/LICENSE-campplus.txt). Changes: the batch norms folded into scale and shift, the tensors stored as float16
   one after another in the order src/footage/speaker-embedding.ts reads them (scripts/campplus-weights.py);
   src/footage/speaker-embedding.ts reimplements the network's forward pass in TypeScript.
+
+This package ships the weights of YOLOX-Nano in models/:
+
+- yolox-nano-416.f16 and yolox-nano-416.json: the object detector YOLOX-Nano (https://github.com/Megvii-BaseDetection/YOLOX,
+  release 0.1.1rc0, yolox_nano.onnx), Copyright (c) 2021-2022 Megvii Inc., licensed under the Apache License, Version
+  2.0 (models/LICENSE-yolox.txt). Changes: the convolution weights and biases stored as float16 one after another and
+  the graph written as a list of operations in the order src/og/people.ts reads them (scripts/yolox-weights.py);
+  src/og/people.ts reimplements the network's forward pass in TypeScript and reads only its person class.

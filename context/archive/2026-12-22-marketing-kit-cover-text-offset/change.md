@@ -23,7 +23,7 @@ draw over a vertical video.
 - `textOffsetPercent` (0 to 100) for `title-bottom`, `kicker-title` and `pill`; refused with `textPosition` and by the
   other layouts; out-of-range values refused by the schema naming the edge value.
 - `getCoverTextArea(size)`, `COVER_SAFE_TOP`, `COVER_SAFE_BOTTOM`; region "safe area"; anchor "offset".
-- The result answers `textOffsetPercent`; tests, README, CHANGELOG, minor release.
+- The result answers `textOffsetPercent`; tests, README, CHANGELOG, minor release (0.80.0: 0.79.0 went to the people finder released alongside).
 
 ## Decisions (auto)
 - Safe zones, checked 2026-12-22, the largest of the three networks: top 15 % (Google's vertical safe zone 288 of
@@ -33,6 +33,9 @@ draw over a vertical video.
   So 0 and 100 touch the area's edges and every value fits a block that fits; there is no "nearest value" to name
   except the schema's 0 and 100.
 - Scrim: a soft stripe around the text, as `upper` and `middle`.
+- With 0.79.0's `textPosition: "auto"`: the offset is refused beside any `textPosition`, `auto` included (one of
+  them places the block). `findPeople` and `people` still work with an offset: `people.covered` is measured on the
+  offset block, `positions` and `clearPosition` still list the four positions.
 
 ## Notes
 - frame skipped: the outcome is the adopting app's recorded item, the mechanism already exists (0.78.0).

@@ -8,6 +8,8 @@ import {
   hasTagPolicy,
   listSecretNames,
   readRepositoryFile,
+  readEnvironmentSupport,
+  setRepositorySecret,
   setSecret,
   setVariable,
 } from "./index.js";
@@ -62,6 +64,19 @@ describe("secrets and variables", () => {
     expect(runner.calls[0]?.args.join(" ")).not.toContain("s3cret-value");
   });
 
+  it("hands a repository secret to gh on stdin, without --env (issue #1954)", async () => {
+    const runner = createFakeRunner();
+    await setRepositorySecret(runner, "acme/notes", "POSTGRES_PASSWORD", "s3cret-value");
+    expect(runner.calls[0]?.args).toEqual(["secret", "set", "POSTGRES_PASSWORD", "--repo", "acme/notes"]);
+    expect(runner.calls[0]?.input).toBe("s3cret-value");
+  });
+
+  it("lists the repository's secret names with the repository scope (issue #1954)", async () => {
+    const runner = createFakeRunner(() => ({ stdout: "[]" }));
+    await listSecretNames(runner, "acme/notes", "repository");
+    expect(runner.calls.map(formatCall)).toEqual(["gh secret list --repo acme/notes --json name"]);
+  });
+
   it("sets a repository variable and names the failing operation", async () => {
     const runner = createFakeRunner();
     await setVariable(runner, "acme/notes", "APP_HOST", "notes.example.com");
@@ -92,5 +107,45 @@ describe("findRequiredNames", () => {
     ].join("\n");
     expect(findRequiredNames(compose)).toEqual(["API_KEY", "POSTGRES_PASSWORD", "SOFTURE_APP_PASSWORD"]);
     expect(findRequiredNames("")).toEqual([]);
+  });
+});
+
+describe("readEnvironmentSupport (issue #1954)", () => {
+  function world(repository: object, account: Record<string, object>) {
+    return createFakeRunner((call) => {
+      const line = formatCall(call);
+      if (line === "gh api repos/acme/notes") return { stdout: JSON.stringify(repository) };
+      const answer = account[line];
+      return answer === undefined ? { status: 1, stderr: "HTTP 403\n" } : { stdout: JSON.stringify(answer) };
+    });
+  }
+  const privateUserRepo = { private: true, owner: { login: "Acme", type: "User" } };
+
+  it("answers available for a public repository without reading any plan", async () => {
+    const runner = world({ private: false, owner: { login: "acme", type: "User" } }, {});
+    await expect(readEnvironmentSupport(runner, "acme/notes")).resolves.toEqual({ kind: "available" });
+    expect(runner.calls).toHaveLength(1);
+  });
+
+  it("answers unavailable for a private repository of a free user account", async () => {
+    const runner = world(privateUserRepo, { "gh api user": { login: "acme", plan: { name: "free" } } });
+    await expect(readEnvironmentSupport(runner, "acme/notes")).resolves.toEqual({ kind: "unavailable", owner: "Acme", plan: "free" });
+  });
+
+  it("answers available for a private repository of a paid organisation", async () => {
+    const runner = world({ private: true, owner: { login: "acme", type: "Organization" } }, { "gh api orgs/acme": { login: "acme", plan: { name: "team" } } });
+    await expect(readEnvironmentSupport(runner, "acme/notes")).resolves.toEqual({ kind: "available" });
+  });
+
+  it("answers unknown when the plan belongs to someone else or cannot be read", async () => {
+    const otherUser = world(privateUserRepo, { "gh api user": { login: "someone", plan: { name: "free" } } });
+    await expect(readEnvironmentSupport(otherUser, "acme/notes")).resolves.toEqual({ kind: "unknown", owner: "Acme" });
+    const hiddenOrg = world({ private: true, owner: { login: "acme", type: "Organization" } }, {});
+    await expect(readEnvironmentSupport(hiddenOrg, "acme/notes")).resolves.toEqual({ kind: "unknown", owner: "acme" });
+  });
+
+  it("names the operation when the repository cannot be read", async () => {
+    const runner = createFakeRunner(() => ({ status: 1, stderr: "gh: Not Found (HTTP 404)\n" }));
+    await expect(readEnvironmentSupport(runner, "acme/notes")).rejects.toThrow("gh: cannot read the repository acme/notes: gh: Not Found (HTTP 404)");
   });
 });

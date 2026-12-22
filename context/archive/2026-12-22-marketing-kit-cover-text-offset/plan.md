@@ -11,8 +11,8 @@ the block out at the area's top, measures it and moves it by whole rows.
   100 above the 672 px foot and above `lower`; the same pixels shifted; fractions answered, no position; the scrim
   stripe; `title-bottom` and `pill`; half-size scaling; tone `auto` under the offset text; refused with a position, on
   `title-top`, `title-center`, `photo`, under 0 and over 100, and taller than the area (naming its rows).
-- `photo-cover.ts`, exports, README, CHANGELOG, 0.79.0.
+- `photo-cover.ts`, exports, README, CHANGELOG, 0.80.0.
 - Done when: the photo-cover tests, typecheck, eslint and the language gate pass.
 
 ## Progress
-- [x] Phase 1: text offset (17 new cases; photo-cover.test.ts 112 passed; typecheck, eslint, language gate green)
+- [x] Phase 1: text offset (17 new cases, `auto` beside an offset refused; merged with master (0.79.0 people finder), og tests 269 passed; typecheck, eslint, language gate green)
