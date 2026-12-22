@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.23
+
+- **The report role check covers large objects, parameter grants and foreign data** (#1876). `deploy.sh` also refuses
+  a report role that may write a large object (granted to it or to every role, or with `lo_compat_privileges` on),
+  holds a parameter grant (Postgres 15 and later), may use a foreign server or data wrapper, or has a user mapping
+  (also one for every role). Before checking, the role step clears what an earlier report may have left on the role:
+  its password, its role settings and the large objects it owns, so one report no longer blocks the next. Take the
+  new `deploy.sh` from `softure-deploy init --force` and release it.
+
 ## 0.7.22
 
 - **The report role check finds every object the role owns** (#1876). `deploy.sh` now refuses a report role that owns

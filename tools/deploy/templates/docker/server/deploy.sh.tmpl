@@ -990,8 +990,10 @@ fi
 # socket lets it in) when missing, then given CONNECT and, in every schema but the system ones, USAGE and SELECT on all
 # tables and sequences, so tables created since the last report are read too. Fails, granting nothing, when the role is
 # a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
-# holds any privilege but SELECT on a table, a column or a sequence, owns any object (any kind, any database), or may
-# CREATE in the database or a schema (also through PUBLIC): such a role is no read-only role.
+# holds any privilege but SELECT on a table, a column or a sequence, may write a large object, holds a parameter grant,
+# may use foreign data, owns any object (any kind, any database), or may CREATE in the database or a schema (also
+# through PUBLIC): such a role is no read-only role. It first clears the role's password, settings and large objects,
+# which an earlier report may have set or made.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
@@ -1002,12 +1004,34 @@ DECLARE
   report_role text := current_setting('softure.report_role');
   report_role_oid oid;
   schema_name name;
+  setting_database oid;
+  has_parameter_grant boolean := false;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = report_role) THEN
     EXECUTE format('CREATE ROLE %I LOGIN', report_role);
   END IF;
   -- By its exact name: a cast to regrole would fold capital letters.
   SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
+  -- What an earlier report may have left on its own role: a password (a way in from outside the report), role
+  -- settings, and large objects it created (it owns them, which would refuse every later report).
+  EXECUTE format('ALTER ROLE %I PASSWORD NULL', report_role);
+  FOR setting_database IN SELECT setdatabase FROM pg_db_role_setting WHERE setrole = report_role_oid LOOP
+    IF setting_database = 0 THEN
+      EXECUTE format('ALTER ROLE %I RESET ALL', report_role);
+    ELSE
+      EXECUTE format('ALTER ROLE %I IN DATABASE %I RESET ALL', report_role,
+        (SELECT datname FROM pg_database WHERE oid = setting_database));
+    END IF;
+  END LOOP;
+  PERFORM lo_unlink(oid) FROM pg_largeobject_metadata WHERE lomowner = report_role_oid;
+  IF current_setting('lo_compat_privileges')::boolean THEN
+    RAISE EXCEPTION 'lo_compat_privileges is on, so the report role % may write large objects; turn it off', report_role;
+  END IF;
+  -- Postgres 15 and later: SET or ALTER SYSTEM on a parameter, granted to the role or to PUBLIC.
+  IF current_setting('server_version_num')::int >= 150000 THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM pg_parameter_acl, aclexplode(paracl) AS item WHERE item.grantee IN ($1, 0))'
+      INTO has_parameter_grant USING report_role_oid;
+  END IF;
   IF EXISTS (
       SELECT 1 FROM pg_roles WHERE rolname = report_role
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
@@ -1026,6 +1050,15 @@ BEGIN
               THEN has_table_privilege(report_role, relation.oid, 'MAINTAIN') ELSE false END
           ELSE false
         END)
+    -- Large objects the role or PUBLIC may write.
+    OR EXISTS (
+      SELECT 1 FROM pg_largeobject_metadata, aclexplode(lomacl) AS item
+      WHERE item.grantee IN (report_role_oid, 0) AND item.privilege_type = 'UPDATE')
+    OR has_parameter_grant
+    -- Foreign data: a server or a wrapper the role may use, or a user mapping that lends it stored credentials.
+    OR EXISTS (SELECT 1 FROM pg_foreign_server WHERE has_server_privilege(report_role_oid, oid, 'USAGE'))
+    OR EXISTS (SELECT 1 FROM pg_foreign_data_wrapper WHERE has_foreign_data_wrapper_privilege(report_role_oid, oid, 'USAGE'))
+    OR EXISTS (SELECT 1 FROM pg_user_mappings WHERE umuser IN (report_role_oid, 0))
     -- Owner of anything, of any kind and in any database (shared objects too): an owner may alter or drop it.
     OR EXISTS (
       SELECT 1 FROM pg_shdepend
