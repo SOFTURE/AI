@@ -243,6 +243,27 @@ describe("startObservability: incoming HTTP requests", () => {
     expect(traces.includes("HTTP-SECRET")).toBe(false);
   });
 
+  it("applies errorDetails label to the errors a library records on its own spans", async () => {
+    receiver = await startOtlpReceiver();
+    const handle = startObservability({
+      serviceName: "my-service",
+      endpoint: `${receiver.url}${OTLP_PATH}`,
+      errorDetails: "label",
+      instrumentations: { fetch: false, http: false },
+    });
+
+    const span = trace.getTracer("next.js").startSpan("GET /reels/[id]", { kind: SpanKind.SERVER });
+    const error = new Error("no reel for owner user@example.com");
+    span.recordException(error);
+    span.setStatus({ code: 2, message: error.message });
+    span.end();
+    await handle.forceFlush();
+
+    const traces = receiver.bodyOf("/otlp/v1/traces");
+    expect(traces.includes("GET /reels/[id]")).toBe(true);
+    expect(traces.includes("user@example.com")).toBe(false);
+  });
+
   it("puts the trace id of the server span on the logs written while handling the request", async () => {
     receiver = await startOtlpReceiver();
     const handle = startObservability({
