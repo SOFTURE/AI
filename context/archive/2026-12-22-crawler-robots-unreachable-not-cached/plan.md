@@ -14,4 +14,4 @@ One phase, tests first.
 - Done when: the crawler tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: unreachable not cached, oversized disallows, optional check
+- [x] Phase 1: unreachable not cached, oversized disallows, optional check (c98d265; tests first, three red; the test helper now keeps one set of handlers per sources object, as a worker does; crawler 46 tests, typecheck, eslint and the language gate green; version 0.1.6)

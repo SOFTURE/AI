@@ -1,12 +1,13 @@
 ---
 change_id: crawler-robots-unreachable-not-cached
 title: "crawler: an unreachable robots.txt is read again on every retry; an oversized one disallows all"
-status: plan-reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-t0086d
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
