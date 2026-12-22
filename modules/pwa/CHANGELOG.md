@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.11.2
+
+- A signed-out share resumes again after a sign-in through another site (an OpenID Connect provider), which 0.11.1
+  refused because the resume arrives cross-site. The sign-in redirect now carries a one-off resume key
+  (`share-resume`) and sets a cookie `softure-pwa-share` with it on the action's path; a cross-site `GET` whose key
+  matches the cookie runs the share once and clears the cookie. Any other share another site started still gets 403,
+  and a cross-site `POST` always does.
+  - Migrate: nothing, unless a share field is named `share-resume` (the route now refuses that name when it loads).
+
 ## 0.11.1
 
 - The share target's route (`createShareTargetRoute`) answers 403 to a share another site started (`Sec-Fetch-Site`

@@ -490,12 +490,18 @@ export const dynamic = "force-dynamic";
   (`saveFile` sanitizes it). The text fields are read up to the first file part (Chrome sends them first); a text
   field after a file is ignored.
 - **Signed out** (`getUser` answers null): 303 to `signInPath` with `next` (`returnParam`) set to the action and the
-  link, text and title as a query; the sign-in page returns there and the route's `GET` resumes the share. Files do
-  not survive the redirect. Without `getUser`, `handle` gets `user: null` and every share runs.
+  link, text, title and a one-off resume key (`share-resume`) as a query, and a cookie `softure-pwa-share` with the
+  same key (`Path=<action>`, 15 minutes, `HttpOnly`, `SameSite=Lax`, `Secure` on https); the sign-in page returns there
+  and the route's `GET` resumes the share, also when the sign-in came back through another site (an OpenID Connect
+  provider), and clears the cookie. Only the latest signed-out share of a browser resumes that way. Files do not
+  survive the redirect. `share-resume` is reserved: no share field may use the name. Without `getUser`, `handle` gets
+  `user: null` and every share runs.
 - **Where a share comes from**: a share stores something under the signed-in user, so only the system share sheet
   (`Sec-Fetch-Site: none`) and the app's own pages (`same-origin`, e.g. the sign-in page resuming a share or a paste
   button) may start one. A request another site started (`cross-site` or `same-site`) gets 403 before the route reads
-  the user or the share; `handle` never runs. A client without the header (no browser) is let through.
+  the user or the share; `handle` never runs. The one exception is a `GET` resuming this browser's own signed-out share
+  (its `share-resume` key matches the cookie), which arrives cross-site after a sign-in through a provider. A client
+  without the header (no browser) is let through.
 - **Answers**: 303 to `handle`'s path; 400 for a broken multipart body (also while `handle` reads the files); 403 for
   a share started by another site; 413 for a `url`, `text` or `title` over `maxFieldBytes` (16 KiB); 415 for a `POST`
   that is not `multipart/form-data`.
