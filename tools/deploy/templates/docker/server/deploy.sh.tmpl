@@ -990,8 +990,8 @@ fi
 # socket lets it in) when missing, then given CONNECT and, in every schema but the system ones, USAGE and SELECT on all
 # tables and sequences, so tables created since the last report are read too. Fails, granting nothing, when the role is
 # a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
-# holds any privilege but SELECT on a table, a column or a sequence, owns a schema, relation, function, type or the
-# database, or may CREATE in the database or a schema (also through PUBLIC): such a role is no read-only role.
+# holds any privilege but SELECT on a table, a column or a sequence, owns any object (any kind, any database), or may
+# CREATE in the database or a schema (also through PUBLIC): such a role is no read-only role.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
@@ -1000,11 +1000,14 @@ prepare_report_role() {
 DO $$
 DECLARE
   report_role text := current_setting('softure.report_role');
+  report_role_oid oid;
   schema_name name;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = report_role) THEN
     EXECUTE format('CREATE ROLE %I LOGIN', report_role);
   END IF;
+  -- By its exact name: a cast to regrole would fold capital letters.
+  SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
   IF EXISTS (
       SELECT 1 FROM pg_roles WHERE rolname = report_role
         AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
@@ -1023,11 +1026,10 @@ BEGIN
               THEN has_table_privilege(report_role, relation.oid, 'MAINTAIN') ELSE false END
           ELSE false
         END)
-    OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspowner = report_role::regrole)
-    OR EXISTS (SELECT 1 FROM pg_class WHERE relowner = report_role::regrole)
-    OR EXISTS (SELECT 1 FROM pg_proc WHERE proowner = report_role::regrole)
-    OR EXISTS (SELECT 1 FROM pg_type WHERE typowner = report_role::regrole)
-    OR EXISTS (SELECT 1 FROM pg_database WHERE datname = current_database() AND datdba = report_role::regrole)
+    -- Owner of anything, of any kind and in any database (shared objects too): an owner may alter or drop it.
+    OR EXISTS (
+      SELECT 1 FROM pg_shdepend
+      WHERE refclassid = 'pg_authid'::regclass AND refobjid = report_role_oid AND deptype = 'o')
   THEN
     RAISE EXCEPTION 'the report role % can change data; name a role that only reads', report_role;
   END IF;

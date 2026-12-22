@@ -158,7 +158,7 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
     const mixedRole = `Report_${reportRole}`;
     try {
       await prepareReportRole(mixedRole);
-      expect(await runReport("SELECT body FROM app.notes;", `"${mixedRole}"`)).toEqual([{ body: "first" }]);
+      expect(await runReport("SELECT body FROM app.notes;", mixedRole)).toEqual([{ body: "first" }]);
       await admin.query(`GRANT TRIGGER ON app.notes TO "${mixedRole}"`);
       await expect(prepareReportRole(mixedRole)).rejects.toThrow(`the report role ${mixedRole} can change data`);
     } finally {
