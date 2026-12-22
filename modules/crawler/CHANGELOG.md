@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.4
+
+- **A re-parse leaves a task that changed meanwhile (#1876):** `reparseSource` stores its verdict only on a task that
+  is still `done` or `unavailable` and unchanged since it was read, so a refresh queued by `enqueueCrawl` while the
+  parser ran keeps its `pending` task. Such a task is counted in the report's new `skipped` field.
+
 ## 0.1.3
 
 - **The robots.txt cache has a size limit (#1876):** the worker keeps at most 1000 sites' robots.txt in memory and
