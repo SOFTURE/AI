@@ -14,7 +14,7 @@
 -- What it does, in one transaction, for every schema except the system schemas and the app's own
 -- (SOFTURE_APP_SCHEMAS, default `public,drizzle`): the migrator becomes the owner of the schema and
 -- of its tables, views, standalone sequences, functions and types, so later migrations can alter
--- them. The app's schemas keep their owner: they belong to the app's own migration tool (an app
+-- them. Event trigger functions (such as `public.softure_keep_ledgers_read_only()`) keep their owner. The app's schemas keep their owner: they belong to the app's own migration tool (an app
 -- whose `drizzle` ledger went to the migrator could no longer migrate). In every schema the app
 -- role gets USAGE and row privileges on tables and sequences; tables in a ledger schema
 -- (SOFTURE_LEDGER_SCHEMAS, default `softure,drizzle`) then lose INSERT, UPDATE, DELETE and
@@ -79,6 +79,9 @@ BEGIN
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> ALL (app_schemas)
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+      -- An event trigger's function stays with the superuser that created the trigger: it runs on every
+      -- matching DDL statement, the superuser's included, so its owner must never be a lesser role.
+      AND p.prorettype <> 'pg_catalog.event_trigger'::regtype
     UNION ALL
     SELECT format('TYPE %I.%I', n.nspname, t.typname)
     FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace

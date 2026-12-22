@@ -334,7 +334,8 @@ psql -v ON_ERROR_STOP=1 -U postgres -d app -f recipes/existing-database.sql
 
 `existing-database.sql` hands every schema to the migrator except the app's own
 (`SOFTURE_APP_SCHEMAS`, default `public,drizzle`), which keep their owner; the app role gets row
-privileges everywhere and read-only access to ledgers. An app that already migrates its own tables
+privileges everywhere and read-only access to ledgers. Event trigger functions (the ledger guard of
+`01-roles.sql` among them) always stay with the superuser. An app that already migrates its own tables
 (`public` and a `drizzle` ledger owned by an app role) picks one of three ways:
 
 | Way | Set | Result |
