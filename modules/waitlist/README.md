@@ -40,8 +40,6 @@ constraints into the app's configuration and the form out of the domain componen
   with slots, `unstyled` and messages for an app that composes its own.
 - **The acquisition channel per sign-up** (`resolveChannel`, e.g. analytics' `getChannel`), kept
   with the first sign-up and counted by `countSignupsByChannel`.
-- **The person's own unsubscribe link in the success answer**, when the app asks for it
-  (`unsubscribeLinkOnSuccess`).
 - **An import of the list an app kept before** (`importSignups`, the `import-signups` ops script):
   rows with their original time, id and channel, consents at the time they were given, and the
   opt-outs of who unsubscribed (section 10, "Moving an existing list").
@@ -95,7 +93,7 @@ waitlist({
 | `onJoined` | `(event, ctx) => void \| Promise<void>` | — | Called in the sign-up's transaction when a sign-up counts for the first time, e.g. to count it in the analytics funnel. Section 10. |
 | `rewriteConfirmationLink` | `(path, { config }) => string \| Promise<string>` | — | Rewrites the confirmation link's path, e.g. to keep the analytics channel tag through the mail. Section 10. |
 | `resolveChannel` | `({ config }) => string \| null \| Promise<…>` | — | The request's acquisition channel, called by the join action in the request's scope, e.g. `() => getChannel()` from `@softure-ai/analytics/next`. Stored with a first sign-up (1 to 64 visible ASCII characters); a throw or another value is logged by kind and the sign-up goes on without one. |
-| `unsubscribeLinkOnSuccess` | `boolean` | `false` | Answers a sign-up with the person's own unsubscribe page link (`unsubscribeUrl`), which `WaitlistForm` shows under the success notice. Never with double opt-in's `confirmation_sent`. Needs `MAILING_UNSUBSCRIBE_SECRET` (the first sign-up checks it). Only the request that created the sign-up gets the link: a known and a suppressed address are answered alike, without it, so nobody receives the link of an address they typed but do not own. The link's absence tells a repeat submitter the address was already known; turn it on only when the product asks people to keep that link. |
+| `unsubscribeLinkOnSuccess` | `boolean` | `false` | Deprecated since 0.6.0, changes nothing. The join answer never carries an unsubscribe link: the form does not prove who controls the address, and the link is a lasting credential for it. The person gets the link in the welcome mail. |
 | `routes` | `{ confirm? }` | `{ confirm: "/waitlist/confirm" }` | The path of the confirmation page, when the app mounts it elsewhere. |
 | `messages` | partial dictionaries per locale (`en` built in; any other is the app's own translation) | — | Copy overrides, the welcome mail's subject and text included. |
 
@@ -160,7 +158,7 @@ rounded up; a state without the value shows `errors.security.rate_limited`.
 
 After a sign-up the form shows its notice in place of the form. `success` replaces that view (the notice and the
 unsubscribe link) with the app's own, either a node or `(state) => ReactNode`, where `state.status` is `ok` or
-`confirmation_sent` and `state.unsubscribeUrl` is the link when the app asked for one. `onSuccess(state)` is called
+`confirmation_sent` (`state.unsubscribeUrl` is only set by an app's own action; the module's never sets it). `onSuccess(state)` is called
 once per sign-up, after the app's view is on the page, e.g. to move focus to it. `<Waitlist success={<Card />} />`
 takes a node; functions cannot cross from a server component, so `onSuccess` and the function form need
 `WaitlistForm` in the app's own client component:
@@ -229,7 +227,7 @@ database would need a module migration for every app's change of copy.
 ## 6. Environment variables
 
 None of its own. Every sign-up keys its address, so mailing's and privacy's `SOFTURE_EMAIL_KEY_SECRET`
-(one value for both) is required. The welcome mail, `unsubscribeLinkOnSuccess` and an import with unsubscribed rows
+(one value for both) is required. The welcome mail and an import with unsubscribed rows
 also need mailing's `MAILING_UNSUBSCRIBE_SECRET`; the confirmation link is a random token stored as a
 hash, so double opt-in needs no secret.
 
@@ -276,8 +274,8 @@ twice (hero and footer) gets its own ids per placement; without them ui generate
 ## 9. Copy
 
 `waitlistMessages` (English, the only built-in language): `form` (field label, button, pending text, the confirmation,
-with double opt-in `confirmationSent`, `unsubscribeHint` with `unsubscribeLink` for the link
-of `unsubscribeLinkOnSuccess`, and `retryAfter` for a rate limit refusal, with `{minutes}`), `welcomeMail` (subject and text; mailing appends the
+with double opt-in `confirmationSent`, `unsubscribeHint` with `unsubscribeLink` for a
+`state.unsubscribeUrl` an app's own action sets, and `retryAfter` for a rate limit refusal, with `{minutes}`), `welcomeMail` (subject and text; mailing appends the
 unsubscribe footer), `confirmationMail` (subject, text and `action`, the link's label in the HTML
 body; in the text body the link follows the text), `confirm`
 (the confirmation page: its states and button) and `errors`. Override
@@ -331,7 +329,7 @@ whoever typed the address controls it, so `joinWaitlist` of an address on mailin
 list (any source: the person's own `page` or `one-click` opt-out, or an operator's row for a bounce
 or a complaint) writes nothing, records no consent, calls no `onJoined` and answers
 `{ status: "suppressed" }`; the join action answers it exactly like an address already on the list
-(`status: "ok"`, never an `unsubscribeUrl`) and sends no mail. An app that wants people who
+(`status: "ok"`) and sends no mail. An app that wants people who
 unsubscribed to come back through the form turns on double opt-in: `confirmSignup` calls mailing's
 `liftSuppression` in its transaction, which removes an opt-out the person made themselves (never an
 operator's). When it removed one, the sign-up's scopes become the ones checked now instead of the
