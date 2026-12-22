@@ -61,7 +61,7 @@ async function checkRestored(url: string, options: VerifyOptions): Promise<Offsi
 
 export async function verifyBackup(options: VerifyOptions): Promise<OffsiteResult<VerifyOutcome>> {
   const now = options.now ?? new Date();
-  const resolved = await resolveKey(options.store, "database", undefined, options.s3);
+  const resolved = await resolveKey(options.store, "database", undefined, options.s3, now);
   if (!resolved.ok) return resolved;
   const ageHours = (now.getTime() - resolved.value.takenAt.getTime()) / HOUR_MS;
   const maxAgeHours = options.maxAgeHours ?? DEFAULT_MAX_AGE_HOURS;

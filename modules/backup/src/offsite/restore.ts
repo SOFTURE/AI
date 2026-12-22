@@ -15,17 +15,29 @@ import {
 import { getObjectStream, listObjects, type S3Options } from "./s3.js";
 import type { BackupKind } from "../contract.js";
 
+/** How far ahead of the reader's clock a backup's name may be dated (the server's clock may run ahead a little). */
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
 export type OffsiteResult<T> = { ok: true; value: T } | { ok: false; problem: string };
 
-/** The key to read: the one named (checked to be a backup of `kind` under the prefix), else the newest of `kind`. */
-export async function resolveKey(store: StoreConfig, kind: BackupKind, key: string | undefined, s3?: S3Options): Promise<OffsiteResult<{ key: string; takenAt: Date }>> {
+/**
+ * The key to read: the one named (checked to be a backup of `kind` under the prefix), else the newest of `kind` dated
+ * no later than `now` plus CLOCK_SKEW_MS.
+ */
+export async function resolveKey(
+  store: StoreConfig,
+  kind: BackupKind,
+  key: string | undefined,
+  s3?: S3Options,
+  now: Date = new Date(),
+): Promise<OffsiteResult<{ key: string; takenAt: Date }>> {
   if (key !== undefined) {
     const parsed = parseObjectKey(store.prefix, key);
     if (parsed?.kind !== kind) return { ok: false, problem: `${key} is not a ${kind} backup under ${store.prefix}/` };
     return { ok: true, value: { key, takenAt: parsed.takenAt } };
   }
   const objects = await listObjects(store, `${store.prefix}/`, s3);
-  const newest = selectNewestKey(store.prefix, objects.map((object) => object.key), kind);
+  const newest = selectNewestKey(store.prefix, objects.map((object) => object.key), kind, new Date(now.getTime() + CLOCK_SKEW_MS));
   if (newest === null) return { ok: false, problem: `no ${kind} backup is stored under ${store.prefix}/` };
   return { ok: true, value: newest };
 }
@@ -56,9 +68,10 @@ export interface RestoreOutcome {
 }
 
 export async function restoreBackup(options: RestoreOptions): Promise<OffsiteResult<RestoreOutcome>> {
-  const resolved = await resolveKey(options.store, "database", options.key, options.s3);
+  const now = options.now ?? new Date();
+  const resolved = await resolveKey(options.store, "database", options.key, options.s3, now);
   if (!resolved.ok) return resolved;
-  const target = options.into ?? createRestoreDatabaseName(getUrlDatabase(options.adminUrl), options.now ?? new Date());
+  const target = options.into ?? createRestoreDatabaseName(getUrlDatabase(options.adminUrl), now);
   if (!isDatabaseName(target)) return { ok: false, problem: `${target} is not a database name (lower-case letters, digits and _)` };
   const exists = await databaseExists(options.adminUrl, target);
   if (exists && options.overwrite !== true) {
@@ -88,12 +101,13 @@ export interface FetchOptions {
   readonly key?: string;
   /** The decrypted file to write (0600). */
   readonly out: string;
+  readonly now?: Date;
   readonly s3?: S3Options;
 }
 
 /** Downloads and decrypts one object to a file, e.g. a data archive to unpack into the new volume. */
 export async function fetchBackup(options: FetchOptions): Promise<OffsiteResult<{ key: string; out: string }>> {
-  const resolved = await resolveKey(options.store, options.kind, options.key, options.s3);
+  const resolved = await resolveKey(options.store, options.kind, options.key, options.s3, options.now);
   if (!resolved.ok) return resolved;
   const encrypted = await getObjectStream(options.store, resolved.value.key, options.s3);
   let plain: ReadableStream<Uint8Array>;
