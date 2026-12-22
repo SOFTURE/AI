@@ -492,8 +492,13 @@ export const dynamic = "force-dynamic";
 - **Signed out** (`getUser` answers null): 303 to `signInPath` with `next` (`returnParam`) set to the action and the
   link, text and title as a query; the sign-in page returns there and the route's `GET` resumes the share. Files do
   not survive the redirect. Without `getUser`, `handle` gets `user: null` and every share runs.
-- **Answers**: 303 to `handle`'s path; 400 for a broken multipart body (also while `handle` reads the files); 413
-  for a `url`, `text` or `title` over `maxFieldBytes` (16 KiB); 415 for a `POST` that is not `multipart/form-data`.
+- **Where a share comes from**: a share stores something under the signed-in user, so only the system share sheet
+  (`Sec-Fetch-Site: none`) and the app's own pages (`same-origin`, e.g. the sign-in page resuming a share or a paste
+  button) may start one. A request another site started (`cross-site` or `same-site`) gets 403 before the route reads
+  the user or the share; `handle` never runs. A client without the header (no browser) is let through.
+- **Answers**: 303 to `handle`'s path; 400 for a broken multipart body (also while `handle` reads the files); 403 for
+  a share started by another site; 413 for a `url`, `text` or `title` over `maxFieldBytes` (16 KiB); 415 for a `POST`
+  that is not `multipart/form-data`.
   A `handle` that answers anything but a same-origin path (`/x`, never `//x`) throws: an open redirect is a bug.
 - **Options** are checked when the route module loads (an action that is not a same-origin path, duplicate or empty
   field names, an empty or invalid `accept`, a `signInPath` on another origin), so a wrong option fails the build.
