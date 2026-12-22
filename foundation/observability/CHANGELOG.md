@@ -13,8 +13,11 @@ version in production, the version gets a line `verified in: <app>@<commit>` ([d
   caller's context; connect spans stay off.
   - Migrate: nothing.
 - The stack a `warn` or `error` call prints in `full` mode escapes line breaks in its `name: message` header, as the
-  log line already did, so an error message cannot forge a console line. The frames are printed as before.
+  log line already did, so an error message cannot forge a console line. The header is matched exactly, so a message
+  holding a line that looks like a stack frame is escaped too; a stack that does not start with it is printed as one
+  escaped line. The frames are printed as before.
   - Migrate: nothing.
+- Attribute keys on the console line escape line breaks, as values and the message do.
 
 ## 0.8.19
 
