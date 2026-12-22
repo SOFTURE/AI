@@ -137,10 +137,74 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
 
   it.each([
     ["a collation", (role: string) => `CREATE COLLATION app.plain (provider = libc, locale = 'C'); ALTER COLLATION app.plain OWNER TO ${role};`],
-    ["a large object", (role: string) => `SELECT lo_create(4242); ALTER LARGE OBJECT 4242 OWNER TO ${role};`],
   ])("refuses a named role that owns %s", async (_name, grant) => {
     await admin.query(`CREATE ROLE ${reportRole} LOGIN; ${grant(reportRole)}`);
     await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+  });
+
+  it.each([
+    ["may write a large object", (role: string) => `SELECT lo_create(4243); GRANT UPDATE ON LARGE OBJECT 4243 TO ${role};`],
+    ["may write a large object through PUBLIC", () => "SELECT lo_create(4244); GRANT UPDATE ON LARGE OBJECT 4244 TO PUBLIC;"],
+    [
+      "may use a foreign server",
+      (role: string) => `CREATE FOREIGN DATA WRAPPER wrapper_${role}; CREATE SERVER server_${role} FOREIGN DATA WRAPPER wrapper_${role};
+        GRANT USAGE ON FOREIGN SERVER server_${role} TO ${role};`,
+    ],
+    [
+      "may use a foreign data wrapper",
+      (role: string) => `CREATE FOREIGN DATA WRAPPER wrapper_${role}; GRANT USAGE ON FOREIGN DATA WRAPPER wrapper_${role} TO ${role};`,
+    ],
+    [
+      "has a user mapping through PUBLIC",
+      (role: string) => `CREATE FOREIGN DATA WRAPPER wrapper_${role}; CREATE SERVER server_${role} FOREIGN DATA WRAPPER wrapper_${role};
+        CREATE USER MAPPING FOR PUBLIC SERVER server_${role} OPTIONS (user 'x');`,
+    ],
+  ])("refuses a named role that %s", async (_name, grant) => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; ${grant(reportRole)}`);
+    try {
+      await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+    } finally {
+      await admin.query(`DROP FOREIGN DATA WRAPPER IF EXISTS wrapper_${reportRole} CASCADE`);
+    }
+  });
+
+  it.each([
+    ["the role", () => reportRole],
+    ["PUBLIC", () => "PUBLIC"],
+  ])("refuses a parameter grant to %s", async (_name, grantee) => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; GRANT SET ON PARAMETER lo_compat_privileges TO ${grantee()}`);
+    try {
+      await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+    } finally {
+      await admin.query(`REVOKE SET ON PARAMETER lo_compat_privileges FROM ${grantee()}`);
+    }
+  });
+
+  it("refuses a database where lo_compat_privileges is on", async () => {
+    await admin.query(`ALTER DATABASE ${databaseName} SET lo_compat_privileges = on`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`lo_compat_privileges is on, so the report role ${reportRole}`);
+  });
+
+  it("removes a large object an earlier report made, so the next report runs", async () => {
+    await prepareReportRole(reportRole);
+    await runReport("COMMIT;\nSET default_transaction_read_only = off;\nBEGIN READ WRITE;\nSELECT lo_create(0);");
+    await prepareReportRole(reportRole);
+    expect(await runReport("SELECT body FROM app.notes;")).toEqual([{ body: "first" }]);
+    const owned = await admin.query(`SELECT 1 FROM pg_largeobject_metadata JOIN pg_roles ON pg_roles.oid = lomowner WHERE rolname = '${reportRole}'`);
+    expect(owned.rowCount).toBe(0);
+  });
+
+  it("clears a password and role settings an earlier report set", async () => {
+    await prepareReportRole(reportRole);
+    await admin.query(`ALTER ROLE ${reportRole} PASSWORD 'secret'; ALTER ROLE ${reportRole} SET work_mem = '8MB';
+      ALTER ROLE ${reportRole} IN DATABASE ${databaseName} SET work_mem = '16MB';`);
+    await prepareReportRole(reportRole);
+    const role = await admin.query<{ rolpassword: string | null }>(`SELECT rolpassword FROM pg_authid WHERE rolname = '${reportRole}'`);
+    expect(role.rows).toEqual([{ rolpassword: null }]);
+    const settings = await admin.query(
+      `SELECT 1 FROM pg_db_role_setting JOIN pg_roles ON pg_roles.oid = setrole WHERE rolname = '${reportRole}'`,
+    );
+    expect(settings.rowCount).toBe(0);
   });
 
   it("refuses a named role that owns another database", async () => {
