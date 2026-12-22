@@ -83,6 +83,9 @@ const ENCODER = new TextEncoder();
 /** The resume key's query parameter and the cookie that holds it while the user signs in. */
 const RESUME_PARAM = "share-resume";
 const RESUME_COOKIE = "softure-pwa-share";
+// On https the cookie carries the `__Host-` prefix: the browser then takes it only from this origin, never from a
+// sibling subdomain, which is why its path is `/`. Plain http (local development) cannot hold a prefixed cookie.
+const HOST_RESUME_COOKIE = `__Host-${RESUME_COOKIE}`;
 const RESUME_MAX_AGE_SECONDS = 15 * 60;
 const RESUME_KEY_PATTERN = /^[0-9a-f-]{36}$/;
 
@@ -106,9 +109,14 @@ function redirectTo(path: string, setCookie?: string): Response {
   return new Response(null, { status: 303, headers });
 }
 
+function isHttps(request: Request): boolean {
+  return new URL(request.url).protocol === "https:";
+}
+
 function getResumeCookie(target: ResolvedShareTarget, request: Request, key: string, maxAge: number): string {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `${RESUME_COOKIE}=${key}; Path=${target.action}; Max-Age=${String(maxAge)}; HttpOnly; SameSite=Lax${secure}`;
+  const attributes = `Max-Age=${String(maxAge)}; HttpOnly; SameSite=Lax`;
+  if (isHttps(request)) return `${HOST_RESUME_COOKIE}=${key}; Path=/; ${attributes}; Secure`;
+  return `${RESUME_COOKIE}=${key}; Path=${target.action}; ${attributes}`;
 }
 
 function readCookie(request: Request, name: string): string | null {
@@ -122,7 +130,7 @@ function readCookie(request: Request, name: string): string | null {
 /** Whether the request resumes this browser's signed-out share: its key matches the cookie the route set. */
 function isOwnResume(request: Request, key: string | null): boolean {
   if (key === null || !RESUME_KEY_PATTERN.test(key)) return false;
-  return readCookie(request, RESUME_COOKIE) === key;
+  return readCookie(request, isHttps(request) ? HOST_RESUME_COOKIE : RESUME_COOKIE) === key;
 }
 
 function toValue(value: string | null): string | null {
@@ -249,8 +257,9 @@ export function createShareTargetRoute<TUser = null>(options: ShareTargetRouteOp
       if (ROLES.some((role) => ENCODER.encode(fields[role] ?? "").length > maxFieldBytes)) return answer(413);
       const signedIn = await getUserOrRedirect(request, () => Promise.resolve(fields));
       if (signedIn instanceof Response) return signedIn;
-      // A resume key is used once: the cookie goes with the share it kept.
-      const clearCookie = resumeKey === null ? undefined : getResumeCookie(target, request, "", 0);
+      // A resume key is used once: the cookie goes with the share it kept, and only with it, so another tab's pending
+      // share keeps its own.
+      const clearCookie = isOwnResume(request, resumeKey) ? getResumeCookie(target, request, "", 0) : undefined;
       const share: SharedContent = { url: findSharedUrl(fields), text: fields.text, title: fields.title, files: NO_FILES };
       return runHandle({ user: signedIn.user, request }, share, clearCookie);
     },

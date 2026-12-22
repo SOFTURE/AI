@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.11.3
+
+- The share route's resume cookie is `__Host-softure-pwa-share` on https (`Path=/`, `Secure`), so a sibling subdomain
+  can no longer set one with a key of its choice; plain http (local development) keeps `softure-pwa-share` on the
+  action's path. The route clears the cookie only when the resume used its key, so a share pending in another tab still
+  resumes.
+  - Migrate: nothing. A share pending under the old cookie name on https resumes when it comes back same-origin (a
+    password sign-in); one coming back through a provider is refused once and is shared again.
+
 ## 0.11.2
 
 - A signed-out share resumes again after a sign-in through another site (an OpenID Connect provider), which 0.11.1

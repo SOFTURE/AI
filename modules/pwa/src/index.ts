@@ -81,7 +81,7 @@ export const MODULE_ID = "pwa";
 export const pwa = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.11.2",
+    version: "0.11.3",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: null,
