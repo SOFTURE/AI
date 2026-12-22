@@ -13,4 +13,4 @@ fails the setup.
 - Done when: the waitlist tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: no link in the join answer
+- [x] Phase 1: no link in the join answer — ce22087 (waitlist tests 200/200, typecheck, lint, language gate green locally)

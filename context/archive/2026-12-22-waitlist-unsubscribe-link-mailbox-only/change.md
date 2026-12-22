@@ -1,12 +1,13 @@
 ---
 change_id: waitlist-unsubscribe-link-mailbox-only
 title: "waitlist: the unsubscribe link reaches a person only through their mailbox"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-00spoo
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
