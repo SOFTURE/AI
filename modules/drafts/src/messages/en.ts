@@ -11,6 +11,7 @@ export const en = {
   },
   source: {
     generated: "written by AI",
+    added: "written by the app",
     revised: "rewritten by AI",
     edited: "edited",
   },

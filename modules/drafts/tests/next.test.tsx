@@ -83,7 +83,7 @@ describe("DraftsPage and DraftPage", () => {
     expect(page).toContain("reply: Shipping");
     expect(page).toContain("Approve and send");
     expect(page).toContain("message: Do you ship to Berlin?");
-    expect(page).toContain("Version 1, written by AI");
+    expect(page).toContain("Version 1, written by the app");
   });
 
   it("are not found without a guard, for an unknown draft, and for anyone without the role", async () => {
@@ -107,7 +107,7 @@ describe("the draft actions", () => {
     expect(await approveDraftAction(form({ draftId: id, expectedVersion: "3", sendAt: "2027-06-01T09:30" }))).toEqual({ ok: true, value: undefined });
     const draft = await getDraft(test.ctx, id);
     expect(draft?.versions.map((version) => [version.source, version.actorId])).toEqual([
-      ["generated", null],
+      ["added", null],
       ["edited", "reviewer-1"],
       ["revised", "reviewer-1"],
     ]);
