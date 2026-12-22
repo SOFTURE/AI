@@ -18,4 +18,4 @@ One phase, tests first, then the checker, the parser and the handler.
 - Done when: the crawler tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: bounded, RFC-conformant robots.txt checks
+- [x] Phase 1: bounded, RFC-conformant robots.txt checks (ebcc0b9; tests first, five red: rule cap, byte budget, shared read, 503 verdict, task retried; crawler 45 tests, typecheck, eslint and the language gate green; version 0.1.5 in package.json, module.json and the lockfile)
