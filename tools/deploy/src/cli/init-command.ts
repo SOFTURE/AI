@@ -3,7 +3,6 @@ import { join, resolve } from "node:path";
 import { getHost, parseInitAnswers, toAppName, type InitAnswers } from "../init/answers.js";
 import { COMPOSE_FILE, readAppFacts, type AppFacts } from "../init/app-facts.js";
 import {
-  DEFAULT_APP_ROLE,
   hasWorker,
   hasWorkerHeartbeat,
   JOBS_HEARTBEAT_VERSION,
@@ -86,17 +85,12 @@ function listWorkerHeartbeatWarnings(facts: AppFacts): string[] {
 }
 
 /** A value `deploy.sh` takes from a compose file init keeps, which could not be read there. */
-function listComposeWarnings(facts: AppFacts, answers: InitAnswers, replacesCompose: boolean): string[] {
+function listComposeWarnings(facts: AppFacts, replacesCompose: boolean): string[] {
   if (!facts.hasDatabase || !facts.compose || replacesCompose) return [];
   const warnings: string[] = [];
   if (facts.compose.postgresMajor === null) {
     warnings.push(
       `${COMPOSE_FILE}: no Postgres major version in the postgres service's image; deploy.sh's tools image carries pg_dump ${TEMPLATE_VERSIONS.postgres}`,
-    );
-  }
-  if (facts.compose.appDatabaseRole === null && answers.reportRole === undefined) {
-    warnings.push(
-      `${COMPOSE_FILE}: no role in the app service's DATABASE_URL; deploy.sh's report reads as ${DEFAULT_APP_ROLE} (name the role with --report-role=<role>)`,
     );
   }
   return warnings;
@@ -304,7 +298,7 @@ export function runInit(args: string[], io: CliIo): void {
     ...listWorkerWarnings(facts, answers),
     ...listObservabilityWarnings(facts, answers),
     ...(isCloudflare ? [] : listWorkerHeartbeatWarnings(facts)),
-    ...listComposeWarnings(facts, answersResult.answers, replacesCompose),
+    ...listComposeWarnings(facts, replacesCompose),
     ...listEdgeWarnings(facts, answersResult.answers),
     ...listWorkflowsRefWarnings({ written: result.written, workflowsRef: answersResult.answers.workflowsRef, cliVersion }),
     ...listReportJobWarnings({ dir, skipped: result.skipped }),

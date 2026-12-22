@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **`report` reads through a role that can only read** (#1876). `deploy.sh report` no longer reads as the app's role:
+  before each report it prepares `softure_report` (or the role `--report-role` names) as the postgres service's
+  superuser, granting it CONNECT and, in every schema but the system ones, USAGE and SELECT on all tables and
+  sequences, and runs the file as that role. Read only now rests on the role's privileges, not only on session
+  settings. A role that is a superuser, has another role attribute, belongs to a role that writes or reaches server
+  files or programs, or may change any table is refused with nothing read. A SQL file holding a backslash is refused
+  before anything runs: psql would read it as a meta-command (write `chr(10)` for a newline, `[0-9]` for `\d`).
+  `init` no longer derives the report role from the compose file's `DATABASE_URL`, and its warning about a URL without
+  a role is gone.
+  - Migrate: take the new `deploy.sh` from `softure-deploy init --force` (or the diff of the template) and release it.
+    An app that passed `--report-role=<its app role>` drops the flag (or names a new role): the report refuses a role
+    that can write.
+
 ## 0.7.18
 
 - **Apps on one host keep each other's helper image** (#1852). The helper image `deploy.sh` builds on a host without

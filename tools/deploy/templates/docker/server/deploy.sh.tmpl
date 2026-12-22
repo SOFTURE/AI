@@ -19,8 +19,9 @@
 #                  an ops script of the live image (/app/ops/<script>.mjs, @softure-ai/ops/scripts) in the app container,
 #                  with the app's DATABASE_URL: a dry run unless --commit; stdin goes to the script (--<key>-file=-)
 #   report [--key=value ...]
-#                  the SQL file on stdin through psql in the postgres container, as the app's role in one read-only
-#                  transaction; each --key=value is the psql variable key (- becomes _), used as :'key' in the file
+#                  the SQL file on stdin through psql in the postgres container, in one read-only transaction as
+#                  REPORT_ROLE, a role that may only read (prepared first, below); each --key=value is the psql variable
+#                  key (- becomes _), used as :'key' in the file, which may hold no backslash (no psql meta-command)
 #
 # `softure-deploy run` and `softure-deploy report` send these two from the operator's machine. An operator's own key
 # gets the same forced command in authorized_keys. Neither prints step or result lines: the output is the script's or
@@ -190,7 +191,7 @@ LOCK_FILE="$APP_DIR/.deploy.lock"
 # Below the deploy job's timeout, so a release waiting on a long maintain run still reports its result.
 LOCK_WAIT_SECONDS=600
 {{#database}}
-# The role of the app's DATABASE_URL in the compose file; reports read as it.
+# The role reports read as (issue #1876): SELECT only, kept up to date by prepare_report_role before each report.
 REPORT_ROLE={{reportRole}}
 MAX_REPORT_BYTES=$((1024 * 1024))
 OPS_SCRIPT_NAME='^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
@@ -984,6 +985,51 @@ if [ "$command_name" = "status" ]; then
 fi
 
 {{#database}}
+# The report's role (issue #1876), as the postgres service's superuser: created (LOGIN, no password, so only the local
+# socket lets it in) when missing, then given CONNECT and, in every schema but the system ones, USAGE and SELECT on all
+# tables and sequences, so tables created since the last report are read too. Fails, granting nothing, when the role is
+# a superuser or holds another role attribute, belongs to a role that writes or reaches server files or programs, or
+# may INSERT, UPDATE, DELETE or TRUNCATE any table: such a role is no read-only role.
+prepare_report_role() {
+  local admin
+  admin="$(read_env POSTGRES_USER)"
+  compose exec -T --env "PGOPTIONS=-c softure.report_role=$REPORT_ROLE" postgres \
+    psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 --username "${admin:-postgres}" --dbname "$DATABASE_NAME" --file - <<'REPORT_ROLE_SQL'
+DO $$
+DECLARE
+  report_role text := current_setting('softure.report_role');
+  schema_name name;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = report_role) THEN
+    EXECUTE format('CREATE ROLE %I LOGIN', report_role);
+  END IF;
+  IF EXISTS (
+      SELECT 1 FROM pg_roles WHERE rolname = report_role
+        AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
+    OR EXISTS (
+      SELECT 1 FROM pg_roles AS granted
+      WHERE granted.rolname IN ('pg_write_all_data', 'pg_read_server_files', 'pg_write_server_files',
+          'pg_execute_server_program')
+        AND pg_has_role(report_role, granted.oid, 'MEMBER'))
+    OR EXISTS (
+      SELECT 1 FROM pg_class AS relation JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+      WHERE relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND namespace.nspname <> 'information_schema' AND namespace.nspname !~ '^pg_'
+        AND has_table_privilege(report_role, relation.oid, 'INSERT, UPDATE, DELETE, TRUNCATE'))
+  THEN
+    RAISE EXCEPTION 'the report role % can change data; name a role that only reads', report_role;
+  END IF;
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), report_role);
+  FOR schema_name IN SELECT nspname FROM pg_namespace WHERE nspname <> 'information_schema' AND nspname !~ '^pg_' LOOP
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I', schema_name, report_role);
+    EXECUTE format('GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', schema_name, report_role);
+    EXECUTE format('GRANT SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', schema_name, report_role);
+  END LOOP;
+END
+$$;
+REPORT_ROLE_SQL
+}
+
 # ── run <script> / report ───────────────────────────────────────────────────────────────────────────────────────────
 # The words reach docker as an argument list; nothing here evaluates them. Output is for people: no result line.
 if [ "$command_name" = "run" ] || [ "$command_name" = "report" ]; then
@@ -1034,8 +1080,16 @@ if [ "$command_name" = "report" ]; then
   report_bytes="$(wc -c < "$work/report.sql")"
   if [ "$report_bytes" -eq 0 ]; then refuse_command "no SQL arrived on stdin."; fi
   if [ "$report_bytes" -gt "$MAX_REPORT_BYTES" ]; then refuse_command "the SQL file is larger than $MAX_REPORT_BYTES bytes."; fi
+  # psql runs a backslash outside quotes as its own meta-command, not SQL; a report needs none (its variables come
+  # from --set and read as :'key').
+  if LC_ALL=C grep -qF '\' "$work/report.sql"; then
+    refuse_command "the SQL file holds a backslash; psql would read it as a meta-command. Write the SQL without one."
+  fi
   if [ -z "$(compose ps --quiet postgres 2> /dev/null || true)" ]; then fail "Postgres is not running; nothing was read."; fi
-  # Read only against mistakes: a write fails and the single transaction commits nothing.
+  if ! prepare_report_role; then
+    fail "the report role $REPORT_ROLE could not be prepared, or it can change data; nothing was read."
+  fi
+  # Read only by the role's privileges; the read-only default and the single transaction guard against mistakes too.
   compose exec -T --env "PGOPTIONS=-c default_transaction_read_only=on" postgres \
     psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 --single-transaction --username "$REPORT_ROLE" --dbname "$DATABASE_NAME" \
     ${variables[@]+"${variables[@]}"} --file - < "$work/report.sql"
