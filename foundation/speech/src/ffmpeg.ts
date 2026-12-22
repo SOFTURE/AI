@@ -10,6 +10,12 @@ const SAMPLE_RATE = 16_000;
 const BYTES_PER_SAMPLE = 2;
 const SAFE_EXTENSION = /^\.[A-Za-z0-9]{1,8}$/;
 const QUIET_ARGS = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"] as const;
+/**
+ * ffmpeg reads the input from its own file only, through one of these demuxers (`mov` covers mp4, m4a and 3gp;
+ * `matroska` covers webm): a container that would open other files or URLs is `speech.unsupported_format`.
+ */
+const INPUT_FORMATS = ["wav", "w64", "ogg", "mp3", "mov", "matroska", "flac", "aac", "asf", "aiff", "amr", "caf"] as const;
+const INPUT_WHITELIST_ARGS = ["-protocol_whitelist", "file", "-format_whitelist", INPUT_FORMATS.join(",")] as const;
 const PCM_FORMAT_ARGS = ["-f", "s16le", "-ar", String(SAMPLE_RATE), "-ac", "1"] as const;
 
 /** What to transcribe: a file on disk, or bytes the app already holds (an upload, a download). */
@@ -84,6 +90,7 @@ export function createFfmpegNormalizer(options: FfmpegNormalizerOptions = {}): A
       // `file:` keeps ffmpeg from reading the path as a URL or another protocol.
       const decoded = await run(ffmpeg, [
         ...QUIET_ARGS,
+        ...INPUT_WHITELIST_ARGS,
         "-i",
         `file:${inputPath}`,
         "-t",

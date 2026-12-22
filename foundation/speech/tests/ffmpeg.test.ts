@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -82,6 +82,26 @@ describe("createFfmpegNormalizer with a runner", () => {
     expect(readdirSync(tempDir)).toEqual([]);
   });
 
+  it("limits the decode to the input file and the supported containers, before -i", async () => {
+    const { run, calls } = fakeRunner(5 * BYTES_PER_SECOND);
+    const normalizer = createFfmpegNormalizer({ tempDir, run });
+
+    const result = await normalizer.normalize({ kind: "file", path: "/media/clip.mp4" }, options);
+    if (!result.ok) throw new Error(result.error);
+    await result.value.dispose();
+
+    const args = calls[0] ?? [];
+    const input = args.indexOf("-i");
+    const protocols = args.indexOf("-protocol_whitelist");
+    const formats = args.indexOf("-format_whitelist");
+    expect(args[protocols + 1]).toBe("file");
+    expect(args[formats + 1]).toBe("wav,w64,ogg,mp3,mov,matroska,flac,aac,asf,aiff,amr,caf");
+    expect(protocols).toBeGreaterThan(0);
+    expect(protocols).toBeLessThan(input);
+    expect(formats).toBeGreaterThan(0);
+    expect(formats).toBeLessThan(input);
+  });
+
   it("returns speech.unsupported_format when ffmpeg fails or decodes nothing, and leaves no files", async () => {
     const failing = createFfmpegNormalizer({ tempDir, run: fakeRunner(0, 1).run });
     const silent = createFfmpegNormalizer({ tempDir, run: fakeRunner(0).run });
@@ -143,6 +163,31 @@ describe.skipIf(!hasFfmpeg)("createFfmpegNormalizer with the real ffmpeg", () =>
     expect(samples.byteLength).toBe(10 * BYTES_PER_SECOND);
     await result.value.dispose();
     expect(readdirSync(tempDir).sort()).toEqual(["clip.mp4", "probe.flac"]);
+  });
+
+  it("decodes an uploaded WAV", async () => {
+    const wav = join(tempDir, "tone.wav");
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2", wav]);
+    const bytes = new Uint8Array(readFileSync(wav));
+
+    const result = await createFfmpegNormalizer({ tempDir }).normalize({ kind: "bytes", bytes, fileName: "tone.wav" }, options);
+
+    if (!result.ok) throw new Error(result.error);
+    expect(result.value.durationSeconds).toBeCloseTo(2, 1);
+    await result.value.dispose();
+  });
+
+  it("returns speech.unsupported_format for an upload in a format outside the supported containers", async () => {
+    const wav = join(tempDir, "tone.wav");
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2", wav]);
+    const playlist = ["#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", wav, "#EXT-X-ENDLIST", ""].join("\n");
+
+    const result = await createFfmpegNormalizer({ tempDir }).normalize(
+      { kind: "bytes", bytes: new TextEncoder().encode(playlist), fileName: "list.m3u8" },
+      options,
+    );
+
+    expect(result).toEqual({ ok: false, error: "speech.unsupported_format" });
   });
 
   it("returns speech.unsupported_format for a file that is not media", async () => {

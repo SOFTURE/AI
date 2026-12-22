@@ -123,7 +123,7 @@ transcription models) gives one segment per chunk.
 | Code | When | Retry? |
 | --- | --- | --- |
 | `speech.too_long` | longer than `maxDurationSeconds`, a chunk over the provider's `maxUploadBytes`, or HTTP 413 | no |
-| `speech.unsupported_format` | ffmpeg could not decode any audio from the input, or the provider answered 400 or 415 | no |
+| `speech.unsupported_format` | ffmpeg could not decode any audio from the input (only wav, w64, ogg, mp3, mp4/m4a/mov/3gp, mkv/webm, flac, aac, wma/asf, aiff, amr and caf are read), or the provider answered 400 or 415 | no |
 | `speech.provider_refused` | HTTP 401, 403 or another 4xx (a wrong key, a model the provider does not serve) | no, fix the setup |
 | `speech.rate_limited` | HTTP 429; `retryAfterSeconds` holds the provider's `Retry-After` or `null` | after `retryAfterSeconds` |
 | `speech.timeout` | a provider request ran past `timeoutMs` | yes |

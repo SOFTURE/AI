@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.2.1
+
+- **ffmpeg reads only the input itself (#1876):** the decode passes `-protocol_whitelist file` and
+  `-format_whitelist` with the supported containers (wav, w64, ogg, mp3, mp4/m4a/mov/3gp, mkv/webm, flac, aac, wma/asf,
+  aiff, amr, caf). An input in any other format is `speech.unsupported_format`. Update right away if the app
+  transcribes uploads.
+
 ## 0.2.0
 
 - **`transcribe` takes an abort signal (#1100):** `request.signal` (e.g. a job's `context.signal`) stops the call
