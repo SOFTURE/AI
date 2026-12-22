@@ -297,6 +297,39 @@ describe("createPageMarkdown", () => {
     expect(() => createPageMarkdown(buildConfig(), { maxHtmlBytes })).toThrow(`maxHtmlBytes must be a whole number above 0, got ${String(maxHtmlBytes)}`);
   });
 
+  it("keeps a path's own answer, so a trailing-slash redirect never stands in for the page", async () => {
+    const fetchPage = vi.fn<typeof fetch>((url) =>
+      Promise.resolve(
+        (url as URL).pathname === "/pricing/" ? new Response(null, { status: 308, headers: { location: "/pricing" } }) : htmlResponse(PRICING_HTML),
+      ),
+    );
+    const { answer } = setup({}, { fetch: fetchPage });
+    expect((await answer(request("/pricing/", { accept: MARKDOWN })))?.status).toBe(308);
+    const page = await answer(request("/pricing", { accept: MARKDOWN }));
+    expect(page?.status).toBe(200);
+    expect(await page?.text()).toBe(PRICING_MARKDOWN);
+  });
+
+  it.each(["not a url", "ftp://127.0.0.1:21", "http://127.0.0.1:4100/base"])("refuses selfOrigin %s", (selfOrigin) => {
+    expect(() => createPageMarkdown(buildConfig(), { selfOrigin })).toThrow(`selfOrigin must be an http or https origin, got ${selfOrigin}`);
+  });
+
+  it("does not keep a render that throws, and reports it", async () => {
+    // A fetch stand-in whose answer breaks when read: the render rejects outside its own guards.
+    const broken = {
+      get status(): number {
+        throw new Error("broken response");
+      },
+    } as unknown as Response;
+    const fetchPage = vi.fn<typeof fetch>(() => Promise.resolve(broken));
+    const { answer, onError } = setup({}, { fetch: fetchPage });
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenNthCalledWith(1, "@softure-ai/seo: rendering /pricing as Markdown failed: broken response");
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
   it("drops the app's selectors and converts another root when asked", async () => {
     const html = '<html><body><article><p>Body</p><div class="toc">Contents</div></article></body></html>';
     const { answer } = setup({}, { fetch: () => Promise.resolve(htmlResponse(html)), root: "article", remove: [".toc"] });
