@@ -58,10 +58,13 @@ export async function runAppAdd(args: string[], io: CliIo, deps: HostDeps): Prom
     app: { type: "string" },
     check: { type: "boolean", default: false },
     "rotate-key": { type: "boolean", default: false },
+    "repository-secrets": { type: "boolean", default: false },
   });
   const inventory = await loadInventory(resolvePath(io, requireFlag("app add", "inventory", flags.inventory)));
   const app = findApp(inventory, requireFlag("app add", "app", flags.app));
   const { check } = flags;
+  // Repository secrets for a repository that cannot have the Environment (a private one on the free plan, #1954).
+  const scope = flags["repository-secrets"] ? "repository" : "environment";
   say(io, "app", `${check ? "checking" : "onboarding"} ${app.slug} (${app.repo}, https://${app.host}) on ${inventory.server.host}`);
 
   // The preflight reads the server and the app before anything changes anywhere (issue #1432).
@@ -73,7 +76,7 @@ export async function runAppAdd(args: string[], io: CliIo, deps: HostDeps): Prom
     return fail(`app add: stopped before any change:\n${preflight.problems.map((problem) => `- ${problem}`).join("\n")}`);
   }
 
-  const environment = await prepareEnvironment(io, deps, app.repo, check);
+  const environment = await prepareEnvironment(io, deps, app.repo, { check, scope });
   const existing = environment.secrets;
   const deployScript = await readRepositoryFile(deps.runner, app.repo, DEPLOY_SCRIPT_PATH);
   if (deployScript === null) return fail(`app add: ${app.repo} has no ${DEPLOY_SCRIPT_PATH}; in the app, run npm install --save-dev @softure-ai/deploy, then npx softure-deploy init`);
@@ -103,7 +106,7 @@ export async function runAppAdd(args: string[], io: CliIo, deps: HostDeps): Prom
     knownHosts: formatKnownHosts(inventory.server.host, inventory.server.port, hostKeys),
     privateKey: key?.privateKey,
   });
-  await writeSecrets(io, deps, app.repo, plan, check);
+  await writeSecrets(io, deps, app.repo, plan, { check, scope });
 
   await runCloudflareStep(io, deps, inventory, await withPublicPaths(io, deps, app), check);
 
@@ -118,7 +121,7 @@ export async function runAppAdd(args: string[], io: CliIo, deps: HostDeps): Prom
       "github",
       missing.length === 0
         ? `every name ${COMPOSE_PATH} requires is set`
-        : `still to set by hand (a ${ENVIRONMENT} secret, or a repository variable for a value that is not secret): ${missing.join(", ")}`,
+        : `still to set by hand (a ${scope === "repository" ? "repository" : ENVIRONMENT} secret, or a repository variable for a value that is not secret): ${missing.join(", ")}`,
     );
   }
   say(io, "app", check ? "check done; nothing was changed" : `done. Next: run ${app.repo}'s release workflow; its deploy.json verify checks the result`);

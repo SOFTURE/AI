@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an operator who uses `@softure
 version, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.3.0
+
+- `app add` checks, before it creates the `production` Environment, whether the repository can have one (#1954): a
+  private repository whose owner is on GitHub Free stops the run before any change, in `--check` too, with the ways
+  out. A plan the signed-in account cannot see is a note. The README names the plan as a prerequisite.
+- `app add --repository-secrets` writes the deploy secrets as repository secrets, with no Environment and no "`v*`
+  tags only" deployment policy, for a private repository on GitHub Free (#1954). New exports:
+  `readEnvironmentSupport`, `setRepositorySecret`, the types `EnvironmentSupport` and `SecretScope`;
+  `listSecretNames` takes an optional scope.
+  - Migrate: nothing.
+
 ## 0.2.0
 
 - The `app add` preflight also stops when a router's `tls.certresolver` label in the app's compose file names another
