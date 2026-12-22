@@ -244,6 +244,26 @@
                   "end"
                 ],
                 "additionalProperties": false
+              },
+              "gate": {
+                "description": "A gate: the hits (claps, jumps, landings) play as they are and the sound between them is lowered, fading down and up rather than cut. Applied before the gain. Without it, no gate.",
+                "type": "object",
+                "properties": {
+                  "reductionDb": {
+                    "default": 15,
+                    "description": "How far the sound between the hits is lowered in dB (3 to 40, default 15).",
+                    "type": "number",
+                    "minimum": 3,
+                    "maximum": 40
+                  },
+                  "thresholdDb": {
+                    "description": "The peak level in dBFS above which the sound counts as a hit (-70 to -1). Without it, read from the sound: halfway in dB from its floor up to its loudest hit.",
+                    "type": "number",
+                    "minimum": -70,
+                    "maximum": -1
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false,

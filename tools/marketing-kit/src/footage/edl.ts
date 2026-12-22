@@ -658,7 +658,8 @@ export function diffEdl(before: Edl, after: Edl): string[] {
 /** A segment's level in a few words, for the diff of two cuts. */
 function describeLevel(level: EdlLevel | undefined): string {
   if (level === undefined) return "sound level as it is";
-  const parts = [level.match === undefined ? null : `matched to ${level.match.clip} ${formatSpan(level.match)}`, level.gainDb === 0 ? null : `${level.gainDb > 0 ? "+" : ""}${String(level.gainDb)} dB`, level.peakCeilingDb === undefined ? null : `peaks held at ${String(level.peakCeilingDb)} dBTP`].filter((part) => part !== null);
+  const gate = level.gate === undefined ? null : `between the hits lowered by ${String(level.gate.reductionDb)} dB${level.gate.thresholdDb === undefined ? "" : ` under ${String(level.gate.thresholdDb)} dBFS`}`;
+  const parts = [gate, level.match === undefined ? null : `matched to ${level.match.clip} ${formatSpan(level.match)}`, level.gainDb === 0 ? null : `${level.gainDb > 0 ? "+" : ""}${String(level.gainDb)} dB`, level.peakCeilingDb === undefined ? null : `peaks held at ${String(level.peakCeilingDb)} dBTP`].filter((part) => part !== null);
   return parts.length === 0 ? "sound level as it is" : `sound ${parts.join(", ")}`;
 }
 

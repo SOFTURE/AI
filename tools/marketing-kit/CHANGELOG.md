@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.76.0
+
+- **A gate in a segment's level: the hits stay, the room between them goes quiet.** `EdlSegment.level.gate
+  { reductionDb, thresholdDb? }` lowers a segment's sound between its loud moments (a crowd's jumps, claps, landings)
+  by `reductionDb` (3 to 40 dB, 15 by default) and leaves the hits as they are. It is a soft downward expander on the
+  peaks (ratio 4) that opens in 3 ms and closes over 300 ms, so the room fades down after a hit and back up for the
+  next one instead of cutting to silence. It acts first, on the sound as recorded, then the gain, the limiter and a
+  match. Without `thresholdDb`, `resolveSegmentLevels` reads it from the segment as the speech track plays it: the
+  floor is the median of its 20 ms window peaks, the threshold sits halfway in dB from it up to the loudest window,
+  and the gate is left off when nothing rises 9 dB over the floor. It now also answers `gates` (what each gate did,
+  the floor before and after), which the draft and the render log (`describeLevelGate`); a match is measured through
+  the gate. `buildSpeechArgs` refuses a gate whose threshold was not resolved. `diffEdl` names it. Helpers:
+  `findGateThreshold`, `measureSoundWindows`, `readSoundWindows`, `buildSoundWindowsArgs`.
+
 ## 0.75.0
 
 - **A segment's own sound level.** `EdlSegment.level` sets a gain in dB on everything the segment plays (`gainDb`,
