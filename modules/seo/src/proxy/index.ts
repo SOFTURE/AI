@@ -27,7 +27,10 @@ export interface PageMarkdownOptions {
    * contributors'), compared by canonical URL; pass a predicate to choose otherwise.
    */
   readonly paths?: (pathname: string) => boolean | Promise<boolean>;
-  /** How long the sitemap's pages are kept, in seconds; `0` reads them on every request. Default 60. */
+  /**
+   * How long the sitemap's pages and each page's Markdown answer are kept, in seconds; `0` reads the sitemap and
+   * renders the page on every request. Default 60.
+   */
   readonly cacheSeconds?: number;
   /**
    * Where the app's own server listens, for the internal render: `http://127.0.0.1:${PORT ?? 3000}` by default.
@@ -40,6 +43,11 @@ export interface PageMarkdownOptions {
   readonly root?: string;
   /** Where a failed render is reported; `console.error` by default. The page then answers the request. */
   readonly onError?: (message: string) => void;
+  /**
+   * The most bytes of a rendered page that are read, 5 MiB by default; a larger page is reported through `onError`
+   * and left to the page.
+   */
+  readonly maxHtmlBytes?: number;
   /** The fetch used for the internal render; the global one by default (tests pass their own). */
   readonly fetch?: typeof fetch;
   /** The clock of the sitemap cache, in milliseconds; `Date.now` by default. */
@@ -50,6 +58,11 @@ export interface PageMarkdownOptions {
 export const PAGE_MARKDOWN_HEADER = "x-softure-seo-markdown";
 
 const DEFAULT_CACHE_SECONDS = 60;
+
+const DEFAULT_MAX_HTML_BYTES = 5 * 1024 * 1024;
+
+/** The most pages whose answer is kept at once. */
+const MAX_CACHED_PAGES = 500;
 
 /** A redirect of the render is answered as a redirect, so the agent follows it asking for Markdown again. */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -114,8 +127,9 @@ function createSitemapPaths(settings: SeoSettings, cacheSeconds: number, now: ()
  * Answers a GET or HEAD of a sitemap page whose `Accept` asks for Markdown with the page's main element as
  * Markdown (`htmlToMarkdown`). A redirect of the render answers as the same redirect with its `Location` on the
  * public origin; a 404 or 410 HTML page answers as Markdown with its status. `null` for everything else, and
- * whenever the page does not render as such (an error, no root element, not HTML): the page then answers the
- * request itself.
+ * whenever the page does not render as such (not HTML, an error status): the page then answers the request
+ * itself. A failure (the render, reading or converting the page, a page over `maxHtmlBytes`, no root element) is
+ * reported through `onError` and also answers `null`. Each page's answer is kept for `cacheSeconds`.
  */
 export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownOptions = {}): PageMarkdown {
   const settings = getConfiguredSettings(config);
@@ -123,9 +137,19 @@ export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownO
   if (!Number.isFinite(cacheSeconds) || cacheSeconds < 0) {
     throw new Error(`@softure-ai/seo: createPageMarkdown cacheSeconds must be 0 or more, got ${String(cacheSeconds)}`);
   }
-  const isPagePath = options.paths ?? createSitemapPaths(settings, cacheSeconds, options.now ?? Date.now);
+  const maxHtmlBytes = options.maxHtmlBytes ?? DEFAULT_MAX_HTML_BYTES;
+  if (!Number.isSafeInteger(maxHtmlBytes) || maxHtmlBytes <= 0) {
+    throw new Error(`@softure-ai/seo: createPageMarkdown maxHtmlBytes must be a whole number above 0, got ${String(maxHtmlBytes)}`);
+  }
+  const now = options.now ?? Date.now;
+  const isPagePath = options.paths ?? createSitemapPaths(settings, cacheSeconds, now);
   const onError = options.onError ?? ((message: string) => console.error(message));
   const fetchPage = options.fetch ?? fetch;
+  const renderPageOnce = createRenderCache((pathname) => renderPage(pathname, { settings, options, fetchPage, maxHtmlBytes, onError }), {
+    settings,
+    cacheSeconds,
+    now,
+  });
 
   return async (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
@@ -141,49 +165,137 @@ export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownO
       return null;
     }
 
-    const selfOrigin = options.selfOrigin ?? getDefaultSelfOrigin();
-    // The query is dropped: one Markdown per address.
-    const target = new URL(selfOrigin);
-    target.pathname = pathname;
-    let page: Response;
-    try {
-      // Only these headers: no cookie and no authorization, so the render is the anonymous page and nothing
-      // behind a session is reachable this way.
-      page = await fetchPage(target, {
-        headers: { accept: "text/html", [PAGE_MARKDOWN_HEADER]: "1" },
-        redirect: "manual",
-        cache: "no-store",
-      });
-    } catch (error) {
-      onError(`@softure-ai/seo: rendering ${pathname} as Markdown failed: ${describeError(error)}`);
-      return null;
+    const rendered = await renderPageOnce(pathname);
+    if (rendered === null) return null;
+    if (rendered.kind === "redirect") {
+      return new Response(null, { status: rendered.status, headers: { location: rendered.location, vary: MARKDOWN_HEADERS.vary, "cache-control": MARKDOWN_HEADERS["cache-control"] } });
     }
-    if (REDIRECT_STATUSES.has(page.status)) {
-      const location = getPublicLocation(page.headers.get("location"), target, settings.siteOrigin);
-      if (location === null) return null;
-      return new Response(null, { status: page.status, headers: { location, vary: MARKDOWN_HEADERS.vary, "cache-control": MARKDOWN_HEADERS["cache-control"] } });
-    }
-    if (!MARKDOWN_STATUSES.has(page.status) || !(page.headers.get("content-type") ?? "").includes("text/html")) {
-      return null;
-    }
-
-    let body: string | null;
-    try {
-      body = htmlToMarkdown(await page.text(), {
-        root: options.root ?? "main",
-        origin: settings.siteOrigin,
-        url: buildCanonicalUrl(pathname, settings),
-        remove: options.remove ?? [],
-      });
-    } catch (error) {
-      onError(`@softure-ai/seo: converting ${pathname} to Markdown failed: ${describeError(error)}`);
-      return null;
-    }
-    if (body === null) {
-      onError(`@softure-ai/seo: page ${pathname} has no ${options.root ?? "main"} element, so it has no Markdown version`);
-      return null;
-    }
+    const { body } = rendered;
     const headers = { ...MARKDOWN_HEADERS, "x-markdown-tokens": String(Math.ceil(body.length / 4)) };
-    return new Response(request.method === "HEAD" ? null : body, { status: page.status, headers });
+    return new Response(request.method === "HEAD" ? null : body, { status: rendered.status, headers });
+  };
+}
+
+/** What the render of one page answers: its main element as Markdown with the page's status, or a redirect. */
+type RenderedPage =
+  | { readonly kind: "markdown"; readonly status: number; readonly body: string }
+  | { readonly kind: "redirect"; readonly status: number; readonly location: string };
+
+interface RenderPageOptions {
+  readonly settings: SeoSettings;
+  readonly options: PageMarkdownOptions;
+  readonly fetchPage: typeof fetch;
+  readonly maxHtmlBytes: number;
+  readonly onError: (message: string) => void;
+}
+
+/**
+ * Renders a page on the app's own server and converts it; `null` when the page has no Markdown answer (the
+ * failure, when there is one, is reported). Every body it does not read is cancelled.
+ */
+async function renderPage(pathname: string, { settings, options, fetchPage, maxHtmlBytes, onError }: RenderPageOptions): Promise<RenderedPage | null> {
+  const selfOrigin = options.selfOrigin ?? getDefaultSelfOrigin();
+  // The query is dropped: one Markdown per address.
+  const target = new URL(selfOrigin);
+  target.pathname = pathname;
+  let page: Response;
+  try {
+    // Only these headers: no cookie and no authorization, so the render is the anonymous page and nothing
+    // behind a session is reachable this way. That is also why one path has one answer, which may be kept.
+    page = await fetchPage(target, {
+      headers: { accept: "text/html", [PAGE_MARKDOWN_HEADER]: "1" },
+      redirect: "manual",
+      cache: "no-store",
+    });
+  } catch (error) {
+    onError(`@softure-ai/seo: rendering ${pathname} as Markdown failed: ${describeError(error)}`);
+    return null;
+  }
+  if (REDIRECT_STATUSES.has(page.status)) {
+    await cancelBody(page);
+    const location = getPublicLocation(page.headers.get("location"), target, settings.siteOrigin);
+    return location === null ? null : { kind: "redirect", status: page.status, location };
+  }
+  if (!MARKDOWN_STATUSES.has(page.status) || !(page.headers.get("content-type") ?? "").includes("text/html")) {
+    await cancelBody(page);
+    return null;
+  }
+
+  let body: string | null;
+  try {
+    body = htmlToMarkdown(await readBoundedText(page, maxHtmlBytes), {
+      root: options.root ?? "main",
+      origin: settings.siteOrigin,
+      url: buildCanonicalUrl(pathname, settings),
+      remove: options.remove ?? [],
+    });
+  } catch (error) {
+    onError(`@softure-ai/seo: converting ${pathname} to Markdown failed: ${describeError(error)}`);
+    return null;
+  }
+  if (body === null) {
+    onError(`@softure-ai/seo: page ${pathname} has no ${options.root ?? "main"} element, so it has no Markdown version`);
+    return null;
+  }
+  return { kind: "markdown", status: page.status, body };
+}
+
+/** Releases a body that is not read; a body that already failed has nothing to release. */
+async function cancelBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => undefined);
+}
+
+/** The body as UTF-8 text, read only up to `maxBytes`: a larger body is cancelled and refused. */
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  const tooLarge = new Error(`the page is larger than ${String(maxBytes)} bytes`);
+  const declared = Number(response.headers.get("content-length") ?? Number.NaN);
+  if (declared > maxBytes) {
+    await cancelBody(response);
+    throw tooLarge;
+  }
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+/**
+ * Keeps each page's pending render for `cacheSeconds`, by canonical URL, so concurrent and repeated requests
+ * share one render. A render that ends without an answer is dropped, so the next request tries again. At most
+ * `MAX_CACHED_PAGES` pages are kept, the oldest dropped first. `cacheSeconds: 0` renders on every request.
+ */
+function createRenderCache(
+  render: (pathname: string) => Promise<RenderedPage | null>,
+  { settings, cacheSeconds, now }: { settings: SeoSettings; cacheSeconds: number; now: () => number },
+): (pathname: string) => Promise<RenderedPage | null> {
+  if (cacheSeconds === 0) return render;
+  const pages = new Map<string, { readonly page: Promise<RenderedPage | null>; readonly expiresAt: number }>();
+  return (pathname) => {
+    const key = buildCanonicalUrl(pathname, settings);
+    const cached = pages.get(key);
+    if (cached !== undefined && now() < cached.expiresAt) return cached.page;
+    pages.delete(key);
+    const page = render(pathname);
+    const entry = { page, expiresAt: now() + cacheSeconds * 1000 };
+    pages.set(key, entry);
+    if (pages.size > MAX_CACHED_PAGES) {
+      const oldest = pages.keys().next().value;
+      if (oldest !== undefined) pages.delete(oldest);
+    }
+    void page.then((result) => {
+      if (result === null && pages.get(key) === entry) pages.delete(key);
+    });
+    return page;
   };
 }

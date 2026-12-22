@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
+## Unreleased
+
+- `createPageMarkdown` keeps each page's Markdown answer for `cacheSeconds` (default 60, at most 500 pages, one
+  render for concurrent requests), so an agent's repeated requests no longer render the page each time (#1876). A
+  new option `maxHtmlBytes` (default 5 MiB) caps the page it reads; a larger page is reported through `onError` and
+  left to the page. A rendered body it does not read (a redirect, an error page, not HTML) is released at once.
+
 ## 0.2.7
 
 - `createPageMarkdown` no longer fails a Markdown request when the rendered page has a canonical link that is not a
