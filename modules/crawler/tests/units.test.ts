@@ -169,21 +169,19 @@ describe("the robots.txt cache", () => {
     expect(countRobotsReads(fixture)).toBe(1);
   });
 
-  it("calls a robots.txt that answers 503 unreachable, never allowed, and reads it again after five minutes", async () => {
-    let now = NOW.getTime();
-    const { server: fixture, checker, urlOf } = await startChecker({ now: () => now });
+  it("calls a robots.txt that answers 503 unreachable, never allowed, and reads it again on the next check", async () => {
+    const { server: fixture, checker, urlOf } = await startChecker();
     fixture.setRoute("/robots.txt", { status: 503, body: "try later" });
 
     expect(await checker.check(urlOf("a.test"), BOT)).toBe("unreachable");
     expect(await checker.isAllowed(urlOf("a.test"), BOT)).toBe(false);
-    expect(countRobotsReads(fixture)).toBe(1);
+    expect(countRobotsReads(fixture)).toBe(2);
 
     fixture.setRoute("/robots.txt", { body: "User-agent: *\nDisallow: /private\n", contentType: "text/plain" });
-    now += 5 * 60 * 1000;
 
     expect(await checker.check(urlOf("a.test"), BOT)).toBe("allowed");
     expect(await checker.check(`http://a.test:${String(fixture.port)}/private/x`, BOT)).toBe("disallowed");
-    expect(countRobotsReads(fixture)).toBe(2);
+    expect(countRobotsReads(fixture)).toBe(3);
   });
 });
 
@@ -222,10 +220,12 @@ describe("robots.txt", () => {
     expect(isPathAllowed(parseRobots("User-agent: *\nDisallow: /a*b*c$", "x"), "/a-x-b-y-cd")).toBe(true);
   });
 
-  it("keeps at most 5000 rules of a robots.txt", () => {
-    const robots = `User-agent: *\n${Array.from({ length: 6000 }, (_, index) => `Disallow: /p${String(index)}`).join("\n")}\n`;
+  it("reads a robots.txt with more than 5000 rules for the crawler as disallow all", () => {
+    const robots = `User-agent: *\n${Array.from({ length: 6000 }, (_, index) => `Allow: /p${String(index)}`).join("\n")}\n`;
+    const parsed = parseRobots(robots, "x");
 
-    expect(parseRobots(robots, "x").rules).toHaveLength(5000);
+    expect(parsed.rules).toHaveLength(1);
+    expect(isPathAllowed(parsed, "/p1")).toBe(false);
   });
 
   it("reads a hostile robots.txt in linear time", () => {

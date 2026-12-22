@@ -2,7 +2,8 @@
 // the longest match wins and Allow wins a tie (RFC 9309). A site whose robots.txt is missing (another 4xx) allows
 // everything, as the RFC says. A robots.txt the server refuses with 401 or 403 is read as "disallow all": the RFC lets a
 // crawler fetch then, and this crawler is stricter on purpose. One the crawler cannot reach (5xx, a network failure)
-// is a complete disallow for now (RFC 9309 §2.3.1.4); the checker reports it so the task is tried again later.
+// is a complete disallow for now (RFC 9309 §2.3.1.4); the checker reports it so the task is tried again later. A
+// robots.txt with more than ROBOTS_MAX_RULES rules for the crawler is read as "disallow all".
 
 export interface RobotsRules {
   readonly rules: readonly RobotsRule[];
@@ -13,7 +14,10 @@ interface RobotsRule {
   readonly pattern: string;
 }
 
-/** The most rules kept from one robots.txt: far above real sites, and a bound on what one file can hold in memory. */
+/**
+ * The most rules one robots.txt may hold for the crawler: far above real sites, and a bound on what one file can hold
+ * in memory. A file with more is read as "disallow all".
+ */
 export const ROBOTS_MAX_RULES = 5000;
 
 export const ALLOW_ALL: RobotsRules = { rules: [] };
@@ -54,7 +58,9 @@ export function parseRobots(robotsTxt: string, productToken: string): RobotsRule
   }
   const named = groups.filter((group) => group.agents.some((agent) => agent !== "*" && productToken.startsWith(agent)));
   const chosen = named.length > 0 ? named : groups.filter((group) => group.agents.includes("*"));
-  const kept = chosen.flatMap((group) => group.rules).slice(0, ROBOTS_MAX_RULES);
+  const kept = chosen.flatMap((group) => group.rules);
+  // More rules than the cap: reading only some could drop a Disallow, so the whole site is read as disallowed.
+  if (kept.length > ROBOTS_MAX_RULES) return DISALLOW_ALL;
   // A copy of each pattern, so a cached rule does not keep the whole robots.txt text alive as its parent string.
   return { rules: kept.map((rule) => ({ isAllow: rule.isAllow, pattern: copyString(rule.pattern) })) };
 }

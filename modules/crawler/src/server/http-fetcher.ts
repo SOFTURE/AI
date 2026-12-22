@@ -13,7 +13,6 @@ const ROBOTS_MAX_BYTES = 512 * 1024;
 const ROBOTS_TIMEOUT_MS = 10_000;
 const ROBOTS_CACHE_MAX_ENTRIES = 1000;
 const ROBOTS_CACHE_MAX_BYTES = 32 * 1024 * 1024;
-const UNREACHABLE_CACHE_SECONDS = 300;
 
 type HttpOptions = CrawlerOptions["http"];
 
@@ -63,8 +62,11 @@ function decode(body: Uint8Array, charset: string | null): string {
 export type RobotsVerdict = "allowed" | "disallowed" | "unreachable";
 
 export interface RobotsChecker {
-  /** What the site's robots.txt says about `url`; a missing robots.txt allows it. */
-  readonly check: (url: string, userAgent: string) => Promise<RobotsVerdict>;
+  /**
+   * What the site's robots.txt says about `url`; a missing robots.txt allows it. Optional for an app's own checker:
+   * without it the crawler reads `isAllowed`.
+   */
+  readonly check?: (url: string, userAgent: string) => Promise<RobotsVerdict>;
   /** Whether the crawler may fetch `url` now; false while robots.txt cannot be reached (RFC 9309 §2.3.1.4). */
   readonly isAllowed: (url: string, userAgent: string) => Promise<boolean>;
 }
@@ -79,7 +81,7 @@ export interface RobotsCheckerOptions {
   readonly maxCacheBytes?: number;
 }
 
-/** A read robots.txt (`rules`), or one that could not be reached (`null`). */
+/** A read robots.txt (`rules`), or one that could not be reached (`null`, never stored). */
 interface RobotsEntry {
   readonly rules: RobotsRules | null;
   readonly expiresAt: number;
@@ -92,11 +94,12 @@ interface RobotsCache {
 }
 
 /**
- * robots.txt per origin and user agent, kept in memory for `cacheSeconds` (an unreachable one for at most 5 minutes).
+ * robots.txt per origin and user agent, kept in memory for `cacheSeconds`; an unreachable one is not kept, so the next
+ * check reads it again.
  * Expired entries are dropped when a new one is stored, and past `maxEntries` or `maxCacheBytes` the oldest go first,
  * so a crawl over many sites does not grow the worker's memory. Checks of one origin that start together share one read.
  */
-export function createRobotsChecker(options: RobotsCheckerOptions, seam: CrawlerHttpSeam = {}): RobotsChecker {
+export function createRobotsChecker(options: RobotsCheckerOptions, seam: CrawlerHttpSeam = {}): Required<RobotsChecker> {
   const limits = { maxEntries: Math.max(1, options.maxEntries ?? ROBOTS_CACHE_MAX_ENTRIES), maxBytes: Math.max(1, options.maxCacheBytes ?? ROBOTS_CACHE_MAX_BYTES) };
   const cache: RobotsCache = { entries: new Map(), bytes: 0 };
   const inFlight = new Map<string, Promise<RobotsEntry>>();
@@ -119,9 +122,9 @@ export function createRobotsChecker(options: RobotsCheckerOptions, seam: Crawler
     const reading = (async () => {
       const rules = await load(origin, userAgent);
       const now = options.now();
-      const seconds = rules === null ? Math.min(options.cacheSeconds, UNREACHABLE_CACHE_SECONDS) : options.cacheSeconds;
-      const entry: RobotsEntry = { rules, expiresAt: now + seconds * 1000, bytes: rules === null ? 64 : estimateRobotsBytes(rules) };
-      storeEntry(cache, { key, entry, now, limits });
+      const entry: RobotsEntry = { rules, expiresAt: now + options.cacheSeconds * 1000, bytes: rules === null ? 0 : estimateRobotsBytes(rules) };
+      // An unreachable robots.txt is not kept: the next check (the task's next try) reads it again.
+      if (rules !== null) storeEntry(cache, { key, entry, now, limits });
       return entry;
     })().finally(() => inFlight.delete(key));
     inFlight.set(key, reading);
