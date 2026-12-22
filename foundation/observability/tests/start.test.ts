@@ -220,6 +220,29 @@ describe("startObservability: incoming HTTP requests", () => {
     expect(traces.includes(OTLP_PATH)).toBe(false);
   });
 
+  it("drops the query string from outgoing fetch and node:http client spans", async () => {
+    receiver = await startOtlpReceiver();
+    const appUrl = await startApp();
+    const handle = startObservability({
+      serviceName: "my-service",
+      endpoint: `${receiver.url}${OTLP_PATH}`,
+      traces: { ignorePaths: [OTLP_PATH] },
+    });
+
+    await trace.getTracer("test").startActiveSpan("job", async (span) => {
+      await get(`${appUrl}/ping?api_key=FETCH-SECRET`);
+      await httpGet(`${appUrl}/ping?api_key=HTTP-SECRET`);
+      span.end();
+    });
+    await handle.forceFlush();
+
+    const traces = receiver.bodyOf("/otlp/v1/traces");
+    expect(traces.includes(`${appUrl}/ping`)).toBe(true);
+    expect(traces.includes("REDACTED")).toBe(true);
+    expect(traces.includes("FETCH-SECRET")).toBe(false);
+    expect(traces.includes("HTTP-SECRET")).toBe(false);
+  });
+
   it("puts the trace id of the server span on the logs written while handling the request", async () => {
     receiver = await startOtlpReceiver();
     const handle = startObservability({
