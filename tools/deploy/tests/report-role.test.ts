@@ -120,6 +120,21 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
     await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
   });
 
+  it.each([
+    ["any role may create in public (the Postgres 13 and 14 default)", () => "GRANT CREATE ON SCHEMA public TO PUBLIC;", "may create objects in schema public"],
+    ["the role may create in an app schema", (role: string) => `GRANT CREATE ON SCHEMA app TO ${role};`, "may create objects in schema app"],
+    ["the role may create schemas", (role: string) => `GRANT CREATE ON DATABASE ${databaseName} TO ${role};`, "may create schemas"],
+    [
+      "the role owns a function",
+      (role: string) => `CREATE FUNCTION app.answer() RETURNS int LANGUAGE sql AS 'SELECT 42'; ALTER FUNCTION app.answer() OWNER TO ${role};`,
+      "can change data",
+    ],
+    ["the role owns a type", (role: string) => `CREATE TYPE app.mood AS ENUM ('ok'); ALTER TYPE app.mood OWNER TO ${role};`, "can change data"],
+  ])("refuses a named role when %s", async (_name, grant, message) => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; ${grant(reportRole)}`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} ${message}`);
+  });
+
   it("refuses a role that can change data and grants it nothing", async () => {
     await expect(prepareReportRole(appRole)).rejects.toThrow(`the report role ${appRole} can change data`);
   });
