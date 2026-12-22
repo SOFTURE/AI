@@ -141,6 +141,14 @@ describe("console output", () => {
     expect(calls.error[0]).toBe("error orders: save failed error=TypeError: first\\nerror orders: forged");
   });
 
+  it("escapes line breaks in the printed stack's header, so the stack cannot forge a console line", () => {
+    createLogger("orders").error("save failed", { error: new TypeError("first\nerror orders: forged") });
+
+    const lines = calls.error.flatMap((call) => call.split("\n"));
+    expect(lines).not.toContain("error orders: forged");
+    expect(calls.error[1]).toMatch(/^TypeError: first\\nerror orders: forged\n\s+at /);
+  });
+
   it("merges child attributes over the parent's", () => {
     const logger = createLogger("orders").child({ tenant: "a", region: "eu" }).child({ tenant: "b" });
 

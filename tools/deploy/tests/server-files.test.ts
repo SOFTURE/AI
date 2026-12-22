@@ -328,6 +328,9 @@ function tarDirectory(dir: string, members: string[], extraArgs: string[] = []):
 const BACKSLASH_REFUSED =
   "deploy: the SQL file holds a backslash; psql would read it as a meta-command. Write the SQL without one.\n";
 
+const ARGUMENT_BACKSLASH_REFUSED =
+  "deploy: report argument values may not hold a backslash; psql would read it as a meta-command: --a=\\!\n";
+
 function readDockerLog(): string[] {
   return existsSync(dockerLog) ? readFileSync(dockerLog, "utf8").trim().split("\n") : [];
 }
@@ -2159,6 +2162,8 @@ describe("deploy.sh report: a SQL file read only through psql (issue #247)", () 
     ["report", "select 1;\n\\! id\n", BACKSLASH_REFUSED],
     ["report", "select 'a' \\g\n", BACKSLASH_REFUSED],
     ["report", "select E'line\\n';\n", BACKSLASH_REFUSED],
+    ["report --a=\\!", "SELECT :a 1;\n", ARGUMENT_BACKSLASH_REFUSED],
+    ["report --since=2026\\x", "select :'since';\n", ARGUMENT_BACKSLASH_REFUSED.replace("--a=\\!", "--since=2026\\x")],
   ])("refuses %j with exit 2 and reads nothing", (command, sql, stderr) => {
     const result = runServer(command, sql);
     expect(result.status).toBe(2);

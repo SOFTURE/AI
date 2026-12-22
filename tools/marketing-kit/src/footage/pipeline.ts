@@ -15,6 +15,7 @@ import { checkMusicFileType, describeAudioProbe, probeAudio } from "./audio.js";
 import { prepareClipSounds, type SpeechPeaks, type SpeechPreGain } from "./clip-sound.js";
 import { hashFile, readCachedTranscript, writeCacheFile, writeTranscript } from "./cache.js";
 import { composeFootage, getFootageFilmSeconds, getFootageSfxCues } from "./compose.js";
+import { createGreyCropReader, findFilmTextInks } from "./text-ink.js";
 import { getCaptionHighlight } from "./caption-highlight.js";
 import { getOverlayTextsByRole, isHandFontNeeded, resolveEdlOverlays } from "./overlays.js";
 import { HAND_FONT } from "./hand-font.js";
@@ -873,6 +874,9 @@ async function runRenderFootage(
   rmSync(assetsDir, { recursive: true, force: true });
   mkdirSync(assetsDir, { recursive: true });
   const clipFiles = Object.fromEntries(clips.map((clip) => [clip.clip.id, clip.file]));
+  // Every text drawn straight on the picture takes the ink the picture under it needs, as the draft's does.
+  const inked = await findFilmTextInks({ film, edl, words, overlays: overlays.overlays, frame: getFrame(film), caption: getFootageCaptionLayout(film, options.layout ?? {}), clipFiles, read: createGreyCropReader(join(assetsDir, "ink"), signal) });
+  for (const line of inked.lines) log(line);
   const musicFile = typeof music.value === "string" ? music.value : null;
   const aborting = signal === undefined ? {} : { signal };
   const loudness = film.loudness === undefined ? DEFAULT_LOUDNESS : film.loudness;
@@ -1021,8 +1025,9 @@ async function runRenderFootage(
     },
     brandName: options.brand.name,
     locale: options.brand.locale,
-    ...(overlays.overlays.length === 0 ? {} : { overlays: overlays.overlays }),
+    ...(inked.overlays.length === 0 ? {} : { overlays: inked.overlays }),
     ...(options.brand.style === undefined ? {} : { style: options.brand.style }),
+    ...(inked.captionInks.includes("dark") ? { captionInks: inked.captionInks } : {}),
   });
   writeFileSync(join(buildDir, "index.html"), html);
   mkdirSync(dirname(options.output), { recursive: true });

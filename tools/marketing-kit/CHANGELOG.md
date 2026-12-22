@@ -17,6 +17,18 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `textPosition` (null for the layouts that take none). New exports `PHOTO_COVER_TEXT_POSITIONS`,
   `PhotoCoverTextPosition`.
 
+## 0.77.0
+
+- **Text over a bright picture turns dark by itself.** Text drawn straight on the picture (a highlight `hook_title`'s
+  place row, an `end_word` without its own text colour, `phrase` captions) was always white with a dark shadow, and
+  white on a white sky was lost. The draft and the render now read the picture under each such text while it shows
+  (three small grey crops of its clip) and draw it in dark ink (`#111111`, a soft light shadow) where white's
+  contrast against the median of that picture is below 2.2:1. A film over a dark or mid picture is drawn exactly as
+  before. New: `ResolvedOverlay` `placeInk` (hook title) and `ink` (end word), `FootageComposeInput.captionInks`,
+  `FootageDraftCaptionsInput.captionInks`, and the helpers `chooseTextInk`, `getBareTextAreas`, `getTextInkSamples`,
+  `measureTextInks`, `findFilmTextInks`, `createGreyCropReader`, `buildGreyCropArgs`, `DARK_INK`, `DARK_INK_CSS`,
+  `LIGHT_INK_MIN_CONTRAST`. Each text that turned dark is logged (`text ink: ...`).
+
 ## 0.76.2
 
 - **The clip download checks the address it connects to.** Without a `fetch` of the app's own, `downloadClip` (and

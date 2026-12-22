@@ -347,10 +347,11 @@ describe("createShareTargetRoute: resuming after a sign-in through another site"
     expect(setCookie).toBe(`softure-pwa-share=${key ?? ""}; Path=/share; Max-Age=900; HttpOnly; SameSite=Lax`);
   });
 
-  it("marks the cookie Secure on https", async () => {
+  it("names the cookie with the __Host- prefix on https, so no sibling subdomain can set it", async () => {
     const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(null), signInPath: "/login", handle: () => Promise.resolve("/") });
     const response = await GET(new Request("https://app.test/share?text=x"));
-    expect(response.headers.get("set-cookie")).toMatch(/; Secure$/);
+    const key = new URL(response.headers.get("location") ?? "", "https://app.test").searchParams.get("next")?.split("share-resume=")[1] ?? "";
+    expect(response.headers.get("set-cookie")).toBe(`__Host-softure-pwa-share=${key}; Path=/; Max-Age=900; HttpOnly; SameSite=Lax; Secure`);
   });
 
   it("resumes the share once when the sign-in came back through another site (OpenID Connect) with the matching cookie", async () => {
@@ -400,5 +401,31 @@ describe("createShareTargetRoute: resuming after a sign-in through another site"
     expect(() => createShareTargetRoute({ shareTarget: { action: "/share", params: { text: "share-resume" } }, handle: () => Promise.resolve("/") })).toThrow(
       'shareTarget field name "share-resume" is reserved for the sign-in resume',
     );
+  });
+
+  it("answers 403 on https to a same-site resume whose cookie the route never set", async () => {
+    const handle = vi.fn(() => Promise.resolve("/"));
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve({ id: "u1" }), signInPath: "/login", handle });
+    const key = "4f6c1c55-0d6b-4b5a-9a51-0f2e6d4b7c21";
+    const planted = new Request(`https://app.test/share?text=x&share-resume=${key}`, { headers: { "sec-fetch-site": "same-site", cookie: `softure-pwa-share=${key}` } });
+    expect((await GET(planted)).status).toBe(403);
+    const prefixed = new Request(`https://app.test/share?text=x&share-resume=${key}`, { headers: { "sec-fetch-site": "cross-site", cookie: `__Host-softure-pwa-share=${key}` } });
+    expect((await GET(prefixed)).status).toBe(303);
+    expect(handle).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the cookie only when the resume used its key, so another tab's pending share still resumes", async () => {
+    const { GET, received, signIn } = signedInLater();
+    const first = await shareSignedOut(GET);
+    const second = await shareSignedOut(GET);
+    signIn();
+    // The first share comes back same-origin (a password sign-in) while the cookie holds the second share's key.
+    const firstResume = await GET(resumeFrom("same-origin", first.next, second.cookie));
+    expect(firstResume.headers.get("location")).toBe("/jobs/1");
+    expect(firstResume.headers.get("set-cookie")).toBeNull();
+    const secondResume = await GET(resumeFrom("cross-site", second.next, second.cookie));
+    expect(secondResume.headers.get("location")).toBe("/jobs/1");
+    expect(secondResume.headers.get("set-cookie")).toBe("softure-pwa-share=; Path=/share; Max-Age=0; HttpOnly; SameSite=Lax");
+    expect(received).toHaveLength(2);
   });
 });

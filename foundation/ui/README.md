@@ -42,13 +42,13 @@ locale of the copy and the number notation of every component below it; a compon
 still wins, and without either it is `en`. Mount it once in the root layout and drop the per-call `locale` and
 `messages` props: every client component below reads the provider (`MoneyField` and `SuggestedAmountField` take
 their number notation from it too). Only server-safe components that render copy without a client part
-(`ServerExternalLink`) still take `locale` by props. Pass `messages` per call only to change a text for one place.
+(`ServerExternalLink`, the default name of `MiniProgress`) still take `locale` by props. Pass `messages` per call only to change a text for one place.
 
 **Own translation.** English is the default copy. To change its wording, or ship the components in another language, pass the
 app's text once: `<UiLocaleProvider messages={{ modal: { close: "Dismiss", cancel: "Go back" } }}>` (or the same
 `messages` on `SoftureThemeProvider`). It takes any message group of `uiMessages.en`, partially, and every client
 component below uses it over the built-in dictionary; a component's own `messages` prop still wins key by key.
-Server-safe components without a client part (`ServerExternalLink`) take `messages` by props.
+Server-safe components without a client part (`ServerExternalLink`, `MiniProgress`) take `messages` by props.
 
 ## Tokens
 
@@ -332,7 +332,8 @@ description and `<id>-hint` for the hint bubble. Slots: `root`, `control`, `text
 wrap, Home and End jump to the ends. `activation="automatic"` (default) selects the tab an arrow reaches; `"manual"`
 moves focus only, and Enter or Space selects. Controlled with `value` + `onChange`, or uncontrolled with
 `defaultValue`. Only the selected panel renders: a panel whose state must survive a switch (a form half filled) takes
-`isAlwaysMounted` and stays in the tree, hidden. Slots: `root`, `list`, `tab`, `panel`.
+`isAlwaysMounted` and stays in the tree, hidden; a tab carries `aria-controls` only while its panel is in the tree.
+Slots: `root`, `list`, `tab`, `panel`.
 
 When the route picks the tab (a path or a query parameter, so the choice survives a reload and works without
 JavaScript), draw the bar with `SegmentedNav` and the content with `TabPanels`. `SegmentedNav` renders a named `<nav>`

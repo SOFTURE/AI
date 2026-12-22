@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.20
+
+- **`report` refuses a backslash in an argument value** (#1876). A `--key=value` whose value holds a backslash is
+  refused by `deploy.sh` (exit 2, nothing run) and by `softure-deploy report` before connecting, as a SQL file holding
+  one already was: psql reads an unquoted `:key` as input. The CLI now also refuses a SQL file holding a backslash
+  before connecting. Take the new `deploy.sh` from `softure-deploy init --force` and release it.
+- **The report role check refuses every write path** (#1876). `deploy.sh` now also refuses a report role that is a
+  member of any role (also without inheriting it), or holds any privilege but `SELECT` on a table, a column or a
+  sequence (column grants, `REFERENCES`, `TRIGGER`, `MAINTAIN` on Postgres 17, `USAGE` or `UPDATE` on a sequence). The
+  `softure_report` role it creates passes as before. The README states what read only covers: the app's tables and
+  sequences, not a session's own temporary tables or large objects.
+
 ## 0.7.19
 
 - **`report` reads through a role that can only read** (#1876). `deploy.sh report` no longer reads as the app's role:

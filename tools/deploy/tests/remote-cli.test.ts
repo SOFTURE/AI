@@ -166,9 +166,16 @@ describe("softure-deploy report", () => {
     [["report", "--host=fire-prod"], "report: the SQL file is missing", 2],
     [["report", "--host=fire-prod", "missing.sql"], "report: cannot read missing.sql", 1],
     [["report", "--host=fire-prod", "empty.sql"], "report: empty.sql is empty", 1],
+    [
+      ["report", "--host=fire-prod", "r.sql", "--a=\\!"],
+      'report: argument values may not hold a backslash; psql would read it as a meta-command: "--a=\\!"',
+      2,
+    ],
+    [["report", "--host=fire-prod", "meta.sql"], "report: meta.sql holds a backslash; psql would read it as a meta-command", 1],
   ])("refuses %j before connecting", async (argv, message, code) => {
     writeFileSync(join(dir, "r.sql"), "select 1;\n");
     writeFileSync(join(dir, "empty.sql"), "");
+    writeFileSync(join(dir, "meta.sql"), "select 1;\n\\! id\n");
     const status = await runCli([...argv.slice(0, 1), `--ssh=${ssh}`, ...argv.slice(1)], makeIo());
     expect(status).toBe(code);
     expect(err.join("")).toBe(`${message}\n`);

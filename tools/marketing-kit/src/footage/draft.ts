@@ -19,6 +19,7 @@ import { getDraftBoxEvents } from "./draft-boxes.js";
 import { createDraftFont, getSpacingWidth, toDraftAssSize, toDraftSpacing, withLetterSpacing, wrapDraftLine, type DraftFont, type DraftTextMeasure } from "./draft-text-width.js";
 import { CAPTION_LETTER_SPACING_EM, CAPTION_PILL_PADDING, CAPTION_RIBBON_LETTER_SPACING_EM } from "../compose/timeline.js";
 import { estimateTextWidth, isHandFontNeeded } from "./overlays.js";
+import { createGreyCropReader, DARK_INK, findFilmTextInks, type TextInk } from "./text-ink.js";
 import { HAND_FONT } from "./hand-font.js";
 import type { OverlayColors } from "./overlay-html.js";
 import { getCaptionYieldWindows, resolveEdlOverlays, SHRINK_BLUR, type OverlayBox, type OverlayFontRole, type OverlayTextMeasure, type ResolvedOverlay } from "./overlays.js";
@@ -186,6 +187,8 @@ export interface FootageDraftCaptionsInput {
   colors?: FootageDraftCaptionColors;
   /** The EDL's overlays, resolved (`resolveEdlOverlays`), drawn over the captions' layers; absent: none. */
   overlays?: ResolvedOverlay[];
+  /** Each caption chunk's ink (`findFilmTextInks`): a `phrase` chunk over a bright picture in dark ink; absent: all light. */
+  captionInks?: readonly TextInk[];
   /** The overlays' card, text and accent colours; default `FOOTAGE_DRAFT_OVERLAY_COLORS`. */
   overlayColors?: OverlayColors;
   /** The overlays' heading and interface font families where they are not `fontFamily` (as the font files name them). */
@@ -549,8 +552,10 @@ export function buildFootageDraftCaptions(input: FootageDraftCaptionsInput): str
     }
     if (isHighlight && boxColors !== null) return [...drawn, ...buildHighlightBoxEvents(chunk, span, boxColors, boxPadding, styleName, layout)];
     if (isHighlight) return [...drawn, ...buildHighlightEvents(chunk, span, highlight, styleName, layout)];
+    // A phrase in dark ink over a bright picture (`text-ink.ts`): dark letters, a light outline and shadow at the style's alpha.
+    const ink = input.captionInks?.[index] === "dark" ? `{\\1c&H${toAssColor(DARK_INK.color).slice(4)}&\\3c&HFFFFFF&\\4c&HFFFFFF&}` : "";
     const line = toAssText(chunk.words.map((word) => word.text).join(" "));
-    return [`Dialogue: 0,${toAssTime(span.start)},${toAssTime(span.end)},${styleName},,0,0,0,,${line}`];
+    return [`Dialogue: 0,${toAssTime(span.start)},${toAssTime(span.end)},${styleName},,0,0,0,,${ink}${line}`];
   });
   return [
     "[Script Info]",
@@ -1412,7 +1417,10 @@ async function runRenderFootageDraft(
   const frame = getFrame(film);
   const resolved = resolveEdlOverlays({ film, edl, words, frame, caption: getFootageCaptionLayout(film, options.layout ?? {}), ...(options.brand?.style === undefined ? {} : { style: options.brand.style }) });
   if (!resolved.ok) return err(`footage film ${film.id}: the EDL's overlays cannot be drawn: ${resolved.problems.join("; ")}`, { kind: "input" });
-  const overlays = resolved.overlays;
+  // Every text drawn straight on the picture takes the ink the picture under it needs, as the render's does.
+  const inked = await findFilmTextInks({ film, edl, words, overlays: resolved.overlays, frame, caption: getFootageCaptionLayout(film, options.layout ?? {}), clipFiles, read: createGreyCropReader(join(draftDir, "ink"), signal) });
+  for (const line of inked.lines) log(line);
+  const overlays = inked.overlays;
   const effects = planCutSoundEffects({ edl, overlays, words, seconds }, options.soundEffects, log);
   const brandColors = options.brand?.colors;
   const overlayColors =
@@ -1431,6 +1439,7 @@ async function runRenderFootageDraft(
     fonts,
     ...(options.brand === undefined ? {} : { colors: options.brand.colors }),
     ...(overlays.length === 0 ? {} : { overlays, overlayColors }),
+    ...(inked.captionInks.includes("dark") ? { captionInks: inked.captionInks } : {}),
     ...(options.brand?.locale === undefined ? {} : { locale: options.brand.locale }),
     ...(options.brand?.style === undefined ? {} : { style: options.brand.style }),
   });

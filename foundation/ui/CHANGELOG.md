@@ -7,8 +7,9 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 ## 0.3.13
 
 - `MiniProgress` is never an unnamed progressbar: drawn without `aria-label` or `aria-labelledby`, it is named by the
-  new `miniProgress.label` copy ("Progress"; `locale` and `messages` props). Both drawn copies of its figure are
-  hidden from screen readers, so such a bar had no name before.
+  new `miniProgress.label` copy ("Progress"). Both drawn copies of its figure are hidden from screen readers, so such
+  a bar had no name before. `MiniProgress` is server-safe with no client part, so it takes that copy by its own
+  `locale` and `messages` props; `UiLocaleProvider` / `SoftureThemeProvider` messages do not reach it.
   - Migrate: nothing. Pass `aria-label` (from the app's messages) or `aria-labelledby` for a name that says what the
     bar measures.
 - `Tabs` sets `aria-controls` only on tabs whose panel is in the document (the selected one and `isAlwaysMounted`

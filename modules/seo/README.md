@@ -294,8 +294,8 @@ Nothing: the module stores no personal data.
   given as `keyLocation`, and a root location covers every URL of the host.
 - One IndexNow request takes at most 10,000 URLs; a longer list is refused, not split.
 - The `htmlLimitedBots` list copies Next's default; a test fails when the installed Next changes it.
-- A Markdown answer renders the page again on every request (it is `private`, so no shared cache keeps
-  it); the page's own caching applies to that render.
+- A Markdown answer is kept by the piece for `cacheSeconds` per path (it is `private`, so no shared cache
+  keeps it); a change to a page shows in its Markdown after at most that long.
 - Pages are told apart by path only: a page whose content depends on the query or on the visitor has a
   single Markdown version, the anonymous one without a query.
 - `htmlToMarkdown` parses with `node-html-parser` (also inside `node-html-markdown`), whose `css-select` 5 still asks
