@@ -1322,6 +1322,15 @@ export {
 } from "./footage/pipeline.js";
 export { getProviderFootageFailure, isRetryableFootageFailure, type FootageError, type FootageFailure, type FootageFailureKind } from "./footage/failure.js";
 export {
+  DEFAULT_DOWNLOAD_TIMEOUT_MS,
+  DEFAULT_MAX_DOWNLOAD_BYTES,
+  downloadClip,
+  MAX_DOWNLOAD_REDIRECTS,
+  type ClipDownloadOptions,
+  type ResolveHost,
+} from "./footage/download.js";
+export { isPublicAddress } from "./footage/public-address.js";
+export {
   formatMessage,
   getMarketingMessages,
   marketingMessages,

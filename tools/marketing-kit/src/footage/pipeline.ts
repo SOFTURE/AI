@@ -5,7 +5,7 @@ import { dirname, extname, join, resolve } from "node:path";
 import { LAYOUTS, resolveLayout, type LayoutOverride } from "../compose/timeline.js";
 import type { BrandColors } from "../config/colors.js";
 import type { BrandFont } from "../config/config.js";
-import type { SfxEvent } from "../config/schema.js";
+import { ID_PATTERN, ID_RULE, type SfxEvent } from "../config/schema.js";
 import { getHyperframesBin, getHyperframesEnv } from "../render/hyperframes.js";
 import { readHyperframesCapture, type HyperframesCapture } from "./hyperframes-capture.js";
 import { copyFonts } from "../render/render.js";
@@ -19,6 +19,7 @@ import { getCaptionHighlight } from "./caption-highlight.js";
 import { getOverlayTextsByRole, isHandFontNeeded, resolveEdlOverlays } from "./overlays.js";
 import { HAND_FONT } from "./hand-font.js";
 import { findMissingCaptionGlyphs, getCaptionBounds, getFootageCaptionLayout, toCaptionDisplayText } from "./captions.js";
+import { downloadClip, type ResolveHost } from "./download.js";
 import { err, getProviderFootageFailure, ok, type FootageResult } from "./failure.js";
 import { findLowDiskProblems, getFreeBytes, getRenderTempDir, type FreeBytesReader } from "./disk.js";
 import { buildEdl, getEdlDuration, readEdl, remapWords, validateEdl, type Edl } from "./edl.js";
@@ -145,8 +146,17 @@ export interface FootageRunOptions {
   isCommit: boolean;
   isPlaceholder: boolean;
   log: (line: string) => void;
-  /** Downloads clip URLs; injected in tests. */
+  /**
+   * Downloads clip URLs; injected in tests. It is asked never to follow redirects: the download follows them itself
+   * and requests only hops on public hosts (`downloadClip`).
+   */
   fetch?: typeof globalThis.fetch;
+  /** Resolves a clip URL's host before it is requested; `dns.lookup` by default, injected in tests. */
+  resolveHost?: ResolveHost;
+  /** The longest one clip's download may take, redirects and body included; default 10 minutes. */
+  downloadTimeoutMs?: number;
+  /** The largest clip file downloaded; default 2 GiB. */
+  maxDownloadBytes?: number;
   /** Stops the run: the running child process is killed and the step rejects with the signal's reason. */
   signal?: AbortSignal;
   onProgress?: (progress: FootageProgress) => void;
@@ -246,25 +256,6 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
   signal?.throwIfAborted();
 }
 
-async function download(url: string, dir: string, options: Pick<FootageRunOptions, "fetch" | "log" | "signal">): Promise<FootageResult<string>> {
-  const file = getDownloadPath(url, dir);
-  if (existsSync(file)) return ok(file);
-  options.log(`download: ${url}`);
-  let response: Response;
-  try {
-    response = await (options.fetch ?? globalThis.fetch)(url, { signal: options.signal ?? null });
-  } catch (error) {
-    throwIfAborted(options.signal);
-    return err(`downloading ${url} failed: ${String(error)}`);
-  }
-  if (!response.ok) return err(`downloading ${url}: the server answered ${response.status}`);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(`${file}.part`, Buffer.from(await response.arrayBuffer()));
-  cpSync(`${file}.part`, file);
-  rmSync(`${file}.part`, { force: true });
-  return ok(file);
-}
-
 /** The stamp that says a normalized clip was made from this source with these settings. */
 function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): string {
   const stat = statSync(source);
@@ -273,7 +264,7 @@ function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): str
 }
 
 /** What `prepareFootage` takes: the run's options it reads, and the frame its clips are normalized to. */
-export type PrepareFootageOptions = Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir" | "onFfmpegFailure"> & {
+export type PrepareFootageOptions = Pick<FootageRunOptions, "buildDir" | "log" | "fetch" | "resolveHost" | "downloadTimeoutMs" | "maxDownloadBytes" | "signal" | "onProgress" | "normalize" | "normalizeCacheDir" | "onFfmpegFailure"> & {
   /**
    * The frame every clip is normalized to: the film's format's frame (`getFrame`) by default. A smaller frame of the same
    * shape (`getStudyFrame`) makes light copies for a step that only looks at and listens to the clips (contact sheets,
@@ -307,6 +298,9 @@ export function prepareFootage(film: FootageFilm, options: PrepareFootageOptions
 /** The body of `prepareFootage`, inside its ffmpeg failure reporting. */
 async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootageOptions, "onFfmpegFailure">): Promise<FootageResult<PreparedClip[]>> {
   const { buildDir, log, signal } = options;
+  if (!ID_PATTERN.test(film.id)) return err(`footage film "${film.id}": the id ${ID_RULE}`, { kind: "input" });
+  const badClip = film.clips.find((clip) => !ID_PATTERN.test(clip.id));
+  if (badClip !== undefined) return err(`clip "${badClip.id}": the id ${ID_RULE}`, { kind: "input" });
   if (film.clips.length === 0) return err(`footage film ${film.id} has no clips.`, { kind: "input" });
   if (options.frame !== undefined && !isEncodableFrame(options.frame)) {
     return err(`footage film ${film.id}: the frame ${String(options.frame.width)}x${String(options.frame.height)} needs whole, even, positive sides.`, { kind: "input" });
@@ -318,7 +312,14 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
       sources[clip.id] = clip.source;
       continue;
     }
-    const downloaded = await download(clip.source, join(buildDir, "sources"), options);
+    const downloaded = await downloadClip(clip.source, getDownloadPath(clip.source, join(buildDir, "sources")), {
+      log,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      ...(options.resolveHost === undefined ? {} : { resolveHost: options.resolveHost }),
+      ...(signal === undefined ? {} : { signal }),
+      ...(options.downloadTimeoutMs === undefined ? {} : { timeoutMs: options.downloadTimeoutMs }),
+      ...(options.maxDownloadBytes === undefined ? {} : { maxBytes: options.maxDownloadBytes }),
+    });
     if (!downloaded.ok) return err(`clip "${clip.id}": ${downloaded.error}`, downloaded.failure);
     sources[clip.id] = downloaded.value;
   }
