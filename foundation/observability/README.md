@@ -138,6 +138,8 @@ carry its trace id. Outgoing `http.request` calls get client spans too (outgoing
   reset or unsubscribe token.
 - Client spans keep no query string either: an outgoing `fetch` or `http.request` with one is exported with `url.full`
   (and the legacy `http.url`) cut before the `?` and `url.query=REDACTED`, because a query can carry an API key.
+  Next.js names its fetch spans after the full URL (`fetch GET https://...`); the name and `next.span_name` lose the
+  query too.
 - It works whether the app imported `node:http` (or Express) before `startObservability` or not; start it first
   anyway, so the work before it is traced too.
 - Span names carry no route (`GET`, not `GET /orders/:id`): the package does not instrument Express itself. Filter on
