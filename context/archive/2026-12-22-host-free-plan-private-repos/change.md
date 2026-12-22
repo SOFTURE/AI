@@ -1,12 +1,13 @@
 ---
 change_id: host-free-plan-private-repos
 title: "host: app add stops early on a private repository without Environments and can write repository secrets"
-status: open
+status: archived
 roadmap_item: null
 issue: 1954
 branch: claude/project-thread-qfew7l
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
