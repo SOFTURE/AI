@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.77.5
+
+- **The music and the sound effects are read only as listed audio containers when the film is rendered.**
+  `buildMusicArgs` (the music track of `renderFootage` and the draft), `buildFilmMixArgs` (the music and every sound
+  effect file) and the draft's music input now carry `getInputGuardArgs(AUDIO_CONTAINERS)` before their `-i`, so a
+  music or effect file that was not checked by `prepareFootage` is refused there too. README: the lower-level
+  helpers take files already accepted by `probeFile` or `probeAudio`.
+
 ## 0.77.4
 
 - **Local media files are read only as listed containers.** ffmpeg picks a demuxer by a file's content, and some

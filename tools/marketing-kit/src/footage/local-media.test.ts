@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { probeAudio } from "./audio.js";
 import { probeFile, runFfprobe } from "./probe.js";
+import { buildMusicArgs } from "./render.js";
 import { inspectRecordingFile, measureAudioQuality } from "./voice-recording.js";
 
 const hasFfmpeg = spawnSync("ffprobe", ["-version"]).status === 0 && spawnSync("ffmpeg", ["-version"]).status === 0;
@@ -66,5 +67,23 @@ describe.runIf(hasFfmpeg)("local media files are read only as listed containers 
     expect((await measureAudioQuality(sound)).ok).toBe(true);
     const url = await runFfprobe("http://127.0.0.1:9/talk.mp4");
     expect(url.ok).toBe(false);
+  });
+});
+
+describe.runIf(hasFfmpeg)("the music track reads its file only as a listed audio container (issue #1876)", () => {
+  it("fails on a concat list handed in as the music file instead of reading what it names", () => {
+    const dir = mkdtempSync(join(tmpdir(), "local-music-"));
+    try {
+      const sound = join(dir, "segment.wav");
+      const made = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", sound], { encoding: "utf8" });
+      if (made.status !== 0) throw new Error(`ffmpeg could not make the segment: ${made.stderr}`);
+      const music = join(dir, "song.mp3");
+      writeFileSync(music, `ffconcat version 1.0\nfile ${sound}\n`);
+      const run = spawnSync("ffmpeg", buildMusicArgs({ input: music, seconds: 1, keyframes: [], output: join(dir, "track.mp3") }), { encoding: "utf8" });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain("not on whitelist");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

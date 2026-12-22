@@ -213,7 +213,7 @@ describe("buildFootageDraftArgs", () => {
 
   it("mixes the music track under the speech, summed as the render plays them", () => {
     const args = buildFootageDraftArgs(argsInput({ music: "music.mp3" }));
-    expect(args.slice(args.indexOf("/draft/speech.mp3") - 1, args.indexOf("/draft/speech.mp3") + 3)).toEqual(["-i", "/draft/speech.mp3", "-i", "music.mp3"]);
+    expect(args.slice(args.indexOf("/draft/speech.mp3") - 1, args.indexOf("/draft/speech.mp3") + 7)).toEqual(["-i", "/draft/speech.mp3", "-protocol_whitelist", "file", "-format_whitelist", "mp3,aac,wav,ogg,flac,caf,mov,matroska", "-i", "music.mp3"]);
     expect(getGraph(args).at(-1)).toBe("[5:a][6:a]amix=inputs=2:duration=first:normalize=0[sound]");
     expect(args.slice(args.indexOf("-map"), args.indexOf("-map") + 4)).toEqual(["-map", "[draft]", "-map", "[sound]"]);
     expect(buildFootageDraftArgs(argsInput({ music: null }))).toEqual(buildFootageDraftArgs(argsInput()));
