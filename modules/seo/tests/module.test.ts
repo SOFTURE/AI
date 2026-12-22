@@ -41,9 +41,9 @@ describe("the seo module", () => {
       [
         'Invalid SOFTURE configuration in module "seo":',
         "- options.origin: must be an http(s) origin without a path, e.g. https://example.com",
-        "- options.robots.disallow.0: must be a path starting with a single /, without a backslash, a space or a control character",
-        "- options.robots.disallow.1: must be a path starting with a single /, without a backslash, a space or a control character",
-        "- options.robots.disallow.2: must be a path starting with a single /, without a backslash, a space or a control character",
+        "- options.robots.disallow.0: must be a path starting with a single /, without a backslash or a control character",
+        "- options.robots.disallow.1: must be a path starting with a single /, without a backslash or a control character",
+        "- options.robots.disallow.2: must be a path starting with a single /, without a backslash or a control character",
         "- options.crawlers.training.extra.0: is not a robots.txt token: letters, digits, space, . _ and -",
         "- options.sitemap.entries.0.priority: Too big: expected number to be <=1",
         "- options.indexNow.key: must be 8 to 128 letters, digits or dashes (IndexNow key format)",

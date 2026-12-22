@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isSitePath } from "./site-path.js";
 import type { SitemapContributor, SitemapEntry } from "./sitemap.js";
 
-const PATH_HINT = "must be a path starting with a single /, without a backslash, a space or a control character";
+const PATH_HINT = "must be a path starting with a single /, without a backslash or a control character";
 const ORIGIN_HINT = "must be an http(s) origin without a path, e.g. https://example.com";
 // indexnow.org: 8 to 128 characters, letters, digits and dashes.
 export const INDEXNOW_KEY_PATTERN = /^[a-zA-Z0-9-]{8,128}$/;
