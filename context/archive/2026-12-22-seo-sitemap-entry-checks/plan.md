@@ -13,4 +13,4 @@ One phase, tests first.
 - Done when: the seo tests, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: field checks and escaping (tests first: 2 new tests red, then green; seo 143 and blog 775 tests, typecheck and lint green locally)
+- [x] Phase 1: field checks and escaping (16e281e; tests first: 2 new tests red, then green; seo 143 and blog 775 tests, typecheck and lint green locally)

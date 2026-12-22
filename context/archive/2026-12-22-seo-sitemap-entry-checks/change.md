@@ -1,12 +1,13 @@
 ---
 change_id: seo-sitemap-entry-checks
 title: "seo: a contributor's sitemap entry is checked field by field and its values are escaped in the XML"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-3pu57l
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
