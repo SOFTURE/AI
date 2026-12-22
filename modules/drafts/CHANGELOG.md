@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.3.0
+
+- `deleteDrafts(ctx, { subjectId, kind? })` in `@softure-ai/drafts/server` deletes every draft of a subject (of one
+  kind, when given), in every status, with all its versions, and answers how many went (#1876). A queued send of a
+  deleted draft is skipped.
+- The module takes part in a GDPR deletion (`privacy.deletes: true`): deleting a user clears their id from
+  `versions.actor_id` and `drafts.decided_by` and keeps the drafts (#1876). `clearUserFromDrafts` is exported for
+  apps without `@softure-ai/privacy`.
+- A draft the app wrote itself (`addDraft`) gets the version source `added` ("written by the app") instead of
+  `generated` ("written by AI") (#1876). Migration 0002 widens the source check and relabels the first versions
+  `addDraft` stored before (a first version with no model). `DraftVersionSource` and `DRAFT_VERSION_SOURCES` gain
+  `added`, and an app that overrides `messages.source` adds a label for it.
+
 ## 0.2.0
 
 - A draft kind takes `tools` (an AI SDK `ToolSet`, or a builder from `{ kind, subjectId, context }`) and `maxSteps`,

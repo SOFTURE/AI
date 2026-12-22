@@ -167,12 +167,18 @@ export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownO
       return null;
     }
 
-    const body = htmlToMarkdown(await page.text(), {
-      root: options.root ?? "main",
-      origin: settings.siteOrigin,
-      url: buildCanonicalUrl(pathname, settings),
-      remove: options.remove ?? [],
-    });
+    let body: string | null;
+    try {
+      body = htmlToMarkdown(await page.text(), {
+        root: options.root ?? "main",
+        origin: settings.siteOrigin,
+        url: buildCanonicalUrl(pathname, settings),
+        remove: options.remove ?? [],
+      });
+    } catch (error) {
+      onError(`@softure-ai/seo: converting ${pathname} to Markdown failed: ${describeError(error)}`);
+      return null;
+    }
     if (body === null) {
       onError(`@softure-ai/seo: page ${pathname} has no ${options.root ?? "main"} element, so it has no Markdown version`);
       return null;

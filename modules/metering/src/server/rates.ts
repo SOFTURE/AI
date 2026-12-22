@@ -4,13 +4,12 @@
 import { ok, type Ok } from "@softure-ai/core";
 import { sql, type SQL } from "drizzle-orm";
 import type { ChargeRate } from "../contract.js";
+import { MAX_ACCOUNT_ID_LENGTH, MAX_STEP_LENGTH } from "./input-limits.js";
 import { getProviderDefinition } from "./options.js";
 import type { MeteringContext } from "./spend.js";
 
 const DEFAULT_LATEST = 20;
 const MAX_LATEST = 1000;
-const MAX_STEP_LENGTH = 100;
-const MAX_ACCOUNT_ID_LENGTH = 200;
 /** A decimal as `String(number)` writes it; anything else in `units` is not a unit count and is skipped. */
 const UNITS_PATTERN = "^[0-9]+(\\.[0-9]+)?(e[-+]?[0-9]+)?$";
 

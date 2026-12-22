@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- Tests: the provider's budget lock is proven on a real Postgres (`tests/budget-lock.test.ts`, run in CI against
+  `SOFTURE_TEST_POSTGRES_URL`): ten reservations started together on separate connections, and a budget limit change
+  waiting for the lock. The input bounds shared by the ledger functions live in one place. No behaviour changes.
+  - Migrate: nothing.
+
 ## 0.4.2
 
 - `./jobs` is declared Workers-safe (`softure.workers`, runtime-providers RP-4): its handlers run from the

@@ -91,7 +91,8 @@ function buildFrontmatter(document: Document, { origin, url }: { origin: string 
   const description = readAttribute(document, 'meta[name="description"]', "content");
   const canonical = readAttribute(document, 'link[rel="canonical"]', "href");
   const base = origin ?? url;
-  const pageUrl = canonical !== null && (base !== undefined || URL.canParse(canonical)) ? new URL(canonical, base).toString() : url;
+  // A canonical link that is not a URL falls back to the given one instead of failing the conversion.
+  const pageUrl = canonical !== null && URL.canParse(canonical, base) ? new URL(canonical, base).toString() : url;
   if (pageUrl === undefined) {
     throw new Error("htmlToMarkdown: the frontmatter needs the page's url; pass `url` (or `frontmatter: false`)");
   }

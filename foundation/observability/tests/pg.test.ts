@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 
-import { context, SpanKind, trace, type Attributes, type Span } from "@opentelemetry/api";
+import { context, SpanKind, SpanStatusCode, trace, type Attributes, type Span } from "@opentelemetry/api";
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
@@ -35,7 +35,11 @@ let pg: typeof Pg;
 let pool: Pg.Pool;
 
 beforeAll(async () => {
-  database = await startFakePostgres({ rowsFor: (statement) => (statement.includes(`"trips"`) ? 3 : 0) });
+  database = await startFakePostgres({
+    rowsFor: (statement) => (statement.includes(`"trips"`) ? 3 : 0),
+    errorFor: (statement) =>
+      statement.includes(`"bad_ids"`) ? { code: "22P02", message: 'invalid input syntax for type uuid: "secret"' } : undefined,
+  });
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 });
 
@@ -140,6 +144,25 @@ describe("pg query spans", () => {
       [`update "clips" set "score" = $1`, 0],
     ]);
     expect(JSON.stringify(querySpans().map((span) => span.attributes))).not.toContain("owner-7");
+  });
+
+  it("keeps only the SQLSTATE in the status of a failed query, never the server's message", async () => {
+    const request = startRequest();
+
+    await inRequest(request, async () => {
+      await expect(pool.query(`select "n" from "bad_ids" where "id" = $1`, ["secret"])).rejects.toThrow("secret");
+      await expect(pool.query(`select "n" from "bad_ids"`)).rejects.toThrow("secret");
+    });
+    request.end();
+
+    const failed = querySpans();
+    expect(failed.map((span) => span.status)).toEqual([
+      { code: SpanStatusCode.ERROR, message: "PostgreSQL error (code: 22P02)" },
+      { code: SpanStatusCode.ERROR, message: "PostgreSQL error (code: 22P02)" },
+    ]);
+    for (const span of failed) {
+      expect(JSON.stringify([span.status, span.attributes, span.events])).not.toContain("secret");
+    }
   });
 
   it("makes no span for a query outside any span, and no connect span", async () => {

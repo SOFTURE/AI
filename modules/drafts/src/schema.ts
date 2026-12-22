@@ -30,7 +30,7 @@ export const versions = draftsSchema.table(
   {
     draftId: uuid("draft_id").notNull(),
     version: integer("version").notNull(),
-    source: text("source", { enum: ["generated", "revised", "edited"] }).notNull(),
+    source: text("source", { enum: ["generated", "added", "revised", "edited"] }).notNull(),
     title: text("title"),
     body: text("body").notNull(),
     feedback: text("feedback"),

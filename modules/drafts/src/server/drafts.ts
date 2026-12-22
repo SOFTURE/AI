@@ -82,19 +82,19 @@ export async function createDraft(ctx: DraftsContext, input: CreateDraftInput): 
   const prompt = await kind.buildPrompt(promptInput);
   const text = await generateDraftText(llm, { kind, prompt, input: promptInput, attributes: { draftKind: parsed.data.kind } });
   if (!text.ok) return text;
-  const record = await insertDraft(ctx, { ...parsed.data, title: text.value.title, body: text.value.body, model: text.value.model });
+  const record = await insertDraft(ctx, { ...parsed.data, source: "generated", title: text.value.title, body: text.value.body, model: text.value.model });
   return ok(record);
 }
 
 /**
  * Stores a draft the app wrote itself (a template, its own model call) as pending, superseding the pending draft of
- * the same kind and subject. Returns the stored draft with its first version.
+ * the same kind and subject. Returns the stored draft with its first version, whose source is `added`.
  */
 export async function addDraft(ctx: DraftsContext, input: AddDraftInput): Promise<Result<DraftRecord, "drafts.invalid_input" | "drafts.unknown_kind">> {
   const parsed = subjectSchema.extend({ title: titleSchema.nullable().optional(), body: bodySchema }).safeParse(input);
   if (!parsed.success) return err("drafts.invalid_input");
   if (findKind(ctx, parsed.data.kind) === undefined) return err("drafts.unknown_kind");
-  const record = await insertDraft(ctx, { ...parsed.data, title: parsed.data.title ?? null, model: null });
+  const record = await insertDraft(ctx, { ...parsed.data, source: "added", title: parsed.data.title ?? null, model: null });
   return ok(record);
 }
 
@@ -256,6 +256,28 @@ export async function listDrafts(ctx: Pick<DraftsContext, "db">, options: ListDr
   return rows.map(toDraft);
 }
 
+export interface DeleteDraftsInput {
+  /** The app's entity whose drafts go, e.g. a mail thread id of a person who asked to be forgotten. */
+  readonly subjectId: string;
+  /** Only drafts of this kind; leave out for every kind. */
+  readonly kind?: string;
+}
+
+/**
+ * Deletes every draft of a subject (of one kind, when given), in every status, with all its versions, in one
+ * statement. A queued send of a deleted draft is skipped. Answers how many drafts were deleted;
+ * `drafts.invalid_input` for a subject or kind out of bounds.
+ */
+export async function deleteDrafts(ctx: Pick<DraftsContext, "db">, input: DeleteDraftsInput): Promise<Result<{ readonly deletedDrafts: number }, "drafts.invalid_input">> {
+  const parsed = z.strictObject({ subjectId: z.string().min(1).max(MAX_SUBJECT_ID_LENGTH), kind: z.string().regex(DRAFT_KIND_PATTERN).optional() }).safeParse(input);
+  if (!parsed.success) return err("drafts.invalid_input");
+  const conditions: SQL[] = [eq(drafts.subjectId, parsed.data.subjectId)];
+  if (parsed.data.kind !== undefined) conditions.push(eq(drafts.kind, parsed.data.kind));
+  // Versions go with their draft (ON DELETE CASCADE); a draft another one superseded keeps a null link.
+  const deleted = await ctx.db.delete(drafts).where(and(...conditions)).returning({ id: drafts.id });
+  return ok({ deletedDrafts: deleted.length });
+}
+
 /** Pending drafts, all together and per kind (kinds with none are left out). */
 export async function countPendingDrafts(ctx: Pick<DraftsContext, "db">): Promise<DraftCounts> {
   const rows = await ctx.db.select({ kind: drafts.kind, count: count() }).from(drafts).where(eq(drafts.status, "pending")).groupBy(drafts.kind).orderBy(drafts.kind);
@@ -273,6 +295,8 @@ interface NewVersion {
 }
 
 interface NewDraft {
+  /** `generated` for the model's first answer, `added` for the app's own text. */
+  readonly source: Extract<DraftVersionSource, "generated" | "added">;
   readonly kind: string;
   readonly subjectId: string;
   readonly context: DraftContext;
@@ -311,11 +335,10 @@ async function insertDraft(ctx: DraftsContext, input: NewDraft): Promise<DraftRe
       .returning();
     const inserted = requireRow(row, "new");
     if (previous !== undefined) await tx.update(drafts).set({ supersededBy: inserted.id }).where(eq(drafts.id, previous.id));
-    const source: DraftVersionSource = "generated";
     await tx.insert(versions).values({
       draftId: inserted.id,
       version: 1,
-      source,
+      source: input.source,
       title: input.title,
       body: input.body,
       feedback: null,

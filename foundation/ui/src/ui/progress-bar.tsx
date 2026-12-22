@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
 import { type ClassNames, createSlotClassGetter } from "./class-names.js";
+import { type CopyProps, getCopy } from "./copy.js";
 
 // Server-safe. Progress bars drawn without a client runtime: `LaunchScreen` streams one before any script runs, and
 // `@softure-ai/pwa`'s launch counter moves it through the `data-slot`s and attributes set here.
@@ -92,7 +93,8 @@ export type MiniProgressTone = "success" | "warning" | "danger";
 
 export type MiniProgressSlot = "root" | "indicator" | "label" | "labelOnFill";
 
-export type MiniProgressProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "role"> & {
+export type MiniProgressProps = Omit<HTMLAttributes<HTMLDivElement>, "children" | "className" | "role"> &
+  CopyProps<"miniProgress"> & {
   /** 0–100, clamped; a non-finite value reads as 0. */
   readonly value: number;
   /** Text inside the bar, e.g. a formatted amount; the rounded percent when left out. */
@@ -124,22 +126,29 @@ function getMiniProgressClasses(tone: MiniProgressTone | undefined): Readonly<Re
   };
 }
 
+function isNamed(value: string | undefined): boolean {
+  return value !== undefined && value.trim() !== "";
+}
+
 /**
  * A share with its figure inside the bar, for a table cell or a tile: a 20 px track that takes the cell's width and
  * carries the label, so a figure and a bar never collide in a narrow column. The label is drawn twice, in the text
  * colour on the track and in the fill's text colour clipped to the fill, so it reads at any value. Both copies are
- * hidden from screen readers: the bar reports the value (and a string label as its value text). A label wider than
- * the cell ends in an ellipsis.
+ * hidden from screen readers: the bar reports the value (and a string label as its value text). Its name comes from
+ * `aria-label` or `aria-labelledby`; with neither, the `miniProgress.label` copy names it, so it is never an unnamed
+ * progressbar. A label wider than the cell ends in an ellipsis.
  */
-export function MiniProgress({ value, label, tone, classNames, unstyled, ...rest }: MiniProgressProps) {
+export function MiniProgress({ value, label, tone, classNames, unstyled, locale, messages, ...rest }: MiniProgressProps) {
   const share = clampProgressValue(value);
   const text = label ?? `${Math.round(share)}%`;
   const slot = createSlotClassGetter({ defaults: getMiniProgressClasses(tone), classNames, unstyled });
   const truncate = unstyled === true ? undefined : "sft:truncate";
+  const hasName = isNamed(rest["aria-label"]) || isNamed(rest["aria-labelledby"]);
   return (
     <div
       {...rest}
       role="progressbar"
+      aria-label={hasName ? rest["aria-label"] : getCopy("miniProgress", { locale, messages }).label}
       aria-valuemin={0}
       aria-valuemax={MAX_VALUE}
       aria-valuenow={share}

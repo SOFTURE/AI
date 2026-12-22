@@ -201,6 +201,26 @@ describe("createPageMarkdown", () => {
     expect(onError).toHaveBeenCalledWith("@softure-ai/seo: page /pricing has no main element, so it has no Markdown version");
   });
 
+  it("answers a page whose canonical link is not a URL with the page's own address", async () => {
+    const html = PRICING_HTML.replace("</head>", '<link rel="canonical" href="http://[bad"></head>');
+    const { answer, onError } = setup({}, { fetch: () => Promise.resolve(htmlResponse(html)) });
+    const response = await answer(request("/pricing", { accept: MARKDOWN }));
+    expect(await response?.text()).toBe(PRICING_MARKDOWN);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("leaves the request to the page when the rendered body cannot be read, and reports it", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error("connection reset"));
+      },
+    });
+    const broken = new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    const { answer, onError } = setup({}, { fetch: () => Promise.resolve(broken) });
+    expect(await answer(request("/pricing", { accept: MARKDOWN }))).toBeNull();
+    expect(onError).toHaveBeenCalledExactlyOnceWith("@softure-ai/seo: converting /pricing to Markdown failed: connection reset");
+  });
+
   it("drops the app's selectors and converts another root when asked", async () => {
     const html = '<html><body><article><p>Body</p><div class="toc">Contents</div></article></body></html>';
     const { answer } = setup({}, { fetch: () => Promise.resolve(htmlResponse(html)), root: "article", remove: [".toc"] });

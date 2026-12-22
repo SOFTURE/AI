@@ -16,6 +16,20 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `measureTextInks`, `findFilmTextInks`, `createGreyCropReader`, `buildGreyCropArgs`, `DARK_INK`, `DARK_INK_CSS`,
   `LIGHT_INK_MIN_CONTRAST`. Each text that turned dark is logged (`text ink: ...`).
 
+## 0.76.1
+
+- **Clip URLs are downloaded only from public hosts, with a time limit and a size cap.** `prepareFootage` (and every
+  entry point that prepares clips) now checks each hop of a URL clip before it requests it: `http:` or `https:`
+  without credentials, and every address of its host public (`isPublicAddress`: no loopback, private, link-local,
+  carrier-grade NAT, unique-local or other special-purpose range). Redirects are followed by the kit, at most 5; the
+  transport (`fetch`) is asked never to follow them. The whole download ends after `downloadTimeoutMs` (10 minutes by
+  default), and the body streams to the `.part` file up to `maxDownloadBytes` (2 GiB by default) instead of being held
+  in memory. A refused URL, too many redirects or a file over the cap is an `input` failure; a time-out a `process` one.
+  New run options `resolveHost`, `downloadTimeoutMs`, `maxDownloadBytes`; new exports `downloadClip`,
+  `isPublicAddress`. A clip on a private host is refused now: give a local file path instead.
+- **A film's and a clip's id are checked in the library path too.** `prepareFootage` refuses an id that is not
+  lowercase letters, digits and hyphens (the rule `marketing.json` already applies), as an `input` failure.
+
 ## 0.76.0
 
 - **A gate in a segment's level: the hits stay, the room between them goes quiet.** `EdlSegment.level.gate

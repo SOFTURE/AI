@@ -35,6 +35,10 @@ export const en = {
     manualLabel: "Text to copy",
     manualHint: "Press Ctrl+C (Cmd+C on a Mac) to copy.",
   },
+  miniProgress: {
+    /** Name of a `MiniProgress` drawn without `aria-label` or `aria-labelledby`. */
+    label: "Progress",
+  },
   externalLink: {
     /** Read by screen readers after the link text. */
     newTab: "(opens in a new tab)",

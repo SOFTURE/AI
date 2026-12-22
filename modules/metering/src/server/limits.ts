@@ -7,12 +7,11 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { BudgetKey, BudgetLimit, BudgetPeriod } from "../contract.js";
 import type { BudgetDefinition, ProviderDefinition } from "../options.js";
 import { budgetLimits } from "../schema.js";
+import { MAX_AMOUNT } from "./input-limits.js";
 import { getProviderDefinition } from "./options.js";
 
 type LimitsContext = ModuleContext<Queryable>;
 
-/** `numeric(24, 8)` holds up to 16 digits before the point. */
-const MAX_LIMIT = 1e15;
 const MAX_UPDATED_BY_LENGTH = 200;
 
 export interface SetBudgetLimitInput extends BudgetKey {
@@ -40,7 +39,7 @@ export type StoredBudgetLimits = ReadonlyMap<string, StoredBudgetLimit>;
  */
 export async function setBudgetLimit(ctx: LimitsContext, input: SetBudgetLimitInput): Promise<Ok<BudgetLimit> | Err<"metering.invalid_budget_limit">> {
   const { provider, budget } = resolveDeclaredBudget(ctx, "setBudgetLimit", input);
-  if (!Number.isFinite(input.limit) || input.limit < 0 || input.limit > MAX_LIMIT) return err("metering.invalid_budget_limit");
+  if (!Number.isFinite(input.limit) || input.limit < 0 || input.limit > MAX_AMOUNT) return err("metering.invalid_budget_limit");
   if (input.updatedBy !== undefined && (input.updatedBy.length === 0 || input.updatedBy.length > MAX_UPDATED_BY_LENGTH)) {
     throw new RangeError(`setBudgetLimit: updatedBy must be 1 to ${String(MAX_UPDATED_BY_LENGTH)} characters`);
   }

@@ -5,6 +5,7 @@ export {
   approveDraft,
   countPendingDrafts,
   createDraft,
+  deleteDrafts,
   editDraft,
   getDraft,
   listDrafts,
@@ -14,6 +15,7 @@ export {
   type AddDraftInput,
   type ApproveDraftInput,
   type CreateDraftInput,
+  type DeleteDraftsInput,
   type EditDraftInput,
   type ListDraftsOptions,
   type RequestRevisionInput,
@@ -21,6 +23,7 @@ export {
 export { buildDefaultRevisionPrompt } from "./generate.js";
 export { checkDraftsTable } from "./health.js";
 export { getDraftsMessages, getDraftsModule, getDraftsOptions, getDraftsRoutes, getWorkingDayCalendar, type DraftsContext } from "./options.js";
+export { clearUserFromDrafts, draftsPrivacyContributor } from "./privacy.js";
 export { clearDraftReminder, remindDueDrafts, setDraftReminder, type DraftReminderInput, type RemindSummary } from "./reminders.js";
 export { SEND_THREW_CODE, sendApprovedDraft, type SendOutcome } from "./send.js";
 export { DRAFTS_REMIND_QUEUE, DRAFTS_SEND_QUEUE } from "../queues.js";

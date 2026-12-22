@@ -2,14 +2,13 @@
 
 // The waitlist's server actions: the form's join and the confirmation page's confirm. Each
 // identifies the client and counts its attempt (inside the server function) before any work. The
-// join answers the same for a known and a suppressed address (a new one differs only by its
-// optional unsubscribe link) and sends its mail (the welcome
-// mail, or the confirmation link with double opt-in) after the response, so neither the mail's time
+// join answers the same for a new, a known and a suppressed address, never with an unsubscribe link
+// (the form does not prove who controls the address; the welcome mail carries the link), and sends
+// its mail (the welcome mail, or the confirmation link with double opt-in) after the response, so neither the mail's time
 // nor its failure shows in the answer. Unexpected failures become `safeError` codes. Next refuses an action
 // whose Origin does not match the host.
 import { errorLogLabel, safeError, type SoftureConfig } from "@softure-ai/core";
 import { getSoftureConfig } from "@softure-ai/core/next";
-import { buildUnsubscribeLinks, readUnsubscribeSecrets } from "@softure-ai/mailing/server";
 import { identifyClient } from "@softure-ai/security/server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -78,17 +77,9 @@ export async function joinWaitlistAction(_previous: WaitlistFormState, formData:
   // A suppressed address (no double opt-in) wrote nothing; it answers like a known address, so the
   // form does not tell who unsubscribed, and gets no mail.
   if (joined.status === "joined") sendWelcomeMailAfter(config, joined.signup);
-  // Only the request that created the sign-up gets the link: anyone can type a known or a
-  // suppressed address, and its link would let them unsubscribe that person.
-  const isCreated = joined.status === "joined" && joined.isNew;
-  return { status: "ok", ...(isCreated ? getUnsubscribeUrl(config, email) : {}) };
-}
-
-/** The person's own unsubscribe link, when the app asks for it (the setup check required the secret). */
-function getUnsubscribeUrl(config: SoftureConfig, email: string): { unsubscribeUrl?: string } {
-  if (!getWaitlistOptions(config).unsubscribeLinkOnSuccess) return {};
-  const secret = readUnsubscribeSecrets().current;
-  return secret === null ? {} : { unsubscribeUrl: buildUnsubscribeLinks(config, email, secret).page };
+  // No unsubscribe link here, even for a new address: anyone can type any address, and the link is
+  // a lasting credential for it. The person gets it in the welcome mail, in their own mailbox.
+  return { status: "ok" };
 }
 
 /** The app's channel for this request, or null: attribution never blocks a sign-up. */

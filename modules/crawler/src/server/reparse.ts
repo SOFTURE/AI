@@ -57,7 +57,7 @@ export async function reparseSource(ctx: CrawlerContext, sources: CrawlSources, 
         await ctx.db.update(tasks).set({ status: "unavailable", lastError: verdict.code, result: null, parseError: null, parsedAt: now, updatedAt: now }).where(eq(tasks.id, row.id));
       } else {
         report.failed += 1;
-        await ctx.db.update(tasks).set({ status: "done", result: null, parseError: verdict.code, parsedAt: now, updatedAt: now }).where(eq(tasks.id, row.id));
+        await ctx.db.update(tasks).set({ status: "done", lastError: null, result: null, parseError: verdict.code, parsedAt: now, updatedAt: now }).where(eq(tasks.id, row.id));
       }
     }
     const last = rows.at(-1);

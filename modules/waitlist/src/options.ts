@@ -107,11 +107,9 @@ export const waitlistOptionsSchema = z
      */
     onJoined: z.custom<OnJoinedHook>((value) => typeof value === "function", "must be a function").optional(),
     /**
-     * Answers a sign-up with the person's own unsubscribe link (`WaitlistFormState.unsubscribeUrl`), which
-     * `WaitlistForm` shows under the success notice. Only without double opt-in (a request waiting for its
-     * link gets none). Only the request that created the sign-up gets the link: a known or a suppressed
-     * address is answered without it, so nobody receives another person's link. Needs
-     * `MAILING_UNSUBSCRIBE_SECRET`.
+     * @deprecated Since 0.6.0 it changes nothing: the join answer never carries an unsubscribe link,
+     * because the form does not prove who controls the address. The person gets the link in the
+     * welcome mail. Kept so a config that sets it still parses.
      */
     unsubscribeLinkOnSuccess: z.boolean().default(false),
     /** Resolves the request's acquisition channel, stored with a first sign-up (`WaitlistSignup.channel`). */

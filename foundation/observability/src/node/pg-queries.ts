@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-import type { MeterProvider, Span, TracerProvider } from "@opentelemetry/api";
+import { SpanStatusCode, type Exception, type MeterProvider, type Span, type TracerProvider } from "@opentelemetry/api";
 import { PgInstrumentation, type PgInstrumentationConfig } from "@opentelemetry/instrumentation-pg";
 
 /** The longest statement text a span keeps; a longer one is cut and ends with `…`. */
@@ -64,6 +64,32 @@ export function describeQuerySpan(span: Span, text: string): void {
   }
 }
 
+// instrumentation-pg records an exception as `PostgreSQL error of type '<name>' occurred (code: <SQLSTATE>)`.
+const SQLSTATE = /\(code: ([0-9A-Z]{5})\)/;
+
+/**
+ * Keeps a failed query's span status free of the server's message, which can quote a value the query was given:
+ * instrumentation-pg writes the driver's raw message there. The status says only `PostgreSQL error (code: <SQLSTATE>)`,
+ * the code taken from the exception the instrumentation records first (which it already writes without the message),
+ * or `UNKNOWN`.
+ */
+export function keepQueryErrorStatusSafe(span: Span): void {
+  let code = "UNKNOWN";
+  const recordException = span.recordException.bind(span);
+  const setStatus = span.setStatus.bind(span);
+  span.recordException = (exception: Exception, time) => {
+    const match = typeof exception === "string" ? SQLSTATE.exec(exception) : null;
+    code = match?.[1] ?? code;
+    recordException(exception, time);
+  };
+  span.setStatus = (status) =>
+    setStatus(
+      status.code === SpanStatusCode.ERROR
+        ? { code: SpanStatusCode.ERROR, message: `PostgreSQL error (code: ${code})` }
+        : status,
+    );
+}
+
 /**
  * How many rows a query returned (`db.response.returned_rows`): the length of its `rows`, else its `rowCount` (a
  * result without rows), summed over the results of a multi-statement query. An `UPDATE` without `RETURNING` returns
@@ -86,6 +112,7 @@ const PG_CONFIG: PgInstrumentationConfig = {
   enhancedDatabaseReporting: false,
   requestHook: (span, { query }) => {
     describeQuerySpan(span, query.text);
+    keepQueryErrorStatusSafe(span);
   },
   responseHook: (span, { data }) => {
     const rows = countReturnedRows(data);
@@ -112,7 +139,7 @@ export type PgInstrumentationTarget = {
 /**
  * Query spans for the `pg` driver: one client span per query, only under an active span (a traced request or job),
  * without connect spans, named and described by `describeQuerySpan`, with the count of returned rows. Bound values
- * and returned values are never recorded. Returns the
+ * and returned values are never recorded, and a failed query's status names only its SQLSTATE. Returns the
  * function that turns them off again.
  */
 export function startPgInstrumentation(target: PgInstrumentationTarget): () => void {

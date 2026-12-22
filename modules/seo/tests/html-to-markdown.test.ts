@@ -24,6 +24,11 @@ describe("htmlToMarkdown", () => {
     expect(htmlToMarkdown(html, { origin: ORIGIN, url: `${ORIGIN}/pricing?tag=x` })).toContain(`url: "${ORIGIN}/pricing"`);
   });
 
+  it("keeps the given URL when the canonical link is not a URL", () => {
+    const html = page("<main><p>Text</p></main>", '<title>T</title><link rel="canonical" href="http://[bad">');
+    expect(htmlToMarkdown(html, { origin: ORIGIN, url: `${ORIGIN}/pricing` })).toContain(`url: "${ORIGIN}/pricing"`);
+  });
+
   it("quotes frontmatter values so a colon or a quote cannot break the YAML", () => {
     const html = page("<main><p>Text</p></main>", '<title>Plans: "Pro"</title>');
     expect(htmlToMarkdown(html, { url: `${ORIGIN}/` })).toContain('title: "Plans: \\"Pro\\""');

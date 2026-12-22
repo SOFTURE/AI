@@ -45,7 +45,9 @@ export const SFX_EVENTS = ["tap", "key", "whoosh", "sparkle", "pop"] as const;
 
 export type SfxEvent = (typeof SFX_EVENTS)[number];
 
-const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** A film's or a clip's id: lowercase words of letters and digits joined by hyphens; it names files and folders. */
+export const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const ID_RULE = "must be lowercase letters, digits and hyphens, e.g. calculator-tour";
 const TOKEN_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** No braces, semicolons, angle brackets, backslashes or comment openers: the selector lands inside a <style>. */
 const SELECTOR_PATTERN = /^(?!.*\/\*)[^{};<>\\]+$/;
@@ -59,7 +61,7 @@ const LANGUAGE_PATTERN = /^[a-z]{2,3}$/;
 const nonEmpty = z.string().min(1);
 const nonBlank = z.string().refine((value) => value.trim().length > 0, "must not be blank");
 const relativePath = z.string().min(1).describe("A path relative to the folder of marketing.json.");
-const id = z.string().regex(ID_PATTERN, "must be lowercase letters, digits and hyphens, e.g. calculator-tour");
+const id = z.string().regex(ID_PATTERN, ID_RULE);
 const hexColor = z.string().refine(isHexColor, "must be a hex colour such as #0c0c0d");
 const pagePath = z.string().startsWith("/", "must start with /");
 const pixels = (max: number) => z.number().int().min(1).max(max);

@@ -8,6 +8,8 @@ const STABLE_NAMES = [
 ] as const;
 
 const LEGACY_TARGET = "http.target";
+// A client span's full URL: stable and legacy name.
+const CLIENT_URLS = ["url.full", "http.url"] as const;
 const STABLE_PATH = "url.path";
 const STABLE_QUERY = "url.query";
 const REDACTED = "REDACTED";
@@ -24,6 +26,9 @@ export type StableHttpAttributesOptions = {
  *
  * A server span's `http.target` loses its query string, and the span gets `url.query=REDACTED`, as `node:http` spans
  * do: a query can carry names a user typed or reset and unsubscribe tokens.
+ *
+ * A client span (an outgoing `fetch` or `node:http` request) loses the query string of its `url.full` (and legacy
+ * `http.url`) and gets `url.query=REDACTED` for the same reason: a query can carry an API key or a token.
  */
 export class StableHttpAttributesProcessor implements SpanProcessor {
   private readonly isCopyingStableNames: boolean;
@@ -37,6 +42,10 @@ export class StableHttpAttributesProcessor implements SpanProcessor {
   }
 
   onEnding(span: Span): void {
+    if (span.kind === SpanKind.CLIENT) {
+      redactClientQuery(span);
+      return;
+    }
     if (span.kind !== SpanKind.SERVER) {
       return;
     }
@@ -64,6 +73,20 @@ export class StableHttpAttributesProcessor implements SpanProcessor {
 
   shutdown(): Promise<void> {
     return Promise.resolve();
+  }
+}
+
+function redactClientQuery(span: Span): void {
+  let hasQuery = false;
+  for (const name of CLIENT_URLS) {
+    const url = span.attributes[name];
+    if (typeof url === "string" && url.includes("?")) {
+      span.setAttribute(name, url.slice(0, url.indexOf("?")));
+      hasQuery = true;
+    }
+  }
+  if (hasQuery || span.attributes[STABLE_QUERY] !== undefined) {
+    span.setAttribute(STABLE_QUERY, REDACTED);
   }
 }
 
