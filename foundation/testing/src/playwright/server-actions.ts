@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Request } from "@playwright/test";
+import { wrapNavigations } from "./navigations.js";
 
 /** How long a navigation waits for pending server actions before it fails. */
 export const SERVER_ACTION_SETTLE_TIMEOUT_MS = 30_000;
@@ -20,9 +21,6 @@ export interface ServerActionTracker {
 /** How long the round trip into the page may take before the navigation goes on without it. */
 const PAGE_ROUND_TRIP_LIMIT_MS = 1_000;
 
-const NAVIGATIONS = ["goto", "reload", "goBack", "goForward"] as const;
-type Navigation = (typeof NAVIGATIONS)[number];
-
 /** A Next.js server action: a POST that carries the `Next-Action` header (Playwright lower-cases header names). */
 export function isServerActionRequest(request: Request): boolean {
   return request.method() === "POST" && request.headers()["next-action"] !== undefined;
@@ -39,7 +37,7 @@ export function trackServerActions(context: BrowserContext, options: TrackServer
   const timeout = options.timeout ?? SERVER_ACTION_SETTLE_TIMEOUT_MS;
   const pending = new Map<Request, Page | null>();
   const waiters = new Set<() => void>();
-  const wrapped = new Set<Page>();
+  const wrapped = new Map<Page, () => void>();
 
   const notify = (): void => {
     if (pending.size > 0) return;
@@ -81,9 +79,14 @@ export function trackServerActions(context: BrowserContext, options: TrackServer
 
   const wrap = (page: Page): void => {
     if (wrapped.has(page)) return;
-    wrapped.add(page);
     page.on("close", onPageClose);
-    for (const navigation of NAVIGATIONS) wrapNavigation(page, navigation, (name) => settle(name, page));
+    wrapped.set(
+      page,
+      wrapNavigations(page, async (navigation, _args, navigate) => {
+        await settle(navigation, page);
+        return navigate();
+      }),
+    );
   };
 
   context.on("request", onRequest);
@@ -100,25 +103,15 @@ export function trackServerActions(context: BrowserContext, options: TrackServer
       context.off("requestfinished", onEnd);
       context.off("requestfailed", onEnd);
       context.off("page", wrap);
-      for (const page of wrapped) {
+      for (const [page, unwrap] of wrapped) {
         page.off("close", onPageClose);
-        for (const navigation of NAVIGATIONS) Reflect.deleteProperty(page, navigation);
+        unwrap();
       }
       wrapped.clear();
       pending.clear();
       notify();
     },
   };
-}
-
-function wrapNavigation(page: Page, navigation: Navigation, settle: (navigation: Navigation) => Promise<void>): void {
-  // The prototype's method stays reachable; the own property shadows it for this page only and `dispose` deletes it.
-  const original = Reflect.get(page, navigation) as (...args: unknown[]) => Promise<unknown>;
-  const settled = async (...args: unknown[]): Promise<unknown> => {
-    await settle(navigation);
-    return Reflect.apply(original, page, args);
-  };
-  Object.defineProperty(page, navigation, { value: settled, configurable: true, writable: true });
 }
 
 function pageOf(request: Request): Page | null {

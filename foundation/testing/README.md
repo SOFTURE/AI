@@ -298,6 +298,7 @@ use: { ...softurePlaywrightUse({ blockHosts: ["example.com", "*.example.com"] })
 | --- | --- |
 | `test`, `expect` | Playwright's, with the `clientAddress` fixture sent by `page`, `context` and `request`. |
 | `test.use({ settleServerActions })`, `trackServerActions(context, { timeout? })`, `isServerActionRequest(request)` | Navigations wait for pending server actions (on by default, 30 s, `SERVER_ACTION_SETTLE_TIMEOUT_MS`); the tracker for a context of your own; the check for a `Next-Action` POST. |
+| `test.use({ settleHydration })`, `trackHydration(context, { timeout? })`, `waitForInteractive(page, { timeout? })` | Navigations return once a Next.js page is interactive (on by default, 30 s, `HYDRATION_TIMEOUT_MS`), also in contexts the test opens with `browser.newContext()` or `browser.newPage()`; the tracker for a context of your own; the wait itself. |
 | `isolatedServer` (worker option), `appServer` (worker fixture), `startIsolatedServer(options, parallelIndex)` | An app server per worker on `portBase + parallelIndex`, with `prepare`'s environment, `baseURL` pointed at it and its process group stopped with the worker; start timeout 120 s by default (`ISOLATED_SERVER_START_TIMEOUT_MS`). |
 | `softurePlaywrightUse({ blockHosts?, chromiumPath? })`, `hostResolverRules(hosts)` | The `use.launchOptions` above, and the Chromium flag that blocks the hosts. |
 | `randomClientAddress()`, `clientAddressHeaders(address?)`, `CLIENT_ADDRESS_HEADER` | A random address in 198.18.0.0/15 (reserved for tests) in `cf-connecting-ip`, the header `@softure-ai/security` keys rate limits on, so every test gets its own buckets. |
@@ -346,6 +347,24 @@ test.use({ settleServerActions: false }); // or { timeout: 60_000 }
 
 `trackServerActions(context, { timeout? })` does the same for a context an app opens itself and returns
 `{ pending(), settle(), dispose() }`.
+
+**Navigations return once the page is interactive.** `goto` returns at `load`, but React takes a Next.js page over
+later, and in rare cases it first throws the server's HTML away and builds the whole page again (react/react#37321, a
+false error #418 when hydration starts while the browser still parses the streamed HTML). A click right after the
+navigation then lands on a node that is about to go: Playwright reports it done, and the test waits for a navigation
+that never starts. The package's `test` makes `goto`, `reload`, `goBack` and `goForward` return only once the page is
+interactive: on a page with `__next_f` in `window` (the App Router), once Next.js has added `next-route-announcer`,
+which it does after React's first commit. Other pages do not wait, nor does a navigation with `waitUntil: "commit"`.
+A Next.js page that does not get there within 30 s fails the navigation naming the page. Pages of contexts the test
+opens through `browser.newContext()` or `browser.newPage()` (`openPageAsNewClient` too) get the same navigations,
+server-action settling included:
+
+```ts
+test.use({ settleHydration: false }); // or { timeout: 60_000 }
+```
+
+`trackHydration(context, { timeout? })` does the same for a context opened outside the test, and
+`waitForInteractive(page)` is the wait on its own.
 
 **An app server per worker.** A suite that runs `fullyParallel` against one `next start` on one database lets the
 background work one test starts (a scan, a mail job) change the pages and rows another test is checking. The worker
