@@ -57,7 +57,7 @@ describe("buildSitemap", () => {
   it("leaves out a contributor's entry that is not a path on the site, and a result that is not a list", async () => {
     const logs: string[] = [];
     const contributors = [
-      () => [{ path: "https://evil.example/x" }, { path: "/fine" }],
+      () => [{ path: "https://evil.example/x" }, { path: "/\\evil.example/x" }, { path: "/fine" }],
       (() => ({ path: "/x" })) as unknown as SitemapContributor,
     ];
     const entries = await buildSitemap(createSettings({ sitemap: { contributors } }), { log: (message) => logs.push(message) });
@@ -65,6 +65,7 @@ describe("buildSitemap", () => {
     expect(logs).toEqual([
       "sitemap: contributor 1 failed, its entries are left out: TypeError",
       'sitemap: entry "https://evil.example/x" is not a path on the site and is left out',
+      'sitemap: entry "/\\evil.example/x" is not a path on the site and is left out',
     ]);
   });
   it("leaves out a contributor's fields that are not valid, keeps the entry, and logs each", async () => {

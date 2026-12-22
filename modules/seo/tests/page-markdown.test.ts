@@ -330,6 +330,13 @@ describe("createPageMarkdown", () => {
     expect(onError).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves a path with more than one trailing slash to the page without rendering it", async () => {
+    const { answer, fetchPage } = setup({}, { paths: () => true });
+    expect(await answer(request("/pricing//", { accept: MARKDOWN }))).toBeNull();
+    expect(await answer(request("/pricing///", { accept: MARKDOWN }))).toBeNull();
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
   it("drops the app's selectors and converts another root when asked", async () => {
     const html = '<html><body><article><p>Body</p><div class="toc">Contents</div></article></body></html>';
     const { answer } = setup({}, { fetch: () => Promise.resolve(htmlResponse(html)), root: "article", remove: [".toc"] });

@@ -5,6 +5,7 @@
 // without one has no <lastmod> at all.
 import { errorLogLabel } from "@softure-ai/core";
 import { buildCanonicalUrl, type SeoSettings } from "./settings.js";
+import { isSitePath } from "./site-path.js";
 
 export interface SitemapEntry {
   /** A path on the site, e.g. `/pricing`; made absolute on the site origin. */
@@ -75,7 +76,7 @@ export async function buildSitemap(
       continue;
     }
     const path: unknown = (entry as { path?: unknown }).path;
-    if (!isSitePath(path)) {
+    if (typeof path !== "string" || !isSitePath(path)) {
       log(`sitemap: entry "${String(path)}" is not a path on the site and is left out`);
       continue;
     }
@@ -107,10 +108,6 @@ function isChangeFrequency(value: unknown): value is NonNullable<SitemapEntry["c
 
 function isPriority(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
-}
-
-function isSitePath(path: unknown): path is string {
-  return typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
 }
 
 /** The entry's URL with each optional field that is valid; an invalid one is logged and left out. */
