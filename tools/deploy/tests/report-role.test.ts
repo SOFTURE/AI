@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readReportRoleSql } from "./report-role-sql.js";
+import { readReportRoleStatements } from "./report-role-sql.js";
 
 const ADMIN_URL = process.env.SOFTURE_TEST_POSTGRES_URL || undefined;
 
@@ -25,11 +25,11 @@ async function connect(options?: string): Promise<pg.Client> {
   return client;
 }
 
-/** deploy.sh's role step: the heredoc's SQL as the superuser, the role name in softure.report_role. */
+/** deploy.sh's role step: the heredoc's statements as the superuser, one by one as psql runs them, the role name in softure.report_role. */
 async function prepareReportRole(role: string): Promise<void> {
   const client = await connect(`-c softure.report_role=${role}`);
   try {
-    await client.query(readReportRoleSql());
+    for (const statement of readReportRoleStatements()) await client.query(statement);
   } finally {
     await client.end();
   }
@@ -205,6 +205,31 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
       `SELECT 1 FROM pg_db_role_setting JOIN pg_roles ON pg_roles.oid = setrole WHERE rolname = '${reportRole}'`,
     );
     expect(settings.rowCount).toBe(0);
+  });
+
+  it("leaves a role deploy did not create as it is and refuses it when it owns a large object", async () => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN PASSWORD 'kept'; SELECT lo_create(4245); ALTER LARGE OBJECT 4245 OWNER TO ${reportRole};`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+    const kept = await admin.query("SELECT 1 FROM pg_largeobject_metadata WHERE oid = 4245");
+    expect(kept.rowCount).toBe(1);
+    const role = await admin.query<{ rolpassword: string | null }>(`SELECT rolpassword FROM pg_authid WHERE rolname = '${reportRole}'`);
+    expect(role.rows[0]?.rolpassword).not.toBeNull();
+  });
+
+  it("names default privileges a report set and still clears the password it set", async () => {
+    await prepareReportRole(reportRole);
+    await admin.query(`ALTER ROLE ${reportRole} PASSWORD 'secret';
+      ALTER DEFAULT PRIVILEGES FOR ROLE ${reportRole} GRANT SELECT ON TABLES TO PUBLIC;`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} has default privileges of its own`);
+    const role = await admin.query<{ rolpassword: string | null }>(`SELECT rolpassword FROM pg_authid WHERE rolname = '${reportRole}'`);
+    expect(role.rows).toEqual([{ rolpassword: null }]);
+    await admin.query(`ALTER DEFAULT PRIVILEGES FOR ROLE ${reportRole} REVOKE SELECT ON TABLES FROM PUBLIC`);
+  });
+
+  it("refuses lo_compat_privileges on for a report session even when the superuser's own setting turns it off", async () => {
+    await admin.query(`ALTER DATABASE ${databaseName} SET lo_compat_privileges = on;
+      ALTER ROLE CURRENT_USER IN DATABASE ${databaseName} SET lo_compat_privileges = off;`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`lo_compat_privileges is on, so the report role ${reportRole}`);
   });
 
   it("refuses a named role that owns another database", async () => {

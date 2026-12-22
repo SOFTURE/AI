@@ -9,3 +9,10 @@ export function readReportRoleSql(): string {
   if (!match?.[1]) throw new Error(`readReportRoleSql: no REPORT_ROLE_SQL heredoc in ${TEMPLATE}`);
   return match[1];
 }
+
+/** The heredoc's top-level statements, one by one: psql commits each on its own (every DO block ends on a `$$;` line). */
+export function readReportRoleStatements(): string[] {
+  return readReportRoleSql()
+    .split(/(?<=^\$\$;)\n/m)
+    .filter((statement) => statement.trim() !== "");
+}
