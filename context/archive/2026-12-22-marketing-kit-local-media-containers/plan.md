@@ -14,4 +14,4 @@ One phase, tests first.
 - Done when: the marketing-kit tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: local media read only as listed containers
+- [x] Phase 1: local media read only as listed containers (73cd7e7; marketing-kit suite 2449 passed, 191 skipped; typecheck and lint green locally)
