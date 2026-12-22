@@ -16,4 +16,4 @@ One phase, tests first: `src/footage/checked-download.ts` (`checkDownloadedClip`
 - Done when: footage download, paid, pipeline and checked-download tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: checked clip container
+- [x] Phase 1: checked clip container (d7f3981a3; checked-download, download, pipeline, paid, recording tests with ffmpeg, typecheck and lint green locally)
