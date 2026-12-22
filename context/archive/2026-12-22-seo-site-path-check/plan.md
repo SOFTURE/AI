@@ -11,4 +11,4 @@ One phase, tests first.
 - Done when: the seo and blog tests, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: one path check (tests first: 4 tests red, then green; seo 161 and blog tests, typecheck and lint green locally)
+- [x] Phase 1: one path check (cf7a359; tests first: 4 tests red, then green; seo 161 and blog tests, typecheck and lint green locally)
