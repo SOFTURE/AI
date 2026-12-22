@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.5
+
+- **`restore`, `fetch` and `verify` never take a copy dated in the future as the newest (#1876).** The newest copy is
+  the newest one whose name is dated no later than now, plus 5 minutes for a server clock running ahead. Before, an
+  object named with a later time than the real backups was picked by a default restore and checked by verify instead
+  of the latest nightly copy. A key named with `--key` is still taken as named. `selectNewestKey` takes an optional
+  `notAfter`, and `resolveKey` and `fetchBackup` an optional `now`. Nothing to change in an app.
+
 ## 0.1.4
 
 - **`examples/backup-verify.yml` pins `actions/checkout` and `actions/setup-node` to commit SHAs** (#1727), with the

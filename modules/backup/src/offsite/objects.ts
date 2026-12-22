@@ -42,12 +42,16 @@ export function parseObjectKey(prefix: string, key: string): BackupFileName | nu
   return parseBackupFileName(name);
 }
 
-/** The newest key of `kind` under `prefix`, by the time in its name; null when there is none. */
-export function selectNewestKey(prefix: string, keys: readonly string[], kind: BackupKind): { key: string; takenAt: Date } | null {
+/**
+ * The newest key of `kind` under `prefix`, by the time in its name; null when there is none. A key dated after
+ * `notAfter` is skipped, so an object named in the future never stays the newest copy.
+ */
+export function selectNewestKey(prefix: string, keys: readonly string[], kind: BackupKind, notAfter?: Date): { key: string; takenAt: Date } | null {
   let newest: { key: string; takenAt: Date } | null = null;
   for (const key of keys) {
     const parsed = parseObjectKey(prefix, key);
     if (parsed?.kind !== kind) continue;
+    if (notAfter !== undefined && parsed.takenAt.getTime() > notAfter.getTime()) continue;
     if (newest === null || parsed.takenAt.getTime() > newest.takenAt.getTime()) newest = { key, takenAt: parsed.takenAt };
   }
   return newest;

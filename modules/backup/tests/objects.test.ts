@@ -41,4 +41,12 @@ describe("backup object names", () => {
     expect(selectNewestKey("acme-app", keys, "data")?.key).toBe("acme-app/data-20261110-031700.tar.gz.age");
     expect(selectNewestKey("acme-app", [], "database")).toBeNull();
   });
+
+  it("skips a key dated after notAfter when selecting the newest", () => {
+    const keys = ["acme-app/db-20261109T031700Z.dump.age", "acme-app/db-29991231T235959Z.dump.age", "acme-app/db-20261109T040000Z.dump.age"];
+    const notAfter = new Date("2026-11-09T04:00:00Z");
+    expect(selectNewestKey("acme-app", keys, "database", notAfter)).toEqual({ key: "acme-app/db-20261109T040000Z.dump.age", takenAt: notAfter });
+    expect(selectNewestKey("acme-app", ["acme-app/db-29991231T235959Z.dump.age"], "database", notAfter)).toBeNull();
+    expect(selectNewestKey("acme-app", keys, "database")?.key).toBe("acme-app/db-29991231T235959Z.dump.age");
+  });
 });
