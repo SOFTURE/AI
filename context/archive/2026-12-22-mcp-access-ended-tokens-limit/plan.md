@@ -14,4 +14,4 @@ One phase, test first against the module's PGlite database, as the other passwor
 - Done when: the mcp-access tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: ended tokens leave the limit
+- [x] Phase 1: ended tokens leave the limit (e5e6b0fb8; red test first: `issued.ok` false before the fix; mcp-access suite 585/585, typecheck and lint green locally)

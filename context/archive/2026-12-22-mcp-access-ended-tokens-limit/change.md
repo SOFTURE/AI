@@ -1,12 +1,13 @@
 ---
 change_id: mcp-access-ended-tokens-limit
 title: "mcp-access: tokens ended by a password change no longer count against the token limit"
-status: active
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-ljznyd
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
