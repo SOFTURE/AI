@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ops@x.y.z`).
 
+## 0.2.7
+
+- **Security:** `recipes/existing-database.sql` leaves event trigger functions (such as
+  `public.softure_keep_ledgers_read_only()`) with their owner, also when `SOFTURE_APP_SCHEMAS` leaves out `public`.
+  An event trigger's function runs on the superuser's DDL too, so it must stay with the superuser.
+  - Migrate: if you ran `existing-database.sql` with `SOFTURE_APP_SCHEMAS` that left out `public`, give the function
+    back as the superuser: `ALTER FUNCTION public.softure_keep_ledgers_read_only() OWNER TO postgres;`.
+
 ## 0.2.6
 
 - **Cloudflare Workers** (runtime-providers RP-10): `GET /api/health` runs its checks per request on Workers (workerd
