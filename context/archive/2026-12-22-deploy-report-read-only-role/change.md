@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-read-only-role
 title: "deploy: report reads through a role that can only read, and refuses psql meta-commands (issue #1876)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -29,3 +30,9 @@ file holds. Read-only is enforced by the database's privileges, not only by sess
 
 ## Notes
 - frame skipped: the review finding names the gap and the fix options.
+
+## Done
+- `deploy.sh report` reads as `softure_report` (or the `--report-role` role), which it prepares before each report
+  with SELECT and USAGE only and refuses when it can change data; a SQL file with a backslash is refused.
+- `init` defaults the report role to `softure_report`; the compose-role warning is gone.
+- Released as `@softure-ai/deploy` 0.7.19 (CHANGELOG with the migration note).
