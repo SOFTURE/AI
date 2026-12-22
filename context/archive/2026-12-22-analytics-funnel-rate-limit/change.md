@@ -1,12 +1,13 @@
 ---
 change_id: analytics-funnel-rate-limit
 title: "analytics: the public funnel endpoint is rate-limited per step"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-wwunp5
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -39,3 +40,4 @@ endpoint can inflate the counts without bound and keep the database busy with on
   depends on analytics.
 
 ## Notes
+- Security finding from the package review (issue 1876), fixed with the version bump in the same pull request.

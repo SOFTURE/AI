@@ -15,4 +15,4 @@ count is recorded.
 - Done when: analytics tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the per-step limit
+- [x] Phase 1: the per-step limit (509fdc3; analytics tests 192/192, typecheck, ESLint and the language gate green locally)
