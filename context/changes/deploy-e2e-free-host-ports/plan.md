@@ -15,3 +15,5 @@ One phase, tests first: e2e-scripts tests drive a new `free-host-ports.sh` again
 - Done when: the deploy package tests, typecheck, lint (incl. lint:language) pass.
 
 ## Progress
+- [x] Phase 1: free the published host ports (96291fe; red first: the 7 new e2e-scripts tests failed without the
+  script; after: `npx vitest run tools/deploy` 1042 passed, typecheck, ESLint, lint:language and `npm run build` green)
