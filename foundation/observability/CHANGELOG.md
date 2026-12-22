@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **A query that waits for a pooled client stays in its own request's trace.** With connect spans off, the `pg`
+  instrumentation handed the callback of `Pool.prototype.connect` on without the caller's context. When every client
+  was busy, `pool.query()` got its client from another request's `release()`, and the query span became a child of
+  that other request: per-request query counts read from traces mixed two requests. The callback is now bound to the
+  caller's context; connect spans stay off.
+
 ## 0.8.19
 
 - **`errorDetails: "label"` now reaches the errors other libraries record on spans.** Next.js records a failed

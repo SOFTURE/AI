@@ -165,6 +165,27 @@ describe("pg query spans", () => {
     }
   });
 
+  it("keeps a query in its caller's trace when it waits for a client another request releases", async () => {
+    const busyPool = new pg.Pool({ connectionString: database.url, max: 1 });
+    const first = startRequest();
+    const second = startRequest();
+
+    try {
+      await Promise.all([
+        inRequest(first, () => busyPool.query(`select "id" from "reels"`)),
+        inRequest(second, () => busyPool.query(`select "id" from "clips"`)),
+      ]);
+    } finally {
+      await busyPool.end();
+    }
+    first.end();
+    second.end();
+
+    const parents = Object.fromEntries(querySpans().map((span) => [span.name, span.parentSpanContext?.spanId]));
+    expect(parents).toEqual({ "SELECT reels": first.spanContext().spanId, "SELECT clips": second.spanContext().spanId });
+    expect(spans.getFinishedSpans().map((span) => span.name)).not.toContain("pg-pool.connect");
+  });
+
   it("makes no span for a query outside any span, and no connect span", async () => {
     await pool.query("select 1 from reels");
 
