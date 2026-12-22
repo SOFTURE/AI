@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## 0.9.0
+
+- `test` makes `page.goto`, `reload`, `goBack` and `goForward` return only once a Next.js page is interactive (#1960):
+  on a page with `__next_f` in `window`, once `next-route-announcer` is in the document (Next.js adds it after React's
+  first commit). Before, they returned at `load`, and when React threw the server's HTML away and built the page again
+  (react/react#37321, a false error #418) a click right after the navigation was lost. A Next.js page that does not get
+  there within 30 s fails the navigation naming the page; `waitUntil: "commit"` does not wait.
+- Contexts a test opens through `browser.newContext()` or `browser.newPage()` (and `openPageAsNewClient`) now settle
+  their navigations like the test's own: server actions and hydration.
+- New `trackHydration(context, { timeout? })`, `waitForInteractive(page, { timeout? })` and `HYDRATION_TIMEOUT_MS`.
+  - Migrate: nothing. A test that clicks before hydration on purpose sets `test.use({ settleHydration: false })`; an
+    app's own wait for `next-route-announcer` after `goto` can go. Users can lose such a click too: react/react#37835
+    is the proposed React fix, to be noted here once a Next.js release carries it.
+
 ## 0.8.4
 
 - Dependencies (#1865): `@playwright/test` peer ^1.66.1.
