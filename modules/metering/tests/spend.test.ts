@@ -87,6 +87,7 @@ describe("the spend ledger", () => {
     expect((await reserveSpend(test.ctx, { provider: "elevenlabs", amount: 50, accountId: "c" })).ok).toBe(true);
   });
 
+  // PGlite runs these one after the other; tests/budget-lock.test.ts proves the lock on separate Postgres connections.
   it("lets only one of two reservations started together take the last of the budget", async () => {
     await recordCharge(test.ctx, { provider: "speech", amount: 30 });
     const results = await Promise.all([
