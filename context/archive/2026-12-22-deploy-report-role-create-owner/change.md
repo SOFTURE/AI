@@ -1,12 +1,13 @@
 ---
 change_id: deploy-report-role-create-owner
 title: "deploy: the report role check refuses a role that may create objects or owns any (issue #1876)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-xux6c3
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
@@ -27,3 +28,8 @@ type or the database, and says how to fix it.
 
 ## Notes
 - frame skipped: the review finding names the gap and the fix.
+
+## Done
+- The report role check refuses CREATE on the database or a non-system schema (also through PUBLIC) and ownership of
+  any schema, relation, function, type or the database; the message names the REVOKE for `public`.
+- Version `@softure-ai/deploy` 0.7.21; published by the combined release run.
