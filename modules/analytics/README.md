@@ -452,6 +452,9 @@ belong to the app's own privacy contributor.
   passes. The defence against a flood is `funnel.rateLimit`: a token bucket per step in each
   process's memory (600 a minute by default), so a flood counts at most that many and writes nothing
   past it. The limit is per step, never per address: a per-address limit would store every visitor's
-  address. With several instances each has its own bucket, so the bound is per instance.
+  address. With several instances each has its own bucket, so the bound is per instance. The bucket
+  is shared by everyone: while a flood empties it, real visits to that step are not counted either,
+  and the funnel under-counts that window. The endpoint logs a warning naming the step, at most once
+  a minute per step, while it drops requests.
 - **Counts are visits that reached a step**, each step at most once per page view; a visitor who
   opens the page twice counts twice. There is no unique-visitor number without an identifier.
