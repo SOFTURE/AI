@@ -1,5 +1,5 @@
 // The sitemap from the app's entries and contributors.
-import { buildSitemap, type SitemapContributor } from "@softure-ai/seo";
+import { buildSitemap, formatSitemapXml, type SitemapContributor } from "@softure-ai/seo";
 import { describe, expect, it } from "vitest";
 import { createSettings } from "./support.js";
 
@@ -66,5 +66,32 @@ describe("buildSitemap", () => {
       "sitemap: contributor 1 failed, its entries are left out: TypeError",
       'sitemap: entry "https://evil.example/x" is not a path on the site and is left out',
     ]);
+  });
+  it("leaves out a contributor's fields that are not valid, keeps the entry, and logs each", async () => {
+    const logs: string[] = [];
+    const contributor = (() => [
+      { path: "/a", lastModified: "2026-10-04", changeFrequency: "daily</changefreq><x>" },
+      { path: "/b", priority: 2, lastModified: new Date("nope") },
+      { path: "/c", priority: Number.NaN, changeFrequency: "weekly" },
+      null,
+      { path: "/d", lastModified: CHANGED, priority: 0.5 },
+    ]) as unknown as SitemapContributor;
+    const settings = createSettings({ sitemap: { contributors: [contributor] } });
+    const entries = await buildSitemap(settings, { log: (message) => logs.push(message) });
+    expect(entries).toEqual([
+      { url: "https://app.example.com/a" },
+      { url: "https://app.example.com/b" },
+      { url: "https://app.example.com/c", changeFrequency: "weekly" },
+      { url: "https://app.example.com/d", lastModified: CHANGED, priority: 0.5 },
+    ]);
+    expect(logs).toEqual([
+      'sitemap: entry "/a" has a lastModified that is not a valid Date; it is left out',
+      'sitemap: entry "/a" has a changeFrequency that is not a sitemap change frequency; it is left out',
+      'sitemap: entry "/b" has a lastModified that is not a valid Date; it is left out',
+      'sitemap: entry "/b" has a priority that is not a number from 0 to 1; it is left out',
+      'sitemap: entry "/c" has a priority that is not a number from 0 to 1; it is left out',
+      "sitemap: an entry that is not an object is left out",
+    ]);
+    expect(formatSitemapXml(entries)).not.toContain("<x>");
   });
 });

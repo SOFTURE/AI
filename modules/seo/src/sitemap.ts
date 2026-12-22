@@ -66,31 +66,66 @@ export async function buildSitemap(
   });
 
   const byUrl = new Map<string, SitemapUrl>();
-  for (const entry of [...settings.sitemap.entries, ...lists.flat()]) {
-    // The app's entries are validated at startup; a contributor's are not, so a bad path is
-    // reported and skipped instead of failing the whole sitemap.
-    const path: unknown = entry.path;
+  for (const item of [...settings.sitemap.entries, ...lists.flat()]) {
+    // The app's entries are validated at startup; a contributor's are not, so a bad entry or field is
+    // reported and skipped instead of failing the whole sitemap or changing its XML.
+    const entry: unknown = item;
+    if (typeof entry !== "object" || entry === null) {
+      log("sitemap: an entry that is not an object is left out");
+      continue;
+    }
+    const path: unknown = (entry as { path?: unknown }).path;
     if (!isSitePath(path)) {
       log(`sitemap: entry "${String(path)}" is not a path on the site and is left out`);
       continue;
     }
-    const url = buildCanonicalUrl(entry.path, settings);
+    const url = buildCanonicalUrl(path, settings);
     if (!byUrl.has(url)) {
-      byUrl.set(url, toSitemapUrl(url, entry));
+      byUrl.set(url, toSitemapUrl(url, path, entry, log));
     }
   }
   return [...byUrl.values()];
+}
+
+const CHANGE_FREQUENCIES: ReadonlySet<unknown> = new Set<NonNullable<SitemapEntry["changeFrequency"]>>([
+  "always",
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+  "never",
+]);
+
+function isValidDate(value: unknown): value is Date {
+  return value instanceof Date && !Number.isNaN(value.getTime());
+}
+
+function isChangeFrequency(value: unknown): value is NonNullable<SitemapEntry["changeFrequency"]> {
+  return CHANGE_FREQUENCIES.has(value);
+}
+
+function isPriority(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 function isSitePath(path: unknown): path is string {
   return typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
 }
 
-function toSitemapUrl(url: string, entry: SitemapEntry): SitemapUrl {
+/** The entry's URL with each optional field that is valid; an invalid one is logged and left out. */
+function toSitemapUrl(url: string, path: string, entry: object, log: (message: string) => void): SitemapUrl {
+  const { lastModified, changeFrequency, priority } = entry as Record<keyof SitemapEntry, unknown>;
+  const leaveOut = (field: string, rule: string): void => {
+    log(`sitemap: entry "${path}" has a ${field} that is not ${rule}; it is left out`);
+  };
+  if (lastModified !== undefined && !isValidDate(lastModified)) leaveOut("lastModified", "a valid Date");
+  if (changeFrequency !== undefined && !isChangeFrequency(changeFrequency)) leaveOut("changeFrequency", "a sitemap change frequency");
+  if (priority !== undefined && !isPriority(priority)) leaveOut("priority", "a number from 0 to 1");
   return {
     url,
-    ...(entry.lastModified === undefined ? {} : { lastModified: entry.lastModified }),
-    ...(entry.changeFrequency === undefined ? {} : { changeFrequency: entry.changeFrequency }),
-    ...(entry.priority === undefined ? {} : { priority: entry.priority }),
+    ...(isValidDate(lastModified) ? { lastModified } : {}),
+    ...(isChangeFrequency(changeFrequency) ? { changeFrequency } : {}),
+    ...(isPriority(priority) ? { priority } : {}),
   };
 }
