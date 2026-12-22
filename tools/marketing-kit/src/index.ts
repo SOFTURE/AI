@@ -595,10 +595,13 @@ export {
 } from "./footage/declick.js";
 export { MOUTH_CLICK_RULES, findMouthClicks, type MouthClicks } from "./footage/mouth-clicks.js";
 export {
+  AUDIO_CONTAINERS,
   MIN_CLIP_SECONDS,
+  VIDEO_CONTAINERS,
   describeProbe,
   findFootageProblems,
   getAudioMap,
+  getInputGuardArgs,
   getTrimmedDuration,
   normalizeRotation,
   probeFile,
@@ -607,6 +610,7 @@ export {
   runFfprobe,
   type FootageProbe,
   type HdrKind,
+  type MediaFormats,
   type ProbeResult,
   type ProbedClip,
 } from "./footage/probe.js";
