@@ -1,12 +1,13 @@
 ---
 change_id: crawler-reparse-keeps-queued-refresh
 title: "crawler: a re-parse leaves a task that changed while its page was parsed"
-status: plan-reviewed
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-t0086d
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

@@ -13,4 +13,4 @@ One phase, test first: a refresh queued while the parser runs survives the re-pa
 - Done when: the crawler tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: conditional re-parse update
+- [x] Phase 1: conditional re-parse update (a8cc937; test first, red with `reparsed: 1` instead of `skipped: 1`; crawler 40 tests, typecheck, eslint and the language gate green; version 0.1.4 in package.json, module.json and the lockfile)
