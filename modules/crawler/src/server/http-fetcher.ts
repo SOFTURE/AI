@@ -11,6 +11,7 @@ export type CrawlerHttpSeam = GuardedRequestSeam;
 
 const ROBOTS_MAX_BYTES = 512 * 1024;
 const ROBOTS_TIMEOUT_MS = 10_000;
+const ROBOTS_CACHE_MAX_ENTRIES = 1000;
 
 type HttpOptions = CrawlerOptions["http"];
 
@@ -61,9 +62,23 @@ export interface RobotsChecker {
   readonly isAllowed: (url: string, userAgent: string) => Promise<boolean>;
 }
 
-/** robots.txt per origin, kept in memory for `cacheSeconds`. */
-export function createRobotsChecker(options: { readonly http: HttpOptions; readonly cacheSeconds: number; readonly now: () => number }, seam: CrawlerHttpSeam = {}): RobotsChecker {
-  const cache = new Map<string, { readonly rules: RobotsRules; readonly expiresAt: number }>();
+export interface RobotsCheckerOptions {
+  readonly http: HttpOptions;
+  readonly cacheSeconds: number;
+  readonly now: () => number;
+  /** The most origins kept in memory; the oldest is dropped first. Default 1000. */
+  readonly maxEntries?: number;
+}
+
+type RobotsCache = Map<string, { readonly rules: RobotsRules; readonly expiresAt: number }>;
+
+/**
+ * robots.txt per origin and user agent, kept in memory for `cacheSeconds`: an expired entry is dropped when a new one
+ * is stored, and past `maxEntries` the oldest goes first, so a crawl over many sites does not grow the worker's memory.
+ */
+export function createRobotsChecker(options: RobotsCheckerOptions, seam: CrawlerHttpSeam = {}): RobotsChecker {
+  const maxEntries = Math.max(1, options.maxEntries ?? ROBOTS_CACHE_MAX_ENTRIES);
+  const cache: RobotsCache = new Map();
   const load = async (origin: string, userAgent: string): Promise<RobotsRules> => {
     const result = await fetchGuardedPage(
       `${origin}/robots.txt`,
@@ -89,9 +104,22 @@ export function createRobotsChecker(options: { readonly http: HttpOptions; reado
       let entry = cache.get(key);
       if (entry === undefined || entry.expiresAt <= now) {
         entry = { rules: await load(parsed.origin, userAgent), expiresAt: now + options.cacheSeconds * 1000 };
-        cache.set(key, entry);
+        storeEntry(cache, { key, entry, now: options.now(), maxEntries });
       }
       return isPathAllowed(entry.rules, `${parsed.pathname}${parsed.search}`);
     },
   };
+}
+
+/** Stores `entry` as the newest, after dropping expired entries and, at `maxEntries`, the oldest ones. */
+function storeEntry(cache: RobotsCache, input: { readonly key: string; readonly entry: { readonly rules: RobotsRules; readonly expiresAt: number }; readonly now: number; readonly maxEntries: number }): void {
+  cache.delete(input.key);
+  for (const [key, entry] of cache) {
+    if (entry.expiresAt <= input.now) cache.delete(key);
+  }
+  for (const key of cache.keys()) {
+    if (cache.size < input.maxEntries) break;
+    cache.delete(key);
+  }
+  cache.set(input.key, input.entry);
 }

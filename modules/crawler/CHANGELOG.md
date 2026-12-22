@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.3
+
+- **The robots.txt cache has a size limit (#1876):** the worker keeps at most 1000 sites' robots.txt in memory and
+  drops the oldest first; an expired entry is dropped when a new one is stored. `createRobotsChecker` takes
+  `maxEntries` (default 1000).
+
 ## 0.1.2
 
 - **A failed re-parse clears the last error (#1876):** `reparseSource` stores `lastError: null` on a task whose
