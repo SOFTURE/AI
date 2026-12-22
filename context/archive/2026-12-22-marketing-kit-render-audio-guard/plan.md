@@ -12,4 +12,4 @@ One phase, tests first.
 - Done when: the marketing-kit tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: guarded music and effect inputs
+- [x] Phase 1: guarded music and effect inputs (5055d9f; marketing-kit suite 2449 passed with the draft golden arguments updated for the guard, typecheck and lint green locally)
