@@ -1,12 +1,13 @@
 ---
 change_id: pwa-share-resume-host-cookie
 title: "pwa: the share resume cookie cannot be set by a sibling subdomain"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-5yrwml
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

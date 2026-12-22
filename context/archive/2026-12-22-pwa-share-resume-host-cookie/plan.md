@@ -12,4 +12,4 @@ cookie with a matching key refused on https, the cookie cleared only by its own 
 - Done when: pwa tests, typecheck, lint pass.
 
 ## Progress
-- [ ] Phase 1: the host-only resume cookie
+- [x] Phase 1: the host-only resume cookie (46a8195; tests first: 3 red, then share-route 36/36, pwa 494/494, typecheck, eslint, language gate)
