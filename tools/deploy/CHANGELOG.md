@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.24
+
+- **The report role step cleans up only a role it created** (#1876). `deploy.sh` now marks the report role it creates
+  with a comment and clears a password, role settings and large objects only on that role, in a step of its own that
+  stays even when the role is then refused; a role it did not create (also one created by 0.7.19 to 0.7.23) is never
+  changed and is refused as before when it owns something. Default privileges the role set for itself get their own
+  error, and `lo_compat_privileges` is read as a report session gets it (server configuration and database or role
+  settings), not as the superuser's session sees it. The README says that a report may send notifications. Take the
+  new `deploy.sh` from `softure-deploy init --force` and release it.
+
 ## 0.7.23
 
 - **The report role check covers large objects, parameter grants and foreign data** (#1876). `deploy.sh` also refuses

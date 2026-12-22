@@ -872,26 +872,31 @@ fi
 # a superuser or holds another role attribute, is a member of any role (SET ROLE reaches it even without inheriting),
 # holds any privilege but SELECT on a table, a column or a sequence, may write a large object, holds a parameter grant,
 # may use foreign data, owns any object (any kind, any database), or may CREATE in the database or a schema (also
-# through PUBLIC): such a role is no read-only role. It first clears the role's password, settings and large objects,
-# which an earlier report may have set or made.
+# through PUBLIC): such a role is no read-only role. On a role it created (marked by a comment) it first clears the
+# password, settings and large objects an earlier report may have set or made, and keeps that even when it refuses.
 prepare_report_role() {
   local admin
   admin="$(read_env POSTGRES_USER)"
   compose exec -T --env "PGOPTIONS=-c softure.report_role=$REPORT_ROLE" postgres \
     psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 --username "${admin:-postgres}" --dbname "$DATABASE_NAME" --file - <<'REPORT_ROLE_SQL'
+-- The role, created when missing and then marked as deploy's own; only a marked role is cleaned up, in a statement of
+-- its own, so the clean-up stays even when the checks below refuse the role.
 DO $$
 DECLARE
   report_role text := current_setting('softure.report_role');
   report_role_oid oid;
-  schema_name name;
   setting_database oid;
-  has_parameter_grant boolean := false;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = report_role) THEN
     EXECUTE format('CREATE ROLE %I LOGIN', report_role);
+    EXECUTE format('COMMENT ON ROLE %I IS %L', report_role, 'softure-deploy report role');
   END IF;
   -- By its exact name: a cast to regrole would fold capital letters.
   SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
+  -- The role itself cannot set the mark: COMMENT ON ROLE needs CREATEROLE.
+  IF shobj_description(report_role_oid, 'pg_authid') IS DISTINCT FROM 'softure-deploy report role' THEN
+    RETURN;
+  END IF;
   -- What an earlier report may have left on its own role: a password (a way in from outside the report), role
   -- settings, and large objects it created (it owns them, which would refuse every later report).
   EXECUTE format('ALTER ROLE %I PASSWORD NULL', report_role);
@@ -904,8 +909,35 @@ BEGIN
     END IF;
   END LOOP;
   PERFORM lo_unlink(oid) FROM pg_largeobject_metadata WHERE lomowner = report_role_oid;
-  IF current_setting('lo_compat_privileges')::boolean THEN
+END
+$$;
+DO $$
+DECLARE
+  report_role text := current_setting('softure.report_role');
+  report_role_oid oid;
+  schema_name name;
+  has_parameter_grant boolean := false;
+BEGIN
+  SELECT oid INTO report_role_oid FROM pg_roles WHERE rolname = report_role;
+  -- As a report session gets it, not as this superuser's session: the server's configuration (ALTER SYSTEM too) and
+  -- settings for every role or the report role, in every database or this one.
+  IF current_setting('lo_compat_privileges')::boolean
+    OR EXISTS (
+      SELECT 1 FROM pg_file_settings
+      WHERE name = 'lo_compat_privileges' AND lower(setting) IN ('on', 'true', 'yes', '1'))
+    OR EXISTS (
+      SELECT 1 FROM pg_db_role_setting, unnest(setconfig) AS item
+      WHERE setrole IN (0, report_role_oid)
+        AND setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+        AND lower(item) IN ('lo_compat_privileges=on', 'lo_compat_privileges=true', 'lo_compat_privileges=yes',
+          'lo_compat_privileges=1'))
+  THEN
     RAISE EXCEPTION 'lo_compat_privileges is on, so the report role % may write large objects; turn it off', report_role;
+  END IF;
+  -- Default privileges the role set for itself (a report may): own refusal, since they also count as owned below.
+  IF EXISTS (SELECT 1 FROM pg_default_acl WHERE defaclrole = report_role_oid) THEN
+    RAISE EXCEPTION 'the report role % has default privileges of its own; remove them (ALTER DEFAULT PRIVILEGES FOR ROLE % ... REVOKE ...)',
+      report_role, report_role;
   END IF;
   -- Postgres 15 and later: SET or ALTER SYSTEM on a parameter, granted to the role or to PUBLIC.
   IF current_setting('server_version_num')::int >= 150000 THEN
