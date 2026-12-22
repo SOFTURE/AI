@@ -11,7 +11,8 @@
 #   ACME store (the compose file's `letsencrypt` volume), so Traefik serves it without asking Let's Encrypt, and
 #   the host name points at 127.0.0.1;
 # - sshd on 127.0.0.1:$SSH_PORT binds a key made for this run to server/forced-command.sh (record, then deploy.sh)
-#   as the runner's user, which is in the docker group.
+#   as the runner's user, which is in the docker group;
+# - the host ports the compose file publishes (Traefik's 80 and 443) are free: free-host-ports.sh stops what holds them.
 #
 # Environment: SSH_PORT, E2E_DIR (this run's folder, keys included), GITHUB_OUTPUT, IMAGE_ARCHIVE (the build job's
 # `docker` export), IMAGE_REF (<image>:<tag>, its registry localhost:<port>), SERVER_SCRIPT and COMPOSE_FILE (the tag's,
@@ -120,6 +121,9 @@ sudo install -m 0644 "$tls/ca.crt" /usr/local/share/ca-certificates/softure-depl
 sudo update-ca-certificates > /dev/null
 if ! grep -q "[[:space:]]$host\$" /etc/hosts; then echo "127.0.0.1 $host" | sudo tee -a /etc/hosts > /dev/null; fi
 echo "e2e server: $host resolves to 127.0.0.1 and has a certificate in $volume."
+
+# ── host ports: the stack publishes 80 and 443 on this runner; whatever holds them now is stopped (issue #1951) ──
+bash "$here/free-host-ports.sh" "$COMPOSE_FILE"
 
 # ── the app folder: the first setup copies the server script there by hand ──────────────────────────────────────────
 sudo install -d -m 0755 -o "$user" -g "$(id -gn)" "$app_dir"
