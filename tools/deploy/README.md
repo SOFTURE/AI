@@ -1784,13 +1784,14 @@ role as the postgres service's superuser (`POSTGRES_USER` of `.env.prod`, else `
 (LOGIN without a password, so only the container's local socket lets it in) and grants it CONNECT and, in every schema
 but the system ones, USAGE and SELECT on all tables and sequences, so a table created since the last report is read
 too. A role that is a superuser or has another role attribute, is a member of any role (also without inheriting it),
-holds any privilege but `SELECT` on a table, a column or a sequence, owns a schema, relation, function, type or the
-database, or may `CREATE` in the database or a schema is refused, with nothing granted and nothing read: name a role
+holds any privilege but `SELECT` on a table, a column or a sequence, owns any object (of any kind, in any database,
+shared ones too), or may `CREATE` in the database or a schema is refused, with nothing granted and nothing read: name a role
 of its own, never the app's. `CREATE` granted to every role counts too: Postgres 13 and 14 grant it on `public`, so
 run `REVOKE CREATE ON SCHEMA public FROM PUBLIC` once there (the default since Postgres 15) and the report runs. So the app's tables and sequences cannot change, whatever the file
 sets: an `INSERT`, `UPDATE`, `DELETE` or `nextval` on them fails on the role's privileges. Read only covers the app's
 data, not the session's own objects: a file that leaves the read-only transaction may still create temporary tables or
-large objects, and a function the app declared `SECURITY DEFINER` runs with its owner's rights, as for any caller. A file or an argument value holding a backslash is refused before anything
+large objects, and since the role step grants `USAGE` on every schema, the report may call any function there that every role may
+execute (the default), including one the app declared `SECURITY DEFINER`, which runs with its owner's rights. A file or an argument value holding a backslash is refused before anything
 runs: psql would read it as a meta-command (a value too, through an unquoted `:key`), and a report needs none (write
 `chr(10)` for a newline, `[0-9]` for `\d`); the CLI refuses both before connecting. Each
 `--key=value` is a psql variable (`-` in the key becomes `_`), so values are quoted by psql, never pasted into the SQL:
