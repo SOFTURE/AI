@@ -1,6 +1,7 @@
 import { ok } from "@softure-ai/core";
 import { crawlerJobQueues, crawlerMessages, defineCrawlSources, getSourceOfQueue, type CrawledPage } from "@softure-ai/crawler";
-import { classifyPage, enqueueCrawl, getCrawlTask, getProductToken, getVisibleText, isPathAllowed, listCrawlTasks, parseRobots } from "@softure-ai/crawler/server";
+import { classifyPage, createRobotsChecker, enqueueCrawl, getCrawlTask, getProductToken, getVisibleText, isPathAllowed, listCrawlTasks, parseRobots } from "@softure-ai/crawler/server";
+import { loopbackHttpSeam, startFixtureServer } from "@softure-ai/crawler/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestCrawler, NOW, type TestCrawler } from "./support.js";
 
@@ -109,6 +110,25 @@ describe("classifyPage", () => {
     getVisibleText("<!--".repeat(50_000));
     getVisibleText("<script".repeat(50_000));
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("the robots.txt cache", () => {
+  it("drops the oldest origin once it holds maxEntries, so that origin's robots.txt is read again", async () => {
+    const server = await startFixtureServer();
+    try {
+      const seam = { ...loopbackHttpSeam, resolveHost: (_hostname: string, _family: number, callback: (error: Error | null, addresses: { address: string; family: number }[]) => void) => callback(null, [{ address: "127.0.0.1", family: 4 }]) };
+      const checker = createRobotsChecker({ http: { allowedPorts: [server.port], timeoutMs: 5000, maxBytes: 1024 * 1024 }, cacheSeconds: 3600, maxEntries: 2, now: () => NOW.getTime() }, seam);
+      const userAgent = "softure-ai-crawler";
+
+      for (const host of ["a.test", "b.test", "c.test", "a.test"]) {
+        expect(await checker.isAllowed(`http://${host}:${server.port}/page`, userAgent)).toBe(true);
+      }
+
+      expect(server.requests.filter((path) => path === "/robots.txt")).toHaveLength(4);
+    } finally {
+      await server.close();
+    }
   });
 });
 
