@@ -12,6 +12,7 @@ import {
   MiniProgress,
   ProgressBar,
   RouteLoading,
+  UiLocaleProvider,
   TopLoadingBar,
   UpdatePrompt,
   clampProgressValue,
@@ -111,6 +112,17 @@ describe("MiniProgress", () => {
     cleanup();
     render(<MiniProgress value={10} aria-label=" " messages={{ label: "Budget used" }} />);
     expect(screen.getByRole("progressbar", { name: "Budget used" })).toBeDefined();
+  });
+
+  it("takes its copy by props only: the provider's messages do not rename a bar", () => {
+    render(
+      <UiLocaleProvider messages={{ miniProgress: { label: "Share used" } }}>
+        <MiniProgress value={10} />
+        <MiniProgress value={20} messages={{ label: "Share used" }} />
+      </UiLocaleProvider>,
+    );
+    const names = screen.getAllByRole("progressbar").map((bar) => bar.getAttribute("aria-label"));
+    expect(names).toEqual(["Progress", "Share used"]);
   });
 
   it("leaves the value text to the bar when the label is not a string", () => {
