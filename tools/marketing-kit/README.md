@@ -1110,6 +1110,10 @@ range, `isPublicAddress`). Without an app's own `fetch`, the request goes throug
 (`downloadTimeoutMs`, 10 minutes by default), and the body streams to disk up to `maxDownloadBytes` (2 GiB). A refused
 URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
 clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.
+The copy keeps the URL's extension only when it is a video one (`DOWNLOAD_EXTENSIONS`: `.mp4`, `.mov`, `.m4v`,
+`.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. A clip `source`
+that is a local path is opened as it is, by ffmpeg, with every format it knows: take local paths only from a
+trusted source (the app's own uploads folder, not a path a user typed).
 
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),

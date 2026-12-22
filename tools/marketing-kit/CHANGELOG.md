@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.77.1
+
+- **A downloaded clip is saved with a video extension.** `getDownloadPath` keeps the URL's extension only when it is
+  one of `DOWNLOAD_EXTENSIONS` (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`), else the copy is saved as `.mp4`, so ffmpeg
+  never opens a downloaded file as a playlist or another format it picks by extension. A copy downloaded earlier
+  under another extension is downloaded again once. The README says that a clip's local `source` path must come from
+  a trusted source.
+
 ## 0.77.0
 
 - **Text over a bright picture turns dark by itself.** Text drawn straight on the picture (a highlight `hook_title`'s

@@ -1252,6 +1252,7 @@ export {
   estimateFootageFilm,
   estimateSpeechRanges,
   findCachedStep,
+  DOWNLOAD_EXTENSIONS,
   getDownloadPath,
   type EstimateFootageOptions,
   type FootageCacheOptions,

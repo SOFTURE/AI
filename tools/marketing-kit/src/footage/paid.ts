@@ -47,10 +47,18 @@ export function getEdlPath(buildDir: string, isPlaceholder: boolean): string {
   return join(buildDir, isPlaceholder ? "edl.placeholder.json" : "edl.json");
 }
 
-/** Where a URL clip is downloaded to inside `dir` (`<buildDir>/sources`). */
+/** The extensions a downloaded clip keeps; any other becomes `.mp4`, so ffmpeg never picks a demuxer by it. */
+export const DOWNLOAD_EXTENSIONS: readonly string[] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
+
+/**
+ * Where a URL clip is downloaded to inside `dir` (`<buildDir>/sources`): a hash of the URL with the URL's extension
+ * when it is a video one of {@link DOWNLOAD_EXTENSIONS}, else `.mp4`. A playlist extension (`.m3u8`) would make ffmpeg
+ * open the copy as a playlist, with what it references.
+ */
 export function getDownloadPath(url: string, dir: string): string {
   const name = createHash("sha256").update(url).digest("hex").slice(0, 16);
-  const extension = extname(new URL(url).pathname).toLowerCase() || ".mp4";
+  const urlExtension = extname(new URL(url).pathname).toLowerCase();
+  const extension = DOWNLOAD_EXTENSIONS.includes(urlExtension) ? urlExtension : ".mp4";
   return join(/* turbopackIgnore: true */ dir, `${name}${extension}`);
 }
 
