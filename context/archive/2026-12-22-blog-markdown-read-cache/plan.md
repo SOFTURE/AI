@@ -13,4 +13,4 @@ bounded TTL map both pieces use.
 - Done when: the blog tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: the cache
+- [x] Phase 1: the cache (d88ac6c; tests first: 3 of 4 new tests red, then green; blog suite 785 passed, typecheck, lint green)

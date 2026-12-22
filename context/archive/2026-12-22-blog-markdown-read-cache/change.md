@@ -1,12 +1,13 @@
 ---
 change_id: blog-markdown-read-cache
 title: "blog: the Markdown proxy keeps its reads in a bounded cache"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-u1w0ak
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent
