@@ -349,7 +349,9 @@ security({ clientIp: cloudflareIp(), buckets: { ...BLOG_RATE_LIMIT_BUCKETS } });
 The route counts every request in the `blog-refresh` bucket (10 per 15 minutes per client address;
 callers without one, such as the command on a private network name, share one count) before it checks
 `Authorization: Bearer <secret>`, then expires the blog's cache tag at once (`revalidateTag(BLOG_CACHE_TAG,
-{ expire: 0 })`: the next request reads the tables, the cached pages included). Answers: 204 refreshed,
+{ expire: 0 })`: the next request reads the tables, the cached pages included) and empties the proxy's
+remembered reads and decisions in that process (Markdown, 301, 410). An app on several processes reaches one
+of them: the others follow within the proxy's `ttlMs` (60 s). Answers: 204 refreshed,
 401 a missing or wrong secret, 429 over the bucket (`retry-after`), 503 when counting fails, 500 when
 `BLOG_REFRESH_SECRET` is unset or short (logged by name). Without `security()` or its bucket the route
 throws a setup error naming the fix.
@@ -367,7 +369,7 @@ export async function proxy(request: NextRequest) {
 
 `createBlogProxy` (below, under "Markdown for agents") answers Markdown first and then the redirects.
 It handles GET and HEAD on the blog's text paths only, keeps the query on a redirect, remembers a
-decision for 60 s (`ttlMs`) and passes a request on when the database fails. Import the styles after
+decision for 60 s (`ttlMs`, emptied by the refresh route) and passes a request on when the database fails. Import the styles after
 ui's: `@import "@softure-ai/blog/styles.css";`. A data change shows after `revalidateSeconds`, or at
 once with `revalidateTag(BLOG_CACHE_TAG, { expire: 0 })` (the refresh route above, for the command). Custom OG fonts: an own `opengraph-image.tsx` calling `renderArticleOgImage({ title, label, brand, fonts })`.
 
@@ -552,7 +554,8 @@ softure-blog skill install [--dir <path>] [--command <cmd>] [--check] [--config 
 
 - `<path>` is a file or a folder (every `*.md` but `README.md`, by name); without one, `contentDir`.
 - `--commit` writes; without it the command prints what it would do and writes nothing.
-- `--withdraw` publishes the one given file as `withdrawn` (taking a text down at once); set the file's
+- `--withdraw` publishes the one given file as `withdrawn` (taking a text down at once when the refresh
+  route is mounted, else within `revalidateSeconds` and the proxy's 60 s); set the file's
   status too, or the next full publish brings the text back.
 - A done run prints one `cache:` line. With `BLOG_REFRESH_SECRET` set, a commit that changed a text
   posts to the app's refresh route on `appOrigin` (`--app-url <origin>` for another way in, such as
@@ -978,8 +981,8 @@ of a published article or term whose `Accept` names `text/markdown` with at leas
 title, description, the day the facts were checked, the summary, the stored body, sources and FAQ.
 Plugin blocks keep their source unless the plugin has `markdown`. The answer carries `Vary: Accept` and
 `cache-control: private`, so a shared cache never hands Markdown to a browser. A read (a published text, or
-none) holds for 60 s (`ttlMs`) in a process cache of at most 500 slugs (`maxEntries`); a failed read is not
-remembered. Put it before the redirects:
+none) holds for 60 s (`ttlMs`) in a process cache of at most 500 texts and 500 misses (`maxEntries`); a failed
+read is not remembered, and the refresh route empties the cache. Put it before the redirects:
 
 ```ts
 const blogMarkdown = createBlogMarkdown(softureConfig);

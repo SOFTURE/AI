@@ -114,8 +114,8 @@ const MARKDOWN_HEADERS = {
  * Answers a GET or HEAD of a published article or term whose `Accept` asks for Markdown
  * (`prefersMarkdown`) with the text as Markdown (`toArticleMarkdown`, the app's block plugins giving
  * their Markdown form). `null` for everything else, and when the read fails: the page answers then.
- * A read (a published text or none) holds for `ttlMs` in a cache of at most `maxEntries`; a failed
- * read is not remembered.
+ * A read (a published text or none) holds for `ttlMs` in a cache of at most `maxEntries` texts (and as
+ * many misses, kept apart); a failed read is not remembered, and the refresh route clears the cache.
  */
 export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownOptions = {}): BlogMarkdown {
   const routes = getBlogRoutes(config);
@@ -124,7 +124,10 @@ export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownO
   const onError = options.onError ?? ((message: string) => console.error(message));
   const { blocks } = getBlogOptions(config);
   const messages = getBlogMessages(config).pages;
-  const reads = createBoundedCache<BlogArticle | null>({ ttlMs: options.ttlMs ?? 60_000, maxEntries: options.maxEntries ?? 500, now: options.now ?? Date.now });
+  const cacheOptions = { ttlMs: options.ttlMs ?? 60_000, maxEntries: options.maxEntries ?? 500, now: options.now ?? Date.now };
+  // Texts and misses apart, so made-up slugs never push a real text out.
+  const texts = createBoundedCache<BlogArticle>(cacheOptions);
+  const misses = createBoundedCache<true>(cacheOptions);
 
   return async (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") return null;
@@ -132,7 +135,7 @@ export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownO
     const url = new URL(request.url);
     const match = matchBlogPath(url.pathname, routes, reservedSlugs);
     if (match === null) return null;
-    let article = reads.get(match.slug);
+    let article: BlogArticle | null | undefined = misses.get(match.slug) === true ? null : texts.get(match.slug);
     if (article === undefined) {
       try {
         article = await getPublishedArticle(await getContext(), match.slug);
@@ -140,7 +143,13 @@ export function createBlogMarkdown(config: SoftureConfig, options: BlogMarkdownO
         onError(`@softure-ai/blog: reading ${url.pathname} as Markdown failed: ${error instanceof Error ? error.message : String(error)}`);
         return null;
       }
-      reads.set(match.slug, article);
+      if (article === null) {
+        texts.delete(match.slug);
+        misses.set(match.slug, true);
+      } else {
+        misses.delete(match.slug);
+        texts.set(match.slug, article);
+      }
     }
     if (article?.kind !== match.kind) return null;
     const body = toArticleMarkdown(article, { blocks, messages });
