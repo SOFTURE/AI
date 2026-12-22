@@ -68,10 +68,14 @@ describe("readRecordingProbe", () => {
 });
 
 describe("buildAudioQualityArgs", () => {
-  it("decodes the sound only into 50 ms windows at 48 kHz, then measures the loudness", () => {
+  it("decodes the sound, read only as a listed audio container, into 50 ms windows at 48 kHz, then measures the loudness", () => {
     expect(buildAudioQualityArgs("take.m4a")).toEqual([
       "-hide_banner",
       "-nostats",
+      "-protocol_whitelist",
+      "file",
+      "-format_whitelist",
+      "mp3,aac,wav,ogg,flac,caf,mov,matroska",
       "-i",
       "take.m4a",
       "-vn",
@@ -236,13 +240,13 @@ describe.runIf(hasFfmpeg)("inspectRecordingFile on recordings made by ffmpeg", (
     expect(await inspectRecordingFile(stereo)).toMatchObject({ ok: true, audio: { warnings: [], probe: { channels: 2 } } });
   });
 
-  it("refuses a video, a picture and a file that is not media, naming the file", async () => {
+  it("refuses a video, a picture (not an audio container) and a file that is not media, naming the file", async () => {
     const video = make("clip.mp4", ["-f", "lavfi", "-i", "testsrc=s=160x90:d=1", "-f", "lavfi", "-i", SPEECH, "-t", "1", "-c:v", "libx264", "-c:a", "aac"]);
     const picture = make("photo.png", ["-f", "lavfi", "-i", "color=c=red:s=32x32", "-frames:v", "1"]);
     const text = join(dir, "notes.m4a");
     spawnSync("sh", ["-c", `printf 'not audio' > '${text}'`]);
     expect(await inspectRecordingFile(video)).toEqual({ ok: false, reason: "has_picture", error: `${video}: the file has a video stream: it is a video, not an audio recording` });
-    expect(await inspectRecordingFile(picture)).toMatchObject({ ok: false, reason: "has_picture" });
+    expect(await inspectRecordingFile(picture)).toEqual({ ok: false, reason: "unreadable", error: `${picture}: not an MP3, AAC, WAV, Ogg, FLAC, CAF, MP4, MOV, Matroska or WebM audio file` });
     const unreadable = await inspectRecordingFile(text);
     expect(unreadable).toMatchObject({ ok: false, reason: "unreadable" });
     expect(!unreadable.ok && unreadable.error).toContain(text);

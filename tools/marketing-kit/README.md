@@ -1114,9 +1114,13 @@ The copy keeps the URL's extension only when it is a video one (`DOWNLOAD_EXTENS
 `.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. Right after the download, the copy is checked (0.77.2, `checkDownloadedClip`): ffprobe opens it with only the
 `file` protocol and the `mov` and `matroska` demuxers (`DOWNLOAD_DEMUXERS`), anything else is an `input` failure,
 and ffmpeg copies its picture and sound into a file its own muxer writes, which every later step reads. A redirect
-from `https:` to `http:` is refused. A clip `source`
-that is a local path is opened as it is, by ffmpeg, with every format it knows: take local paths only from a
-trusted source (the app's own uploads folder, not a path a user typed).
+from `https:` to `http:` is refused. Local files are read only as listed containers too (0.77.4): ffprobe opens a
+local clip (`probeFile`, so `prepareFootage` and the estimates) with only the `file` protocol and `VIDEO_CONTAINERS`
+(`mov`, `matroska`), and a music file (`probeAudio`, so `music.file`) or a voice recording (`inspectRecordingFile`,
+`measureAudioQuality`) with `AUDIO_CONTAINERS` (`mp3`, `aac`, `wav`, `ogg`, `flac`, `caf`, `mov`, `matroska`); a
+manifest, playlist or concat list is refused before anything it names is opened. ffmpeg checks the list against the
+demuxer it detects, so a file that passes is read the same way by every later step. A clip `source` that is a local
+path still names a file the kit reads: take local paths only from the app's own folders, not a path a user typed.
 
 **Sound effects under the cut (0.47.0).** `renderFootage`, `renderFootageFilm` and `renderFootageDraft` take
 `soundEffects: { files, moments, volume, underSpeech }`: the film's library (`files`, a name to `{ path, seconds }`),

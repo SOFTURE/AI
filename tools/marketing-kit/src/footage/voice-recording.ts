@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { DEFAULT_LOUDNESS, readLoudnessMeasurement } from "./loudness.js";
-import { runFfprobe } from "./probe.js";
+import { AUDIO_CONTAINERS, getInputGuardArgs, runFfprobe } from "./probe.js";
 import { runProcess } from "./process.js";
 
 /**
@@ -109,7 +109,7 @@ export interface AudioQuality {
   measuredSeconds: number;
 }
 
-/** The measurement pass: 50 ms windows with their peak and RMS printed, then the loudness of the whole. */
+/** The measurement pass: the input read only as one of `AUDIO_CONTAINERS`, 50 ms windows with their peak and RMS printed, then the loudness of the whole. */
 export function buildAudioQualityArgs(input: string): string[] {
   const windows = [
     `aresample=${String(MEASURE_SAMPLE_RATE)}`,
@@ -118,7 +118,7 @@ export function buildAudioQualityArgs(input: string): string[] {
     "ametadata=mode=print",
     `loudnorm=I=${String(DEFAULT_LOUDNESS.target)}:TP=${String(DEFAULT_LOUDNESS.truePeak)}:print_format=json`,
   ];
-  return ["-hide_banner", "-nostats", "-i", input, "-vn", "-sn", "-dn", "-af", windows.join(","), "-f", "null", "-"];
+  return ["-hide_banner", "-nostats", ...getInputGuardArgs(AUDIO_CONTAINERS), "-i", input, "-vn", "-sn", "-dn", "-af", windows.join(","), "-f", "null", "-"];
 }
 
 /** A level as ffmpeg prints it: `-inf` (silence) reads as -Infinity; anything else that is not a number as null. */
@@ -277,11 +277,12 @@ export type RecordingInspectionResult = { ok: true; audio: RecordingInspection }
 
 /**
  * Probes, measures and judges one audio file: the stream facts, the quality and the warnings. A video, a file with no
- * sound or one nothing can be decoded from is an error with its reason, and the file's path in the sentence. Rejects
- * only on abort.
+ * sound or one nothing can be decoded from is an error with its reason, and the file's path in the sentence. The file
+ * is read only as one of `AUDIO_CONTAINERS` (another container is `unreadable`), so an app's upload is safe to inspect.
+ * Rejects only on abort.
  */
 export async function inspectRecordingFile(path: string, options: { signal?: AbortSignal } = {}): Promise<RecordingInspectionResult> {
-  const output = await runFfprobe(path, options);
+  const output = await runFfprobe(path, { ...options, formats: AUDIO_CONTAINERS });
   if (!output.ok) return { ok: false, reason: "unreadable", error: output.error };
   const read = readRecordingProbe(output.json);
   if (!read.ok) return { ok: false, reason: read.reason, error: `${path}: ${read.error}` };

@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.77.4
+
+- **Local media files are read only as listed containers.** ffmpeg picks a demuxer by a file's content, and some
+  demuxers read other files or URLs the content names. `probeFile` (a local clip, so `prepareFootage` and the
+  estimates) now opens a file with only the `file` protocol and `VIDEO_CONTAINERS` (`mov`, `matroska`); `probeAudio`
+  (a film's `music.file`), `inspectRecordingFile` and `measureAudioQuality` with `AUDIO_CONTAINERS` (`mp3`, `aac`,
+  `wav`, `ogg`, `flac`, `caf`, `mov`, `matroska`). Another container is refused before anything it names is opened:
+  `<path>: not an MP4, MOV, Matroska or WebM video`, or `<path>: not an MP3, AAC, WAV, Ogg, FLAC, CAF, MP4, MOV,
+  Matroska or WebM audio file` (`unreadable` for the audio checks, so a picture handed in as a recording is now
+  `unreadable`, not `has_picture`). `runFfprobe` always opens through the `file` protocol and takes `formats`;
+  `getInputGuardArgs(formats)` gives the same input options to an app's own ffmpeg call.
+
 ## 0.77.3
 
 - **The estimate reads only local clip files.** `estimateFootageFilm` and `estimateSpeechRanges` probe a clip's own
