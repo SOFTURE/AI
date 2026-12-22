@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`waitlist@x.y.z`).
 
+## 0.6.0
+
+- The join action no longer answers with an unsubscribe link (issue #1876): submitting the form does not prove who
+  controls the address, and the link is a lasting credential for it. `unsubscribeLinkOnSuccess` is deprecated and
+  changes nothing; the person gets the link in the welcome mail. The option no longer needs
+  `MAILING_UNSUBSCRIBE_SECRET`.
+  - Migrate: nothing breaks. Remove `unsubscribeLinkOnSuccess` from `waitlist({ ... })`; a success view that showed
+    `state.unsubscribeUrl` can point the person to the welcome mail instead.
+
 ## 0.5.5
 
 - Needs `SOFTURE_EMAIL_KEY_SECRET` (issue #1418): `@softure-ai/mailing` and `@softure-ai/privacy` now key an address

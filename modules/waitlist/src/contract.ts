@@ -37,9 +37,9 @@ export interface WaitlistFormState {
   /** The scopes checked, to check them again after an error. */
   readonly scopes?: readonly string[];
   /**
-   * With `status: "ok"` and `waitlist({ unsubscribeLinkOnSuccess: true })`, only for the request that
-   * created the sign-up: the person's own unsubscribe page link. A credential for that address: show it
-   * to the person, never log it.
+   * An unsubscribe page link that `WaitlistForm` shows under the success notice. The module's join
+   * action never sets it (since 0.6.0); an app's own action may, only for an address whose owner it has
+   * verified. A credential for that address: never log it.
    */
   readonly unsubscribeUrl?: string;
   /** With `error: "security.rate_limited"` only: whole seconds until the limit lets the client try again, at least 1. */

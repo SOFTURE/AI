@@ -1,11 +1,11 @@
-// The join action without double opt-in: the channel the app resolves for the request, the
-// person's own unsubscribe link in the answer to the request that created the sign-up (never for a
-// known or a suppressed address), and the same answer for a suppressed address. Next's request scope is replaced: the config
+// The join action without double opt-in: the channel the app resolves for the request, no
+// unsubscribe link in any answer (it reaches the person only through their mailbox), and the same
+// answer for a suppressed address. Next's request scope is replaced: the config
 // and the database come from the test and `after` callbacks are dropped (the mail is tested elsewhere).
 import type { SoftureConfig } from "@softure-ai/core";
 import { getScopeFieldName, INITIAL_WAITLIST_FORM_STATE, type WaitlistOptionsInput } from "@softure-ai/waitlist";
 import { joinWaitlistAction } from "@softure-ai/waitlist/next";
-import { isSuppressed, readUnsubscribeToken, suppressRecipient, verifyUnsubscribeToken } from "@softure-ai/mailing/server";
+import { isSuppressed, suppressRecipient } from "@softure-ai/mailing/server";
 import { getSignup, joinWaitlist, type WaitlistContext } from "@softure-ai/waitlist/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { jobs } from "@softure-ai/jobs";
@@ -125,13 +125,11 @@ describe("the join action", () => {
     expect(await getSignup(test.ctx, ADA)).toMatchObject({ channel: null });
   });
 
-  it("answers the request that created the sign-up with the person's own unsubscribe link when the app asks for it", async () => {
+  it("gives no unsubscribe link even to the request that created the sign-up: only the mailbox gets it", async () => {
     vi.stubEnv("MAILING_UNSUBSCRIBE_SECRET", SECRET);
     await start({ ...OPTIONS, unsubscribeLinkOnSuccess: true });
-    const first = await joinWaitlistAction(INITIAL_WAITLIST_FORM_STATE, joinForm());
-    expect(first).toEqual({ status: "ok", unsubscribeUrl: expect.stringMatching(/^https:\/\/app\.example\.com\/[^?]+\?r=[\w-]{43}&t=[\w-]{43}$/) as unknown });
-    const token = readUnsubscribeToken(new URL(first.unsubscribeUrl ?? "").searchParams);
-    expect(token !== null && verifyUnsubscribeToken(token, { current: SECRET, previous: null })).toBe(true);
+    expect(await joinWaitlistAction(INITIAL_WAITLIST_FORM_STATE, joinForm())).toEqual({ status: "ok" });
+    expect(await getSignup(test.ctx, ADA)).not.toBeNull();
   });
 
   it("gives no unsubscribe link for an address already on the list, so nobody gets another person's link", async () => {
@@ -166,11 +164,10 @@ describe("the join action", () => {
     expect(await isSuppressed(test.ctx, ADA)).toBe(true);
   });
 
-  it("refuses to run with the option and no unsubscribe secret", async () => {
+  it("runs with the deprecated option and no unsubscribe secret", async () => {
     vi.stubEnv("MAILING_UNSUBSCRIBE_SECRET", "");
     await start({ ...OPTIONS, unsubscribeLinkOnSuccess: true });
-    await expect(joinWaitlist(test.ctx, { email: ADA, scopes: ["launch"], placement: "hero", clientKey: CLIENT })).rejects.toThrow(
-      "@softure-ai/waitlist: unsubscribeLinkOnSuccess needs MAILING_UNSUBSCRIBE_SECRET (at least 32 characters) to sign the link",
-    );
+    const joined = await joinWaitlist(test.ctx, { email: ADA, scopes: ["launch"], placement: "hero", clientKey: CLIENT });
+    expect(joined.ok).toBe(true);
   });
 });
