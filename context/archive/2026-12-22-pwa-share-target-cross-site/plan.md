@@ -15,4 +15,4 @@ One phase, tests first in `modules/pwa/tests/share-route.test.ts`: a share whose
 - Done when: pwa tests, typecheck, lint (language gate included) pass.
 
 ## Progress
-- [ ] Phase 1: refuse a share from another site
+- [x] Phase 1: refuse a share from another site (0c74edb; tests first: 6 red, then share-route 27/27, pwa + tests/repo green, typecheck, eslint, language gate)
