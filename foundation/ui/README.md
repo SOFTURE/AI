@@ -450,7 +450,7 @@ motion it stands still, full and faint. `MiniProgress` (slots `root`, `indicator
 track that carries its figure: the label is drawn in the text colour and again, clipped to the fill, in the fill's
 text colour (`on-accent` on the accent, the page background on `success`, `warning`, `danger`), so it reads at any
 value. A string label is the bar's value text; both drawn copies are hidden from screen readers, so the bar's
-name is required: `aria-label` or `aria-labelledby` (`MiniProgressName`).
+name comes from `aria-label` or `aria-labelledby`, or else from the `miniProgress.label` copy ("Progress").
 
 The screens `@softure-ai/pwa` names (its README shows the wiring), with the props of theme-notion's components one to
 one, plus `classNames` and `unstyled`:

@@ -17,3 +17,6 @@ then a Tabs test for `aria-controls` on unmounted panels; then the type union an
 
 ## Progress
 - [x] Phase 1: named MiniProgress, Tabs aria-controls (6744a9e; red first: typecheck TS2578 on both `@ts-expect-error` and the Tabs test failing; after: `npx vitest run foundation/ui themes/theme-flat-paint` 772 passed, `npm run typecheck` and ESLint green)
+- [x] Rework after review: default name from `miniProgress.label` copy instead of a required type (non-breaking for a
+  patch); test: an unnamed bar is named "Progress", a `messages` override wins, a blank `aria-label` falls back;
+  `npx vitest run foundation/ui` 688 passed, typecheck green

@@ -105,10 +105,12 @@ describe("MiniProgress", () => {
     expect(screen.getByRole("progressbar", { name: "Budget used" }).getAttribute("aria-valuenow")).toBe("82");
   });
 
-  it("refuses a bar without a name at compile time", () => {
-    // @ts-expect-error: a MiniProgress needs aria-label or aria-labelledby, its drawn figure is hidden from readers.
-    const unnamed = <MiniProgress value={10} />;
-    expect(unnamed.props).toEqual({ value: 10 });
+  it("names a bar drawn without aria-label or aria-labelledby from its copy, overridable", () => {
+    render(<MiniProgress value={10} />);
+    expect(screen.getByRole("progressbar", { name: "Progress" }).getAttribute("aria-valuenow")).toBe("10");
+    cleanup();
+    render(<MiniProgress value={10} aria-label=" " messages={{ label: "Budget used" }} />);
+    expect(screen.getByRole("progressbar", { name: "Budget used" })).toBeDefined();
   });
 
   it("leaves the value text to the bar when the label is not a string", () => {

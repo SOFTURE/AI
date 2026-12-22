@@ -6,10 +6,11 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.3.13
 
-- `MiniProgress` requires `aria-label` or `aria-labelledby` (new type `MiniProgressName`): both drawn copies of its
-  figure are hidden from screen readers, so a bar without either reached them as an unnamed progressbar.
-  - Migrate: a `MiniProgress` without a name no longer compiles; pass `aria-label` (from the app's messages) or
-    `aria-labelledby`. A bar that already had one needs nothing.
+- `MiniProgress` is never an unnamed progressbar: drawn without `aria-label` or `aria-labelledby`, it is named by the
+  new `miniProgress.label` copy ("Progress"; `locale` and `messages` props). Both drawn copies of its figure are
+  hidden from screen readers, so such a bar had no name before.
+  - Migrate: nothing. Pass `aria-label` (from the app's messages) or `aria-labelledby` for a name that says what the
+    bar measures.
 - `Tabs` sets `aria-controls` only on tabs whose panel is in the document (the selected one and `isAlwaysMounted`
   ones), so no tab points at an id that does not exist. Migrate: nothing.
 

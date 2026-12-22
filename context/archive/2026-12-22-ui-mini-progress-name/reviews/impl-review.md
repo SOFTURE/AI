@@ -8,3 +8,8 @@ Verdict: approve.
   document; an `isAlwaysMounted` tab keeps it and resolves to a real tabpanel.
 - Every caller in the repository passes a name; no published source renders an unnamed bar, so the patch (0.3.13)
   breaks no package's range. CHANGELOG has a Migrate line.
+
+## Rework (same day)
+The required-name type was replaced by a default name from the `miniProgress.label` copy: the type would have broken
+compiling callers on a patch. Approve: named bars render as before, an unnamed one gets "Progress" (overridable), and
+a blank `aria-label` counts as no name. The stricter type is left for a later minor.

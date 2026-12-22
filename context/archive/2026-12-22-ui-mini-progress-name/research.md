@@ -12,5 +12,5 @@
 - `ui` 0.3.12 is current; dependents pin `^0.3`, so the release is a patch.
 
 ## Options
-1. Union type requiring one of the two ARIA naming props (chosen): no runtime change, compile-time guarantee.
-2. A runtime fallback name (e.g. the label text): hides the bug and needs copy, which belongs to the app.
+1. Union type requiring one of the two ARIA naming props: compile-time guarantee, but breaks callers on a patch.
+2. A default name from the package copy, overridable by `messages` (chosen): non-breaking, every bar named.

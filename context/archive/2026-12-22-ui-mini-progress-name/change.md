@@ -1,6 +1,6 @@
 ---
 change_id: ui-mini-progress-name
-title: "ui: MiniProgress requires an accessible name; Tabs points aria-controls only at mounted panels"
+title: "ui: MiniProgress always has an accessible name; Tabs points aria-controls only at mounted panels"
 status: archived
 roadmap_item: null
 issue: 1876
@@ -22,15 +22,17 @@ without either is an unnamed `progressbar` (axe `aria-progressbar-name`). The ty
   panel (and `isAlwaysMounted` ones) is in the DOM, so the other tabs point at ids that do not exist.
 
 ## Scope
-- `MiniProgressProps`: a union that requires `aria-label` or `aria-labelledby`.
+- `MiniProgress`: without `aria-label` or `aria-labelledby`, a default name from the new `miniProgress.label` copy
+  (`locale`/`messages` props), so no bar is unnamed. A stricter type that requires a name is a later, breaking change.
 - `Tabs`: `aria-controls` only on tabs whose panel is mounted.
 - Tests, README/CHANGELOG entry, patch version.
 - Out of scope: theme-notion's own `MiniProgress` (a different component on Radix, a separate package).
 
 ## Decisions (auto)
-- Patch release (0.3.13), not minor: a dozen packages pin `^0.3`. The type tightening only rejects code that already
-  renders an unnamed progressbar; every published package in the repository compiles unchanged (the only other
-  caller, theme-flat-paint, uses it in a test), so no published consumer contract breaks.
+- A default name instead of a type that requires one: requiring `aria-label`/`aria-labelledby` would stop an app that
+  omits them from compiling on a patch update, and the #1876 brief releases no API break. The copy default keeps
+  every caller compiling and names every bar; the required type is left for a later minor, described on the issue.
+- Patch release (0.3.13): a dozen packages pin `^0.3`, and nothing breaks.
 - `aria-label` / `aria-labelledby` stay the naming props (not a new `label` prop): `label` already means the figure
   drawn inside the bar.
 
