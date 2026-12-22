@@ -13,4 +13,4 @@ One phase, tests first, in `src/proxy/index.ts`.
 - Done when: the seo tests, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: cache key, selfOrigin, rejected render (tests first: 5 new tests red, then green; seo 160 tests, typecheck and lint green locally)
+- [x] Phase 1: cache key, selfOrigin, rejected render (d7a8c2d; tests first: 5 new tests red, then green; seo 160 tests, typecheck and lint green locally)
