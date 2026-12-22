@@ -100,7 +100,10 @@ export type InsertTokenResult =
   | Ok<{ readonly id: string; readonly token: string; readonly name: string; readonly expiresAt: Date }>
   | Err<"mcp-access.name_required" | "mcp-access.name_too_long" | "mcp-access.token_limit_reached">;
 
-/** Stores a new token of either kind under the owner's lock and limit; the plaintext is returned once. */
+/**
+ * Stores a new token of either kind under the owner's lock and limit; the plaintext is returned once. Only tokens
+ * that still work take a place: the owner's expired ones and those issued before the last password change are deleted.
+ */
 export async function insertToken(ctx: McpAccessContext, input: TokenInsert): Promise<InsertTokenResult> {
   const name = input.name.trim();
   if (name === "") return err("mcp-access.name_required");
@@ -112,7 +115,11 @@ export async function insertToken(ctx: McpAccessContext, input: TokenInsert): Pr
 
   return ctx.db.transaction(async (tx): Promise<InsertTokenResult> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`mcp-access:${input.userId}`}, 0))`);
-    await tx.delete(accessTokens).where(and(eq(accessTokens.userId, input.userId), lte(accessTokens.expiresAt, now)));
+    // Expired tokens and tokens a password change ended no longer work, so they take no place.
+    const passwordChangedAt = tx.select({ at: users.passwordChangedAt }).from(users).where(eq(users.id, input.userId));
+    await tx
+      .delete(accessTokens)
+      .where(and(eq(accessTokens.userId, input.userId), or(lte(accessTokens.expiresAt, now), lt(accessTokens.createdAt, passwordChangedAt))));
     // OAuth access tokens belong to their grant and rotate every hour: they do not take places.
     const [held] = await tx
       .select({ total: count() })

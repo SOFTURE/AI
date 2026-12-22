@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## 0.7.14
+
+- **A password change frees the token places it ended:** issuing a token now also deletes the owner's tokens issued
+  before the last password reset or change, as it already deleted expired ones. Those tokens no longer worked and the
+  token list hid them, yet they still counted against `maxTokensPerUser`, so an account with a full allowance could
+  not issue a new token after the change.
+  - Migrate: nothing.
+
 ## 0.7.13
 
 - **`get_server_info` answers the app's own facts:** `serverInfoTool.facts` (optional) is read on each call and its
