@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
-## Unreleased
+## 0.2.8
 
 - `createPageMarkdown` keeps each page's Markdown answer for `cacheSeconds` (default 60, at most 500 pages, one
   render for concurrent requests), so an agent's repeated requests no longer render the page each time (#1876). A
