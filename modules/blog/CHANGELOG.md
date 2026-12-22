@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`blog@x.y.z`).
 
+## 0.5.7
+
+- **A request path that cannot name a text costs no read (#1876):** `getTextBySlug`, and with it the article and term
+  pages and the article's OG card, answers a segment that is not a slug (kebab-case, at most 100 characters) as no
+  text before the cached read: a 404 page, or the blog's own card.
+  - Migrate: nothing.
+
 ## 0.5.6
 
 - Dependencies (#1865): `markdown-it` ^15.1.0, `markdown-it-footnote` ^4.1.0.

@@ -5,6 +5,7 @@ import type { SoftureConfig } from "@softure-ai/core";
 import { unstable_cache } from "next/cache";
 import type { BlogArticle } from "../contract.js";
 import { findArticleBySlug, listArticles } from "../db/articles.js";
+import { isSlug } from "../pages/paths.js";
 import { selectFeaturedArticles, type FeaturedArticlesOptions } from "../pages/listing.js";
 import { readForStaticPage, type StaticReadOptions } from "../server/static-read.js";
 import { getBlogOptions } from "../server/options.js";
@@ -50,8 +51,12 @@ export async function getPublishedTerms(config: SoftureConfig): Promise<BlogArti
   return (await getCachedReads(config).published()).filter((text) => text.kind === "term").map(reviveDates);
 }
 
-/** The row under a slug in any status: the page decides what to show. */
+/**
+ * The row under a slug in any status: the page decides what to show. A segment that cannot be a slug
+ * is `null` before the cached read, so a request path no text can match costs no query and no cache entry.
+ */
 export async function getTextBySlug(config: SoftureConfig, slug: string): Promise<BlogArticle | null> {
+  if (!isSlug(slug)) return null;
   const text = await getCachedReads(config).bySlug(slug);
   return text === null ? null : reviveDates(text);
 }

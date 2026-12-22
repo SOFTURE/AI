@@ -66,7 +66,8 @@ export function getReservedSlugs(routes: BlogRoutes, options: { readonly methodP
   return [...new Set([...options.reservedSlugs, ...derived])];
 }
 
-function isSlug(segment: string): boolean {
+/** Whether `segment` can be a stored slug (`SLUG`, at most `MAX_SLUG_LENGTH`): anything else names no text. */
+export function isSlug(segment: string): boolean {
   return segment.length <= MAX_SLUG_LENGTH && SLUG.test(segment);
 }
 
