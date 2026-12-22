@@ -217,7 +217,8 @@ describe("createShareTargetRoute: signed in", () => {
     expect(location.pathname).toBe("/login");
     expect(location.searchParams.get("source")).toBe("share");
     const next = location.searchParams.get("next") ?? "";
-    expect(next).toBe(`/share?text=${encodeURIComponent("see https://a.example/x&y").replaceAll("%20", "+")}&title=T`);
+    const kept = `/share?text=${encodeURIComponent("see https://a.example/x&y").replaceAll("%20", "+")}&title=T`;
+    expect(next).toMatch(new RegExp(`^${kept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}&share-resume=[0-9a-f-]{36}$`));
     expect(received).toEqual([]);
 
     current = user;
@@ -232,13 +233,16 @@ describe("createShareTargetRoute: signed in", () => {
     form.set("url", "https://a.example/");
     form.append("media", new File(["a"], "a.png", { type: "image/png" }));
     const response = await POST(postForm(form));
-    expect(response.headers.get("location")).toBe(`/sign-in?returnTo=${encodeURIComponent("/share?url=https%3A%2F%2Fa.example%2F")}`);
+    const returnTo = new URL(response.headers.get("location") ?? "", ORIGIN).searchParams.get("returnTo") ?? "";
+    expect(returnTo).toMatch(/^\/share\?url=https%3A%2F%2Fa\.example%2F&share-resume=[0-9a-f-]{36}$/);
     expect(handle).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out share without fields to the action itself", async () => {
     const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(null), signInPath: "/login", handle: () => Promise.resolve("/") });
-    expect((await GET(new Request(`${ORIGIN}/share`))).headers.get("location")).toBe("/login?next=%2Fshare");
+    const location = new URL((await GET(new Request(`${ORIGIN}/share`))).headers.get("location") ?? "", ORIGIN);
+    expect(location.pathname).toBe("/login");
+    expect(location.searchParams.get("next")).toMatch(/^\/share\?share-resume=[0-9a-f-]{36}$/);
   });
 
   it("refuses wrong options when it loads", () => {
@@ -311,5 +315,90 @@ describe("createShareTargetRoute: where the share comes from", () => {
     current = { id: "u1" };
     expect((await GET(getFrom("same-origin", next))).headers.get("location")).toBe("/jobs/1");
     expect(received.map((share) => share.url)).toEqual(["https://a.example/"]);
+  });
+});
+
+describe("createShareTargetRoute: resuming after a sign-in through another site", () => {
+  /** The share's `next` after a signed-out share from the share sheet, and the cookie the route set with it. */
+  async function shareSignedOut(GET: (request: Request) => Promise<Response>): Promise<{ next: string; cookie: string; setCookie: string }> {
+    const response = await GET(new Request(`${ORIGIN}/share?text=https%3A%2F%2Fa.example%2F`, { headers: { "sec-fetch-site": "none" } }));
+    const next = new URL(response.headers.get("location") ?? "", ORIGIN).searchParams.get("next") ?? "";
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    return { next, cookie: setCookie.split(";")[0] ?? "", setCookie };
+  }
+
+  function resumeFrom(site: string, next: string, cookie: string | null): Request {
+    const headers: Record<string, string> = { "sec-fetch-site": site };
+    if (cookie !== null) headers.cookie = cookie;
+    return new Request(`${ORIGIN}${next}`, { headers });
+  }
+
+  function signedInLater(): { GET: (request: Request) => Promise<Response>; received: Received[]; signIn: () => void } {
+    const { handle, received } = recordingHandle();
+    let current: { id: string } | null = null;
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(current), signInPath: "/login", handle });
+    return { GET, received, signIn: () => (current = { id: "u1" }) };
+  }
+
+  it("keeps the signed-out share's resume key in a cookie only the action's path receives", async () => {
+    const { GET } = signedInLater();
+    const { next, setCookie } = await shareSignedOut(GET);
+    const key = new URL(next, ORIGIN).searchParams.get("share-resume");
+    expect(setCookie).toBe(`softure-pwa-share=${key ?? ""}; Path=/share; Max-Age=900; HttpOnly; SameSite=Lax`);
+  });
+
+  it("marks the cookie Secure on https", async () => {
+    const { GET } = createShareTargetRoute({ shareTarget: { action: "/share" }, getUser: () => Promise.resolve(null), signInPath: "/login", handle: () => Promise.resolve("/") });
+    const response = await GET(new Request("https://app.test/share?text=x"));
+    expect(response.headers.get("set-cookie")).toMatch(/; Secure$/);
+  });
+
+  it("resumes the share once when the sign-in came back through another site (OpenID Connect) with the matching cookie", async () => {
+    const { GET, received, signIn } = signedInLater();
+    const { next, cookie } = await shareSignedOut(GET);
+    signIn();
+    const response = await GET(resumeFrom("cross-site", next, cookie));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("/jobs/1");
+    expect(response.headers.get("set-cookie")).toBe("softure-pwa-share=; Path=/share; Max-Age=0; HttpOnly; SameSite=Lax");
+    expect(received.map((share) => share.url)).toEqual(["https://a.example/"]);
+  });
+
+  it("answers 403 to a cross-site resume without the cookie, with another share's cookie or with a forged key", async () => {
+    const { GET, received, signIn } = signedInLater();
+    const { next, cookie } = await shareSignedOut(GET);
+    const other = await shareSignedOut(GET);
+    signIn();
+    expect((await GET(resumeFrom("cross-site", next, null))).status).toBe(403);
+    expect((await GET(resumeFrom("cross-site", next, other.cookie))).status).toBe(403);
+    const forged = next.replace(/share-resume=[^&]+/, "share-resume=00000000-0000-0000-0000-000000000000");
+    expect((await GET(resumeFrom("cross-site", forged, "softure-pwa-share=00000000-0000-0000-0000-000000000001"))).status).toBe(403);
+    expect((await GET(resumeFrom("cross-site", "/share?text=x&share-resume=", "softure-pwa-share="))).status).toBe(403);
+    expect(received).toEqual([]);
+    expect(cookie).not.toBe(other.cookie);
+  });
+
+  it("sets no cookie and keeps no share for a share another site started", async () => {
+    const { GET } = signedInLater();
+    const response = await GET(new Request(`${ORIGIN}/share?text=x`, { headers: { "sec-fetch-site": "cross-site" } }));
+    expect(response.status).toBe(403);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("answers 403 to a cross-site POST even with a resume key and its cookie", async () => {
+    const handle = vi.fn(() => Promise.resolve("/"));
+    const { GET, POST } = createShareTargetRoute({ shareTarget: MEDIA_TARGET, getUser: () => Promise.resolve(null), signInPath: "/login", handle });
+    const { next, cookie } = await shareSignedOut(GET);
+    const form = new FormData();
+    form.set("text", "x");
+    const response = await POST(new Request(`${ORIGIN}${next}`, { method: "POST", body: form, headers: { "sec-fetch-site": "cross-site", cookie } }));
+    expect(response.status).toBe(403);
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("refuses a share target whose field is named like the resume key", () => {
+    expect(() => createShareTargetRoute({ shareTarget: { action: "/share", params: { text: "share-resume" } }, handle: () => Promise.resolve("/") })).toThrow(
+      'shareTarget field name "share-resume" is reserved for the sign-in resume',
+    );
   });
 });
