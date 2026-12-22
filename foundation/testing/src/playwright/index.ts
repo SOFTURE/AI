@@ -49,6 +49,7 @@ export {
   type ServerActionTracker,
   type TrackServerActionsOptions,
 } from "./server-actions.js";
+export { HYDRATION_TIMEOUT_MS, trackHydration, waitForInteractive, type HydrationOptions, type HydrationTracker } from "./hydration.js";
 export { shareToApp, type ShareAnswer, type SharedTestFile, type ShareToAppOptions } from "./share.js";
 export { expectTouchTargets, TAPPABLE_SELECTOR, TOUCH_TARGET_PX, type ExpectTouchTargetsOptions } from "./touch-targets.js";
 export {
