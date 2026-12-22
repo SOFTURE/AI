@@ -10,4 +10,4 @@ One phase, tests first.
 - Done when: the seo and blog tests, typecheck and lint pass.
 
 ## Progress
-- [x] Phase 1: accept a space (test red without the source change, then green; seo and blog tests, lint green locally)
+- [x] Phase 1: accept a space (c39e3ac; test red without the source change, then green; seo and blog tests, lint green locally)
