@@ -6,6 +6,11 @@ version in production, the version gets a line `verified in: <app>@<commit>` ([d
 
 ## Unreleased
 
+- **The page timings route stops reading a report at 16 KB.** `createPageTimingsRoute` trusted `content-length` and
+  otherwise read the whole body before measuring it, so a chunked body (or a length header that is not a number) was
+  buffered in full. The body is now read chunk by chunk and the stream cancelled once it passes 16 KB; the answer is
+  413 as before.
+  - Migrate: nothing.
 - **A failed query's span status no longer carries the server's error message.** `instrumentation-pg` wrote the
   driver's message into the span status, and a PostgreSQL message can quote a value the query was given. The status
   now reads `PostgreSQL error (code: <SQLSTATE>)`. README "Database queries".
