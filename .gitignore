@@ -7,6 +7,9 @@ coverage/
 .DS_Store
 # PGlite databases from tests and dev
 .pglite*/
+# Test-runner output (Playwright's default output and snapshot folders)
+test-results/
+*.spec.ts-snapshots/
 # marketing-kit: render artifacts
 tools/marketing-kit/**/build/
 tools/marketing-kit/**/out/
