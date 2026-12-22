@@ -1,12 +1,13 @@
 ---
 change_id: drafts-delete-subject
 title: "drafts: delete a subject's drafts and clear a deleted user's ids"
-status: open
+status: archived
 roadmap_item: null
 issue: 1876
 branch: claude/project-thread-0do8ii
 created: 2026-12-22
 updated: 2026-12-22
+archived_at: 2026-12-22
 ---
 
 ## Intent

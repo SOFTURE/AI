@@ -14,4 +14,4 @@ privacy contributor clears the user's ids and leaves other users'.
 - Done when: the drafts tests, the repository tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: a subject's drafts can be deleted, and a deleted user's ids are cleared
+- [x] Phase 1: a subject's drafts can be deleted, and a deleted user's ids are cleared (3f4aa56; tests first, 6 red then green: drafts tests 68 passed, tests/repo passed, typecheck and lint green locally)
