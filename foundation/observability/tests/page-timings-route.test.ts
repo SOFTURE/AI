@@ -124,6 +124,35 @@ describe("createPageTimingsRoute", () => {
     expect((await collect()).points).toEqual([]);
   });
 
+  it("stops reading a streamed body without a length at 16 KB and answers 413", async () => {
+    const { POST } = createRoute();
+    let pulled = 0;
+    let isCancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => {
+        pulled += 1;
+        controller.enqueue(new TextEncoder().encode("x".repeat(1_024)));
+        if (pulled === 64) controller.close();
+      },
+      cancel: () => {
+        isCancelled = true;
+      },
+    });
+    const request = new Request("https://app.example/page-timings", { method: "POST", body, duplex: "half" } as RequestInit);
+
+    expect((await POST(request)).status).toBe(413);
+    expect(pulled).toBeLessThan(20);
+    expect(isCancelled).toBe(true);
+    expect((await collect()).points).toEqual([]);
+  });
+
+  it("reads a body whose length header is not a number like one without it", async () => {
+    const { POST } = createRoute();
+    expect((await POST(post(JSON.stringify({ entries: [ENTRY] }), { "content-length": "many" }))).status).toBe(204);
+    const padded = JSON.stringify({ entries: [ENTRY], pad: "x".repeat(16_400) });
+    expect((await POST(post(padded, { "content-length": "many" }))).status).toBe(413);
+  });
+
   it("answers 429 with the wait when the app's limit refuses a valid report", async () => {
     const { POST } = createRoute({ limit: () => Promise.resolve({ ok: false, retryAfterSeconds: 42 }) });
     const response = await POST(post(JSON.stringify({ entries: [ENTRY] })));

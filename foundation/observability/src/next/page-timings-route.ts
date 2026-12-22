@@ -89,15 +89,43 @@ function answer(status: number): Response {
   return new Response(null, { status, headers: HEADERS });
 }
 
-/** The body as JSON; `null` when it is not JSON, `TOO_LARGE` past the cap (by its header or its text). */
+/** The body as JSON; `null` when it is not JSON, `TOO_LARGE` past the cap (by its header or its bytes). */
 async function readBody(request: Request): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_PAGE_TIMINGS_BODY_BYTES) return TOO_LARGE;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_PAGE_TIMINGS_BODY_BYTES) return TOO_LARGE;
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_PAGE_TIMINGS_BODY_BYTES) return TOO_LARGE;
+  const text = await readCappedText(request);
+  if (text === TOO_LARGE) return TOO_LARGE;
   try {
     return JSON.parse(text) as unknown;
   } catch {
     return null;
   }
+}
+
+/**
+ * The body's text, read chunk by chunk: past the cap the stream is cancelled and `TOO_LARGE` returned, so a body
+ * without a trustworthy length (chunked, or a header that is not a number) is never buffered whole.
+ */
+async function readCappedText(request: Request): Promise<string | typeof TOO_LARGE> {
+  if (request.body === null) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_PAGE_TIMINGS_BODY_BYTES) {
+      await reader.cancel();
+      return TOO_LARGE;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
