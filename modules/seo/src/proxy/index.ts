@@ -104,6 +104,13 @@ function getPublicLocation(location: string | null, renderUrl: URL, siteOrigin: 
   return new URL(`${resolved.pathname}${resolved.search}${resolved.hash}`, siteOrigin).toString();
 }
 
+/** Whether the text is an origin alone (`http://127.0.0.1:3000`), the base the render's path is set on. */
+function isHttpOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (url.protocol === "http:" || url.protocol === "https:") && url.origin === value.replace(/\/$/, "");
+}
+
 function getDefaultSelfOrigin(): string {
   return `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 }
@@ -141,14 +148,18 @@ export function createPageMarkdown(config: SoftureConfig, options: PageMarkdownO
   if (!Number.isSafeInteger(maxHtmlBytes) || maxHtmlBytes <= 0) {
     throw new Error(`@softure-ai/seo: createPageMarkdown maxHtmlBytes must be a whole number above 0, got ${String(maxHtmlBytes)}`);
   }
+  const selfOrigin = options.selfOrigin ?? getDefaultSelfOrigin();
+  if (!isHttpOrigin(selfOrigin)) {
+    throw new Error(`@softure-ai/seo: createPageMarkdown selfOrigin must be an http or https origin, got ${selfOrigin}`);
+  }
   const now = options.now ?? Date.now;
   const isPagePath = options.paths ?? createSitemapPaths(settings, cacheSeconds, now);
   const onError = options.onError ?? ((message: string) => console.error(message));
   const fetchPage = options.fetch ?? fetch;
-  const renderPageOnce = createRenderCache((pathname) => renderPage(pathname, { settings, options, fetchPage, maxHtmlBytes, onError }), {
-    settings,
+  const renderPageOnce = createRenderCache((pathname) => renderPage(pathname, { settings, options, selfOrigin, fetchPage, maxHtmlBytes, onError }), {
     cacheSeconds,
     now,
+    onError,
   });
 
   return async (request) => {
@@ -184,6 +195,7 @@ type RenderedPage =
 interface RenderPageOptions {
   readonly settings: SeoSettings;
   readonly options: PageMarkdownOptions;
+  readonly selfOrigin: string;
   readonly fetchPage: typeof fetch;
   readonly maxHtmlBytes: number;
   readonly onError: (message: string) => void;
@@ -193,8 +205,7 @@ interface RenderPageOptions {
  * Renders a page on the app's own server and converts it; `null` when the page has no Markdown answer (the
  * failure, when there is one, is reported). Every body it does not read is cancelled.
  */
-async function renderPage(pathname: string, { settings, options, fetchPage, maxHtmlBytes, onError }: RenderPageOptions): Promise<RenderedPage | null> {
-  const selfOrigin = options.selfOrigin ?? getDefaultSelfOrigin();
+async function renderPage(pathname: string, { settings, options, selfOrigin, fetchPage, maxHtmlBytes, onError }: RenderPageOptions): Promise<RenderedPage | null> {
   // The query is dropped: one Markdown per address.
   const target = new URL(selfOrigin);
   target.pathname = pathname;
@@ -271,22 +282,29 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
 }
 
 /**
- * Keeps each page's pending render for `cacheSeconds`, by canonical URL, so concurrent and repeated requests
- * share one render. A render that ends without an answer is dropped, so the next request tries again. At most
- * `MAX_CACHED_PAGES` pages are kept, the oldest dropped first. `cacheSeconds: 0` renders on every request.
+ * Keeps each path's pending render for `cacheSeconds`, so concurrent and repeated requests share one render. The
+ * key is the path the render fetches, never its canonical form: a variant the app redirects (a trailing slash)
+ * keeps its own redirect and cannot stand in for the page. A render that ends without an answer, or rejects
+ * (reported through `onError`), is dropped, so the next request tries again. At most `MAX_CACHED_PAGES` paths are
+ * kept, the oldest dropped first. `cacheSeconds: 0` renders on every request.
  */
 function createRenderCache(
   render: (pathname: string) => Promise<RenderedPage | null>,
-  { settings, cacheSeconds, now }: { settings: SeoSettings; cacheSeconds: number; now: () => number },
+  { cacheSeconds, now, onError }: { cacheSeconds: number; now: () => number; onError: (message: string) => void },
 ): (pathname: string) => Promise<RenderedPage | null> {
-  if (cacheSeconds === 0) return render;
+  const renderSafely = (pathname: string): Promise<RenderedPage | null> =>
+    render(pathname).catch((error: unknown) => {
+      onError(`@softure-ai/seo: rendering ${pathname} as Markdown failed: ${describeError(error)}`);
+      return null;
+    });
+  if (cacheSeconds === 0) return renderSafely;
   const pages = new Map<string, { readonly page: Promise<RenderedPage | null>; readonly expiresAt: number }>();
   return (pathname) => {
-    const key = buildCanonicalUrl(pathname, settings);
+    const key = pathname;
     const cached = pages.get(key);
     if (cached !== undefined && now() < cached.expiresAt) return cached.page;
     pages.delete(key);
-    const page = render(pathname);
+    const page = renderSafely(pathname);
     const entry = { page, expiresAt: now() + cacheSeconds * 1000 };
     pages.set(key, entry);
     if (pages.size > MAX_CACHED_PAGES) {

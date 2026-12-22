@@ -25,7 +25,7 @@ be read as a video file. Part of the package review in #1876.
 - `getDownloadPath` keeps the URL's extension only when it is `.mp4`, `.mov`, `.m4v`, `.webm` or `.mkv`, else `.mp4`.
 - README: a downloaded clip's extension; a film's local `clip.source` paths are read as they are and must come from
   a trusted source.
-- CHANGELOG, patch version 0.76.3.
+- CHANGELOG, patch version 0.77.1 (0.76.3 before master took 0.77.0).
 
 ## Decisions (auto)
 - No `-protocol_whitelist`/`-format_whitelist` on the kit's ffmpeg calls: they are many (probe, normalize, audio,

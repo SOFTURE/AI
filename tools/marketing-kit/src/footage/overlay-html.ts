@@ -4,6 +4,7 @@ import { toCssEm } from "../compose/timeline.js";
 import { getCornerRadiusCss, getStyleBorderCss, getStyleShadowCss, type BrandStyle } from "./brand-style.js";
 import type { OverlayEntrance } from "./overlay-schema.js";
 import { HAND_FONT } from "./hand-font.js";
+import { DARK_INK_CSS } from "./text-ink.js";
 import {
   DROP_FROM_EM,
   NOTE_GROW_FROM_SCALE,
@@ -658,7 +659,7 @@ type CardOverlay = Extract<ResolvedOverlay, { kind: "hook_title" | "search_bar" 
 function getCardBody(overlay: CardOverlay, id: string, colors: OverlayColors, locale: string): { classes: string; body: string; typed: number } {
   const typedOrPlain = (text: string) => (overlay.typing === null ? escapeHtml(text) : toTypedHtml(text));
   if (overlay.kind === "hook_title") {
-    const place = overlay.place === null ? "" : `<div class="ov-place" style="font-size:${overlay.placeFontSize}px;margin-bottom:${r3(getHookPlaceGap(overlay.fontSize, overlay.backdrop === "highlight"))}px">${getPinSvg(colors.accent)}<span>${escapeHtml(overlay.place)}</span></div>`;
+    const place = overlay.place === null ? "" : `<div class="ov-place" style="font-size:${overlay.placeFontSize}px;margin-bottom:${r3(getHookPlaceGap(overlay.fontSize, overlay.backdrop === "highlight"))}px${overlay.placeInk === "dark" ? `;${DARK_INK_CSS}` : ""}">${getPinSvg(colors.accent)}<span>${escapeHtml(overlay.place)}</span></div>`;
     const isMarked = overlay.backdrop === "highlight";
     const draw = (line: string) => (overlay.entrance === "drop" ? toDropHtml(line) : typedOrPlain(line));
     const lines = overlay.lines.map((line, index) => `<div class="ov-line">${isMarked ? `<span class="ov-mark" id="${id}m${String(index)}" style="background:${colors.background}">${draw(line)}</span>` : draw(line)}</div>`).join("");
@@ -806,7 +807,7 @@ function addEndWord(overlay: Extract<ResolvedOverlay, { kind: "end_word" }>, id:
   const entrance = overlay.entrance ?? "drop";
   const text = entrance === "drop" ? toDropHtml(overlay.text) : escapeHtml(overlay.text);
   const style = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;font-size:${fontSize}px;justify-content:center;align-items:flex-start`;
-  out.html.push(clipDiv(overlay, id, "ov ov-end-word", style, `<div class="ov-endword ov-hand nb" style="color:${overlay.colors.text ?? "#ffffff"}">${text}</div>`));
+  out.html.push(clipDiv(overlay, id, "ov ov-end-word", style, `<div class="ov-endword ov-hand nb" style="${overlay.ink === "dark" ? DARK_INK_CSS : `color:${overlay.colors.text ?? "#ffffff"}`}">${text}</div>`));
   if (entrance === "drop") out.tweens.push(...getDropTweens(`#${id}`, overlay.text, { start: overlay.start, fontSize, ...withDropSpeed(overlay) }));
   else out.tweens.push(...getEntranceTweens(`#${id} .nb`, entrance, overlay.start, { ...(overlay.easing === undefined ? {} : { easing: overlay.easing }), frame: context.frame }));
   out.tweens.push(...getExitTweens(`#${id} .nb`, overlay, context.frame, `tl.to("#${id} .nb", { opacity: 0, duration: ${EXIT_SECONDS}, ease: "power2.in" }, ${r3(overlay.end - EXIT_SECONDS)});`));

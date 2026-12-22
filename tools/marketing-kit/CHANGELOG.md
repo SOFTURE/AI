@@ -4,13 +4,25 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
-## 0.76.3
+## 0.77.1
 
 - **A downloaded clip is saved with a video extension.** `getDownloadPath` keeps the URL's extension only when it is
   one of `DOWNLOAD_EXTENSIONS` (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`), else the copy is saved as `.mp4`, so ffmpeg
   never opens a downloaded file as a playlist or another format it picks by extension. A copy downloaded earlier
   under another extension is downloaded again once. The README says that a clip's local `source` path must come from
   a trusted source.
+
+## 0.77.0
+
+- **Text over a bright picture turns dark by itself.** Text drawn straight on the picture (a highlight `hook_title`'s
+  place row, an `end_word` without its own text colour, `phrase` captions) was always white with a dark shadow, and
+  white on a white sky was lost. The draft and the render now read the picture under each such text while it shows
+  (three small grey crops of its clip) and draw it in dark ink (`#111111`, a soft light shadow) where white's
+  contrast against the median of that picture is below 2.2:1. A film over a dark or mid picture is drawn exactly as
+  before. New: `ResolvedOverlay` `placeInk` (hook title) and `ink` (end word), `FootageComposeInput.captionInks`,
+  `FootageDraftCaptionsInput.captionInks`, and the helpers `chooseTextInk`, `getBareTextAreas`, `getTextInkSamples`,
+  `measureTextInks`, `findFilmTextInks`, `createGreyCropReader`, `buildGreyCropArgs`, `DARK_INK`, `DARK_INK_CSS`,
+  `LIGHT_INK_MIN_CONTRAST`. Each text that turned dark is logged (`text ink: ...`).
 
 ## 0.76.2
 

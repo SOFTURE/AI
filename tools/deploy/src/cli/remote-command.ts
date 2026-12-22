@@ -144,9 +144,14 @@ export async function runRemoteReport(args: string[], io: CliIo): Promise<number
   for (const arg of line.rest) {
     if (arg === "--commit") fail("report: a report is read only; --commit has no meaning here", USAGE_EXIT_CODE);
     if (!arg.includes("=")) fail(`report: arguments look like --key=value: "${arg}"`, USAGE_EXIT_CODE);
+    // psql reads an unquoted :key as input, so a value could carry a meta-command; the server refuses it too.
+    if (arg.includes("\\")) {
+      fail(`report: argument values may not hold a backslash; psql would read it as a meta-command: "${arg}"`, USAGE_EXIT_CODE);
+    }
   }
   const sql = await readLocalFile("report", line.target, io);
   if (sql.length === 0) fail(`report: ${line.target} is empty`);
+  if (sql.includes(0x5c)) fail(`report: ${line.target} holds a backslash; psql would read it as a meta-command`);
   return runSsh(line.connection, ["report", ...line.rest], Readable.from([sql]), io);
 }
 

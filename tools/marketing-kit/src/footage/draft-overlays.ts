@@ -25,6 +25,7 @@ import {
   type OverlayExitMotion,
 } from "./overlay-motion.js";
 import type { OverlayEntrance } from "./overlay-schema.js";
+import { DARK_INK } from "./text-ink.js";
 import {
   NOTE_LINE_HEIGHT,
   OVERLAY_FONT_ROLES,
@@ -1013,7 +1014,9 @@ function getCardEvents(overlay: CardOverlay, context: DraftContext): string[] {
       const rowWidth = pin + Math.round(size * 0.25) + estimateTextWidth(overlay.place, size);
       const rowLeft = isLeft ? content.left : centerX - rowWidth / 2;
       events.push(getShapeEvent(overlay, getPinDrawing({ x: rowLeft, y: y + (size * OVERLAY_LINE_HEIGHT - pin) / 2 }, pin), colors.accent, motion, 4));
-      events.push(...text({ x: rowLeft + pin + Math.round(size * 0.25), y }, 7, size, OVERLAY_FONT_ROLES.date_stamp, [{ from: span.start, to: span.end, text: toAssText(overlay.place) }]));
+      // A place row in dark ink over a bright picture (`text-ink.ts`) overrides the title's colour.
+      const ink = overlay.placeInk === "dark" ? `{\\1c${toTagColor(DARK_INK.color)}}` : "";
+      events.push(...text({ x: rowLeft + pin + Math.round(size * 0.25), y }, 7, size, OVERLAY_FONT_ROLES.date_stamp, [{ from: span.start, to: span.end, text: `${ink}${toAssText(overlay.place)}` }]));
       y += size * 1.3 + getHookPlaceGap(fontSize, isMarked);
     }
     const times = overlay.kind === "place_card" ? getPlaceCardTimes(overlay) : { pin: null, title: span.start, subtitle: null };
@@ -1316,8 +1319,11 @@ function getObjectBoxEvents(overlay: Extract<ResolvedOverlay, { kind: "object_bo
 function getEndWordEvents(overlay: Extract<ResolvedOverlay, { kind: "end_word" }>, context: DraftContext): string[] {
   const name = overlay.entrance ?? "drop";
   const motion = getDraftMotion(overlay, name, overlay.box, context);
-  const colour = overlay.colors.text ?? "#ffffff";
-  const tags = `\\an8\\fs${getHandFontAssSize(overlay.fontSize)}\\fn${HAND_FONT.family}\\b0\\1c${toTagColor(colour)}\\shad${r0(3 * context.scale)}\\4c&H000000&\\4a&H90&`;
+  const isDark = overlay.ink === "dark";
+  const colour = isDark ? DARK_INK.color : (overlay.colors.text ?? "#ffffff");
+  // Dark ink over a bright picture casts a light shadow (`DARK_INK`), white a dark one.
+  const shadow = isDark ? "\\4c&HFFFFFF&\\4a&H8C&" : "\\4c&H000000&\\4a&H90&";
+  const tags = `\\an8\\fs${getHandFontAssSize(overlay.fontSize)}\\fn${HAND_FONT.family}\\b0\\1c${toTagColor(colour)}\\shad${r0(3 * context.scale)}${shadow}`;
   const pos = { x: overlay.box.left + overlay.box.width / 2, y: overlay.box.top };
   const span = { start: overlay.start, end: overlay.end };
   if (name === "drop") {

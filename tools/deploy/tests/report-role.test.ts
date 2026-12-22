@@ -108,6 +108,18 @@ describe.skipIf(!ADMIN_URL)("deploy.sh report role on Postgres (issue #1876)", (
     expect(await countNotes()).toBe(1);
   });
 
+  it.each([
+    ["is a member of the app role without inheriting it", (role: string) => `ALTER ROLE ${role} NOINHERIT; GRANT ${appRole} TO ${role};`],
+    ["may update one column", (role: string) => `GRANT UPDATE (body) ON app.notes TO ${role};`],
+    ["may create triggers", (role: string) => `GRANT TRIGGER ON app.notes TO ${role};`],
+    ["may reference a table", (role: string) => `GRANT REFERENCES ON app.notes TO ${role};`],
+    ["may move a sequence", (role: string) => `GRANT UPDATE ON SEQUENCE app.notes_id_seq TO ${role};`],
+    ["may take a sequence's next value", (role: string) => `GRANT USAGE ON SEQUENCE app.notes_id_seq TO ${role};`],
+  ])("refuses a named role that %s", async (_name, grant) => {
+    await admin.query(`CREATE ROLE ${reportRole} LOGIN; GRANT USAGE ON SCHEMA app TO ${reportRole}; ${grant(reportRole)}`);
+    await expect(prepareReportRole(reportRole)).rejects.toThrow(`the report role ${reportRole} can change data`);
+  });
+
   it("refuses a role that can change data and grants it nothing", async () => {
     await expect(prepareReportRole(appRole)).rejects.toThrow(`the report role ${appRole} can change data`);
   });

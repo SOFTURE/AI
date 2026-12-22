@@ -1030,6 +1030,21 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   (`<film>.jpg`) from the second `cover.at`, by default the middle of the first talking segment; `"cover": false`
   writes none.
 
+### Text over a bright picture
+
+Text the film draws straight on the picture, with no card, pill, mark or paper of its own, is white with a soft dark
+shadow: a `hook_title`'s place row when the title stands on highlight marks (`style.backdrop: "highlight"`), an
+`end_word` without its own `colors.text`, and every chunk of the `phrase` caption style. Before it draws, the draft
+(`renderFootageDraft`) and the render (`renderFootage`) look at the picture under each such text while it shows (three
+small grey crops of its clip, at 15, 50 and 85 % of its span) and draw it in dark ink (`#111111`, a soft light shadow)
+where white would be lost: when white's contrast against the median of that picture is below 2.2:1
+(`LIGHT_INK_MIN_CONTRAST`), as over a white sky or snow. Everything else keeps white, so a film over a dark or mid
+picture renders exactly as before. A text in a split screen or panels, or whose picture cannot be read, stays white;
+each text that turned dark is logged (`text ink: place:0 (0.5-3.5 s) is dark over a bright picture`). A camera zoom
+is not modelled: the crop is the unzoomed clip under the text, grown by a tenth. The pieces are exported for an app
+that wants to judge a picture itself: `chooseTextInk`, `getBareTextAreas`, `measureTextInks`, `findFilmTextInks`,
+`createGreyCropReader`, `DARK_INK`.
+
 ### Clip tempo
 
 Any footage clip can play faster (`tempo` above 1) or slower (below 1), from 0.5 to 2, its pitch kept: a person who
@@ -1096,7 +1111,7 @@ range, `isPublicAddress`). Without an app's own `fetch`, the request goes throug
 URL or a file over the cap is an `input` failure; a time-out or a network failure a `process` one. A film's and a
 clip's `id` must be lowercase letters, digits and hyphens, as in `marketing.json`: they name files.
 The copy keeps the URL's extension only when it is a video one (`DOWNLOAD_EXTENSIONS`: `.mp4`, `.mov`, `.m4v`,
-`.webm`, `.mkv`), else it is saved as `.mp4` (0.76.3), so ffmpeg reads it only as a video file. A clip `source`
+`.webm`, `.mkv`), else it is saved as `.mp4` (0.77.1), so ffmpeg reads it only as a video file. A clip `source`
 that is a local path is opened as it is, by ffmpeg, with every format it knows: take local paths only from a
 trusted source (the app's own uploads folder, not a path a user typed).
 

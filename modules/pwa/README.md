@@ -490,10 +490,12 @@ export const dynamic = "force-dynamic";
   (`saveFile` sanitizes it). The text fields are read up to the first file part (Chrome sends them first); a text
   field after a file is ignored.
 - **Signed out** (`getUser` answers null): 303 to `signInPath` with `next` (`returnParam`) set to the action and the
-  link, text, title and a one-off resume key (`share-resume`) as a query, and a cookie `softure-pwa-share` with the
-  same key (`Path=<action>`, 15 minutes, `HttpOnly`, `SameSite=Lax`, `Secure` on https); the sign-in page returns there
-  and the route's `GET` resumes the share, also when the sign-in came back through another site (an OpenID Connect
-  provider), and clears the cookie. Only the latest signed-out share of a browser resumes that way. Files do not
+  link, text, title and a one-off resume key (`share-resume`) as a query, and a cookie with the same key (15 minutes,
+  `HttpOnly`, `SameSite=Lax`): `__Host-softure-pwa-share` with `Path=/` and `Secure` on https, so no sibling subdomain
+  can set it, and `softure-pwa-share` on the action's path on plain http (local development). The sign-in page returns
+  there and the route's `GET` resumes the share, also when the sign-in came back through another site (an OpenID
+  Connect provider), and clears the cookie when the resume used its key. Only the latest signed-out share of a browser
+  resumes that way. Files do not
   survive the redirect. `share-resume` is reserved: no share field may use the name. Without `getUser`, `handle` gets
   `user: null` and every share runs.
 - **Where a share comes from**: a share stores something under the signed-in user, so only the system share sheet
