@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`seo@x.y.z`).
 
+## Unreleased
+
+- `createPageMarkdown` no longer fails a Markdown request when the rendered page has a canonical link that is not a
+  URL, or when its body cannot be read (#1876): the frontmatter keeps the page's own address, and a page that cannot
+  be read or converted is reported through `onError` and left to the page.
+
 ## 0.2.6
 
 - Security (#1728): the package no longer pulls `css-what` 6 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
