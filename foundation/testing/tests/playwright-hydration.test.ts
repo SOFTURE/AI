@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { trackHydration, trackServerActions, waitForInteractive } from "@softure-ai/testing/playwright";
@@ -140,5 +142,26 @@ describe.skipIf(!hasChromium)("waitForInteractive", () => {
   it("resolves at once on a blank page", async () => {
     const page = await (await openContext()).newPage();
     await expect(waitForInteractive(page, { timeout: 100 })).resolves.toBeUndefined();
+  });
+});
+
+interface JsonReport {
+  stats: { expected: number; unexpected: number };
+  errors: unknown[];
+}
+
+describe.skipIf(!hasChromium)("the settleHydration option of test", () => {
+  it("lands a click right after goto in the test's page and in contexts the test opens", { timeout: 60_000 }, async () => {
+    const cli = join(import.meta.dirname, "../../../node_modules/@playwright/test/cli.js");
+    const run = spawn(process.execPath, [cli, "test", "-c", join(import.meta.dirname, "fixtures/hydration/playwright.config.ts")]);
+    let stdout = "";
+    let stderr = "";
+    run.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+    run.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+    const code = await new Promise<number | null>((resolve) => run.on("close", resolve));
+    const report = JSON.parse(stdout) as JsonReport;
+    expect(report.stats, stderr).toMatchObject({ expected: 6, unexpected: 0 });
+    expect(report.errors).toEqual([]);
+    expect(code).toBe(0);
   });
 });
