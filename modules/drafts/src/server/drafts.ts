@@ -36,12 +36,10 @@ export const MAX_CONTEXT_LENGTH = 200_000;
 const actorIdSchema = z.string().min(1).max(MAX_ACTOR_ID_LENGTH);
 const titleSchema = z.string().trim().max(MAX_TITLE_LENGTH).transform((title) => (title.length === 0 ? null : title));
 const bodySchema = z.string().trim().min(1).max(MAX_BODY_LENGTH);
-const contextSchema = z
-  .record(z.string(), z.unknown())
-  .refine((context) => {
-    const json = JSON.stringify(context) as string | undefined;
-    return json !== undefined && json.length <= MAX_CONTEXT_LENGTH;
-  }, `must be JSON of at most ${MAX_CONTEXT_LENGTH} characters`);
+const contextSchema = z.record(z.string(), z.unknown()).refine(fitsContextLimit, `must be JSON of at most ${MAX_CONTEXT_LENGTH} characters`);
+/** A patch may name any key; the size check runs on the merged context. */
+const contextPatchSchema = z.record(z.string(), z.unknown());
+const expectedVersionSchema = z.number().int().min(1);
 
 const subjectSchema = z.strictObject({
   kind: z.string().regex(DRAFT_KIND_PATTERN),
@@ -98,12 +96,23 @@ export async function addDraft(ctx: DraftsContext, input: AddDraftInput): Promis
   return ok(record);
 }
 
+/**
+ * Changes to a draft's context: each key replaces the context's key, and a key set to `null` is removed (a JSON merge
+ * patch at the top level). Keys the patch does not name stay.
+ */
+export type DraftContextPatch = Readonly<Record<string, unknown>>;
+
 export interface RequestRevisionInput {
   /** What to change, in the reviewer's words. */
   readonly feedback: string;
   readonly actorId: string;
   /** The version the reviewer saw; a newer one answers `drafts.conflict`. */
   readonly expectedVersion?: number;
+  /**
+   * Merged into the draft's context in the same write as the new version, so the context describes that version.
+   * The prompt builders get the merged context. A failed or conflicting revision changes nothing.
+   */
+  readonly contextPatch?: DraftContextPatch;
 }
 
 /**
@@ -114,7 +123,12 @@ export interface RequestRevisionInput {
  */
 export async function requestRevision(ctx: DraftsContext, draftId: string, input: RequestRevisionInput): Promise<Result<DraftRecord, DraftsErrorCode>> {
   const parsed = z
-    .strictObject({ feedback: z.string().trim().min(1).max(MAX_FEEDBACK_LENGTH), actorId: actorIdSchema, expectedVersion: z.number().int().min(1).optional() })
+    .strictObject({
+      feedback: z.string().trim().min(1).max(MAX_FEEDBACK_LENGTH),
+      actorId: actorIdSchema,
+      expectedVersion: expectedVersionSchema.optional(),
+      contextPatch: contextPatchSchema.optional(),
+    })
     .safeParse(input);
   if (!parsed.success) return err("drafts.invalid_input");
   const row = await findDraftRow(ctx.db, draftId);
@@ -123,22 +137,23 @@ export async function requestRevision(ctx: DraftsContext, draftId: string, input
   if (!checked.ok) return checked;
   const kind = findKind(ctx, row.kind);
   if (kind === undefined) return err("drafts.unknown_kind");
+  const context = parsed.data.contextPatch === undefined ? row.context : mergeContext(row.context, parsed.data.contextPatch);
+  if (!fitsContextLimit(context)) return err("drafts.invalid_input");
 
-  const promptInput = { kind: row.kind, subjectId: row.subjectId, context: row.context };
+  const promptInput = { kind: row.kind, subjectId: row.subjectId, context };
   const original = await kind.buildPrompt(promptInput);
   const revisionInput = { ...promptInput, original, title: row.title, body: row.body, feedback: parsed.data.feedback };
   const prompt = await (kind.buildRevisionPrompt ?? buildDefaultRevisionPrompt)(revisionInput);
   const text = await generateDraftText(getDraftsOptions(ctx.config).llm, { kind, prompt, input: promptInput, attributes: { draftKind: row.kind } });
   if (!text.ok) return text;
 
-  return appendVersion(ctx, row.id, row.version, {
-    source: "revised",
-    title: text.value.title,
-    body: text.value.body,
-    feedback: parsed.data.feedback,
-    actorId: parsed.data.actorId,
-    model: text.value.model,
-  });
+  return appendVersion(
+    ctx,
+    row.id,
+    row.version,
+    { source: "revised", title: text.value.title, body: text.value.body, feedback: parsed.data.feedback, actorId: parsed.data.actorId, model: text.value.model },
+    parsed.data.contextPatch,
+  );
 }
 
 export interface EditDraftInput {
@@ -147,29 +162,59 @@ export interface EditDraftInput {
   readonly body: string;
   readonly actorId: string;
   readonly expectedVersion?: number;
+  /** Merged into the draft's context in the same write as the edit (see `RequestRevisionInput.contextPatch`). */
+  readonly contextPatch?: DraftContextPatch;
 }
 
-/** Stores a person's own change as the next version. An unchanged title and body stores nothing and answers the draft. */
+/**
+ * Stores a person's own change as the next version. An unchanged title and body stores no version: it answers the
+ * draft, after merging `contextPatch` when one is given.
+ */
 export async function editDraft(ctx: DraftsContext, draftId: string, input: EditDraftInput): Promise<Result<DraftRecord, DraftsErrorCode>> {
   const parsed = z
-    .strictObject({ title: titleSchema.nullable().optional(), body: bodySchema, actorId: actorIdSchema, expectedVersion: z.number().int().min(1).optional() })
+    .strictObject({
+      title: titleSchema.nullable().optional(),
+      body: bodySchema,
+      actorId: actorIdSchema,
+      expectedVersion: expectedVersionSchema.optional(),
+      contextPatch: contextPatchSchema.optional(),
+    })
     .safeParse(input);
   if (!parsed.success) return err("drafts.invalid_input");
   const row = await findDraftRow(ctx.db, draftId);
   if (row === undefined) return err("drafts.not_found");
   const title = parsed.data.title === undefined ? row.title : parsed.data.title;
+  const { expectedVersion, contextPatch } = parsed.data;
   if (title === row.title && parsed.data.body === row.body) {
-    const checked = checkWritable(row, parsed.data.expectedVersion);
+    if (contextPatch !== undefined) return patchContext(ctx, row.id, { patch: contextPatch, expectedVersion });
+    const checked = checkWritable(row, expectedVersion);
     return checked.ok ? ok(await readDraftRecord(ctx.db, row)) : checked;
   }
-  return appendVersion(ctx, row.id, parsed.data.expectedVersion ?? null, {
-    source: "edited",
-    title,
-    body: parsed.data.body,
-    feedback: null,
-    actorId: parsed.data.actorId,
-    model: null,
-  });
+  return appendVersion(
+    ctx,
+    row.id,
+    expectedVersion ?? null,
+    { source: "edited", title, body: parsed.data.body, feedback: null, actorId: parsed.data.actorId, model: null },
+    contextPatch,
+  );
+}
+
+export interface UpdateDraftContextInput {
+  /** See `DraftContextPatch`: keys replace, `null` removes. */
+  readonly patch: DraftContextPatch;
+  /** The version the note is about; a newer one answers `drafts.conflict`. */
+  readonly expectedVersion?: number;
+}
+
+/**
+ * Patches the context of a pending draft under its row lock, e.g. a change the owner asked for that a job will run
+ * later through `requestRevision`. It adds no version, so a reviewer's `expectedVersion` stays valid.
+ * `drafts.invalid_input` when the merged context is over `MAX_CONTEXT_LENGTH`.
+ */
+export async function updateDraftContext(ctx: DraftsContext, draftId: string, input: UpdateDraftContextInput): Promise<Result<DraftRecord, DraftsErrorCode>> {
+  const parsed = z.strictObject({ patch: contextPatchSchema, expectedVersion: expectedVersionSchema.optional() }).safeParse(input);
+  if (!parsed.success) return err("drafts.invalid_input");
+  return patchContext(ctx, draftId, parsed.data);
 }
 
 export interface ApproveDraftInput {
@@ -350,19 +395,68 @@ async function insertDraft(ctx: DraftsContext, input: NewDraft): Promise<DraftRe
   });
 }
 
-/** Locks the draft, checks it is pending and at `expectedVersion` (when given), then appends `next`. */
-async function appendVersion(ctx: DraftsContext, draftId: string, expectedVersion: number | null, next: NewVersion): Promise<Result<DraftRecord, DraftsErrorCode>> {
+/**
+ * Locks the draft, checks it is pending and at `expectedVersion` (when given), then appends `next` and merges
+ * `contextPatch` into the locked row's context.
+ */
+async function appendVersion(
+  ctx: DraftsContext,
+  draftId: string,
+  expectedVersion: number | null,
+  next: NewVersion,
+  contextPatch: DraftContextPatch | undefined,
+): Promise<Result<DraftRecord, DraftsErrorCode>> {
   const now = ctx.clock.now();
   return ctx.db.transaction(async (tx): Promise<Result<DraftRecord, DraftsErrorCode>> => {
     const row = await findDraftRow(tx, draftId, true);
     if (row === undefined) return err("drafts.not_found");
     const checked = checkWritable(row, expectedVersion ?? undefined);
     if (!checked.ok) return checked;
+    const context = contextPatch === undefined ? row.context : mergeContext(row.context, contextPatch);
+    if (!fitsContextLimit(context)) return err("drafts.invalid_input");
     const version = row.version + 1;
     await tx.insert(versions).values({ draftId: row.id, version, ...next, createdAt: now });
-    const [updated] = await tx.update(drafts).set({ title: next.title, body: next.body, version, updatedAt: now }).where(eq(drafts.id, row.id)).returning();
+    const [updated] = await tx
+      .update(drafts)
+      .set({ title: next.title, body: next.body, version, context, updatedAt: now })
+      .where(eq(drafts.id, row.id))
+      .returning();
     return ok(await readDraftRecord(tx, requireRow(updated, row.id)));
   });
+}
+
+/** Locks the draft, checks it is pending and at `expectedVersion` (when given), then merges `patch` into its context. */
+async function patchContext(
+  ctx: DraftsContext,
+  draftId: string,
+  input: { readonly patch: DraftContextPatch; readonly expectedVersion?: number | undefined },
+): Promise<Result<DraftRecord, DraftsErrorCode>> {
+  const now = ctx.clock.now();
+  return ctx.db.transaction(async (tx): Promise<Result<DraftRecord, DraftsErrorCode>> => {
+    const row = await findDraftRow(tx, draftId, true);
+    if (row === undefined) return err("drafts.not_found");
+    const checked = checkWritable(row, input.expectedVersion);
+    if (!checked.ok) return checked;
+    const context = mergeContext(row.context, input.patch);
+    if (!fitsContextLimit(context)) return err("drafts.invalid_input");
+    const [updated] = await tx.update(drafts).set({ context, updatedAt: now }).where(eq(drafts.id, row.id)).returning();
+    return ok(await readDraftRecord(tx, requireRow(updated, row.id)));
+  });
+}
+
+/** The context with `patch` applied: its keys replace, a `null` value removes the key. */
+function mergeContext(context: DraftContext, patch: DraftContextPatch): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...context };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete merged[key];
+    else merged[key] = value;
+  }
+  return merged;
+}
+
+function fitsContextLimit(context: DraftContext): boolean {
+  const json = JSON.stringify(context) as string | undefined;
+  return json !== undefined && json.length <= MAX_CONTEXT_LENGTH;
 }
 
 function checkWritable(row: DraftRow, expectedVersion: number | undefined): Result<undefined, "drafts.not_pending" | "drafts.conflict"> {
