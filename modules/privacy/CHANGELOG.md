@@ -6,6 +6,11 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- **The GDPR export and erasure reach the consents of the account's address only once the account has proven it owns
+  the address** (issue #1973): a provider identity that verified the same email, or the invitation mailed to it
+  (`findVerifiedAccountEmail` of `@softure-ai/auth` 0.2.26). An account that only registered with a password gets, and
+  erases, only the consents recorded under its own id. Requires `@softure-ai/auth` `^0.2.26`.
+  - Migrate: upgrade `@softure-ai/auth` to 0.2.26 with this version.
 - A rejected delete action (the network drops mid-submit, a stale action after a deploy) no longer crashes
   `DeleteAccountForm` to the error boundary: it shows the generic `core.unexpected` error (the password is never
   kept) and reports the cause with `console.error`. The form still posts without JavaScript. Needs `@softure-ai/ui`

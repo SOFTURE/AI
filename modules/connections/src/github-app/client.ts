@@ -6,6 +6,7 @@
 // a token, the key or GitHub's message into an error.
 import { err, ok, requestJson, type Err, type FetchFunction, type HttpJsonFailure, type Ok } from "@softure-ai/core";
 import { z } from "zod";
+import { resolveUserAgent } from "../user-agent.js";
 import { createGithubAppJwt, type GithubAppCredentials, type GithubAppKeyInvalid } from "./jwt.js";
 
 export const GITHUB_API_URL = "https://api.github.com";
@@ -20,6 +21,8 @@ export interface GithubAppCallOptions {
   /** Default 10 000. */
   readonly timeoutMs?: number;
   readonly now?: () => Date;
+  /** The `User-Agent` GitHub requires on every call. Default `softure-ai-connections`. */
+  readonly userAgent?: string;
 }
 
 export type GithubAppFailureCode =
@@ -127,7 +130,7 @@ export async function getGithubAppInstallation(
   if (!jwt.ok) return jwt;
   const answer = await requestJson({
     url: `${apiUrl(options)}/app/installations/${String(installationId)}`,
-    headers: apiHeaders(jwt.value),
+    headers: apiHeaders(jwt.value, options),
     schema: installationSchema,
     ...callOptions(options),
   });
@@ -162,7 +165,7 @@ export async function createGithubInstallationToken(
     url: `${apiUrl(options)}/app/installations/${String(installationId)}/access_tokens`,
     method: "POST",
     body,
-    headers: apiHeaders(jwt.value),
+    headers: apiHeaders(jwt.value, options),
     schema: tokenSchema,
     ...callOptions(options),
   });
@@ -221,7 +224,7 @@ export async function exchangeGithubUserCode(
     url: `${trimTrailingSlashes(options.oauthUrl ?? GITHUB_OAUTH_URL)}/login/oauth/access_token`,
     method: "POST",
     form,
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json", "user-agent": resolveUserAgent(options.userAgent) },
     schema: userTokenSchema,
     ...callOptions(options),
   });
@@ -233,7 +236,7 @@ export async function exchangeGithubUserCode(
 }
 
 async function readRepositoryPage(url: string, token: string, options: GithubAppCallOptions): Promise<GithubAppResult<GithubRepositoryPage>> {
-  const answer = await requestJson({ url, headers: apiHeaders(token), schema: repositoryPageSchema, ...callOptions(options) });
+  const answer = await requestJson({ url, headers: apiHeaders(token, options), schema: repositoryPageSchema, ...callOptions(options) });
   if (!answer.ok) return toFailure(answer);
   return ok({ totalCount: answer.value.total_count, repositories: answer.value.repositories.map(toRepository) });
 }
@@ -249,8 +252,13 @@ function toRepository(body: z.output<typeof repositorySchema>): GithubRepository
   };
 }
 
-function apiHeaders(bearer: string): Record<string, string> {
-  return { accept: "application/vnd.github+json", authorization: `Bearer ${bearer}`, "x-github-api-version": API_VERSION };
+function apiHeaders(bearer: string, options: GithubAppCallOptions): Record<string, string> {
+  return {
+    accept: "application/vnd.github+json",
+    authorization: `Bearer ${bearer}`,
+    "x-github-api-version": API_VERSION,
+    "user-agent": resolveUserAgent(options.userAgent),
+  };
 }
 
 function apiUrl(options: GithubAppCallOptions): string {

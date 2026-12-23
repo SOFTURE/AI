@@ -12,15 +12,20 @@ export type HintPlacement = "block" | "tooltip";
 /**
  * The input frame shared by every input look, without a font family: each look adds exactly one,
  * because two `font-*` family utilities on one element meet at equal specificity and the later
- * rule in the built sheet wins (issue 302). A fixed `h-10` matches the `md` button in the same row.
+ * rule in the built sheet wins (issue 302). It has no height: each look sets its own.
  * Focus draws a ring of fixed width instead of changing the border width, so nothing shifts.
  * Below `sm` the text is 16 px, so iOS Safari does not zoom on focus. Errors come from
  * `aria-invalid` (set by code) and `:user-invalid` (native validation, only after the user
  * interacted); the `…:focus:` and `…:hover:` error variants keep the red border while the user
  * fixes the field, because the plain focus and hover rules come later in the sheet.
  */
-const INPUT_FRAME_CLASS =
-  "sft:m-0 sft:box-border sft:h-10 sft:w-full sft:rounded-control sft:border sft:border-border-strong sft:bg-surface sft:px-3 sft:text-base sft:text-foreground sft:outline-none sft:transition-colors sft:duration-(--sft-duration-fast) sft:hover:border-foreground sft:focus:border-focus sft:focus:ring-1 sft:focus:ring-focus sft:sm:text-sm sft:aria-invalid:border-danger sft:aria-invalid:ring-1 sft:aria-invalid:ring-danger/40 sft:aria-invalid:hover:border-danger sft:aria-invalid:focus:border-danger sft:aria-invalid:focus:ring-2 sft:aria-invalid:focus:ring-danger/60 sft:user-invalid:border-danger sft:user-invalid:ring-1 sft:user-invalid:ring-danger/40 sft:user-invalid:hover:border-danger sft:user-invalid:focus:border-danger sft:user-invalid:focus:ring-2 sft:user-invalid:focus:ring-danger/60";
+const CONTROL_FRAME_REST_CLASS =
+  "sft:w-full sft:rounded-control sft:border sft:border-border-strong sft:bg-surface sft:px-3 sft:text-base sft:text-foreground sft:outline-none sft:transition-colors sft:duration-(--sft-duration-fast) sft:hover:border-foreground sft:focus:border-focus sft:focus:ring-1 sft:focus:ring-focus sft:sm:text-sm sft:aria-invalid:border-danger sft:aria-invalid:ring-1 sft:aria-invalid:ring-danger/40 sft:aria-invalid:hover:border-danger sft:aria-invalid:focus:border-danger sft:aria-invalid:focus:ring-2 sft:aria-invalid:focus:ring-danger/60 sft:user-invalid:border-danger sft:user-invalid:ring-1 sft:user-invalid:ring-danger/40 sft:user-invalid:hover:border-danger sft:user-invalid:focus:border-danger sft:user-invalid:focus:ring-2 sft:user-invalid:focus:ring-danger/60";
+
+const CONTROL_FRAME_CLASS = `sft:m-0 sft:box-border ${CONTROL_FRAME_REST_CLASS}`;
+
+/** The single-line frame: a fixed `h-10` matches the `md` button in the same row. */
+const INPUT_FRAME_CLASS = `sft:m-0 sft:box-border sft:h-10 ${CONTROL_FRAME_REST_CLASS}`;
 
 /** The one input look (text inputs and the select trigger): the input frame in the sans face. */
 export const INPUT_CLASS = `${INPUT_FRAME_CLASS} sft:font-sans`;
@@ -31,6 +36,13 @@ export const INPUT_CLASS = `${INPUT_FRAME_CLASS} sft:font-sans`;
  * placeholder stays sans.
  */
 export const NUMBER_INPUT_CLASS = `${INPUT_FRAME_CLASS} sft:font-mono sft:tabular-nums sft:slashed-zero sft:placeholder:font-sans`;
+
+/**
+ * The multi-line look (`TextAreaField`): the control frame in the sans face with vertical padding and no fixed height,
+ * so `rows` sets the starting height and the field grows with its text. Not resizable by hand, since the growth would
+ * undo it; cap it with `max-h-*` and `overflow-y-auto` when it must not grow without bound.
+ */
+export const TEXTAREA_CLASS = `${CONTROL_FRAME_CLASS} sft:block sft:py-2 sft:font-sans sft:resize-none`;
 
 /** Extra right padding for an input that shows a unit suffix. */
 export const SUFFIX_PADDING_CLASS = "sft:pr-14";

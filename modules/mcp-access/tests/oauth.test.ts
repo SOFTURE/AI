@@ -3,6 +3,7 @@
 import {
   createAuthorizationCode,
   exchangeAuthorizationCode,
+  findOAuthClient,
   getCodeChallenge,
   hashAccessToken,
   isClientSecretValid,
@@ -72,6 +73,23 @@ describe("the OAuth data layer", () => {
       const names = await test.database.client.query<{ client_name: string }>("SELECT client_name FROM mcp.oauth_clients ORDER BY client_name");
       expect(names.rows.map((row) => row.client_name)).toEqual(["Kept", "New"]);
       expect(names.rows.some((row) => row.client_name === abandoned.clientName)).toBe(false);
+    });
+  });
+
+  describe("findOAuthClient", () => {
+    it.each([
+      ["a NUL character", "sftmc_\u0000"],
+      ["a line break", "sftmc_a\nb"],
+      ["DEL", "sftmc_\u007f"],
+      ["a C1 control character", "sftmc_\u0085"],
+    ])("answers null, without a database error, for a client id with %s", async (_case, clientId) => {
+      await publicClient();
+      await expect(findOAuthClient(test.ctx, clientId)).resolves.toBeNull();
+    });
+
+    it("still finds a registered client by its id", async () => {
+      const client = await publicClient();
+      expect((await findOAuthClient(test.ctx, client.clientId))?.id).toBe(client.id);
     });
   });
 

@@ -229,6 +229,7 @@ describe("the OAuth HTTP layer", () => {
 
     it.each([
       ["an unknown client", { client_id: "nobody" }, 401, "invalid_client"],
+      ["a client id with a control character", { client_id: "sftmc_\u0000" }, 401, "invalid_client"],
       ["a missing verifier", { grant_type: "authorization_code", code: "sftmca_x" }, 400, "invalid_request"],
       ["an unknown code", { grant_type: "authorization_code", code: "sftmca_x", code_verifier: VERIFIER }, 400, "invalid_grant"],
       ["an unknown refresh token", { grant_type: "refresh_token", refresh_token: "sftmcr_x" }, 400, "invalid_grant"],
@@ -294,6 +295,7 @@ describe("the OAuth HTTP layer", () => {
     it("shows, never redirects, an unknown client or a redirect URI the client did not register", async () => {
       const { body } = await register();
       expect(await validateAuthorizationRequest(test.ctx, authorizationParams("nobody"))).toEqual({ kind: "show-error", reason: "unknown_client" });
+      expect(await validateAuthorizationRequest(test.ctx, authorizationParams("sftmc_\u0000"))).toEqual({ kind: "show-error", reason: "unknown_client" });
       expect(await validateAuthorizationRequest(test.ctx, authorizationParams(body.client_id ?? "", { redirect_uri: "https://evil.example/cb" }))).toEqual({
         kind: "show-error",
         reason: "redirect_mismatch",

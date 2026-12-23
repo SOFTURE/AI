@@ -179,6 +179,7 @@ async function exchangeCode(ctx: ConnectionsContext, input: ExchangeCodeInput): 
     params,
     fetch: options.fetch ?? globalThis.fetch,
     timeoutMs: options.httpTimeoutMs,
+    userAgent: options.userAgent,
   });
   if (answer.kind === "oauth_error") {
     return err(answer.error === "invalid_client" || answer.error === "unauthorized_client" ? "connections.client_rejected" : "connections.exchange_failed");

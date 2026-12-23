@@ -1,5 +1,5 @@
 // The Resend adapter: the request it sends and how it reads each answer.
-import { readRetryAfter, resend, RESEND_ENDPOINT, type ProviderMessage } from "@softure-ai/mailing";
+import { readRetryAfter, resend, RESEND_ENDPOINT, RESEND_USER_AGENT, type ProviderMessage } from "@softure-ai/mailing";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const MESSAGE: ProviderMessage = {
@@ -24,11 +24,17 @@ function readBody(request: Request | undefined): unknown {
   return typeof body === "string" ? JSON.parse(body) : undefined;
 }
 
-/** A fetch that records requests and answers `status` with `body` (and extra response headers). */
+/**
+ * A fetch that records requests and answers `status` with `body` (and extra response headers). Like Resend, it answers
+ * 403 to a request without a User-Agent, so a client that sends none fails on Node too.
+ */
 function createFetch(status: number, body: unknown, headers: Record<string, string> = {}) {
   const requests: Request[] = [];
   const fetchImpl: typeof fetch = (url, init) => {
     requests.push({ url: url instanceof URL ? url.href : typeof url === "string" ? url : url.url, init: init ?? {} });
+    if ((new Headers(init?.headers).get("user-agent") ?? "").trim() === "") {
+      return Promise.resolve(new Response(JSON.stringify({ name: "missing_user_agent" }), { status: 403 }));
+    }
     const text = typeof body === "string" ? body : JSON.stringify(body);
     return Promise.resolve(new Response(text, { status, headers: { "Content-Type": "application/json", ...headers } }));
   };
@@ -57,7 +63,12 @@ describe("resend()", () => {
     expect(request?.url).toBe(RESEND_ENDPOINT);
     expect(request?.init.method).toBe("POST");
     expect(request?.init.signal).toBe(signal);
-    expect(request?.init.headers).toEqual({ Authorization: "Bearer re_key", "Content-Type": "application/json", "Idempotency-Key": "summary:42" });
+    expect(request?.init.headers).toEqual({
+      Authorization: "Bearer re_key",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "summary:42",
+      "User-Agent": "softure-ai-mailing",
+    });
     expect(readBody(request)).toEqual({
       from: "Example <hello@mail.example.com>",
       to: ["ada@example.org"],
@@ -69,6 +80,14 @@ describe("resend()", () => {
     });
   });
 
+  it("sends the User-Agent Resend requires: softure-ai-mailing, or the option's", async () => {
+    const { fetch, requests } = createFetch(200, { id: "re_1" });
+    await expect(resend({ apiKey: "re_key", fetch, userAgent: " vault-app/1.0 " }).send(MESSAGE, { signal })).resolves.toEqual({ status: "sent", id: "re_1" });
+    await expect(resend({ apiKey: "re_key", fetch, userAgent: "" }).send(MESSAGE, { signal })).resolves.toEqual({ status: "sent", id: "re_1" });
+    expect(requests.map((request) => new Headers(request.init.headers).get("user-agent"))).toEqual(["vault-app/1.0", RESEND_USER_AGENT]);
+    expect(RESEND_USER_AGENT).toBe("softure-ai-mailing");
+  });
+
   it("leaves out what the mail does not have", async () => {
     const { fetch, requests } = createFetch(200, { id: "re_2" });
     await resend({ apiKey: "re_key", fetch, endpoint: "https://mail-proxy.example.com/emails" }).send(
@@ -76,7 +95,7 @@ describe("resend()", () => {
       { signal },
     );
     expect(requests[0]?.url).toBe("https://mail-proxy.example.com/emails");
-    expect(requests[0]?.init.headers).toEqual({ Authorization: "Bearer re_key", "Content-Type": "application/json" });
+    expect(requests[0]?.init.headers).toEqual({ Authorization: "Bearer re_key", "Content-Type": "application/json", "User-Agent": "softure-ai-mailing" });
     expect(readBody(requests[0])).toEqual({ from: MESSAGE.from, to: [MESSAGE.to], subject: MESSAGE.subject, text: MESSAGE.text });
   });
 

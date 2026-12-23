@@ -4,6 +4,10 @@
 // on the request and answers with it on the response. Like the auth and analytics proxy pieces it uses only Web
 // `Request` and `Response` and imports nothing from Next: it writes Next's request-override fields itself
 // (the ones `NextResponse.next({ request: { headers } })` writes) and merges with what another piece forwarded.
+// A prerendered page has no request to draw a nonce for: `buildHashContentSecurityPolicy` builds the same policy with
+// the hashes of its inline scripts (`getInlineScriptHashes`, issue #1968).
+
+export { getInlineScriptHashes, type InlineScriptHashAlgorithm } from "./csp-hashes.js";
 
 /** A CSP directive name, e.g. `script-src`. */
 export type CspDirective = string;
@@ -34,6 +38,17 @@ export interface NonceContentSecurityPolicyOptions {
   readonly replace?: readonly CspDirective[];
 }
 
+/** Options shared by the nonce and the hash policy. */
+type SharedPolicyOptions = Omit<NonceContentSecurityPolicyOptions, "nonce" | "strictDynamic">;
+
+export interface HashContentSecurityPolicyOptions extends SharedPolicyOptions {
+  /**
+   * The hash sources of the page's inline scripts (`'sha256-…'`, `'sha384-…'`, `'sha512-…'`), from
+   * `getInlineScriptHashes(html)` on the exact HTML the page is served with.
+   */
+  readonly hashes: readonly string[];
+}
+
 /** The group name `report-to` uses and `Reporting-Endpoints` defines. */
 export const CSP_REPORT_GROUP = "csp-endpoint";
 
@@ -44,6 +59,9 @@ const NONCE_PATTERN = /^[A-Za-z0-9+/_-]{16,}={0,2}$/;
 const DIRECTIVE_PATTERN = /^[a-z][a-z-]*$/;
 const UNSAFE_SOURCE_PATTERN = /[\s;,]/;
 const NONCE_BYTES = 16;
+// A CSP3 hash source: the algorithm and the digest in base64 or base64url (padding optional), length per algorithm.
+const HASH_SOURCE_PATTERN = /^'(sha256|sha384|sha512)-([A-Za-z0-9+/_-]+)(={0,2})'$/;
+const HASH_DIGEST_LENGTHS: Readonly<Record<string, number>> = { sha256: 43, sha384: 64, sha512: 86 };
 
 /**
  * The defaults. `style-src` carries no nonce: a nonce switches `'unsafe-inline'` off, and components set inline
@@ -51,13 +69,10 @@ const NONCE_BYTES = 16;
  * redirects to the client's own origin. `frame-ancestors 'none'` stays, because this header takes the place of the
  * consent page's own anti-framing policy on the same path.
  */
-function getDefaultDirectives(nonce: string, development: boolean, strictDynamic: boolean): Map<CspDirective, string[]> {
+function getDefaultDirectives(scriptSources: readonly string[], development: boolean): Map<CspDirective, string[]> {
   return new Map<CspDirective, string[]>([
     ["default-src", ["'self'"]],
-    [
-      "script-src",
-      ["'self'", `'nonce-${nonce}'`, ...(strictDynamic ? ["'strict-dynamic'"] : []), ...(development ? ["'unsafe-eval'"] : [])],
-    ],
+    ["script-src", ["'self'", ...scriptSources, ...(development ? ["'unsafe-eval'"] : [])]],
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "blob:", "data:"]],
     ["font-src", ["'self'", "data:"]],
@@ -80,7 +95,27 @@ export function createCspNonce(): string {
  */
 export function buildContentSecurityPolicy(options: NonceContentSecurityPolicyOptions): string {
   assertNonce(options.nonce, "buildContentSecurityPolicy");
-  const directives = getDefaultDirectives(options.nonce, options.development === true, options.strictDynamic !== false);
+  const scriptSources = [`'nonce-${options.nonce}'`, ...(options.strictDynamic === false ? [] : ["'strict-dynamic'"])];
+  return buildPolicy(scriptSources, options);
+}
+
+/**
+ * The same policy for a page that cannot carry a nonce (a prerendered page: static, ISR, the 404): `script-src` trusts
+ * `'self'` and the page's inline scripts by their hashes instead of a nonce. No `'strict-dynamic'`: the chunk
+ * `<script src>` tags in prerendered HTML carry neither a nonce nor a hash, so `'self'` has to cover them. Throws on a
+ * hash that is not a hash source, and on a directive or source as `buildContentSecurityPolicy` does.
+ */
+export function buildHashContentSecurityPolicy(options: HashContentSecurityPolicyOptions): string {
+  const hashes: string[] = [];
+  for (const hash of options.hashes) {
+    assertHashSource(hash);
+    if (!hashes.includes(hash)) hashes.push(hash);
+  }
+  return buildPolicy(hashes, options);
+}
+
+function buildPolicy(scriptSources: readonly string[], options: SharedPolicyOptions): string {
+  const directives = getDefaultDirectives(scriptSources, options.development === true);
   for (const name of options.replace ?? []) {
     assertDirectiveName(name);
     directives.set(name, []);
@@ -230,6 +265,21 @@ function forwardRequestHeaders(request: Request, headers: Headers, added: readon
 function assertNonce(nonce: string, caller: string): void {
   if (!NONCE_PATTERN.test(nonce)) {
     throw new RangeError(`${caller}: the nonce must be at least 16 base64 characters, got ${JSON.stringify(nonce)}`);
+  }
+}
+
+function assertHashSource(hash: string): void {
+  const match = HASH_SOURCE_PATTERN.exec(hash);
+  const algorithm = match?.[1];
+  const digest = match?.[2];
+  const padding = match?.[3] ?? "";
+  const isHashSource =
+    algorithm !== undefined &&
+    digest !== undefined &&
+    digest.length === HASH_DIGEST_LENGTHS[algorithm] &&
+    (padding === "" || (digest + padding).length % 4 === 0);
+  if (!isHashSource) {
+    throw new RangeError(`buildHashContentSecurityPolicy: ${JSON.stringify(hash)} is not a hash source`);
   }
 }
 

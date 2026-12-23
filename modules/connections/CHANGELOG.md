@@ -6,6 +6,16 @@ version in production, the version gets a line `verified in: <app>@<commit>` ([d
 
 ## Unreleased
 
+- Every outbound call sends a `User-Agent` (issue #1964): the GitHub App calls, the GitHub user code exchange, and the
+  OAuth token, refresh and revoke calls (module and `/user-oauth`). Before, none was sent, so on a runtime whose
+  `fetch` adds none (Cloudflare Workers) GitHub answered every call with 403. The default is `softure-ai-connections`
+  (exported as `DEFAULT_USER_AGENT`); `userAgent` in the module options, the `/github-app` call options and the
+  `/user-oauth` call options names the app's own. `requestWithConnection` adds the module's `userAgent` only when the
+  caller's headers carry none.
+- Testing: `createFakeGithubApp` and `createFakeOAuthProvider` answer 403 to a request without a `User-Agent`, as
+  GitHub does; `fake.calls.lastUserAgent` records the last one. A test that calls a fake's `fetch` by hand sends one.
+- Migrate: an app that wrapped `fetch` to add a `User-Agent` on Workers can drop the wrapper, or keep it (a header the
+  caller sets wins on `requestWithConnection`; elsewhere pass `userAgent`).
 - A rejected action (the network drops mid-submit, a stale action after a deploy) no longer crashes
   `ConnectionsPanel` to the error boundary: Connect, the key form and Disconnect show the generic `core.unexpected`
   error under the connection and report the cause with `console.error`; the key form keeps a typed username (never a

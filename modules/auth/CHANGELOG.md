@@ -12,6 +12,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   email (never a password) and reports the cause with `console.error`. The forms still post without JavaScript.
   Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
 
+## 0.2.26
+
+- **`findVerifiedAccountEmail(db, userId)`** in `@softure-ai/auth/server` (issue #1973): the account's email when the
+  account has proven it owns the address (a provider identity that verified the same email, or the invitation mailed
+  to it and accepted by the account), otherwise null. Password registration does not confirm the address, so modules
+  that link rows recorded under an email before the account existed use it (`@softure-ai/waitlist`,
+  `@softure-ai/privacy` GDPR export and erasure).
+  - Migrate: nothing required.
+
 ## 0.2.25
 
 - **The route guard says it is not an access check, and `findUncheckedPages` proves the pages check** (issue #1535):

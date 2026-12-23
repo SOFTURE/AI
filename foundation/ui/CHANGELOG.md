@@ -6,6 +6,13 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.3.14
 
+- `TextAreaField`: a labelled multi-line text field with `TextField`'s contract (`name`, `label`, `hint`,
+  `defaultValue` or controlled `value` + `onValueChange`, `required`, `maxLength`, `placeholder`, error wiring and
+  replay after a rejected `ActionForm` submit) plus `rows` (default 3). It grows with its text; `rows` is its least
+  height. Its look is the new `TEXTAREA_CLASS`, the input frame without the fixed height. `INPUT_CLASS` and
+  `NUMBER_INPUT_CLASS` are unchanged.
+  - Migrate: an app's own textarea field built from `Field`, `useFieldValue`, `useFieldError` and `INPUT_CLASS` can
+    become `<TextAreaField>`.
 - `useGuardedActionState(action, initialState, onRejected)`: `useActionState` for a form whose server action may
   reject (the network drops mid-submit, a stale server action after a deploy). The rejection no longer reaches the
   error boundary: it becomes the state `onRejected` builds (the module's generic error, with the typed non-secret

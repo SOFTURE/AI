@@ -260,5 +260,6 @@ async function revokeDeleted(ctx: ConnectionsContext, provider: ProviderDefiniti
     params: { token, token_type_hint: secrets.value.refreshToken === null ? "access_token" : "refresh_token" },
     fetch: options.fetch ?? globalThis.fetch,
     timeoutMs: options.httpTimeoutMs,
+    userAgent: options.userAgent,
   });
 }
