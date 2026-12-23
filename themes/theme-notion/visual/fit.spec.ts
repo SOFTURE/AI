@@ -622,3 +622,49 @@ test("an inline fold row keeps its status left of its actions on one line from m
     expect(column.left).toBe(details.right);
   }
 });
+
+const PHONE_CONTENT_WIDTH = 358;
+const UNBREAKABLE_WORD = "sk_live_".padEnd(60, "x");
+
+// #1998: a direct child of PageLayout with a long unbreakable word (an issued token in a `break-words` box) wraps in
+// the page's column instead of widening the page on a 390 px phone (358 px inside the shell's padding). Geometry, no
+// baseline.
+test(`a page layout keeps a child with a long word within a ${PHONE_CONTENT_WIDTH} px parent`, async ({ page }) => {
+  await page.goto(PAGE_URL);
+  await page.evaluate(() => document.fonts.ready);
+
+  const fit = await page.evaluate(
+    ({ width, word }) => {
+      const source = document.querySelector('[data-slot="page-layout"]');
+      if (source === null) throw new Error('no [data-slot="page-layout"] in the gallery');
+      const parent = document.createElement("div");
+      parent.style.width = `${width}px`;
+      const layout = source.cloneNode(true) as HTMLElement;
+      const child = document.createElement("section");
+      const token = document.createElement("p");
+      token.style.overflowWrap = "break-word";
+      token.textContent = word;
+      child.append(token);
+      layout.append(child);
+      parent.append(layout);
+      document.body.append(parent);
+
+      const toBox = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left, right: box.right };
+      };
+      return {
+        parent: toBox(parent),
+        layout: toBox(layout),
+        child: toBox(child),
+        isLayoutScrolling: layout.scrollWidth > layout.clientWidth,
+      };
+    },
+    { width: PHONE_CONTENT_WIDTH, word: UNBREAKABLE_WORD },
+  );
+
+  expect(fit.layout).toEqual(fit.parent);
+  expect(fit.child.left).toBeGreaterThanOrEqual(fit.parent.left);
+  expect(fit.child.right).toBeLessThanOrEqual(fit.parent.right);
+  expect(fit.isLayoutScrolling).toBe(false);
+});

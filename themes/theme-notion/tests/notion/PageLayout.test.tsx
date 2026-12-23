@@ -13,7 +13,7 @@ describe("PageLayout", () => {
         </PageLayout>,
       ),
     ).toBe(
-      '<div data-slot="page-layout" data-width="full" class="grid w-full min-w-0 gap-4">' +
+      '<div data-slot="page-layout" data-width="full" class="grid w-full min-w-0 grid-cols-1 gap-4">' +
         '<header data-slot="page-header" class="flex flex-col"><h1 class="text-page-title text-balance">Projects</h1></header>' +
         "<section>first</section><section>second</section></div>",
     );
@@ -22,7 +22,7 @@ describe("PageLayout", () => {
   it("caps a reading page at the content width and centres it", () => {
     const html = renderToStaticMarkup(<PageLayout header={{ title: "Guide" }} width="content">text</PageLayout>);
 
-    expect(html).toContain('<div data-slot="page-layout" data-width="content" class="grid w-full min-w-0 gap-4 mx-auto max-w-3xl">');
+    expect(html).toContain('<div data-slot="page-layout" data-width="content" class="grid w-full min-w-0 grid-cols-1 gap-4 mx-auto max-w-3xl">');
   });
 
   it("passes the header's props through and merges the app's class names", () => {
@@ -38,7 +38,7 @@ describe("PageLayout", () => {
       />,
     );
 
-    expect(html).toContain('class="grid w-full min-w-0 gap-4 pb-8"');
+    expect(html).toContain('class="grid w-full min-w-0 grid-cols-1 gap-4 pb-8"');
     expect(html).toContain('<header data-slot="page-header" class="flex flex-col mb-2">');
     expect(html).toContain('href="/"');
     expect(html).toContain('<button type="button">New</button>');

@@ -1838,7 +1838,7 @@
     ["page-header-status","ms-auto text-sm text-muted-foreground"]
   ],
   "PageLayout": [
-    ["page-layout","grid w-full min-w-0 gap-4"],
+    ["page-layout","grid w-full min-w-0 grid-cols-1 gap-4"],
     ["page-header","flex flex-col"],
     ["breadcrumb",""],
     ["breadcrumb-list","flex flex-wrap items-center gap-1.5 text-sm break-words text-muted-foreground sm:gap-2.5"],

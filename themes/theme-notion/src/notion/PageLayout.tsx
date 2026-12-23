@@ -22,11 +22,12 @@ const WIDTH_CLASSES: Record<PageLayoutWidth, string> = {
 
 /**
  * A screen inside the app shell: its `PageHeader`, then its sections, with one width and one spacing on every page.
- * `min-w-0` keeps a wide table scrolling inside its card instead of widening the page.
+ * `min-w-0` keeps a wide table scrolling inside its card instead of widening the page, and `grid-cols-1` gives the
+ * column a minimum of zero, so a child with a long unbreakable word wraps instead of widening the column (#1998).
  */
 export function PageLayout({ header, children, width = "full", className }: PageLayoutProps) {
   return (
-    <div data-slot="page-layout" data-width={width} className={cn("grid w-full min-w-0 gap-4", WIDTH_CLASSES[width], className)}>
+    <div data-slot="page-layout" data-width={width} className={cn("grid w-full min-w-0 grid-cols-1 gap-4", WIDTH_CLASSES[width], className)}>
       <PageHeader {...header} />
       {children}
     </div>

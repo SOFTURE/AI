@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **A long word no longer widens the page on a phone (#1998).** `PageLayout`'s column has a minimum of zero
+  (`grid-cols-1`), so a direct child holding a long unbreakable word (an issued token in a `break-words` box) wraps
+  inside a 390 px screen instead of setting the column's width.
+  - Migrate: nothing. An app that wraps a `PageLayout` child in `<div className="min-w-0">` as a workaround can drop
+    the wrapper.
+
 ## 0.64.1
 
 - Dependencies (#1865): `lucide-react` ^1.94.0, `radix-ui` ^1.9.1, `tw-animate-css` ^1.5.0. With radix-ui 1.9 a
