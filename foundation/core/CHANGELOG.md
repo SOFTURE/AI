@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
-## Unreleased
+## 0.2.12
 
 - `requestBytes` and `requestText` take `readHeaders`, with `requestJson`'s rules: an allow-list of response header
   names, checked before anything is sent; the value gains `headers` (`null` for a header the answer lacks), and a
