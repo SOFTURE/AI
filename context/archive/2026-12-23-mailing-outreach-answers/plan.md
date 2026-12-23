@@ -21,5 +21,5 @@ Two phases, a failing test first in each.
 - Done when: `npx vitest run modules/mailing` passes; typecheck, lint green.
 
 ## Progress
-- [ ] Phase 1: the sync stores the reply's sender and Message-ID
-- [ ] Phase 2: queueOutreach({ answers })
+- [x] Phase 1: the sync stores the reply's sender and Message-ID (e5f14638d; red first: the new sync test failed on the missing column; after: `npx vitest run modules/mailing/tests/outreach-replies.test.ts` 12 passed)
+- [x] Phase 2: queueOutreach({ answers }) (1f300ef37; red first: 8 of 9 new tests failed; after: `npx vitest run modules/mailing` 1027 passed, `npm run typecheck`, ESLint on the package and the language gate green)

@@ -1,12 +1,13 @@
 ---
 change_id: mailing-outreach-answers
 title: "mailing: an answer goes to the address a reply came from, in the reply's conversation (issue #2014)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2014
 branch: claude/project-thread-jmdd3z
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
