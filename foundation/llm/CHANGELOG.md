@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.4.3
 
 - **`llm.unavailable` says why the provider failed** (#2002): the failed result (`result.providerError`), the `onCall`
   record (`providerError`) and the span (`softure.llm.provider.status_code`, `.retryable`, `.message`) carry the HTTP
@@ -19,9 +19,6 @@ in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](
   `llm.invalid_output` (the answer does not match the schema) or `llm.output_truncated` raised by the AI SDK,
   `onUsage` and `onCall` now carry the cost the provider reported for that answer (`costSource: "provider"`), read
   from the finished step. Before, they carried `null` or the price table's figure.
-
-## 0.4.3
-
 - **Embedding usage is never `NaN`** (#1969): when the model reports no token count (`workersAiEmbeddingModel` always,
   `openAiCompatibleEmbeddingModel` on an answer without `usage`), `embedTexts` answers `usage` 0 and the new
   `usageReported: false`; `onUsage` does not run, `onCall` gets `usage: null` and `costUsd: null`, and the span carries
