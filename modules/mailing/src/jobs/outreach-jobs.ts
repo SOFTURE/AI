@@ -21,6 +21,7 @@ import { advanceSyncCursor, getSyncCursor, processSyncItem, type JobsContext } f
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import type { InboundMessage, MailboxReader, ReadFailure, ReplyKind } from "../contract.js";
+import { isSingleAddress } from "../address.js";
 import { parseMailbox } from "../mime.js";
 import type { MailingOptions } from "../options.js";
 import { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, stripQuotedText } from "../replies.js";
@@ -33,6 +34,9 @@ const MAX_REPLY_TEXT = 100_000;
 const MAX_QUOTED_IDS = 50;
 /** Reads a `<local@domain>` in a bounce's text one by one; bounded, so a long line costs linear time. */
 const MESSAGE_ID_IN_TEXT = /<([^<>@\s]{1,200}@[^<>@\s]{1,200})>/g;
+/** A reply's own `Message-ID` header: one `<local@domain>`, kept without the brackets. */
+const MESSAGE_ID_HEADER = /^<([^<>@\s]+@[^<>@\s]+)>$/;
+const MAX_MESSAGE_ID_LENGTH = 256;
 
 /** The jobs sync source of a mailbox's replies (sync sources are lowercase). */
 export function getReplySyncSource(mailbox: string): string {
@@ -157,6 +161,17 @@ async function findRepliedMessage(ctx: JobsContext, mailbox: string, message: In
   return byId[0];
 }
 
+/** The reply's own Message-ID without angle brackets, `null` when it has none or a malformed one. */
+function readReplyMessageId(message: InboundMessage): string | null {
+  const id = MESSAGE_ID_HEADER.exec(message.headers["message-id"]?.[0]?.trim() ?? "")?.[1];
+  return id === undefined || id.length > MAX_MESSAGE_ID_LENGTH ? null : id;
+}
+
+/** The reply's sender as an answer can be addressed to it, `null` when it is not one plain address. */
+function readReplySender(message: InboundMessage): string | null {
+  return message.fromAddress !== null && isSingleAddress(message.fromAddress) ? message.fromAddress : null;
+}
+
 async function readKind(ctx: JobsContext, options: MailingOptions, message: InboundMessage, text: string): Promise<ReplyKind> {
   const guess = classifyReply(message, text, [...DEFAULT_OPT_OUT_PATTERNS, ...options.outreach.optOutPatterns]);
   return options.outreach.classifyReply === undefined ? guess : options.outreach.classifyReply({ message, text, guess }, ctx);
@@ -177,7 +192,18 @@ async function handleMessage(ctx: JobsContext, options: MailingOptions, input: {
     const replyId = randomUUID();
     const inserted = await itemCtx.db
       .insert(outreachReplies)
-      .values({ id: replyId, mailbox: input.mailbox, providerMessageId: message.id, messageId: matched.id, kind, receivedAt: message.receivedAt, textBody: text, createdAt: ctx.clock.now() })
+      .values({
+        id: replyId,
+        mailbox: input.mailbox,
+        providerMessageId: message.id,
+        messageId: matched.id,
+        fromAddress: readReplySender(message),
+        rfcMessageId: readReplyMessageId(message),
+        kind,
+        receivedAt: message.receivedAt,
+        textBody: text,
+        createdAt: ctx.clock.now(),
+      })
       .onConflictDoNothing({ target: [outreachReplies.mailbox, outreachReplies.providerMessageId] })
       .returning({ id: outreachReplies.id });
     if (inserted.length === 0) return skipSyncItem();

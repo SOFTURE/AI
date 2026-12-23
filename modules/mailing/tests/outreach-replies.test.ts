@@ -102,6 +102,22 @@ describe("syncOutreachReplies", () => {
     expect(await isSuppressed(test.ctx, "bob@example.org")).toBe(false);
   });
 
+  it("keeps the reply's sender and Message-ID, and stores a malformed one as null", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test, "office@example.org");
+    test.reader.deliver({ threadId: "thread-1", fromAddress: "carol@example.org", headers: { "message-id": [" <CA+reply-1@mail.example.org> "] }, text: "Carol here." });
+    test.reader.deliver({ threadId: "thread-1", fromAddress: "dave@example.org", headers: { "message-id": ["no brackets or at sign"] }, text: "Dave here." });
+    await syncOutreachReplies(test.ctx);
+    const rows = await test.database.client.query<{ from_address: string | null; rfc_message_id: string | null }>(
+      "SELECT from_address, rfc_message_id FROM mailing.outreach_replies ORDER BY provider_message_id",
+    );
+    expect(rows.rows).toEqual([
+      { from_address: "carol@example.org", rfc_message_id: "CA+reply-1@mail.example.org" },
+      { from_address: "dave@example.org", rfc_message_id: null },
+    ]);
+  });
+
   it("suppresses the recipient after an opt-out, with the app's own patterns too", async () => {
     test = await createTestSync({ optOutPatterns: [/^\W*nein\b/i] });
     await syncOutreachReplies(test.ctx);
