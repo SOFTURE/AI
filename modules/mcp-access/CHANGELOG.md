@@ -9,6 +9,13 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - **A malformed client id is an unknown client:** `findOAuthClient` answers `null` for a `client_id` that holds a
   control character, before it queries. `/authorize` shows the unknown-client page and `/token` answers 401
   `invalid_client`, instead of a server error and an error-level log line for invalid input.
+  - Migrate: nothing.
+- **Untrusted text cannot forge a marker variant:** `createUntrustedWrapper`'s `defuse` (and so `wrap`) now defuses
+  anything a model could read as either marker, not only exact copies: other spacing, line breaks, dashes, dots or
+  underscores between the words, invisible characters inside them, full-width letters, and look-alike brackets,
+  slashes and colons. A match keeps its text but its brackets turn round (`[/NOTE CONTENT]` becomes
+  `(/NOTE CONTENT)`) instead of carrying a zero-width joiner; a marker without brackets keeps the joiner. README.
+  - Migrate: nothing. An app that added its own loose matcher on top can drop it.
 
 ## 0.7.14
 
