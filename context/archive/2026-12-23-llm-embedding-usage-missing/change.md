@@ -1,12 +1,13 @@
 ---
 change_id: llm-embedding-usage-missing
 title: "llm: embedding usage is never NaN when the model reports no token count (issue #1969)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1969
 branch: claude/project-thread-upkgvf
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent

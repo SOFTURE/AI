@@ -14,4 +14,4 @@ One phase, tests first: Workers AI and `/embeddings`-without-usage tests that as
 - Done when: llm tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: missing token count is not NaN
+- [x] Phase 1: missing token count is not NaN (7f8ae6f; red first: 3 tests failed with `inputTokens` NaN and no `usageReported`; after: `npx vitest run foundation/llm` 121 passed, `npm run typecheck`, ESLint and the language gate green)
