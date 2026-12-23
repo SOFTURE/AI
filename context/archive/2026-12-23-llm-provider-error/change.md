@@ -1,12 +1,13 @@
 ---
 change_id: llm-provider-error
 title: "llm: llm.unavailable carries the provider's status, retryability and message (issue #2002)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2002
 branch: claude/project-thread-8gyuhc
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -33,6 +34,9 @@ reproducing the request by hand.
 - README error table and `onCall` table; CHANGELOG `## Unreleased`. No version bump here (release rules).
 
 ## Decisions (auto)
+- `providerError` on the failed result is a non-enumerable property: `drafts` (and adopting apps) return an llm
+  failure as is, also to a client; an enumerable field would change its equality and send the provider's text to
+  the browser.
 - No new `llm.rejected` code: adding a member to `LlmErrorCode` breaks every exhaustive `switch` in an app, and
   `providerError.retryable` already tells a caller not to retry. The issue marks the split optional.
 - The field is optional (`providerError?`) on the result and the record, so app code that builds an

@@ -19,3 +19,4 @@ One phase, red tests first.
 - Done when: `npx vitest run foundation/llm`, `npm run typecheck`, `npm run lint` pass.
 
 ## Progress
+- [x] Phase 1: provider error on failures (f94f475; red first: `provider-error-2002.test.ts` failed to import `../src/provider-error.js`; after: `npx vitest run foundation/llm modules/drafts` 203 passed, `npx vitest run tests/repo` 1068 passed, `npm run typecheck`, ESLint on foundation/llm and `lint:language` green, `tsc -p foundation/llm/tsconfig.build.json` green)
