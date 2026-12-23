@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- `gmailReader({ labelIds })` reads several labels with one cursor (issue #2013), e.g. `["INBOX", "SPAM"]`, so a
+  reply that Gmail files as spam or a filter archives is read and an opt-out in it stops the follow-ups. Each message
+  is listed once; with one label the requests are as before. `labelId` stays as a deprecated alias; giving both, or
+  an empty label, throws.
+
 ## 0.3.4
 
 - One-to-one pacing keeps `minGapMinutes` between real sends (issue #2008). Before, the gap only spaced the day's

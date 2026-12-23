@@ -1,5 +1,5 @@
-// Reads a Gmail mailbox for replies (users.history.list, users.messages.get): the history of one label (INBOX by
-// default), which Gmail keeps for about a week, and the messages it added. The token callbacks are the sender's
+// Reads a Gmail mailbox for replies (users.history.list, users.messages.get): the history of its labels (INBOX by
+// default, or several, such as INBOX and SPAM), which Gmail keeps for about a week, and the messages it added. The token callbacks are the sender's
 // (`gmail()`), and the token needs `gmail.readonly`. Everything read is the sender's text: zod narrows the answer, the
 // text is decoded by its charset, and HTML becomes plain text in a linear scan.
 import { z } from "zod";
@@ -16,7 +16,12 @@ export const GMAIL_HISTORY_MAX_PAGES = 20;
 export interface GmailReaderOptions extends GmailTokenOptions {
   /** The mailbox to read. Default `me`, the token's own account. */
   readonly userId?: string;
-  /** The label whose added messages are read. Default `INBOX`. */
+  /**
+   * The labels whose added messages are read, e.g. `["INBOX", "SPAM"]` so a reply filed as spam is seen. Default
+   * `["INBOX"]`. Gmail keeps one history point per mailbox, so one cursor serves them all.
+   */
+  readonly labelIds?: readonly string[];
+  /** @deprecated Use `labelIds`. One label whose added messages are read. */
   readonly labelId?: string;
   /** Default: `GMAIL_API_URL`; `{userId}` is replaced. For a test server. */
   readonly apiUrl?: string;
@@ -49,14 +54,23 @@ const WireHistoryPageSchema = z.object({
   historyId: z.string().min(1),
   nextPageToken: z.string().nullish(),
   history: z
-    .array(z.object({ id: z.string().min(1), messagesAdded: z.array(z.object({ message: z.object({ id: z.string() }) })).default([]) }))
+    .array(
+      z.object({
+        id: z.string().min(1),
+        messagesAdded: z.array(z.object({ message: z.object({ id: z.string(), labelIds: z.array(z.string()).nullish() }) })).default([]),
+      }),
+    )
     .default([]),
 });
 
 /** A Gmail mailbox's replies, read with the account's token. */
 export function gmailReader(options: GmailReaderOptions): MailboxReader {
   const apiUrl = (options.apiUrl ?? GMAIL_API_URL).replace("{userId}", encodeURIComponent(options.userId ?? "me"));
-  const labelId = options.labelId ?? "INBOX";
+  const labelIds = resolveLabelIds(options);
+  // Gmail's history takes one `labelId`: one label is filtered there; several are read from the whole mailbox's
+  // history and kept by the message's own labels, with the same single cursor.
+  const serverLabelId = labelIds.length === 1 ? (labelIds[0] ?? null) : null;
+  const wanted = new Set(labelIds);
   const call = createAuthorizedCall(options);
   const fetchImpl = options.fetch ?? fetch;
 
@@ -75,7 +89,9 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
       let pageToken: string | null = null;
       let lastRecordId: string | null = null;
       for (let page = 0; page < GMAIL_HISTORY_MAX_PAGES; page += 1) {
-        const query = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded", labelId, maxResults: "500" });
+        const query = new URLSearchParams({ startHistoryId: cursor, historyTypes: "messageAdded" });
+        if (serverLabelId !== null) query.set("labelId", serverLabelId);
+        query.set("maxResults", "500");
         if (pageToken !== null) query.set("pageToken", pageToken);
         const answer = await read(`${apiUrl}history?${query.toString()}`, WireHistoryPageSchema, signal);
         // Gmail answers 404 for a history point it no longer keeps.
@@ -83,7 +99,10 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
         if (answer.status !== "ok") return toFailure(answer);
         for (const record of answer.value.history) {
           lastRecordId = record.id;
-          for (const added of record.messagesAdded) ids.add(added.message.id);
+          for (const added of record.messagesAdded) {
+            if (serverLabelId === null && !hasWantedLabel(added.message.labelIds, wanted)) continue;
+            ids.add(added.message.id);
+          }
         }
         if (!answer.value.nextPageToken) return { status: "ok", messageIds: [...ids], cursor: answer.value.historyId, hasMore: false };
         pageToken = answer.value.nextPageToken;
@@ -98,6 +117,22 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
       return { status: "ok", message: toInboundMessage(answer.value) };
     },
   };
+}
+
+/** The labels to read: `labelIds`, else the deprecated `labelId`, else the inbox. Both, or an empty label, is the app's bug. */
+function resolveLabelIds(options: GmailReaderOptions): readonly string[] {
+  if (options.labelId !== undefined && options.labelIds !== undefined) throw new Error("gmailReader: give labelId and labelIds, not both; labelIds replaces labelId");
+  const labelIds = options.labelIds ?? (options.labelId === undefined ? ["INBOX"] : [options.labelId]);
+  if (labelIds.length === 0 || labelIds.some((label) => label.trim() === "")) {
+    throw new Error(`gmailReader: labelIds must name at least one label and no empty one (got ${JSON.stringify(labelIds)})`);
+  }
+  return [...new Set(labelIds)];
+}
+
+/** Whether an added message carries one of the read labels; a record without labels is kept rather than risk a lost reply. */
+function hasWantedLabel(labelIds: readonly string[] | null | undefined, wanted: ReadonlySet<string>): boolean {
+  if (labelIds === null || labelIds === undefined) return true;
+  return labelIds.some((label) => wanted.has(label));
 }
 
 type ReadAnswer<T> = { readonly status: "ok"; readonly value: T } | { readonly status: "not_found" } | ReadFailure;

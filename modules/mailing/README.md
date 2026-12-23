@@ -720,9 +720,11 @@ export const handlers: JobHandlers = {
 };
 ```
 
-- **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelId?, apiUrl?, fetch? })` reads the
-  history of one label (default `INBOX`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run (then
-  `hasMore`, the next run carries on). Another provider implements `MailboxReader` (`getCursor`, `listChanges`,
+- **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelIds?, apiUrl?, fetch? })` reads the
+  history of its labels (default `["INBOX"]`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run
+  (then `hasMore`, the next run carries on). Give `labelIds: ["INBOX", "SPAM"]` (plus the label a filter archives to)
+  so a reply filed as spam, often an opt-out, is read too: one cursor serves every label, each message is listed
+  once, and mail outside our conversations is skipped as before. `labelId` is a deprecated alias for one label. Another provider implements `MailboxReader` (`getCursor`, `listChanges`,
   `getMessage`); `fakeMailboxReader()` (`/testing`) delivers messages in tests.
 - **Personal data.** The queue keeps the address and the content to send later; replies keep their text.
   `exportOutreachRecipient(ctx, address)` answers both for an access request, `eraseOutreachRecipient(ctx, address)`

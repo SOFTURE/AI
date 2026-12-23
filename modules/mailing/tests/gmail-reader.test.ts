@@ -25,7 +25,7 @@ const ok = (accessToken: string): GmailTokenResult => ({ ok: true, value: { acce
 const signal = new AbortController().signal;
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64url");
 
-function createReader(handler: Handler, options: { readonly labelId?: string } = {}) {
+function createReader(handler: Handler, options: { readonly labelId?: string; readonly labelIds?: readonly string[] } = {}) {
   const fake = createFetch(handler);
   return { reader: gmailReader({ getAccessToken: () => Promise.resolve(ok("token-1")), fetch: fake.fetch, ...options }), requests: fake.requests };
 }
@@ -64,6 +64,65 @@ describe("gmailReader", () => {
     await expect(reader.listChanges("600", { signal })).resolves.toEqual({ status: "ok", messageIds: [], cursor: "600", hasMore: false });
     await expect(labelled.listChanges("600", { signal })).resolves.toEqual({ status: "ok", messageIds: [], cursor: "600", hasMore: false });
     expect(requests[0]?.url.searchParams.get("labelId")).toBe("INBOX");
+  });
+
+  it("reads several labels from one history point and lists each message once", async () => {
+    const { reader, requests } = createReader(
+      (url) => {
+        if (url.searchParams.get("pageToken") === null) {
+          return {
+            status: 200,
+            body: {
+              historyId: "810",
+              nextPageToken: "p2",
+              history: [
+                { id: "801", messagesAdded: [{ message: { id: "inbox", labelIds: ["INBOX", "UNREAD"] } }, { message: { id: "sent", labelIds: ["SENT"] } }] },
+                { id: "802", messagesAdded: [{ message: { id: "spam", labelIds: ["SPAM"] } }] },
+              ],
+            },
+          };
+        }
+        return {
+          status: 200,
+          body: {
+            historyId: "812",
+            history: [{ id: "811", messagesAdded: [{ message: { id: "spam", labelIds: ["SPAM"] } }, { message: { id: "unlabelled" } }, { message: { id: "draft", labelIds: ["DRAFT"] } }] }],
+          },
+        };
+      },
+      { labelIds: ["INBOX", "SPAM"] },
+    );
+    await expect(reader.listChanges("800", { signal })).resolves.toEqual({ status: "ok", messageIds: ["inbox", "spam", "unlabelled"], cursor: "812", hasMore: false });
+    expect(Object.fromEntries(requests[0]?.url.searchParams ?? [])).toEqual({ startHistoryId: "800", historyTypes: "messageAdded", maxResults: "500" });
+  });
+
+  it("keeps the server-side filter for one label in labelIds", async () => {
+    const { reader, requests } = createReader(() => ({ status: 200, body: { historyId: "600", history: [{ id: "601", messagesAdded: [{ message: { id: "a", labelIds: ["Label_7"] } }] }] } }), {
+      labelIds: ["Label_7"],
+    });
+    await expect(reader.listChanges("599", { signal })).resolves.toEqual({ status: "ok", messageIds: ["a"], cursor: "600", hasMore: false });
+    expect(requests[0]?.url.searchParams.get("labelId")).toBe("Label_7");
+  });
+
+  it("refuses both labelId and labelIds, and an empty labelIds", () => {
+    const getAccessToken = () => Promise.resolve(ok("t"));
+    expect(() => gmailReader({ getAccessToken, labelId: "INBOX", labelIds: ["SPAM"] })).toThrow(/labelId and labelIds/);
+    expect(() => gmailReader({ getAccessToken, labelIds: [] })).toThrow(/labelIds/);
+    expect(() => gmailReader({ getAccessToken, labelIds: ["INBOX", ""] })).toThrow(/labelIds/);
+  });
+
+  it("goes on from the last record read when several labels hit the page limit", async () => {
+    let page = 0;
+    const { reader, requests } = createReader(
+      () => {
+        page += 1;
+        return { status: 200, body: { historyId: "990", nextPageToken: `p${String(page + 1)}`, history: [{ id: String(900 + page), messagesAdded: [{ message: { id: `m${String(page)}`, labelIds: ["SPAM"] } }] }] } };
+      },
+      { labelIds: ["INBOX", "SPAM"] },
+    );
+    const outcome = await reader.listChanges("900", { signal });
+    expect(outcome).toMatchObject({ status: "ok", cursor: String(900 + GMAIL_HISTORY_MAX_PAGES), hasMore: true });
+    expect(requests).toHaveLength(GMAIL_HISTORY_MAX_PAGES);
   });
 
   it("stops at the page limit and goes on from the last record read", async () => {
