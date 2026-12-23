@@ -14,4 +14,4 @@ One phase, the red browser test first.
   `npm run typecheck`, `npm run lint` pass.
 
 ## Progress
-- [ ] Phase 1: PageLayout minimum column
+- [x] Phase 1: PageLayout minimum column (f7e8127; red first: the new fit.spec case failed in Chromium phone-light with the child's right edge at 448 px against a 358 px parent; after: `npm run test:visual` 268 passed (baselines unchanged), `npx vitest run themes/theme-notion` 1860 passed, `npm run typecheck`, ESLint and the language gate green)

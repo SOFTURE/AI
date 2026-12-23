@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-page-layout-min-column
 title: "theme-notion: PageLayout column does not grow with a long unbreakable word (issue #1998)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1998
 branch: claude/project-thread-uzkt24
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -28,3 +29,6 @@ the page on a 390 px phone instead of widening the page.
 
 ## Notes
 - frame skipped: the issue names the cause, the fix and the test.
+
+## Done
+- `PageLayout` has `grid-cols-1`: a child with a long unbreakable word wraps on a 390 px phone (#1998).
