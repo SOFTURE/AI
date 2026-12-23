@@ -1,10 +1,13 @@
 // A mailbox reader for tests: messages a test delivers into an in-memory inbox, read like a mailbox with a history
-// (each delivered message moves the history point by one). A test can expire the point or make a read fail.
-import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure } from "../contract.js";
+// (each delivered message moves the history point by one), also listed by the time it was received. A test can expire
+// the point or make a read fail.
+import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure, ReceivedSinceOutcome } from "../contract.js";
 
 export interface FakeMailboxReaderOptions {
   /** How many message ids one `listChanges` returns at most; the rest come with `hasMore`. Default: all. */
   readonly pageSize?: number;
+  /** Whether it lists messages by the time they were received (`listReceivedSince`), as gmailReader does. Default true. */
+  readonly listsReceived?: boolean;
 }
 
 export interface FakeMailboxReader extends MailboxReader {
@@ -32,6 +35,16 @@ export function fakeMailboxReader(options: FakeMailboxReaderOptions = {}): FakeM
     const next = failure;
     failure = null;
     return next;
+  }
+
+  /** The messages received since `since`, oldest first; cut to the newest `pageSize` like a provider listing newest first. */
+  function listReceivedSince(since: Date): Promise<ReceivedSinceOutcome> {
+    const failed = takeFailure();
+    if (failed !== null) return Promise.resolve(failed);
+    const received = log.filter((message) => message.receivedAt.getTime() >= since.getTime() && !removed.has(message.id));
+    received.sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime());
+    const kept = options.pageSize === undefined ? received : received.slice(-options.pageSize);
+    return Promise.resolve({ status: "ok", messageIds: kept.map((message) => message.id), hasMore: kept.length < received.length });
   }
 
   return {
@@ -75,6 +88,7 @@ export function fakeMailboxReader(options: FakeMailboxReaderOptions = {}): FakeM
       const messageIds = log.slice(start, end).map((message) => message.id);
       return Promise.resolve({ status: "ok", messageIds, cursor: String(end), hasMore: end < log.length });
     },
+    ...(options.listsReceived === false ? {} : { listReceivedSince }),
     getMessage(id): Promise<MessageOutcome> {
       const failed = takeFailure();
       if (failed !== null) return Promise.resolve(failed);

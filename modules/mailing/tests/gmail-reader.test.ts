@@ -77,6 +77,36 @@ describe("gmailReader", () => {
     expect(outcome).toEqual({ status: "ok", messageIds: Array.from({ length: GMAIL_HISTORY_MAX_PAGES }, (_, index) => `m${String(index + 1)}`), cursor: String(700 + GMAIL_HISTORY_MAX_PAGES), hasMore: true });
   });
 
+  it("lists the label's messages received since a time, oldest first, across pages", async () => {
+    const { reader, requests } = createReader((url) => {
+      if (url.searchParams.get("pageToken") === null) return { status: 200, body: { messages: [{ id: "c", threadId: "t" }, { id: "b", threadId: "t" }], nextPageToken: "p2" } };
+      return { status: 200, body: { messages: [{ id: "a", threadId: "t" }] } };
+    });
+    await expect(reader.listReceivedSince?.(new Date("2026-12-01T10:00:00.900Z"), { signal })).resolves.toEqual({ status: "ok", messageIds: ["a", "b", "c"], hasMore: false });
+    expect(requests[0]?.url.pathname).toBe("/gmail/v1/users/me/messages");
+    expect(Object.fromEntries(requests[0]?.url.searchParams ?? [])).toEqual({ q: "after:1796119200", labelIds: "INBOX", maxResults: "500" });
+    expect(requests[1]?.url.searchParams.get("pageToken")).toBe("p2");
+  });
+
+  it("lists nothing for an empty answer and stops at the page limit with the newest messages", async () => {
+    const empty = createReader(() => ({ status: 200, body: { resultSizeEstimate: 0 } }), { labelId: "Label_7" });
+    await expect(empty.reader.listReceivedSince?.(new Date(0), { signal })).resolves.toEqual({ status: "ok", messageIds: [], hasMore: false });
+    expect(empty.requests[0]?.url.searchParams.get("labelIds")).toBe("Label_7");
+    let page = 0;
+    const { reader, requests } = createReader(() => {
+      page += 1;
+      return { status: 200, body: { messages: [{ id: `m${String(page)}`, threadId: "t" }], nextPageToken: `p${String(page + 1)}` } };
+    });
+    const outcome = await reader.listReceivedSince?.(new Date(0), { signal });
+    expect(requests).toHaveLength(GMAIL_HISTORY_MAX_PAGES);
+    expect(outcome).toEqual({ status: "ok", messageIds: Array.from({ length: GMAIL_HISTORY_MAX_PAGES }, (_, index) => `m${String(GMAIL_HISTORY_MAX_PAGES - index)}`), hasMore: true });
+  });
+
+  it("answers a failed list by time as a read failure", async () => {
+    const { reader } = createReader(() => ({ status: 503, body: { error: { code: 503 } } }));
+    await expect(reader.listReceivedSince?.(new Date(0), { signal })).resolves.toEqual({ status: "unavailable", httpStatus: 503 });
+  });
+
   it("answers an expired history point on a 404", async () => {
     const { reader } = createReader(() => ({ status: 404, body: { error: { code: 404 } } }));
     await expect(reader.listChanges("1", { signal })).resolves.toEqual({ status: "cursor_expired" });

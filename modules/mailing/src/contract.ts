@@ -341,6 +341,12 @@ export type ChangesOutcome =
   | { readonly status: "cursor_expired" }
   | ReadFailure;
 
+/**
+ * The ids of the messages received since a time, oldest first. `hasMore`: the list stopped at the reader's limit and
+ * keeps the newest messages, so older ones since that time were not listed.
+ */
+export type ReceivedSinceOutcome = { readonly status: "ok"; readonly messageIds: readonly string[]; readonly hasMore: boolean } | ReadFailure;
+
 /** One message, `gone` when the mailbox no longer has it (deleted since it was listed). */
 export type MessageOutcome = { readonly status: "ok"; readonly message: InboundMessage } | { readonly status: "gone" } | ReadFailure;
 
@@ -354,6 +360,11 @@ export interface MailboxReader {
   /** The current history point: a read from it sees only what arrives later. */
   getCursor(context: { readonly signal: AbortSignal }): Promise<CursorOutcome>;
   listChanges(cursor: string, context: { readonly signal: AbortSignal }): Promise<ChangesOutcome>;
+  /**
+   * Optional: the messages received since a time. When a stored history point has expired, the reply sync reads what
+   * arrived since its last read with it instead of skipping that time; without it the sync reports a gap.
+   */
+  listReceivedSince?(since: Date, context: { readonly signal: AbortSignal }): Promise<ReceivedSinceOutcome>;
   getMessage(id: string, context: { readonly signal: AbortSignal }): Promise<MessageOutcome>;
 }
 
