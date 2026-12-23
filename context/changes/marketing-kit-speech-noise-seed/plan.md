@@ -12,3 +12,4 @@ One phase in the test file only.
   `npm run typecheck`, `npm run lint` pass.
 
 ## Progress
+- [x] Phase 1: seeded fixtures (7289557; red before: unseeded `engine-rev` failed the clip rule in 5 of 200 measured seeds, e.g. seed 129 gives 1.18 s of speech; after: the same seeded fixture renders byte-identical twice (md5 `0bbf3e49…`), `npx vitest run tools/marketing-kit/src/footage/speech-activity.test.ts` 20 of 20 runs green with 22 tests each, ESLint and `npm run typecheck` green)

@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-speech-noise-seed
 title: "marketing-kit: seeded noise fixtures in the speech-activity test (issue #1995)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1995
 branch: claude/project-thread-01x5em
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
