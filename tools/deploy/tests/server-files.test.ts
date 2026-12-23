@@ -150,6 +150,12 @@ case " $* " in
   *" container ls --all --quiet "*) [ -z "\${USED_IMAGE_IDS:-}" ] || printf 'c1\\nc2\\n' ;;
   *" container inspect --format {{.Image}} "*) printf '%s\\n' \${USED_IMAGE_IDS:-} ;;
   *" image ls --quiet --filter dangling=true "*) printf 'd1\\nd2\\nd1\\n' ;;
+  # Issue #2022: this app's helper builds (the description filter) reclaim 120MB; BUILDER_FILTER_REFUSED refuses the
+  # filter like an older daemon.
+  *" builder prune --force --filter description~="*)
+    if [ -n "\${BUILDER_FILTER_REFUSED:-}" ]; then echo "invalid filter 'description~'" >&2; exit 1; fi
+    printf 'Deleted: y\\nTotal reclaimed space: 120MB\\n'
+    ;;
   *" image prune "* | *" builder prune "*) printf 'Deleted: x\\nTotal reclaimed space: 1.5GB\\n' ;;
   *" info --format "*) echo "\${DOCKER_ROOT:-/}" ;;
   *" system df "*) printf 'Images 16.3GB, reclaimable 10.4GB (63%%)\\nBuild Cache 1.6GB, reclaimable 1.6GB\\n' ;;
@@ -194,23 +200,36 @@ const STUB_FLOCK = `#!/usr/bin/env bash
 exit 0
 `;
 
-// The cleanup steps of a maintain run that finds nothing to remove (issue #1171); the stub's prunes reclaim 1.5GB.
+// The build-cache step with the stub's prunes: this app's helper builds reclaim 120MB, the host's unused cache 1.5GB.
+const BUILD_CACHE_STEP = "step|build-cache|ok|this app's helper builds reclaimed 120MB; pruned what was unused for 24h, reclaimed 1.5GB";
+
+// images-prune after the stub's prunes (1.5GB dangling, 120MB and 1.5GB build cache) and <bytes> of removed tags.
+function imagesPruneStep(kept: string, tagBytes = 0): string {
+  const bytes = 1_500_000_000 + 120_000_000 + 1_500_000_000 + tagBytes;
+  return `step|images-prune|ok|kept ${kept}, reclaimed about ${String(bytes)} bytes (${(bytes / 1e9).toFixed(1)}GB)`;
+}
+
+// The cleanup steps of a maintain run that finds nothing to remove (issue #1171) on a host whose only release is v1.
 const QUIET_CLEANUP_STEPS = [
   "step|releases|ok|removed 0, kept the newest 5",
   "step|images|ok|removed 0, about 0 bytes",
   "step|tools-images|ok|removed 0, about 0 bytes",
   "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
-  "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
+  BUILD_CACHE_STEP,
+  imagesPruneStep("v1"),
 ];
 
 // The cleanup a deploy runs once it is live, on a host where it finds nothing of this app's to remove.
-const DEPLOY_CLEANUP_STEPS = [
-  "step|images|ok|removed 0, about 0 bytes",
-  "step|tools-images|ok|removed 0, about 0 bytes",
-  "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
-  "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
-  expect.stringMatching(/^step\|disk-after\|ok\|\/ /) as unknown,
-];
+function deployCleanupSteps(kept: string): unknown[] {
+  return [
+    "step|images|ok|removed 0, about 0 bytes",
+    "step|tools-images|ok|removed 0, about 0 bytes",
+    "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
+    BUILD_CACHE_STEP,
+    imagesPruneStep(kept),
+    expect.stringMatching(/^step\|disk-after\|ok\|\/ /) as unknown,
+  ];
+}
 
 // The docker calls of that cleanup and of its disk report.
 const CLEANUP_CALL = /^(container (ls|inspect) |image (ls|inspect|rm|prune) |builder prune |info --format |system df )/;
@@ -394,7 +413,7 @@ describe("a release archive packed by deploy-app.yml and installed by deploy.sh"
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
-      ...DEPLOY_CLEANUP_STEPS,
+      ...deployCleanupSteps("v1.2.3"),
     ]);
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|ok");
     expect(readFileSync(crontabFile, "utf8")).toBe(
@@ -465,7 +484,7 @@ describe("deploy.sh of an app on another stack's edge network (issue #516)", () 
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
-      ...DEPLOY_CLEANUP_STEPS,
+      ...deployCleanupSteps("v2 and v1"),
     ]);
     expect(readDockerLog().filter((line) => line.includes("traefik"))).toEqual([]);
   });
@@ -610,7 +629,7 @@ describe("deploy.sh with a database on a host without Node", () => {
         "ENTRYPOINT []",
         `COPY --from=${IMAGE_PINS.node} /usr/local/bin/node /usr/local/bin/node`,
         `COPY --from=${IMAGE_PINS.node} /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm`,
-        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0",
+        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0 # softure-deploy-tools-acme-app",
         "",
       ].join("\n"),
     );
@@ -738,7 +757,7 @@ exit "\${HOOK_EXIT:-0}"
       "step|tag|ok",
       "step|cron|ok",
       "step|publish|ok",
-      ...DEPLOY_CLEANUP_STEPS,
+      ...deployCleanupSteps("v2 and v1"),
     ]);
     // A hook's own output never counts as the release's result line.
     expect(readLines(result.stdout, "result")).toEqual(["result|ok"]);
@@ -1339,7 +1358,7 @@ describe("a release runs the deploy.sh it ships (issue #621)", () => {
       "step|switch|ok",
       "step|tag|ok",
       "step|cron|ok",
-      ...DEPLOY_CLEANUP_STEPS,
+      ...deployCleanupSteps("v2 and v1"),
     ]);
     expect(readLines(result.stdout, "result")).toEqual(["result|ok"]);
     expect(readFileSync(join(server, "deploy.sh"), "utf8")).toBe(readFileSync(join(checkout, SCRIPT), "utf8"));
@@ -1463,7 +1482,7 @@ describe("deploy.sh status", () => {
 });
 
 describe("deploy.sh maintain", () => {
-  it("removes this app's images without a release folder and the dangling ones", () => {
+  it("removes this app's images other than the live and the previous tag, and the dangling ones", () => {
     const archive = packArchive();
     for (const tag of ["v1", "v2", "v3", "v4", "v5", "v6"]) expect(deploy(tag, archive).status).toBe(0);
     rmSync(dockerLog);
@@ -1474,16 +1493,19 @@ describe("deploy.sh maintain", () => {
     expect(readLines(result.stdout, "step")).toEqual([
       "step|settings|ok",
       "step|releases|ok|removed 0, kept the newest 5",
-      "step|images|ok|removed 2, about 2000 bytes",
-      ...QUIET_CLEANUP_STEPS.slice(2),
+      "step|images|ok|removed 3, about 3000 bytes",
+      ...QUIET_CLEANUP_STEPS.slice(2, 5),
+      imagesPruneStep("v6 and v5", 3000),
     ]);
     expect(readDockerLog().filter((line) => !line.startsWith("image inspect"))).toEqual([
       "container ls --all --quiet",
       "image ls ghcr.io/acme/app --format {{.Tag}}",
       "image rm ghcr.io/acme/app:v1",
+      "image rm ghcr.io/acme/app:v2",
       "image rm ghcr.io/acme/app:latest",
       "image ls softure-deploy-tools-acme-app --format {{.Tag}}",
       "image prune --force --filter until=24h",
+      "builder prune --force --filter description~=softure-deploy-tools-acme-app$",
       "builder prune --force --filter until=24h",
     ]);
   });
@@ -1569,7 +1591,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "step|images|ok|would remove 3, about 1200 bytes",
       "step|tools-images|ok|would remove 2, about 980 bytes",
       "step|dangling|ok|would remove those older than 24h, of 2 dangling now",
-      "step|build-cache|ok|would prune what is unused for 24h",
+      "step|build-cache|ok|would prune this app's unused helper builds and what is unused for 24h",
+      "step|images-prune|ok|would keep v4 and v3, would reclaim about 2180 bytes of tags (2.2kB) and what the prunes find",
     ]);
     expect(result.stdout).toContain("deploy: would remove releases/v2\ndeploy: would remove releases/v1\n");
     expect(result.stdout).toContain(
@@ -1603,7 +1626,8 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "step|images|ok|removed 3, about 1200 bytes",
       "step|tools-images|ok|removed 2, about 980 bytes",
       "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
-      "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
+      BUILD_CACHE_STEP,
+      imagesPruneStep("v4 and v3", 2180),
     ]);
     expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|ok");
     expect(listReleases()).toEqual(["v3", "v4"]);
@@ -1614,6 +1638,7 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "image rm softure-deploy-tools-acme-app:9.9.8",
       "image rm softure-deploy-tools-acme-app:9.9.7-pg17",
       "image prune --force --filter until=24h",
+      "builder prune --force --filter description~=softure-deploy-tools-acme-app$",
       "builder prune --force --filter until=24h",
     ]);
   });
@@ -1629,7 +1654,7 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(log.filter((line) => /^(volume|network|system prune|container (rm|prune|stop)|rm |stop )/.test(line))).toEqual([]);
   });
 
-  it("keeps the live tag, the rollback target and every image a container uses", () => {
+  it("keeps the live tag, the rollback target and every image a container uses, and no other tag of a kept folder", () => {
     deployTags(["v1", "v2", "v3"]);
     // The release before the last switch is an older one: a rollback to v1 must still need no pull.
     writeFileSync(join(server, ".env.prod.prev"), "AUTH_SECRET='s3cret'\nTAG=v1\n");
@@ -1638,11 +1663,16 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(listReleases()).toEqual(["v1", "v2", "v3"]);
     expect(result.stdout).toContain("deploy: keeps ghcr.io/acme/app:v4, a container uses it.\n");
     expect(result.stdout).toContain("deploy: keeps softure-deploy-tools-acme-app:9.9.8, a container uses it.\n");
-    expect(readRemovals().filter((line) => line.startsWith("image rm"))).toEqual(["image rm softure-deploy-tools-acme-app:9.9.7-pg17"]);
-    expect(readLines(result.stdout, "step")).toContain("step|images|ok|removed 0, about 0 bytes");
+    // Issue #2022: v2 keeps its release folder (releases.keep) but not its image.
+    expect(readRemovals().filter((line) => line.startsWith("image rm"))).toEqual([
+      "image rm ghcr.io/acme/app:v2",
+      "image rm softure-deploy-tools-acme-app:9.9.7-pg17",
+    ]);
+    expect(readLines(result.stdout, "step")).toContain("step|images|ok|removed 1, about 700 bytes");
+    expect(readLines(result.stdout, "step")).toContain(imagesPruneStep("v3 and v1", 700 + 490));
   });
 
-  it("takes releases.keep of the installed deploy.json when --keep is not given, and maintain applies it", () => {
+  it("takes releases.keep of the installed deploy.json for the folders when --keep is not given, and maintain applies it", () => {
     setKeep(3);
     deployTags(["v1", "v2", "v3", "v4"]);
     expect(readLines(runServer("cleanup", "", { DOCKER_IMAGES: IMAGES }).stdout, "step")).toContain("step|plan|ok|dry run, keep 3");
@@ -1652,11 +1682,16 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(readLines(result.stdout, "step")).toEqual([
       "step|settings|ok",
       "step|releases|ok|removed 0, kept the newest 3",
-      "step|images|ok|removed 2, about 500 bytes",
+      "step|images|ok|removed 3, about 1200 bytes",
       "step|tools-images|ok|removed 2, about 980 bytes",
-      ...QUIET_CLEANUP_STEPS.slice(3),
+      ...QUIET_CLEANUP_STEPS.slice(3, 5),
+      imagesPruneStep("v4 and v3", 2180),
     ]);
-    expect(readRemovals().filter((line) => line.startsWith("image rm ghcr"))).toEqual(["image rm ghcr.io/acme/app:v1", "image rm ghcr.io/acme/app:stable"]);
+    expect(readRemovals().filter((line) => line.startsWith("image rm ghcr"))).toEqual([
+      "image rm ghcr.io/acme/app:v1",
+      "image rm ghcr.io/acme/app:v2",
+      "image rm ghcr.io/acme/app:stable",
+    ]);
   });
 
   it("prunes the release folders at a deploy with releases.keep, never the previous tag's", () => {
@@ -1665,18 +1700,18 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(listReleases()).toEqual(["v3", "v4"]);
   });
 
-  it("removes this app's tags without a kept release folder once a deploy is live, so releases.keep 2 leaves two tags", () => {
-    setKeep(2);
+  it("keeps only the live and the previous tag once a deploy is live, whatever releases.keep says (issue #2022)", () => {
     deployTags(["v1", "v2", "v3"]);
     const images = [IMAGES.replace("ghcr.io/acme/app:stable sha256:d 1100\n", ""), "ghcr.io/acme/app:v5 sha256:e 1300"].join("\n");
     const result = deploy("v5", packArchive(), { DOCKER_IMAGES: images });
     expect(result.stderr).toBe("");
     expect(result.status).toBe(0);
-    expect(readLines(result.stdout, "step").slice(-5, -1)).toEqual([
+    expect(readLines(result.stdout, "step").slice(-6, -1)).toEqual([
       "step|images|ok|removed 3, about 2300 bytes",
       "step|tools-images|ok|removed 2, about 980 bytes",
       "step|dangling|ok|removed those older than 24h, reclaimed 1.5GB",
-      "step|build-cache|ok|pruned what was unused for 24h, reclaimed 1.5GB",
+      BUILD_CACHE_STEP,
+      imagesPruneStep("v5 and v3", 3280),
     ]);
     expect(readRemovals()).toEqual([
       "image rm ghcr.io/acme/app:v1",
@@ -1685,9 +1720,11 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "image rm softure-deploy-tools-acme-app:9.9.8",
       "image rm softure-deploy-tools-acme-app:9.9.7-pg17",
       "image prune --force --filter until=24h",
+      "builder prune --force --filter description~=softure-deploy-tools-acme-app$",
       "builder prune --force --filter until=24h",
     ]);
-    expect(listReleases()).toEqual(["v3", "v5"]);
+    // The release folders follow releases.keep (5): only the images go.
+    expect(listReleases()).toEqual(["v1", "v2", "v3", "v5"]);
     expect(result.stdout).toContain("deploy: removed ghcr.io/acme/app:v1\n");
     expect(result.stdout.trimEnd().split("\n").slice(-2)).toEqual(["deploy: v5 is live.", "result|ok"]);
   });
@@ -1698,7 +1735,7 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
     expect(result.status).toBe(0);
     const steps = readLines(result.stdout, "step").map((line) => line.split("|")[1]);
     expect(steps.indexOf("images")).toBeGreaterThan(steps.indexOf("cron"));
-    expect(steps.slice(-5)).toEqual(["images", "tools-images", "dangling", "build-cache", "disk-after"]);
+    expect(steps.slice(-6)).toEqual(["images", "tools-images", "dangling", "build-cache", "images-prune", "disk-after"]);
     expect(readLines(result.stdout, "step").at(-1)).toMatch(new RegExp(`^step\\|disk-after\\|ok\\|${root} [0-9]+% used, [0-9]+ KiB free; Images 16\\.3GB`));
     const log = readDockerLog();
     expect(log.findIndex((line) => line.startsWith("image rm"))).toBeGreaterThan(log.findIndex((line) => line.includes(" up --detach")));
@@ -1715,6 +1752,53 @@ describe("deploy.sh cleanup and the release retention (issue #1171)", () => {
       "image rm ghcr.io/acme/app:stable",
     ]);
     expect(listReleases()).toEqual(["v2", "v3"]);
+  });
+
+  it("keeps the previous release's tag after a redeploy of the live tag (issue #2022)", () => {
+    deployTags(["v1", "v2", "v3"]);
+    const result = deploy("v3", packArchive(), { DOCKER_IMAGES: IMAGES });
+    expect(result.status).toBe(0);
+    expect(readRemovals().filter((line) => line.startsWith("image rm ghcr"))).toEqual([
+      "image rm ghcr.io/acme/app:v1",
+      "image rm ghcr.io/acme/app:v4",
+      "image rm ghcr.io/acme/app:stable",
+    ]);
+    expect(readLines(result.stdout, "step")).toContain(imagesPruneStep("v3 and v2", 500 + 1100 + 980));
+  });
+
+  it.each([
+    ["the pull", "pull --quiet"],
+    ["the health check of the switch", "up --detach --wait --remove-orphans"],
+  ])("removes no image and prunes nothing when a deploy fails at %s (issue #2022)", (_step, failing) => {
+    deployTags(["v1", "v2"]);
+    const result = deploy("v3", packArchive(), { DOCKER_IMAGES: IMAGES, FAIL_DOCKER_ON: failing });
+    expect(result.status).toBe(1);
+    expect(readLines(result.stdout, "result")).toHaveLength(1);
+    expect(readLines(result.stdout, "step").filter((line) => /^step\|(images|tools-images|dangling|build-cache|images-prune)\|/.test(line))).toEqual([]);
+    expect(readRemovals()).toEqual([]);
+  });
+
+  it("prunes only this app's helper builds by the name its helper image's RUN line ends with (issue #2022)", () => {
+    deployTags(["v1"]);
+    const result = deploy("v2", packArchive(), { DOCKER_IMAGES: IMAGES });
+    expect(result.status).toBe(0);
+    expect(readDockerLog().filter((line) => line.startsWith("builder prune"))).toEqual([
+      "builder prune --force --filter description~=softure-deploy-tools-acme-app$",
+      "builder prune --force --filter until=24h",
+    ]);
+    // The mark the filter looks for: the last words of the RUN line of the helper image deploy.sh builds.
+    expect(readFileSync(join(server, "deploy.sh"), "utf8")).toMatch(/--no-fund \$DEPLOY_CLI # \$TOOLS_REPOSITORY" \\\n/);
+    expect(readFileSync(join(server, "deploy.sh"), "utf8")).toContain("TOOLS_REPOSITORY=softure-deploy-tools-acme-app\n");
+  });
+
+  it("names this app's helper builds as not pruned when docker refuses the filter, and goes on", () => {
+    deployTags(["v1"]);
+    const result = runServer("maintain", "", { DOCKER_IMAGES: IMAGES, BUILDER_FILTER_REFUSED: "1" });
+    expect(result.status).toBe(0);
+    expect(readLines(result.stdout, "step")).toContain(
+      "step|build-cache|ok|this app's helper builds were not pruned (docker refused the filter); pruned what was unused for 24h, reclaimed 1.5GB",
+    );
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|ok");
   });
 
   it("never touches another project's images, containers or volumes at a deploy", () => {

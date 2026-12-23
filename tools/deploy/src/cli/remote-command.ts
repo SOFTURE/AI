@@ -159,8 +159,9 @@ const KEEP_FLAG = /^--keep=(.*)$/s;
 
 /**
  * `cleanup --host=<ssh host> [--port=<n>] [--ssh=ssh] [--keep=<n>] [--commit]`: the server's cleanup of this app's old
- * releases and images, the old tools images, dangling images and build cache; a dry run that names what would go and
- * the bytes it frees unless `--commit`. `--keep` (2 to 50) overrides `releases.keep` of the installed deploy.json.
+ * releases and images (all but the live and the previous tag), the old tools images, dangling images and build cache;
+ * a dry run that names what would go and the bytes it frees unless `--commit`. `--keep` (2 to 50) overrides
+ * `releases.keep` of the installed deploy.json, which bounds the release folders.
  */
 export async function runRemoteCleanup(args: string[], io: CliIo): Promise<number> {
   const flags: ClientFlags = {};

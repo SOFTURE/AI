@@ -57,8 +57,8 @@
 # and, with database.appMigrations, its app journal against the app ledger (schema), count rows (row-counts-before),
 # run the pre-migrate hooks, switch (switch: the migrate service runs before the app), recreate Traefik when its rules
 # changed (traefik, only with its own Traefik), compare the row counts (row-counts-after), record the tag (tag), install
-# the cron (cron), run the post-up hooks, then free the disk (images, tools-images, dangling, build-cache of the cleanup
-# below, with releases.keep) and report it (disk-after). The tables counted are database.rowCountTables of the deploy.json this
+# the cron (cron), run the post-up hooks, then free the disk (images, tools-images, dangling, build-cache and
+# images-prune of the cleanup below) and report it (disk-after). The tables counted are database.rowCountTables of the deploy.json this
 # release shipped; without that file or key the counts are skipped. A changed postgres service takes effect at the
 # postgres step, before the switch.
 #
@@ -82,23 +82,26 @@
 #
 # Retention: a release keeps the newest releases.keep release folders of deploy.json (default 5, at least 2) and
 # removes older ones once its settings are read; the live tag's and the rollback target's folder (the TAG of
-# .env.prod.prev) always stay. Once the release is live it also removes this app's image tags without a kept folder,
-# so a host with releases.keep 2 holds the live and the previous tag of each image and no more.
+# .env.prod.prev) always stay. Once the release is live (healthy, after the post-up hooks) it removes this app's image
+# tags other than the live and the previous one (issue #2022), so a host holds two tags of each of this app's images
+# whatever releases.keep says; a rollback to an older tag pulls it. A release that fails removes no image.
 #
 # The cron: each release writes the crontab lines marked "# softure-deploy:softure-example": one runs `maintain` daily (a
 # backup with the release's retention, the newest BACKUP_KEEP and none older than BACKUP_MAX_AGE_DAYS, when there is a
-# database, and its test restore (verify-backup, below), then the cleanup below with --commit and releases.keep, then
-# the maintain hooks without a schedule), and one per scheduled maintain hook runs `maintain <hook>`. deploy, maintain
+# database, and its test restore (verify-backup, below), then the cleanup below with --commit and releases.keep, the
+# safety net of a release cut short before its own cleanup, then the maintain hooks without a schedule), and one per scheduled maintain hook runs `maintain <hook>`. deploy, maintain
 # and cleanup never run at the same time (flock on .deploy.lock).
 #
 # cleanup (issue #1171): steps plan, disk-before (df of Docker's root folder and `docker system df`), releases (the
 # release folders beyond the newest <n>, default releases.keep), images (this app's tags of $IMAGE, and of the worker's
-# image when it has one, without a kept release folder), tools-images (this app's $TOOLS_REPOSITORY tags other than
-# $TOOLS_IMAGE; another app's helper images are never listed), dangling (dangling images older than
-# $CLEANUP_MAX_AGE), build-cache (build cache unused for $CLEANUP_MAX_AGE), disk-after. The live tag, the rollback
-# target and every image a container uses (running or stopped) always stay. Only these repositories are listed:
-# another compose project's images, containers and volumes are never touched. Without --commit nothing is removed
-# and the steps say what would go; sizes are summed once per image id. maintain runs releases to build-cache only.
+# image when it has one, other than the live and the previous tag), tools-images (this app's $TOOLS_REPOSITORY tags
+# other than $TOOLS_IMAGE; another app's helper images are never listed), dangling (dangling images older than
+# $CLEANUP_MAX_AGE), build-cache (this app's helper image builds, marked with $TOOLS_REPOSITORY, then the host's build
+# cache unused for $CLEANUP_MAX_AGE), images-prune (the tags kept and the space the steps before reclaimed, issue
+# #2022), disk-after. The live tag, the previous tag and every image a container uses (running or stopped) always
+# stay. Only these repositories and this app's build mark are listed: another compose project's images, containers
+# and volumes are never touched. Without --commit nothing is removed and the steps say what would go; sizes are summed
+# once per image id. maintain runs releases to images-prune only.
 #
 # verify-backup: on the Sunday run by default (database.verifyBackup: weekly, daily or never), maintain counts the rows
 # of database.rowCountTables (less excludeTableData, whose rows the dump leaves out) right before the backup, restores
@@ -291,8 +294,9 @@ has_host_node() {
 # The helper image for a host without Node: built on first use, then reused until the CLI version changes. With a
 # database it starts from the official Postgres image of the compose file's major, which carries that major's client
 # tools, and takes Node from node:22-alpine: no Alpine package to drop a major (issue #1673). Both images are pinned to
-# the version and digest this CLI version was released with (issue #1732). A failed build prints the
-# tail of its output.
+# the version and digest this CLI version was released with (issue #1732). The RUN line ends with the comment
+# "# $TOOLS_REPOSITORY", so its build cache carries this app's name and the build-cache step prunes only this app's
+# (issue #2022). A failed build prints the tail of its output.
 ensure_tools_image() {
   local output
   if docker image inspect "$TOOLS_IMAGE" > /dev/null 2>&1; then return 0; fi
@@ -302,7 +306,7 @@ ensure_tools_image() {
       "ENTRYPOINT []" \
       "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/bin/node /usr/local/bin/node" \
       "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
-      "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
+      "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI # $TOOLS_REPOSITORY" \
       | docker build --tag "$TOOLS_IMAGE" - 2>&1
   )"; then
     return 0
@@ -446,6 +450,8 @@ kept_ids=""
 counted_ids=""
 dropped=0
 dropped_bytes=0
+# The bytes of this run's image steps, summed for images-prune (issue #2022), and the prunes' reclaimed sizes.
+pruned_bytes=0
 
 # Whether the newline list $1 holds the line $2.
 has_line() {
@@ -546,6 +552,7 @@ drop_candidates() {
     if [ -n "$ref" ]; then drop_image "$ref"; fi
   done <<< "$candidates"
   candidates=""
+  pruned_bytes=$((pruned_bytes + dropped_bytes))
   step_ok "$verb $dropped, about $dropped_bytes bytes"
 }
 
@@ -554,6 +561,46 @@ read_reclaimed() {
   local reclaimed
   reclaimed="$(sed -n 's/^Total reclaimed space: *//p' <<< "$1" | tail -n 1)"
   printf '%s' "${reclaimed:-0B}"
+}
+
+# The bytes of a size docker prints (go-units, decimal: 1.5GB, 980kB, 12B); 0 for anything else.
+read_size_bytes() {
+  awk -v size="$1" 'BEGIN {
+    if (match(size, /^[0-9]+(\.[0-9]+)?/) == 0) { print 0; exit }
+    number = substr(size, 1, RLENGTH); unit = substr(size, RLENGTH + 1)
+    factor = 0
+    if (unit == "B") factor = 1; else if (unit == "kB") factor = 1e3; else if (unit == "MB") factor = 1e6
+    else if (unit == "GB") factor = 1e9; else if (unit == "TB") factor = 1e12
+    printf "%.0f\n", number * factor
+  }'
+}
+
+# A byte count as docker prints sizes (decimal units, one decimal).
+format_bytes() {
+  awk -v bytes="$1" 'BEGIN {
+    split("B kB MB GB TB", units, " ")
+    index_ = 1
+    while (bytes >= 1000 && index_ < 5) { bytes /= 1000; index_++ }
+    if (index_ == 1) printf "%dB\n", bytes; else printf "%.1f%s\n", bytes, units[index_]
+  }'
+}
+
+# The tag a rollback goes to (issue #2022): the TAG of .env.prod.prev when it is not the live tag, else the newest
+# release folder other than the live tag (after a redeploy of the live tag). Empty on the first release.
+find_previous_tag() {
+  local name
+  if [ -n "$rollback_tag" ] && [ "$rollback_tag" != "$TAG" ]; then
+    printf '%s' "$rollback_tag"
+    return 0
+  fi
+  if [ ! -d "$RELEASES_DIR" ]; then return 0; fi
+  # shellcheck disable=SC2012
+  while IFS= read -r name; do
+    if [ -n "$name" ] && [ "$name" != "$TAG" ] && [[ "$name" =~ $TAG_PATTERN ]]; then
+      printf '%s' "$name"
+      return 0
+    fi
+  done < <(ls -1t "$RELEASES_DIR")
 }
 
 # df of Docker's root folder and `docker system df`, one line for the step; neither failing fails the run.
@@ -582,17 +629,21 @@ clean_up() {
   clean_up_images
 }
 
-# The image steps of the cleanup (images to build-cache), shared with a deploy once its release is live: this app's
-# tags other than $TAG, $rollback_tag and those of kept_releases, the old tools images, dangling images and build cache
-# older than $CLEANUP_MAX_AGE. Needs verb, commit, rollback_tag and kept_releases set.
+# The image steps of the cleanup (images to images-prune), shared with a deploy once its release is live (issue #2022):
+# this app's tags other than $TAG and the previous tag (find_previous_tag), the old tools images, dangling images and
+# build cache older than $CLEANUP_MAX_AGE, this app's own helper image build cache, and the sum of it all. The release
+# folders kept by releases.keep keep no image: a rollback to an older tag pulls it. Needs verb, commit and rollback_tag
+# set.
 clean_up_images() {
-  local output count stays
+  local output count stays previous reclaimed own
 
+  pruned_bytes=0
+  previous="$(find_previous_tag)"
   begin_step images
   used_ids="$(list_used_image_ids)" || fail "cannot list the images the containers use."
   kept_ids=""
   counted_ids=""
-  stays="$(printf '%s\n%s\n%s' "$TAG" "$rollback_tag" "$kept_releases")"
+  stays="$(printf '%s\n%s' "$TAG" "$previous")"
   select_tags "$IMAGE" "$stays"
   drop_candidates
 
@@ -603,19 +654,41 @@ clean_up_images() {
   begin_step dangling
   if [ -n "$commit" ]; then
     output="$(docker image prune --force --filter "until=$CLEANUP_MAX_AGE")" || fail "cannot remove the dangling images."
-    step_ok "removed those older than $CLEANUP_MAX_AGE, reclaimed $(read_reclaimed "$output")"
+    reclaimed="$(read_reclaimed "$output")"
+    pruned_bytes=$((pruned_bytes + $(read_size_bytes "$reclaimed")))
+    step_ok "removed those older than $CLEANUP_MAX_AGE, reclaimed $reclaimed"
   else
     count="$(docker image ls --quiet --filter dangling=true)" || fail "cannot list the dangling images."
     count="$(sort -u <<< "$count" | grep -c . || true)"
     step_ok "would remove those older than $CLEANUP_MAX_AGE, of $count dangling now"
   fi
 
+  # This app's helper image builds first, by the name its RUN line ends with: a record the live helper image uses is
+  # not reclaimable, so no age limit is needed. A daemon that refuses the filter leaves them to the host-wide prune.
+  # The base images' and COPY lines' records are the same for every app on the host and stay with that prune.
   begin_step build-cache
   if [ -n "$commit" ]; then
+    own="this app's helper builds"
+    if output="$(docker builder prune --force --filter "description~=$TOOLS_REPOSITORY\$" 2>&1)"; then
+      reclaimed="$(read_reclaimed "$output")"
+      pruned_bytes=$((pruned_bytes + $(read_size_bytes "$reclaimed")))
+      own="$own reclaimed $reclaimed"
+    else
+      own="$own were not pruned (docker refused the filter)"
+    fi
     output="$(docker builder prune --force --filter "until=$CLEANUP_MAX_AGE")" || fail "cannot prune the build cache."
-    step_ok "pruned what was unused for $CLEANUP_MAX_AGE, reclaimed $(read_reclaimed "$output")"
+    reclaimed="$(read_reclaimed "$output")"
+    pruned_bytes=$((pruned_bytes + $(read_size_bytes "$reclaimed")))
+    step_ok "$own; pruned what was unused for $CLEANUP_MAX_AGE, reclaimed $reclaimed"
   else
-    step_ok "would prune what is unused for $CLEANUP_MAX_AGE"
+    step_ok "would prune this app's unused helper builds and what is unused for $CLEANUP_MAX_AGE"
+  fi
+
+  begin_step images-prune
+  if [ -n "$commit" ]; then
+    step_ok "kept ${TAG}${previous:+ and $previous}, reclaimed about $pruned_bytes bytes ($(format_bytes "$pruned_bytes"))"
+  else
+    step_ok "would keep ${TAG}${previous:+ and $previous}, would reclaim about $pruned_bytes bytes of tags ($(format_bytes "$pruned_bytes")) and what the prunes find"
   fi
 }
 
@@ -1143,8 +1216,9 @@ if [ "$command_name" = "maintain" ]; then
     step_ok "$backup_file"
   fi
 
-  # The cleanup with releases.keep (see the header): the release folders beyond it, this app's image tags without a
-  # kept folder (a rollback to a kept one needs no pull), old tools images, dangling images and build cache.
+  # The cleanup with releases.keep (see the header), the safety net of a release cut short before its own: the release
+  # folders beyond it, this app's image tags other than the live and the previous one (a rollback to the previous
+  # needs no pull), old tools images, dangling images, build cache, and images-prune with the space reclaimed.
   commit="yes"
   clean_up "$release_keep"
 
@@ -1445,9 +1519,9 @@ step_ok
 # The app's steps once the release is live; a failure fails the release and rolls nothing back.
 run_hooks hooks-post-up
 
-# The release frees the disk itself once it is live (images to build-cache of the cleanup): this app's tags without a
-# kept release folder go, the live tag and the rollback target (the previous tag) stay. A failure fails the release
-# and rolls nothing back.
+# The release frees the disk itself once it is live and healthy (images to images-prune of the cleanup, issue #2022):
+# this app's tags other than the live and the previous one go, with this app's helper image build cache. A failure
+# fails the release and rolls nothing back; a release that failed before this point removed nothing.
 commit="yes"
 verb="removed"
 clean_up_images

@@ -1453,8 +1453,9 @@ previous tag, which the failure message names.
 
 **Output.** One line per finished step on stdout, `step|<name>|ok[|<detail>]` (`archive`, `files`, `pull`,
 `settings`, `postgres`, `backup`, `schema`, `row-counts-before`, `switch`, `traefik`, `row-counts-after`, `tag`, `cron`
-and each hook's name, then the cleanup's `images`, `tools-images`, `dangling`, `build-cache` and `disk-after`; `restore` after a restore; `backup`, `backup-data`, `offsite-backup`, `verify-backup`, `releases`, `images`, `tools-images`,
-`dangling`, `build-cache` and the hooks for `maintain`; [`cleanup`'s](#server-cleanup) own), and every `deploy`,
+and each hook's name, then the cleanup's `images`, `tools-images`, `dangling`, `build-cache`, `images-prune` and
+`disk-after`; `restore` after a restore; `backup`, `backup-data`, `offsite-backup`, `verify-backup`, `releases`, `images`,
+`tools-images`, `dangling`, `build-cache`, `images-prune` and the hooks for `maintain`; [`cleanup`'s](#server-cleanup) own), and every `deploy`,
 `maintain` or `cleanup` run, refused commands included,
 ends with `result|ok` or `result|failed|<step>|<message>`; `<step>` is `tools-image` when the helper image of a host
 without Node cannot be built (that step prints no `ok` line). Messages for people start with `deploy:`.
@@ -1667,9 +1668,11 @@ deletes in the same step. The set-up and suite commands see `INTEGRATION_IMAGE`,
 ## Server cleanup
 
 A host keeps every release's folder and image until something removes them, and a worker image with ffmpeg and
-Chromium weighs gigabytes. `releases.keep` in `deploy.json` (issue #1171) bounds it: the newest `keep` release folders
-stay (default 5, from 2 to 50), and with them this app's image tags, so a rollback to one of them needs no pull. An app
-with heavy images keeps 2, the live release and one rollback:
+Chromium weighs gigabytes. Image tags are bounded by a fixed rule (issue #2022): once a release is live and healthy, this
+app's tags other than the live one and the previous one (the rollback target) go, so a rollback to the previous release
+needs no pull and a rollback to an older one pulls it, as every deploy does. A release that fails removes nothing.
+`releases.keep` in `deploy.json` (issue #1171) bounds the release folders, which are small: the newest `keep` stay
+(default 5, from 2 to 50). An app keeps 2, the live release and one rollback, with:
 
 ```json
 { "releases": { "keep": 2 } }
@@ -1678,11 +1681,12 @@ with heavy images keeps 2, the live release and one rollback:
 `init` writes `"releases": { "keep": 5 }`; an older app adds the key itself (a `deploy.json` without it keeps 5). An
 app without a database and without hooks now reads its `deploy.json` through the CLI too (the host's `npx`, or the
 helper image on a host without Node). A release applies it to the release folders once its settings are read, and,
-once it is live (after the `post-up` hooks), to the images: the steps `images` to `build-cache` below with `--commit`,
-then `disk-after`, so a release frees the space its pull took and an app that keeps 2 holds two tags per image after
-every release, not only after the next night. A failure there fails the release with the tag recorded and rolls
-nothing back, like a failing `post-up` hook. The daily `maintain` runs everything below; an operator frees the disk on
-demand, and lists first what would go, through the same forced command:
+once it is live (after the health check of the switch and the `post-up` hooks), frees the images: the steps `images` to
+`images-prune` below with `--commit`, then `disk-after`, so a release frees the space its pull took and the host holds
+two tags per image of each app after every release, not only after the next night. A failure there fails the release
+with the tag recorded and rolls nothing back, like a failing `post-up` hook. The daily `maintain` runs everything
+below, the safety net of a release cut short before its cleanup; an operator frees the disk on demand, and lists first
+what would go, through the same forced command:
 
 ```bash
 softure-deploy cleanup --host=app-prod                   # dry run: what would go, and about how many bytes
@@ -1697,13 +1701,22 @@ ssh -i <deploy key> <user>@<host> cleanup --keep=2       # the same, without the
 - `disk-before` and `disk-after`: `df` of Docker's root folder (`<folder> <use>% used, <KiB> KiB free`) and
   `docker system df` per type (size and reclaimable);
 - `releases`: the release folders beyond the newest `<n>`;
-- `images`: this app's image tags (and its worker image's) without a kept release folder, with the bytes they free;
+- `images`: this app's image tags (and its worker image's) other than the live and the previous one, with the bytes
+  they free; `--keep` and `releases.keep` do not keep more tags;
 - `tools-images`: this app's `softure-deploy-tools-<name>` tags other than the one this script uses; another app's
   helper images, and the `softure-deploy-tools:*` tags every app shared before 0.7.18, are never listed (#1852);
-- `dangling`: dangling images older than 24 hours; `build-cache`: build cache unused for 24 hours.
+- `dangling`: dangling images older than 24 hours;
+- `build-cache`: this app's helper image builds, then the host's build cache unused for 24 hours. The helper image is
+  the only thing `deploy.sh` builds on the host (the app's image is pulled); its `RUN` line ends with
+  `# softure-deploy-tools-<name>`, and `docker builder prune --filter 'description~=softure-deploy-tools-<name>$'`
+  removes only that app's records no image uses any more. The records of the base images and of the `COPY` lines are
+  the same for every app on the host and cannot be told apart, so only the 24-hour prune takes them. A daemon that
+  refuses the filter leaves the step's first half undone and says so, without failing the run;
+- `images-prune`: the tags kept and the space the steps before reclaimed: `kept <tag> and <previous>, reclaimed about
+  <bytes> bytes (<size>)` (a dry run counts only the tags).
 
-The live tag, the rollback target (the `TAG` of `.env.prod.prev`) and every image a container uses, running or
-stopped, always stay. Only this app's repositories are listed: another compose project's
+The live tag, the previous tag (the `TAG` of `.env.prod.prev`, or after a redeploy of the live tag the newest other
+release folder) and every image a container uses, running or stopped, always stay. Only this app's repositories are listed: another compose project's
 images, containers and volumes on the same host are never touched; dangling images and the build cache are the host's
 own. Sizes are summed once per image id and leave out an id a kept tag shares; layers shared between images make them
 an upper bound. Each removal is named on a `deploy:` line. Host settings outside Docker, such as a journald size limit

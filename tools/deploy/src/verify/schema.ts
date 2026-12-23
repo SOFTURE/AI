@@ -310,6 +310,7 @@ export const BUILT_IN_STEP_NAMES = [
   "tools-images",
   "dangling",
   "build-cache",
+  "images-prune",
   "disk-after",
 ] as const;
 
@@ -407,7 +408,7 @@ const releasesSchema = z
       .max(MAX_RELEASE_KEEP)
       .default(DEFAULT_RELEASE_KEEP)
       .describe(
-        `How many of the newest release folders deploy.sh keeps, and this app's image tags with them (default ${String(DEFAULT_RELEASE_KEEP)}, at least ${String(MIN_RELEASE_KEEP)}: the live release and one rollback). A deploy, the daily maintain run and cleanup remove the rest.`,
+        `How many of the newest release folders deploy.sh keeps (default ${String(DEFAULT_RELEASE_KEEP)}, at least ${String(MIN_RELEASE_KEEP)}: the live release and one rollback). A deploy, the daily maintain run and cleanup remove the rest. Image tags do not follow it: only the live and the previous tag stay.`,
       ),
   })
   .describe("Retention of the releases on the server.");
