@@ -54,7 +54,7 @@
     ]
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/bundle-cli.mjs"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",

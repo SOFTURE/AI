@@ -41,13 +41,13 @@ inputs:
     default: ""
   build-command:
     description: The build, run in the app's folder; empty skips it (the job built already)
-    default: npx opennextjs-cloudflare build
+    default: npx --no-install opennextjs-cloudflare build
   migrate-command:
     description: The migration, run with DATABASE_URL set to migrate-database-url
-    default: npx --yes tsx scripts/migrate.ts
+    default: npx --no-install tsx scripts/migrate.ts
   wrangler:
     description: The wrangler command, split on spaces
-    default: npx wrangler
+    default: npx --no-install wrangler
   wrangler-env:
     description: A wrangler environment of wrangler.jsonc (--env); empty uses the top level
     default: ""
@@ -191,7 +191,7 @@ runs:
         APP_URL: ${{ inputs.app-url }}
         DEPLOY_CONFIG: ${{ inputs.deploy-config }}
         DEPLOY_CLI_VERSION: ${{ inputs.deploy-cli-version }}
-      run: npx --yes "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy verify "$APP_URL" --config="$DEPLOY_CONFIG"
+      run: npx --yes --ignore-scripts "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy verify "$APP_URL" --config="$DEPLOY_CONFIG"
     # Only after a deploy that verified red: a failed deploy left the previous version serving, so there is nothing to
     # roll back. The job stays red either way.
     - id: rollback

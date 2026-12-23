@@ -32,7 +32,9 @@ npm install @softure-ai/backup
 
 Then add the module to `softure.config.ts` (section 3) and run `softure migrate`: the table is what the nightly run
 writes its status into. The server does not need the package installed: `deploy.sh` runs the CLI with `npx` (or in
-its helper tools image on a host without Node), at the version the deploy release pins.
+its helper tools image on a host without Node), at the version the deploy release pins. The `softure-backup` bin is one
+self-contained file with every dependency bundled when the version is built, so what runs there is exactly the code of
+that version; `deploy.sh` and the workflows run it with `--ignore-scripts` (issue #1971).
 
 ## 3. Configuration
 

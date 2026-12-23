@@ -191,8 +191,10 @@ function listWorkerFlagProblems(facts: AppFacts, answers: InitAnswers): string[]
 /** What init cannot do itself for `--host=cloudflare`: the Cloudflare side, the environment's secrets and the app's config. */
 function listCloudflareSteps(facts: AppFacts, answers: InitAnswers): string[] {
   if (getHost(answers) !== "cloudflare") return [];
+  // The deploy action runs them with `npx --no-install`: a tool the app lacks fails the deploy instead of being fetched.
+  const tools = facts.hasDatabase ? "@opennextjs/cloudflare, wrangler and tsx" : "@opennextjs/cloudflare and wrangler";
   const steps = [
-    "add @opennextjs/cloudflare and wrangler to devDependencies, and platform: { host: \"cloudflare\" } to softure.config",
+    `add ${tools} to devDependencies, and platform: { host: "cloudflare" } to softure.config`,
     "set the CLOUDFLARE_API_TOKEN secret (the production environment; Workers Scripts edit, and Workers Routes edit on the zone) and the CLOUDFLARE_ACCOUNT_ID variable",
   ];
   if (facts.hasDatabase && answers.hyperdriveId === undefined) {

@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **Production jobs and the server run exactly the pinned CLI** (#1971). The `softure-deploy` bin is a self-contained
+  bundle of every dependency, built from SOFTURE/AI's lockfile, so the dependency versions npx resolves are never
+  loaded. Every `npx` of the CLIs in the deploy actions, the reusable workflows, the generated `deploy.sh`,
+  `backup-verify.yml` and Dockerfiles runs with `--ignore-scripts`, and so does the helper image's `npm install
+  --global`. The app's own tools run with `--no-install`: the `deploy-cloudflare` defaults (`build-command`,
+  `migrate-command`, `wrangler`), `softure migrate` in the Dockerfile and `backup-verify.yml`, the generated
+  `checks.yml` and the `static-command` default of `deploy-release-checks.yml`; a tool the app lacks now fails instead
+  of being fetched at its newest release. A Cloudflare app with a database keeps `tsx` in its devDependencies (`init`
+  says so). Re-run `init --force` or apply the same flags to the generated files. New guard `findUnpinnedNpx` in
+  `@softure-ai/deploy/testing`.
+
 ## 0.7.25
 
 - **A report role deploy did not create is refused while it has a password** (#1876). `deploy.sh` cleans up only the

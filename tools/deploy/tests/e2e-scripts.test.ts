@@ -351,10 +351,10 @@ describe("forced-command.sh, the e2e server's forced command", () => {
 });
 
 describe("bin/npx, the e2e server's stand-in for the unpublished CLI version", () => {
-  it("runs deploy.sh's `npx --yes @softure-ai/deploy@<version> <command>` with the CLI built from the tag", () => {
+  it("runs deploy.sh's `npx --yes --ignore-scripts @softure-ai/deploy@<version> <command>` with the CLI built from the tag", () => {
     const cli = join(root, "main.js");
     writeFileSync(cli, "console.log(JSON.stringify(process.argv.slice(2)));\n");
-    const result = run("bash", [NPX, "--yes", "@softure-ai/deploy@0.0.0", "backup", "--keep=7"], {
+    const result = run("bash", [NPX, "--yes", "--ignore-scripts", "@softure-ai/deploy@0.0.0", "backup", "--keep=7"], {
       cwd: root,
       env: { SOFTURE_DEPLOY_E2E_CLI: cli },
     });

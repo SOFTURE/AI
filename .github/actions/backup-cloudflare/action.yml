@@ -93,7 +93,7 @@ runs:
         args=(run "--app=$APP" "--summary=$RUNNER_TEMP/softure-backup-summary")
         if [ -n "$DEPLOY_CONFIG" ] && [ -f "$DEPLOY_CONFIG" ]; then args+=("--config=$DEPLOY_CONFIG"); fi
         status=0
-        npx --yes --package="@softure-ai/backup@$BACKUP_CLI_VERSION" softure-backup "${args[@]}" || status=$?
+        npx --yes --ignore-scripts --package="@softure-ai/backup@$BACKUP_CLI_VERSION" softure-backup "${args[@]}" || status=$?
         summary="$(cat "$RUNNER_TEMP/softure-backup-summary" 2> /dev/null || true)"
         rm -f "$RUNNER_TEMP/softure-backup-summary"
         result="${summary%%|*}"

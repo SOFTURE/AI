@@ -209,7 +209,7 @@ jobs:
           if [ -n "$DEPLOY_CLI" ]; then
             node "$DEPLOY_CLI" "${args[@]}"
           else
-            npx --yes "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}"
+            npx --yes --ignore-scripts "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}"
           fi
       - name: Update the release
         if: steps.body.outputs.found == 'true' && !inputs.e2e

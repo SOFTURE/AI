@@ -20,11 +20,18 @@ The bin is `softure-deploy`. Which command runs it depends on where you are:
   version,
 
   ```bash
-  npx --yes --package @softure-ai/deploy@<version> softure-deploy <command>
+  npx --yes --ignore-scripts --package @softure-ai/deploy@<version> softure-deploy <command>
   ```
 
   `npx softure-deploy` outside such an app looks up an unscoped package named `softure-deploy`, which is not this
   one. The generated workflows and `deploy.sh` always use the scoped, pinned form.
+
+The bin is one self-contained file: every dependency is bundled into it when the version is built, from SOFTURE/AI's
+lockfile (issue #1971). Whatever versions npx resolves for the package's dependency ranges, the CLI never loads them,
+so a production job or the server runs exactly the code of the pinned version; `--ignore-scripts` keeps their install
+scripts from running too. The actions, the reusable workflows, the files `init` writes and `deploy.sh` run every `npx`
+either pinned with `--ignore-scripts` or with `--no-install` (only what the app installed); the
+`findUnpinnedNpx` guard of `@softure-ai/deploy/testing` checks an app's own files the same way.
 
 ## `softure-deploy env render`
 
@@ -718,7 +725,7 @@ release tag is then added to exactly the bytes the checks passed. Its inputs bes
 | `release-branch` | the default branch | the branch the tag's commit must be on |
 | `node-version`, `cache` | `22`, `npm` | `actions/setup-node`; `cache: ""` for none |
 | `install-command` | `npm ci` | before `static` and each shard |
-| `static`, `static-command` | `true`, `npx tsc --noEmit && npm run lint --if-present` | |
+| `static`, `static-command` | `true`, `npx --no-install tsc --noEmit && npm run lint --if-present` | |
 | `unit`, `test-command`, `shards` | `true`, `npm test -- --shard="$SHARD_INDEX/$SHARD_COUNT"`, `1` | |
 | `fail-fast` | `false` | a red unit shard cancels the other shards (a release; a pull request sees every red shard) |
 | `static-cache-paths` | empty | files `static` keeps between runs, one path or glob per line inside the checkout |
@@ -744,7 +751,7 @@ costs a cold run):
 
 ```yaml
     with:
-      static-command: npx next typegen && npx tsc --noEmit --incremental && npx eslint --cache --max-warnings 0 .
+      static-command: npx --no-install next typegen && npx --no-install tsc --noEmit --incremental && npx --no-install eslint --cache --max-warnings 0 .
       static-cache-paths: |
         .eslintcache
         **/*.tsbuildinfo
@@ -760,7 +767,7 @@ jobs:
     uses: SOFTURE/AI/.github/workflows/deploy-release-checks.yml@<sha>
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
-      static-command: npx next typegen && npx tsc --noEmit && npm run lint --if-present
+      static-command: npx --no-install next typegen && npx --no-install tsc --noEmit && npm run lint --if-present
       shards: 4
 
   image:
@@ -1530,8 +1537,11 @@ The action [`.github/actions/deploy-cloudflare`](../../.github/actions/deploy-cl
 
 1. checks the inputs, each secret name (present in the step's `env:`, not reserved) and the tag: the checkout is the
    tag's commit and that commit is on the release branch;
-2. builds (`build-command`, default `npx opennextjs-cloudflare build`) and migrates with `DATABASE_URL` set to
-   `migrate-database-url` (`migrate-command`, default `npx --yes tsx scripts/migrate.ts`; skipped without a URL);
+2. builds (`build-command`, default `npx --no-install opennextjs-cloudflare build`) and migrates with `DATABASE_URL` set
+   to `migrate-database-url` (`migrate-command`, default `npx --no-install tsx scripts/migrate.ts`; skipped without a
+   URL); `wrangler` defaults to `npx --no-install wrangler`. With `--no-install` a tool the app does not install fails
+   the deploy instead of npx fetching its newest release into the production job, so the app keeps
+   `@opennextjs/cloudflare`, `wrangler` and (with a database) `tsx` in its devDependencies;
 3. `wrangler deploy --secrets-file`: the listed secrets, written to a mode-600 file under `RUNNER_TEMP` and removed in
    every case, go up with the code as one version, so no deployment runs old code with new secrets;
 4. `softure-deploy verify <app-url> --config=deploy.json`;
@@ -1734,7 +1744,7 @@ softure-deploy report --host=app-prod reports/signups.sql --since=2026-10-01
    RUN mkdir -p ops \
     && entries="$(find scripts/ops -maxdepth 1 -name '*.ts' ! -name '*.test.ts' 2> /dev/null || true)" \
     && if [ -n "$entries" ]; then \
-         npx --yes esbuild@0.28.2 $entries --bundle --platform=node --format=esm --target=node22 \
+         npx --yes --ignore-scripts esbuild@0.28.2 $entries --bundle --platform=node --format=esm --target=node22 \
            --external:pg --external:@electric-sql/pglite \
            --external:drizzle-orm/pglite --external:drizzle-orm/node-postgres --outdir=ops --out-extension:.js=.mjs; \
        fi

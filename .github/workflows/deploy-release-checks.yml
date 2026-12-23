@@ -64,7 +64,7 @@ on:
       static-command:
         description: The type check and lint
         type: string
-        default: npx tsc --noEmit && npm run lint --if-present
+        default: npx --no-install tsc --noEmit && npm run lint --if-present
       unit:
         description: Run the unit tests
         type: boolean

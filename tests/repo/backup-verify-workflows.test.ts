@@ -163,7 +163,7 @@ describe("the backup verify example finds the live release's image", () => {
 
   it("runs the backup CLI of the package version it ships with", () => {
     expect(findStep(example, "Verify the newest off-site copy").run).toContain(
-      `npx --yes --package=@softure-ai/backup@${BACKUP_VERSION} softure-backup verify`,
+      `npx --yes --ignore-scripts --package=@softure-ai/backup@${BACKUP_VERSION} softure-backup verify`,
     );
   });
 });

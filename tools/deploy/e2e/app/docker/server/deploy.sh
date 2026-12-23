@@ -302,7 +302,7 @@ ensure_tools_image() {
       "ENTRYPOINT []" \
       "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/bin/node /usr/local/bin/node" \
       "COPY --from=node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm" \
-      "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
+      "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund $DEPLOY_CLI $BACKUP_CLI" \
       | docker build --tag "$TOOLS_IMAGE" - 2>&1
   )"; then
     return 0
@@ -346,7 +346,7 @@ run_in_tools() {
 
 deploy_cli() {
   if has_host_node; then
-    npx --yes "$DEPLOY_CLI" "$@"
+    npx --yes --ignore-scripts "$DEPLOY_CLI" "$@"
   else
     run_in_tools softure-deploy "$@"
   fi
@@ -355,7 +355,7 @@ deploy_cli() {
 # The off-site backup CLI (@softure-ai/backup), installed in the helper image next to the deploy CLI.
 backup_cli() {
   if has_host_node; then
-    npx --yes "$BACKUP_CLI" "$@"
+    npx --yes --ignore-scripts "$BACKUP_CLI" "$@"
   else
     run_in_tools softure-backup "$@"
   fi
@@ -364,7 +364,7 @@ backup_cli() {
 # The CLI reading this script's stdin (a dump or a snapshot piped in).
 deploy_cli_stdin() {
   if has_host_node; then
-    npx --yes "$DEPLOY_CLI" "$@"
+    npx --yes --ignore-scripts "$DEPLOY_CLI" "$@"
   else
     run_in_tools --stdin softure-deploy "$@"
   fi

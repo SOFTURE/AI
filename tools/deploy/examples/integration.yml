@@ -34,6 +34,6 @@ jobs:
   integration:
     uses: SOFTURE/AI/.github/workflows/deploy-integration.yml@master
     with:
-      setup-command: npm ci && npx playwright install --with-deps chromium
+      setup-command: npm ci && npx --no-install playwright install --with-deps chromium
       test-command: npm run test:integration -- --reporter=junit --outputFile=reports/junit.xml
       junit-report: reports/junit.xml
