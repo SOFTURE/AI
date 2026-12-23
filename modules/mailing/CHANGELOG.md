@@ -30,6 +30,17 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   is listed once; with one label the requests are as before. `listReceivedSince` lists each label (spam with
   `includeSpamTrash`) and merges them. `labelId` stays as a deprecated alias; giving both, or
   an empty label, throws.
+- An answer to a reply (issue #2014): `queueOutreach({ answers: replyId, scope, text })` goes to the address the
+  reply came from, in the reply's conversation, with `In-Reply-To` on the reply's own `Message-ID`. Before, a
+  follow-up could only go to the first recipient, so an answer to someone who replied from another address (a
+  general mailbox was written to, a person answered) was refused or left as a new conversation. Both addresses are
+  checked for suppression; `skipIfReplied` counts only replies stored after the answered one.
+- The reply sync keeps each reply's sender and `Message-ID` (migration 0011 adds `outreach_replies.from_address`,
+  `outreach_replies.rfc_message_id` and `outreach_messages.answers_id`). Replies stored before cannot be answered.
+- `exportOutreachRecipient` answers `replies`, the replies the address sent to someone else's message, and
+  `eraseOutreachRecipient` deletes them (with answers to them) and answers their count as `replies`.
+- Migrate: run the migrations (0011). An app that refused such answers or asked the owner to send them from the
+  mailbox can queue them with `answers`.
 
 ## 0.3.4
 

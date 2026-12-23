@@ -123,6 +123,8 @@ export const outreachMessages = mailingSchema.table("outreach_messages", {
   textBody: text("text_body").notNull(),
   htmlBody: text("html_body"),
   followsId: uuid("follows_id"),
+  /** The reply this message answers (`queueOutreach({ answers })`); it then also follows that reply's message. */
+  answersId: uuid("answers_id"),
   skipIfReplied: boolean("skip_if_replied").notNull(),
   status: text("status").$type<OutreachStatus>().notNull(),
   attempts: integer("attempts").notNull(),
@@ -142,6 +144,10 @@ export const outreachReplies = mailingSchema.table("outreach_replies", {
   mailbox: text("mailbox").notNull(),
   providerMessageId: text("provider_message_id").notNull(),
   messageId: uuid("message_id").notNull(),
+  /** The reply's sender, lowercase; null when unreadable or stored before migration 0011. */
+  fromAddress: text("from_address"),
+  /** The reply's own Message-ID without angle brackets; null when it had none. */
+  rfcMessageId: text("rfc_message_id"),
   kind: text("kind").$type<ReplyKind>().notNull(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
   textBody: text("text_body").notNull(),

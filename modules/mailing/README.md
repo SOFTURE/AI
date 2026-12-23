@@ -689,6 +689,14 @@ mailing({
   `mailing.invalid_input`), the account must be allowed to send as it (a Gmail "Send mail as" alias), and a follow-up
   keeps its first message's sender. One-to-one mail carries no list footer: the app writes its own line on how to opt
   out.
+- **Answer a reply.** People often answer from another address than the one written to (a general mailbox was
+  written to, a person answers). `queueOutreach(ctx, { mailbox, answers: replyId, scope, text })` (the `replyId` of
+  `onReply`) goes to the address that reply came from, in the reply's conversation after the message it matched, with
+  `In-Reply-To` on the reply's own `Message-ID` and `References` on the chain plus it; `Re: ` and the first subject
+  unless given, the first message's sender unless `from` says otherwise. Not together with `follows`; a `to` other
+  than the reply's sender is `mailing.invalid_input`, and so is a reply stored before migration 0011 (no sender kept).
+  The reply's sender and the conversation's first recipient must both not be suppressed, when queued and when sent.
+  `skipIfReplied` skips the answer only on a reply, opt-out or bounce stored after the one it answers.
 - **Dispatch.** `dispatchOutreach(ctx, { mailbox? })` sends at most one due message per mailbox and run, under a lock
   per mailbox, through `deliverOnce` (scope `outreach:<scope>`), so a run that dies mid-send never sends twice. A
   follow-up goes into the first message's thread with `In-Reply-To` and `References` on its stored `Message-ID`.
@@ -735,9 +743,10 @@ export const handlers: JobHandlers = {
   alias for one label. Another provider implements `MailboxReader` (`getCursor`, `listChanges`, `getMessage`, and
   optionally `listReceivedSince`); `fakeMailboxReader()` (`/testing`) delivers messages in tests (`listsReceived:
   false` for a reader without the list by time).
-- **Personal data.** The queue keeps the address and the content to send later; replies keep their text.
-  `exportOutreachRecipient(ctx, address)` answers both for an access request, `eraseOutreachRecipient(ctx, address)`
-  deletes the address's messages, follow-ups and replies (section 11).
+- **Personal data.** The queue keeps the address and the content to send later; replies keep their text and their
+  sender's address. `exportOutreachRecipient(ctx, address)` answers both for an access request, with the replies the
+  address sent to someone else's message under `replies`; `eraseOutreachRecipient(ctx, address)` deletes the address's
+  messages, follow-ups and replies, and the replies it sent with the answers to them (section 11).
 - **Admin page.** `MailingPage` (`/next`, section 4) shows, per mailbox with `pacing` or a `reader`, today's cap,
   sends, what is due now and what waits, and the last reply sync with its outcome (every sync stores it in
   `mailing.outreach_syncs`; a sync that found its point expired is flagged until the next gap replaces it); the queue
@@ -1003,6 +1012,9 @@ Schema `mailing`, applied by `softure migrate`:
 | | `mailing.outreach_replies` | `id`, `mailbox`, `provider_message_id` (unique per mailbox), `message_id` (the one-to-one message, cascading), `kind` (`reply`, `auto-reply`, `bounce`, `opt-out`), `received_at`, `text_body` (without the quoted part), `created_at`. |
 | | `mailing.suppressions` | `source` also takes `reply` (an opt-out in a reply) and `bounce`. |
 | `0009_create_outreach_syncs.sql` | `mailing.outreach_syncs` | the last reply sync per mailbox, for the admin page: `mailbox` (primary key), `synced_at`, `outcome` (`started`, `ok`, `gap`, `unavailable`, `refused`), `gap_at` (the last sync that found its point expired). No personal data. |
+| `0010_add_outreach_from_address.sql` | `mailing.outreach_messages` | `from_address` (the message's own sender, `queueOutreach({ from })`; null for the mailbox's `from`). |
+| `0011_add_outreach_answers.sql` | `mailing.outreach_replies` | `from_address` (the reply's sender, lowercase), `rfc_message_id` (its own `Message-ID`); null for older rows. |
+| | `mailing.outreach_messages` | `answers_id` (the reply it answers, `queueOutreach({ answers })`, cascading; only with `follows_id`). |
 
 **SQL for the app's own queries.** Reports and recipient selections read these views, never the tables,
 so a later change to the tables does not silently break them. SQL cannot compute a recipient key (the
@@ -1157,7 +1169,8 @@ personal data. So the module neither exports nor deletes per user (`privacy: { e
 One-to-one mail is different: the queue keeps the recipient's address and the message until it is sent, and the
 reply's text (without the quoted part) once it is read. These people usually have no account, so the module's privacy
 flags stay off and the app answers their requests by address: `exportOutreachRecipient(ctx, address)` returns every
-message and reply, `eraseOutreachRecipient(ctx, address)` deletes them (follow-ups and replies cascade). Erasure
+message and reply, also the replies the address sent from another conversation, `eraseOutreachRecipient(ctx, address)`
+deletes them (follow-ups, replies and answers cascade). Erasure
 leaves the suppression list alone, and nothing remembers the cooldown afterwards: when the person also objects,
 `suppressRecipient` first. The app needs its own legal basis and notice for one-to-one mail (legitimate interest is
 usual for business contacts); the module does not decide it.

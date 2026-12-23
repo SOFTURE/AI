@@ -41,6 +41,7 @@ test("the page lists the ledger and the module migrations applied by softure mig
     "mailing 8 create_outreach (applied)",
     "mailing 9 create_outreach_syncs (applied)",
     "mailing 10 add_outreach_from_address (applied)",
+    "mailing 11 add_outreach_answers (applied)",
     "mcp-access 1 create_access_tokens (applied)",
     "mcp-access 2 create_oauth_grants (applied)",
     "mcp-access 3 create_oauth_registration_window (applied)",
