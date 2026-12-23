@@ -1,12 +1,13 @@
 ---
 change_id: guarded-form-actions
 title: "ui, auth, billing, mcp-access, waitlist, privacy, connections, feature-switches, jobs, mailing: a rejected server action no longer crashes a form (issue #1966)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1966
 branch: claude/project-thread-jn53c7
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent

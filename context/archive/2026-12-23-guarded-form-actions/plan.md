@@ -14,4 +14,6 @@ rejection state, a rejection test per form, the repository guard, changelogs and
 - Done when: typecheck, lint and the tests of the ten packages and `tests/repo` pass.
 
 ## Progress
-- [ ] Phase 1: guarded form actions
+- [x] Phase 1: guarded form actions (570775e; server-render test red with the wrapper also on the server; after:
+  `npx vitest run foundation/ui modules/{auth,billing,mcp-access,waitlist,privacy,connections,feature-switches,jobs,mailing}`
+  4773 passed, `npm run typecheck`, ESLint and the language gate green)
