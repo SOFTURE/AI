@@ -734,12 +734,15 @@ export const handlers: JobHandlers = {
 };
 ```
 
-- **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelId?, apiUrl?, fetch? })` reads the
-  history of one label (default `INBOX`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run (then
-  `hasMore`, the next run carries on); after an expired point it lists the label's messages since a time
-  (`users.messages.list`, the newest `GMAIL_HISTORY_MAX_PAGES` pages). Another provider implements `MailboxReader`
-  (`getCursor`, `listChanges`, `getMessage`, and optionally `listReceivedSince`); `fakeMailboxReader()` (`/testing`)
-  delivers messages in tests (`listsReceived: false` for a reader without the list by time).
+- **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelIds?, apiUrl?, fetch? })` reads the
+  history of its labels (default `["INBOX"]`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run
+  (then `hasMore`, the next run carries on); after an expired point it lists the same labels' messages since a time
+  (`users.messages.list`, the newest `GMAIL_HISTORY_MAX_PAGES` pages). Give `labelIds: ["INBOX", "SPAM"]` (plus the
+  label a filter archives to) so a reply filed as spam, often an opt-out, is read too: one cursor serves every label,
+  each message is listed once, and mail outside our conversations is skipped as before. `labelId` is a deprecated
+  alias for one label. Another provider implements `MailboxReader` (`getCursor`, `listChanges`, `getMessage`, and
+  optionally `listReceivedSince`); `fakeMailboxReader()` (`/testing`) delivers messages in tests (`listsReceived:
+  false` for a reader without the list by time).
 - **Personal data.** The queue keeps the address and the content to send later; replies keep their text and their
   sender's address. `exportOutreachRecipient(ctx, address)` answers both for an access request, with the replies the
   address sent to someone else's message under `replies`; `eraseOutreachRecipient(ctx, address)` deletes the address's
