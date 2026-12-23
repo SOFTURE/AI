@@ -15,4 +15,4 @@ no-bracket fallback and a timing case on long hostile input. Then the loose patt
 - Done when: the mcp-access tests, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: loose marker matching
+- [x] Phase 1: loose marker matching (0b7190f; red first: 18 of 25 untrusted tests failed on the old code; after: `npx vitest run modules/mcp-access` 605 passed, `npm run typecheck` and ESLint green)

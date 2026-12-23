@@ -1,12 +1,13 @@
 ---
 change_id: mcp-access-untrusted-loose-markers
 title: "mcp-access: the untrusted wrapper defuses every variant of its markers, not only exact copies"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1967
 branch: claude/project-thread-thtizu
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
