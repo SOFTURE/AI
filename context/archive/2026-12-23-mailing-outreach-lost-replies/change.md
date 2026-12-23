@@ -1,12 +1,13 @@
 ---
 change_id: mailing-outreach-lost-replies
 title: "mailing: replies are no longer lost after an expired cursor or in a new conversation (issue #2012)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2012
 branch: claude/project-thread-fpyrow
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -44,3 +45,4 @@ provider keeps its history, and when the recipient writes a new mail instead of 
 
 ## Notes
 - frame skipped: the issue names both gaps and the expected behaviour.
+- Archived 2026-12-23: replies are matched by sender in a new conversation and read by time after an expired cursor.

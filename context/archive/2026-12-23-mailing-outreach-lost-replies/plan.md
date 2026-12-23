@@ -23,4 +23,4 @@ Two phases, a failing test first in each, in `modules/mailing/tests/outreach-rep
 
 ## Progress
 - [x] Phase 1: a reply in a new conversation is matched by its sender (bac8101; red first: 2 new tests failed, the new mail was not stored; after: outreach-replies 14 passed)
-- [x] Phase 2: an expired cursor reads what arrived since the last sync (SHA_P2; red first: 8 new tests failed; after: `npx vitest run modules/mailing` 1028 passed, mailing tsc and ESLint green, tests/repo 1068 passed)
+- [x] Phase 2: an expired cursor reads what arrived since the last sync (24f4d3e; red first: 8 new tests failed; after: `npx vitest run modules/mailing` 1028 passed, mailing tsc and ESLint green, tests/repo 1068 passed)
