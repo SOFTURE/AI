@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **A release keeps only the live and the previous image of the app** (#2022). Once a release is live and healthy,
+  `deploy.sh` removes this app's image tags (and its worker image's) other than the live one and the previous one, the
+  rollback target, whatever `releases.keep` says; `releases.keep` and `cleanup --keep` now bound only the release
+  folders. A rollback to the previous release still needs no pull; an older one is pulled. A failed release removes
+  nothing, and the daily `maintain` does the same cleanup as a safety net.
+- **This app's build cache goes with it.** The helper image's `RUN` line ends with `# softure-deploy-tools-<name>`,
+  and `build-cache` first prunes the records with that mark, so an app never prunes another app's builds by name; the
+  host-wide prune of cache unused for 24 hours stays as it was. The new mark changes the helper image's build once, the
+  next time it is built.
+- **New step `images-prune`** after `build-cache` in a deploy, `maintain` and `cleanup`: `step|images-prune|ok|kept
+  <tag> and <previous>, reclaimed about <bytes> bytes (<size>)`. The name is taken for hooks. Take the new `deploy.sh`
+  from `softure-deploy init --force` and release it.
+
 ## 0.7.26
 
 - **Refreshed base image pins.** `IMAGE_PINS` carries the current digests of the same Postgres 16.16 and 17.12 tags,
