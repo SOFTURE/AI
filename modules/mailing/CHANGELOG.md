@@ -25,6 +25,11 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   new mail suppresses the address and a reply skips the conversation's follow-ups.
 - Migrate: nothing to change (a custom `MailboxReader` may add `listReceivedSince`). An app that worked around these in its own `outreach.classifyReply` can drop the
   workaround.
+- `gmailReader({ labelIds })` reads several labels with one cursor (issue #2013), e.g. `["INBOX", "SPAM"]`, so a
+  reply that Gmail files as spam or a filter archives is read and an opt-out in it stops the follow-ups. Each message
+  is listed once; with one label the requests are as before. `listReceivedSince` lists each label (spam with
+  `includeSpamTrash`) and merges them. `labelId` stays as a deprecated alias; giving both, or
+  an empty label, throws.
 
 ## 0.3.4
 
