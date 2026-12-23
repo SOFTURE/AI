@@ -4,6 +4,7 @@
 import { isLocale, type FetchFunction, type ModuleContext } from "@softure-ai/core";
 import { z } from "zod";
 import type { ConnectionChangedEvent, ReconnectRequiredEvent } from "./contract.js";
+import { DEFAULT_USER_AGENT } from "./user-agent.js";
 
 /** A provider id: kebab-case, at most 64 characters (`google`, `google-calendar`). */
 export const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -179,6 +180,11 @@ export const connectionsOptionsSchema = z
     onConnectionChanged: z.custom<OnConnectionChangedHook>((value) => typeof value === "function", "must be a function").optional(),
     /** The `fetch` the token client uses; tests pass a fake provider's. */
     fetch: z.custom<FetchFunction>((value) => typeof value === "function", "must be a function").optional(),
+    /**
+     * The `User-Agent` of the token, refresh and revoke calls, and of `requestWithConnection` calls that set none. GitHub
+     * refuses a call without one, and a runtime such as Cloudflare Workers sends none by itself.
+     */
+    userAgent: z.string().trim().min(1).max(200).default(DEFAULT_USER_AGENT),
   })
   .superRefine((options, context) => {
     const ids = new Set<string>();

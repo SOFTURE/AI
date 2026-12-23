@@ -216,6 +216,30 @@ describe("revokeUserGrant", () => {
     expect(setup.fake.isAccessTokenValid(grant.value.accessToken)).toBe(false);
   });
 
+  it("sends the User-Agent on the exchange, the refresh and both revocation styles: the default or the option", async () => {
+    const setup = setUp();
+    const grant = await connect(setup);
+    if (!grant.ok || grant.value.refreshToken === null) throw new Error("no grant");
+    expect(setup.fake.calls.lastUserAgent).toBe("softure-ai-connections");
+    const refreshed = await refreshUserAccessToken(setup.provider, setup.client, grant.value.refreshToken, { ...setup.call, userAgent: "vault-app/1.0" });
+    expect(refreshed.ok).toBe(true);
+    expect(setup.fake.calls.lastUserAgent).toBe("vault-app/1.0");
+    expect(await revokeUserGrant(setup.provider, setup.client, grant.value.accessToken, { ...setup.call, userAgent: "vault-app/1.0" })).toBe(true);
+    expect(setup.fake.calls.lastUserAgent).toBe("vault-app/1.0");
+
+    const bearer = setUp({ revokeStyle: "bearer" });
+    const bearerGrant = await connect(bearer);
+    if (!bearerGrant.ok) throw new Error(bearerGrant.error);
+    expect(await revokeUserGrant(bearer.provider, bearer.client, bearerGrant.value.accessToken, bearer.call)).toBe(true);
+    expect(bearer.fake.calls.lastUserAgent).toBe("softure-ai-connections");
+  });
+
+  it("is refused by the fake without a User-Agent, as GitHub refuses it", async () => {
+    const setup = setUp();
+    const answer = await setup.fake.fetch(setup.fake.user.definition.tokenUrl, { method: "POST", body: "grant_type=refresh_token&refresh_token=x" });
+    expect(answer.status).toBe(403);
+  });
+
   it("answers false without a revocation endpoint or when the provider is down", async () => {
     const setup = setUp();
     const withoutRevoke = defineUserOAuthProvider({ ...setup.fake.user.definition, revoke: undefined });

@@ -6,6 +6,7 @@
 import { requestJson, type FetchFunction, type HttpJsonErrorBodyFailure } from "@softure-ai/core";
 import { z } from "zod";
 import type { OAuthProviderDefinition } from "../options.js";
+import { resolveUserAgent } from "../user-agent.js";
 
 /** What a token call came to. */
 export type TokenCallResult =
@@ -46,6 +47,8 @@ export interface TokenCallOptions {
   readonly params: Readonly<Record<string, string>>;
   readonly fetch: FetchFunction;
   readonly timeoutMs: number;
+  /** Default `softure-ai-connections`. */
+  readonly userAgent?: string;
 }
 
 const seconds = z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().nonnegative());
@@ -121,7 +124,7 @@ export async function revokeToken(options: TokenCallOptions & { readonly revokeU
 
 function postForm(url: string, options: TokenCallOptions) {
   const form = new URLSearchParams(options.params);
-  const headers = new Headers();
+  const headers = new Headers({ "user-agent": resolveUserAgent(options.userAgent) });
   if (options.provider.clientAuth === "basic" && options.client.clientSecret !== null) {
     // RFC 6749 §2.3.1: both parts form-encoded before the Basic encoding.
     const user = encodeURIComponent(options.client.clientId);
