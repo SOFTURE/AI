@@ -14,4 +14,4 @@ One phase, the failing test first.
 - Done when: `npx vitest run modules/mailing/tests/gmail-reader.test.ts` passes; typecheck, lint green.
 
 ## Progress
-- [ ] Phase 1: several labels
+- [x] Phase 1: several labels (9109ace12; red first: 3 new tests failed; after: `npx vitest run modules/mailing` 1021 passed, typecheck and ESLint green)

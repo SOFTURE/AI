@@ -1,12 +1,13 @@
 ---
 change_id: mailing-gmail-reader-labels
 title: "mailing: gmailReader reads several labels, so replies in spam are seen (issue #2013)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2013
 branch: claude/project-thread-8rp9ov
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
