@@ -9,7 +9,7 @@ import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { isSingleAddress, MAX_SUBJECT_LENGTH } from "../address.js";
 import type { OutreachErrorCode } from "../contract.js";
 import { getEntityRefId, parseMailbox } from "../mime.js";
-import type { MailboxOptions } from "../options.js";
+import { mailboxPacingSchema, type MailboxOptions, type MailboxPacing, type MailboxPacingInput } from "../options.js";
 import { outreachMessages } from "../schema.js";
 import { getMailingOptions } from "./options.js";
 import { isSuppressed } from "./suppressions.js";
@@ -67,12 +67,33 @@ interface Parent {
   readonly subject: string;
 }
 
+/** A mailbox of `mailing({ mailboxes })` that paces one-to-one mail. */
+export type OutreachMailbox = MailboxOptions & { readonly pacing: MailboxPacing };
+
 /** The mailbox of `mailing({ mailboxes })` with that id, when it paces one-to-one mail. */
-export function findOutreachMailbox(ctx: Pick<OutreachContext, "config">, id: string): (MailboxOptions & { readonly pacing: NonNullable<MailboxOptions["pacing"]> }) | null {
+export function findOutreachMailbox(ctx: Pick<OutreachContext, "config">, id: string): OutreachMailbox | null {
   const mailboxes = getMailingOptions(ctx.config).mailboxes ?? {};
   const mailbox = Object.hasOwn(mailboxes, id) ? mailboxes[id] : undefined;
   if (mailbox?.pacing === undefined) return null;
   return { ...mailbox, pacing: mailbox.pacing };
+}
+
+/**
+ * The mailbox with the pacing of this run: `pacing` when the caller gives one, else the answer of
+ * `outreach.resolvePacing`, else its static `pacing`; `null` for a mailbox without a static `pacing`. Throws, naming
+ * the mailbox, for a pacing that does not parse (the app's bug), and when the resolver throws.
+ */
+export async function resolveOutreachMailbox(ctx: OutreachContext, id: string, pacing?: MailboxPacingInput): Promise<OutreachMailbox | null> {
+  const mailbox = findOutreachMailbox(ctx, id);
+  if (mailbox === null) return null;
+  const input = pacing ?? (await getMailingOptions(ctx.config).outreach.resolvePacing?.(id, ctx)) ?? null;
+  if (input === null) return mailbox;
+  const parsed = mailboxPacingSchema.safeParse(input);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => `${issue.path.join(".") || "pacing"}: ${issue.message}`).join("; ");
+    throw new Error(`@softure-ai/mailing: the pacing of mailbox ${id} is invalid: ${issues}`);
+  }
+  return { ...mailbox, pacing: parsed.data };
 }
 
 /** The ids of the mailboxes that pace one-to-one mail, in the order of the options. */

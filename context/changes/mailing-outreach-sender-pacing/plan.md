@@ -26,6 +26,6 @@ Three phases, a failing test first in each.
 - Done when: `npx vitest run modules/mailing` passes; typecheck, lint, build green.
 
 ## Progress
-- [ ] Phase 1: the gap holds for a backlog
+- [x] Phase 1: the gap holds for a backlog (8760b66; red first: the issue scenario sent the backlog one a minute, budget dueNow 7; after: pacing + outreach tests pass)
 - [ ] Phase 2: pacing at run time
 - [ ] Phase 3: sender per message

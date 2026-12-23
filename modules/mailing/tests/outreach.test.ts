@@ -2,7 +2,7 @@
 // skipped follow-ups, retries, halts, and claims a crash left behind).
 import { createTestClock, defineSoftureConfig, type TestClock } from "@softure-ai/core";
 import { createTestDatabase, type TestDatabase } from "@softure-ai/db/testing";
-import { mailing, type MailingOptionsInput, type ProviderOutcome } from "@softure-ai/mailing";
+import { mailing, type MailboxPacingInput, type MailingOptionsInput, type ProviderOutcome } from "@softure-ai/mailing";
 import {
   cancelOutreach,
   dispatchOutreach,
@@ -242,6 +242,41 @@ describe("dispatchOutreach", () => {
       test.clock.advance(60_000);
     }
     expect(sentAt).toEqual([0, 20, 40]);
+  });
+
+  it("takes the pacing of a run from the call, keeping the cap and the warm-up counted per mailbox (issue #2008)", async () => {
+    // The static window opens at 08:00; the run's own window opens at 14:00, so at 12:59 nothing is due.
+    test = await createTestOutreach();
+    await queue(test);
+    const late = { timeZone: "Europe/Warsaw", window: { start: "14:00", end: "18:00" }, dailyCap: 5, warmup: [], minGapMinutes: 0 };
+    expect(await dispatchOutreach(test.ctx, { mailbox: "sales", pacing: late })).toEqual([{ mailbox: "sales", sent: null, rejected: 0, skipped: 0, halted: null }]);
+    expect(await getOutreachBudget(test.ctx, "sales", { pacing: late })).toMatchObject({ dayCap: 5, dueNow: 0, queued: 1 });
+    const warming = { timeZone: "Europe/Warsaw", window: { start: "08:00", end: "13:00" }, dailyCap: 50, warmup: [{ untilDay: 3, cap: 1 }], minGapMinutes: 0 };
+    await queue(test, { to: "carol@example.org" });
+    await dispatchOutreach(test.ctx, { mailbox: "sales", pacing: warming });
+    await dispatchOutreach(test.ctx, { mailbox: "sales", pacing: warming });
+    expect(test.provider.sent).toHaveLength(1);
+    expect(await getOutreachBudget(test.ctx, "sales", { pacing: warming })).toMatchObject({ dayCap: 1, sentToday: 1, dueNow: 0, queued: 1 });
+  });
+
+  it("reads the pacing of every run from outreach.resolvePacing, for the job and the budget, and falls back to the static one (issue #2008)", async () => {
+    let pacing: MailboxPacingInput | null = { timeZone: "Europe/Warsaw", window: { start: "14:00", end: "18:00" }, dailyCap: 3 };
+    const resolvePacing = vi.fn(() => Promise.resolve(pacing));
+    test = await createTestOutreach({ mailing: { outreach: { resolvePacing } } });
+    await queue(test);
+    expect(await dispatchOutreach(test.ctx)).toEqual([{ mailbox: "sales", sent: null, rejected: 0, skipped: 0, halted: null }]);
+    expect(resolvePacing).toHaveBeenCalledWith("sales", test.ctx);
+    expect(await getOutreachBudget(test.ctx, "sales")).toMatchObject({ dayCap: 3, dueNow: 0 });
+    pacing = null;
+    const [result] = await dispatchOutreach(test.ctx);
+    expect(result?.sent).not.toBeNull();
+    expect(await getOutreachBudget(test.ctx, "sales")).toMatchObject({ dayCap: 50, sentToday: 1 });
+  });
+
+  it("throws, naming the mailbox, for an invalid pacing of a run", async () => {
+    test = await createTestOutreach({ mailing: { outreach: { resolvePacing: () => Promise.resolve({ timeZone: "Mars/Olympus", dailyCap: 5 }) } } });
+    await expect(dispatchOutreach(test.ctx)).rejects.toThrow(/pacing of mailbox sales.*timeZone/);
+    await expect(getOutreachBudget(test.ctx, "sales", { pacing: { timeZone: "Europe/Warsaw", dailyCap: 0 } })).rejects.toThrow(/pacing of mailbox sales.*dailyCap/);
   });
 
   it("sends a follow-up into its first message's conversation, answering the Message-ID the provider gave it", async () => {

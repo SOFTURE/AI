@@ -141,9 +141,11 @@ export {
   DEFAULT_WARMUP,
   type MailboxOptions,
   type MailboxPacing,
+  type MailboxPacingInput,
   type MailingOptions,
   type MailingOptionsInput,
   type MailingPanelGuard,
+  type PacingResolver,
   type SendWindow,
   type WarmupStep,
 } from "./options.js";

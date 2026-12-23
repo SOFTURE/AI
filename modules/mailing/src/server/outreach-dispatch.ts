@@ -10,7 +10,8 @@ import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, ty
 import { deliveries, outreachMessages } from "../schema.js";
 import { deliverOnce, type HaltingErrorCode } from "./deliveries.js";
 import { getMailingOptions } from "./options.js";
-import { findOutreachMailbox, listOutreachMailboxIds, OUTREACH_SCOPE_PREFIX, type OutreachContext } from "./outreach.js";
+import type { MailboxPacingInput } from "../options.js";
+import { listOutreachMailboxIds, OUTREACH_SCOPE_PREFIX, resolveOutreachMailbox, type OutreachContext, type OutreachMailbox } from "./outreach.js";
 import { isSuppressed } from "./suppressions.js";
 
 /** The longest a message waits after its provider was unavailable, when the provider named no wait. */
@@ -20,7 +21,7 @@ const MAX_REFERENCES = 20;
 /** How many refused messages one run of a mailbox gets past before it stops; a refusal uses no slot. */
 const MAX_CLAIMS_PER_RUN = 25;
 
-type Mailbox = NonNullable<ReturnType<typeof findOutreachMailbox>>;
+type Mailbox = OutreachMailbox;
 
 /** Why a mailbox stopped sending in a run: its provider is unavailable, refuses the account, or another sender holds the mail. */
 export type OutreachHalt = HaltingErrorCode | "mailing.unavailable" | "mailing.delivery_in_flight";
@@ -53,12 +54,22 @@ interface ClaimedMessage {
 
 type SendResult = "sent" | "rejected" | OutreachHalt;
 
-/** Sends what is due now from every mailbox with `pacing`, or from the one named. Throws on a database failure. */
-export async function dispatchOutreach(ctx: OutreachContext, options: { readonly mailbox?: string } = {}): Promise<OutreachDispatch[]> {
+/**
+ * Which mailboxes a run serves: every mailbox with `pacing`, or the one named. `pacing` (only with `mailbox`) is that
+ * mailbox's pacing for this run instead of `outreach.resolvePacing` and the static one; the cap and the warm-up are
+ * still counted per mailbox id.
+ */
+export type DispatchOutreachOptions = { readonly mailbox?: string; readonly pacing?: undefined } | { readonly mailbox: string; readonly pacing: MailboxPacingInput };
+
+/**
+ * Sends what is due now from every mailbox with `pacing`, or from the one named. Throws on a database failure and for
+ * an invalid run-time pacing.
+ */
+export async function dispatchOutreach(ctx: OutreachContext, options: DispatchOutreachOptions = {}): Promise<OutreachDispatch[]> {
   const ids = listOutreachMailboxIds(ctx).filter((id) => options.mailbox === undefined || id === options.mailbox);
   const results: OutreachDispatch[] = [];
   for (const id of ids) {
-    const mailbox = findOutreachMailbox(ctx, id);
+    const mailbox = await resolveOutreachMailbox(ctx, id, options.pacing);
     if (mailbox !== null) results.push(await dispatchMailbox(ctx, id, mailbox));
   }
   return results;
@@ -318,9 +329,13 @@ export interface OutreachBudget {
   readonly queued: number;
 }
 
-/** The mailbox's day as the dispatcher sees it now; `null` for a mailbox without `pacing`. Throws on a database failure. */
-export async function getOutreachBudget(ctx: OutreachContext, id: string): Promise<OutreachBudget | null> {
-  const mailbox = findOutreachMailbox(ctx, id);
+/**
+ * The mailbox's day as the dispatcher sees it now, with this run's pacing (`options.pacing`, else
+ * `outreach.resolvePacing`, else the static one); `null` for a mailbox without `pacing`. Throws on a database failure
+ * and for an invalid run-time pacing.
+ */
+export async function getOutreachBudget(ctx: OutreachContext, id: string, options: { readonly pacing?: MailboxPacingInput } = {}): Promise<OutreachBudget | null> {
+  const mailbox = await resolveOutreachMailbox(ctx, id, options.pacing);
   if (mailbox === null) return null;
   const now = ctx.clock.now();
   const staleBefore = new Date(now.getTime() - getMailingOptions(ctx.config).staleClaimMs);

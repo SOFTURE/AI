@@ -93,7 +93,7 @@ export {
   type OutreachReplyItem,
   type OutreachSyncState,
 } from "./outreach-admin.js";
-export { dispatchOutreach, getOutreachBudget, type OutreachBudget, type OutreachDispatch, type OutreachHalt } from "./outreach-dispatch.js";
+export { dispatchOutreach, getOutreachBudget, type DispatchOutreachOptions, type OutreachBudget, type OutreachDispatch, type OutreachHalt } from "./outreach-dispatch.js";
 export { runDeliveries, type DeliveryRunInput, type DeliveryRunSummary, type RunDeliveriesOptions } from "./run-deliveries.js";
 export { previewMail, sendMail, type MailContext, type MailPreviewFailure, type MailPreviewResult, type MissingListSecret, type PreviewMailOptions } from "./send-mail.js";
 export { findSuppressedAddresses, isSuppressed, liftSuppression, suppressRecipient, unsubscribe, type SuppressionContext } from "./suppressions.js";
