@@ -16,4 +16,4 @@ One phase, tests first, then the component.
 - Done when: `npx vitest run foundation/ui`, `npm run typecheck`, `npm run lint` pass.
 
 ## Progress
-- [ ] Phase 1: TextAreaField
+- [x] Phase 1: TextAreaField (5dba223; red first: the new test file failed to import `TextAreaField`/`TEXTAREA_CLASS`; after: `npx vitest run foundation/ui` 701 passed, `npm run typecheck` and ESLint green, `npm run build` of ui emits `resize-none` and `py-2` in styles.css; Chromium check of the growth with the built css: 3 rows 78 px, six lines 138 px with no scrollbar, back to 78 px)

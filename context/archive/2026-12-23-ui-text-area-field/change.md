@@ -1,12 +1,13 @@
 ---
 change_id: ui-text-area-field
 title: "ui: TextAreaField, a multi-line text field for ActionForm (issue #1963)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1963
 branch: claude/project-thread-tllqp3
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
