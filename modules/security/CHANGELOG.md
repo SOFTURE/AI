@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.19
+
+- **A hash-based policy for prerendered pages** (#1968). `@softure-ai/security/csp` gets
+  `buildHashContentSecurityPolicy({ hashes, development?, reportUri?, directives?, replace? })`: the same policy as
+  `buildContentSecurityPolicy`, except that `script-src` is `'self'` plus the given hash sources (no nonce, no
+  `'strict-dynamic'`), and `getInlineScriptHashes(html, algorithm?)`: the `'sha256-…'` sources of a page's inline
+  scripts, computed as the browser does. A page served from the prerender cache (static, ISR, the 404) has no nonce, so
+  it gets this policy, built from the exact HTML the cache stores. README "Content-Security-Policy for a Next.js app".
+  - Migrate: nothing. An app that built the hash policy with a placeholder nonce and `replace: ["script-src"]` switches
+    to `buildHashContentSecurityPolicy` and drops its own hashing.
+
 ## 0.2.18
 
 - **`strictDynamic: false` for an app whose edge injects a script** (`createCspProxy`, `buildContentSecurityPolicy`).

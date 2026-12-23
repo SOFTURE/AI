@@ -579,7 +579,8 @@ section).
 ### Content-Security-Policy for a Next.js app
 
 A `script-src` without `'unsafe-inline'` needs a nonce per request: Next's inline scripts (bootstrap, flight data,
-`next/script`, JSON-LD) differ per page, so hashes do not work. Next stamps its own scripts with the nonce it finds in
+`next/script`, JSON-LD) differ per page, so a request-rendered page uses a nonce (a prerendered page uses hashes,
+"Prerendered pages" below). Next stamps its own scripts with the nonce it finds in
 the **request's** `Content-Security-Policy` (or `…-Report-Only`) header, and a page rendered with a nonce is rendered
 dynamically. `createCspProxy` draws the nonce, answers with the policy and forwards it on the request. Like the auth
 guard it uses only Web `Request` and `Response`, so it goes last in the app's proxy chain:
@@ -668,10 +669,36 @@ a response that lets the request go on (`NextResponse.next()`, a rewrite) it for
 `content-security-policy-report-only`) and `x-nonce`, extending the headers another piece already forwarded; any
 other response gets only the response header.
 
+**Prerendered pages: the hash policy.** A page served from the prerender cache (static, ISR, the 404) is built without
+a request, so it has no nonce, and the proxy's per-request policy would block its inline scripts once enforced. For such
+a page, build the same policy with the hashes of its inline scripts, computed from the exact HTML when the cache stores
+it, and serve that policy with the cached page:
+
+```ts
+// where the app stores a prerendered page (its Next cache handler, a build step over the exported HTML)
+import { buildHashContentSecurityPolicy, getInlineScriptHashes } from "@softure-ai/security/csp";
+
+const policy = buildHashContentSecurityPolicy({
+  hashes: await getInlineScriptHashes(html),
+  reportUri: "/api/csp-report",
+  directives: { "connect-src": ["https://plausible.io"] },
+});
+```
+
+It takes the same `development`, `reportUri`, `directives` and `replace` as the nonce policy and differs from it only
+in `script-src`: `'self'` plus the hashes, with no nonce and no `'strict-dynamic'` (the chunk `<script src>` tags in
+prerendered HTML carry neither, so `'self'` covers them). `getInlineScriptHashes(html, algorithm?)` hashes every
+inline `<script>` without `src` and with text (`sha256` by default, `sha384`, `sha512`), from the raw text with line
+breaks normalised as the browser does, in document order, each once; scripts inside comments and `<textarea>` are left
+out. One changed byte in a script changes its hash, so hash the HTML that is served, after any rewrite. Use the nonce
+policy for request-rendered pages and the hash policy for prerendered ones; both reach the same report route.
+
 | Function | Returns |
 | --- | --- |
 | `createCspProxy({ mode?, development?, strictDynamic?, reportUri?, directives?, replace?, exclude?, includeApi? })` (`/csp`) | `{ apply(request, response), headerName }`; throws on a bad option when created |
 | `buildContentSecurityPolicy({ nonce, development?, strictDynamic?, reportUri?, directives?, replace? })` (`/csp`) | the header value; throws on a nonce, directive or source with whitespace, `;`, `,` or `"` |
+| `buildHashContentSecurityPolicy({ hashes, development?, reportUri?, directives?, replace? })` (`/csp`) | the header value with `script-src 'self' <hashes>`; throws on a hash that is not a `'sha256-…'`, `'sha384-…'` or `'sha512-…'` source, and as above |
+| `getInlineScriptHashes(html, algorithm?)` (`/csp`) | a promise of the hash sources of the page's inline scripts |
 | `createCspNonce()` (`/csp`) | 16 random bytes, base64 |
 | `getCspNonce(headers)` (`/csp`) | the forwarded nonce, or `undefined` |
 | `CspCompat` (`/csp-client`) | a client component that renders nothing; loading it in the browser sets zod's `jitless` |
