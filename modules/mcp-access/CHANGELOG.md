@@ -6,6 +6,12 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- **Untrusted text cannot forge a marker variant:** `createUntrustedWrapper`'s `defuse` (and so `wrap`) now defuses
+  anything a model could read as either marker, not only exact copies: other spacing, line breaks, dashes, dots or
+  underscores between the words, invisible characters inside them, full-width letters, and look-alike brackets,
+  slashes and colons. A match keeps its text but its brackets turn round (`[/NOTE CONTENT]` becomes
+  `(/NOTE CONTENT)`) instead of carrying a zero-width joiner; a marker without brackets keeps the joiner. README.
+  - Migrate: nothing. An app that added its own loose matcher on top can drop it.
 - A rejected issue action (the network drops mid-submit, a stale action after a deploy) no longer crashes
   `TokenManager` to the error boundary: the issue form (MCP or API token) shows the generic `core.unexpected` error,
   keeps the typed token name and reports the cause with `console.error`. `IssueTokenFormState`'s error may carry

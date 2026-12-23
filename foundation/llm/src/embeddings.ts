@@ -43,8 +43,13 @@ export interface EmbedRequest {
 
 export interface EmbedResult {
   readonly embeddings: readonly (readonly number[])[];
-  /** Input tokens in `inputTokens` and `totalTokens`; 0 when the provider reported none. */
+  /** Input tokens in `inputTokens` and `totalTokens`; 0 when the provider reported none (see `usageReported`). */
   readonly usage: LlmUsage;
+  /**
+   * `false` when the model answered without a token count (Workers AI always, an `/embeddings` server without `usage`):
+   * `usage` is then 0, not the real count, so estimate from the texts instead of billing 0.
+   */
+  readonly usageReported: boolean;
   readonly model: string;
   readonly costUsd: number | null;
   readonly costSource: CostSource | null;
@@ -58,8 +63,8 @@ export interface Embedder {
 }
 
 type EmbedOutcome =
-  | { readonly kind: "answered"; readonly embeddings: number[][]; readonly tokens: number }
-  | { readonly kind: "failed"; readonly code: LlmErrorCode; readonly tokens?: number }
+  | { readonly kind: "answered"; readonly embeddings: number[][]; readonly tokens: number | null }
+  | { readonly kind: "failed"; readonly code: LlmErrorCode; readonly tokens?: number | null }
   | { readonly kind: "timed_out" };
 
 /** Creates the app's embedding access. Invalid options throw a `RangeError` naming the option. */
@@ -82,7 +87,7 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
   async function embedTexts(request: EmbedRequest): Promise<Result<EmbedResult, LlmErrorCode>> {
     assertTimeout(request.timeoutMs, "embedTexts: timeoutMs");
     if (request.values.length === 0) {
-      return ok({ embeddings: [], usage: toUsage(0), model: modelId, costUsd: null, costSource: null });
+      return ok({ embeddings: [], usage: toUsage(0), usageReported: true, model: modelId, costUsd: null, costSource: null });
     }
     const span = startCallSpan(tracer, EMBED_SPAN_NAME, { provider, model: modelId, operation: "embeddings" });
     const startedAt = clock.now();
@@ -104,8 +109,8 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
     const durationMs = clock.now().getTime() - startedAt.getTime();
     const attributes = request.attributes ?? {};
     const code = outcome.kind === "answered" ? "ok" : outcome.kind === "timed_out" ? "llm.timeout" : outcome.code;
-    const tokens = outcome.kind === "timed_out" ? undefined : outcome.tokens;
-    const usage = tokens === undefined ? undefined : toUsage(tokens);
+    const tokens = outcome.kind === "timed_out" ? null : (outcome.tokens ?? null);
+    const usage = tokens === null ? undefined : toUsage(tokens);
     const costUsd = usage === undefined ? null : getCostUsd(pricing, modelId, usage);
     const costSource: CostSource | null = costUsd === null ? null : "price_table";
     endCallSpan(span, { code, model: modelId, ...(usage === undefined ? {} : { usage }), costUsd, costSource });
@@ -127,7 +132,14 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
       });
     }
     if (outcome.kind !== "answered") return err(code === "ok" ? "llm.unavailable" : code);
-    return ok({ embeddings: outcome.embeddings, usage: toUsage(outcome.tokens), model: modelId, costUsd, costSource });
+    return ok({
+      embeddings: outcome.embeddings,
+      usage: toUsage(outcome.tokens ?? 0),
+      usageReported: outcome.tokens !== null,
+      model: modelId,
+      costUsd,
+      costSource,
+    });
   }
 
   return { modelId, dimensions: options.dimensions, embedTexts };
@@ -171,7 +183,12 @@ async function callEmbeddings(input: {
     if (AISDKError.isInstance(settled.error)) return { kind: "failed", code: "llm.unavailable" };
     throw settled.error;
   }
-  return { kind: "answered", embeddings: settled.value.embeddings, tokens: settled.value.usage.tokens };
+  return { kind: "answered", embeddings: settled.value.embeddings, tokens: readReportedTokens(settled.value.usage.tokens) };
+}
+
+/** The AI SDK reports `NaN` when no batch reported a count: anything but a finite count of 0 or more is not reported. */
+function readReportedTokens(tokens: number): number | null {
+  return Number.isFinite(tokens) && tokens >= 0 ? tokens : null;
 }
 
 function hasDimensions(embeddings: readonly (readonly number[])[], dimensions: number, count: number): boolean {

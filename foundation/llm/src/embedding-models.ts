@@ -25,7 +25,8 @@ const WORKERS_AI_URL = "workers-ai://binding";
 
 /**
  * An embedding model on Workers AI, called through the Worker's binding (no API token). Workers AI reports no token
- * counts for embeddings, so `usage` is 0 and `costUsd` is `null`: estimate the cost from the text length.
+ * counts for embeddings, so `usage` is 0 with `usageReported: false`, `onCall` gets `usage: null`, no `onUsage` runs and
+ * `costUsd` is `null`: estimate the cost from the text length.
  */
 export function workersAiEmbeddingModel(options: WorkersAiEmbeddingModelOptions): EmbedderModel {
   const maxEmbeddingsPerCall = options.maxEmbeddingsPerCall ?? 100;
