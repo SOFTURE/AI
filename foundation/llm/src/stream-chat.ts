@@ -2,7 +2,8 @@
 import type { Tracer } from "@opentelemetry/api";
 import type { Clock } from "@softure-ai/core";
 import { streamText, type LanguageModelUsage, type ProviderMetadata, type ToolSet } from "ai";
-import type { CostSource, LlmCallHook, LlmOutcome, LlmUsage, ModelPricing, UsageRecord } from "./contract.js";
+import type { CostSource, LlmCallHook, LlmOutcome, LlmUsage, ModelPricing, ProviderError, UsageRecord } from "./contract.js";
+import { readProviderError } from "./provider-error.js";
 import type { LlmModel } from "./create-llm.js";
 import { endCallSpan, startCallSpan, STREAM_CHAT_SPAN_NAME } from "./tracing.js";
 import { resolveCost, sumProviderCost, sumUsage, toLlmUsage } from "./usage.js";
@@ -56,6 +57,8 @@ interface ChatEnd {
   /** `null` when no model call of the chat finished with reported usage. */
   readonly usage: LlmUsage | null;
   readonly providerCostUsd: number | null;
+  /** Why the provider failed the chat, when it ended `llm.unavailable` with an AI SDK error. */
+  readonly providerError?: ProviderError;
 }
 
 const TIMEOUT_ERROR_NAME = "TimeoutError";
@@ -101,13 +104,15 @@ export function startStreamChat<TOOLS extends ToolSet>(context: StreamChatContex
     resolveRecorded();
   };
 
-  const settleFromSteps = (outcome: LlmOutcome, steps: readonly StepLike[]): Promise<void> => {
+  const settleFromSteps = (outcome: LlmOutcome, steps: readonly StepLike[], error?: unknown): Promise<void> => {
     const answered = steps.filter((step) => step.finishReason !== "error");
+    const providerError = error === undefined ? null : readProviderError(error);
     return settle({
       outcome,
       model: answered.at(-1)?.response.modelId ?? modelId,
       usage: sumUsage(answered.map((step) => step.usage)),
       providerCostUsd: sumProviderCost(answered),
+      ...(providerError === null ? {} : { providerError }),
     });
   };
 
@@ -140,7 +145,7 @@ export function startStreamChat<TOOLS extends ToolSet>(context: StreamChatContex
     },
     onError: async (event: { error: unknown }) => {
       if (event.error instanceof Error) span.recordException(event.error);
-      await settleFromSteps("llm.unavailable", finishedSteps);
+      await settleFromSteps("llm.unavailable", finishedSteps, event.error);
       await onError?.(event);
     },
   } as SdkStreamOptions<TOOLS>;
@@ -179,12 +184,20 @@ async function report(
       startedAt,
       durationMs,
       attributes,
+      ...(end.providerError === undefined ? {} : { providerError: end.providerError }),
     });
   }
 }
 
 function toSpanOutcome(end: ChatEnd, costUsd: number | null, costSource: CostSource | null) {
-  return { code: end.outcome, model: end.model, ...(end.usage === null ? {} : { usage: end.usage }), costUsd, costSource };
+  return {
+    code: end.outcome,
+    model: end.model,
+    ...(end.usage === null ? {} : { usage: end.usage }),
+    costUsd,
+    costSource,
+    ...(end.providerError === undefined ? {} : { providerError: end.providerError }),
+  };
 }
 
 function isTimeout(reason: unknown): boolean {

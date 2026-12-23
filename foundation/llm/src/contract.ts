@@ -1,4 +1,5 @@
 // Error codes and the shapes an app reads back from @softure-ai/llm. No copy: the app translates codes itself.
+import type { Err, Ok } from "@softure-ai/core";
 
 /** Every expected failure of a call, as a stable code. */
 export const LLM_ERROR_CODES = ["llm.unavailable", "llm.invalid_output", "llm.output_truncated", "llm.timeout"] as const;
@@ -17,6 +18,34 @@ export type LlmErrorCode = (typeof LLM_ERROR_CODES)[number];
  * a `streamChat` (the user pressed Stop). The calls that return a `Result` never end `llm.aborted`.
  */
 export type LlmOutcome = "ok" | LlmErrorCode | "llm.aborted";
+
+/**
+ * Why the provider failed a call that ended `llm.unavailable`, as far as the AI SDK error tells: never the request, the
+ * prompt or the answer.
+ */
+export interface ProviderError {
+  /** The HTTP status the provider answered with; `null` without one (the network, a missing key). */
+  readonly statusCode: number | null;
+  /**
+   * `true` when the provider may answer a repeated call (a network failure, 408, 429, 5xx), `false` for a refusal
+   * that a retry cannot fix (a bad request, auth, billing).
+   */
+  readonly retryable: boolean;
+  /** The provider's error message (with the upstream provider's, behind OpenRouter), one line, at most 300 characters. */
+  readonly message: string;
+}
+
+/**
+ * A failed call: the code, plus `providerError` when the provider failed it (`llm.unavailable`) and said why. The
+ * property is not enumerable, so the result passed on as it is (to a client, a log serialiser, `toEqual`) stays
+ * `{ ok: false, error }`; read it where the call is made (a job's retry decision, an alert, a log line).
+ */
+export interface LlmFailure extends Err<LlmErrorCode> {
+  readonly providerError?: ProviderError;
+}
+
+/** What `generateStructured`, `generateText` and `embedTexts` return; assignable to `Result<T, LlmErrorCode>`. */
+export type LlmResult<T> = Ok<T> | LlmFailure;
 
 /** Token counts of one call; `0` where the provider reported nothing. */
 export interface LlmUsage {
@@ -79,6 +108,8 @@ export interface LlmCallRecord {
   readonly durationMs: number;
   /** The call's `attributes`, e.g. `{ accountId }`. */
   readonly attributes: Readonly<Record<string, string>>;
+  /** Present when the call ended `llm.unavailable` and the provider's error said why. */
+  readonly providerError?: ProviderError;
 }
 
 /** The `onCall` hook. */

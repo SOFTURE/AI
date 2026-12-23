@@ -315,7 +315,33 @@ Both fail with AI SDK's `APICallError`: a network failure, a 408, 429 or 5xx and
 | `llm.output_truncated` | the model stopped on the output token limit (`maxOutputTokens` or the provider's) before finishing | yes |
 | `llm.timeout` | no answer within `timeoutMs`; the call is aborted | only the steps that finished before it (tools) |
 
-`LLM_ERROR_CODES` lists them. An error that does not come from the AI SDK (a bug in the app's code or a provider) is
+`LLM_ERROR_CODES` lists them.
+
+### Why the provider failed: `providerError`
+
+A failure with `llm.unavailable` carries `providerError` when the AI SDK error says why: on the failed result
+(`result.providerError`), on the `onCall` record and on the span. It is never the request, the prompt or the answer.
+
+| Field | Meaning |
+| --- | --- |
+| `statusCode` | the HTTP status the provider answered (the last one after exhausted retries); `null` without one (the network, a missing key) |
+| `retryable` | `true` for a failure a repeated call may get past (network, 408, 429, 5xx); `false` for a refusal no retry fixes (400 bad request, 401/403 auth, 402 billing) |
+| `message` | the provider's error message, one line, at most 300 characters; behind OpenRouter, its `error.message` with the upstream provider's error from `metadata.raw`, e.g. `Provider returned error (Anthropic): invalid_request_error: Your credit balance is too low ...` |
+
+```ts
+const result = await llm.generateText({ prompt });
+if (!result.ok) {
+  // A permanent refusal: fail the job instead of retrying it, and alert with the reason.
+  if (result.providerError?.retryable === false) return failJob(job, result.providerError.message);
+  return retryJob(job);
+}
+```
+
+On the result the property is not enumerable: a result passed on as it is (returned from a server action, serialised,
+compared with `toEqual`) stays `{ ok: false, error }`, so the provider's message does not reach a browser by accident.
+Read it where the call is made. The code stays `llm.unavailable` for every provider failure.
+
+An error that does not come from the AI SDK (a bug in the app's code or a provider) is
 not mapped: it propagates, as does an error thrown by `onUsage` or `onCall`.
 
 ## Usage and cost
@@ -351,6 +377,7 @@ included:
 | `costUsd`, `costSource` | as in `UsageRecord`; `null` without usage |
 | `startedAt`, `durationMs` | when the call started and how long it took, retries included |
 | `attributes` | the call's `attributes` |
+| `providerError` | for `llm.unavailable`, why the provider failed the call (`{ statusCode, retryable, message }`); absent otherwise |
 
 ```ts
 export const llm = createLlm({
@@ -370,7 +397,9 @@ module's job, inside `onUsage`. To refuse a call over quota, check the quota bef
 
 Every call is one span, `llm.generate_structured`, `llm.generate_text`, `llm.stream_chat` (operation `chat`) or `llm.embed_texts` (operation `embeddings`), with `gen_ai.operation.name`, `gen_ai.provider.name`,
 `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`,
-`softure.llm.cost_usd`, `softure.llm.cost_source` and `softure.llm.outcome`; a failed call has status `ERROR` with its code. The prompt, the
+`softure.llm.cost_usd`, `softure.llm.cost_source` and `softure.llm.outcome`; a failed call has status `ERROR` with its code,
+and an `llm.unavailable` with a `providerError` adds `softure.llm.provider.status_code` (when there is one),
+`softure.llm.provider.retryable` and `softure.llm.provider.message`. The prompt, the
 answer and the call's attributes are never recorded (they may hold personal data). Without an OpenTelemetry SDK in
 the process (e.g. `@softure-ai/observability`) the spans are no-ops.
 
@@ -400,7 +429,7 @@ expect(model.doGenerateCalls).toHaveLength(0);
 | `{ kind: "text", text, usage?, providerMetadata? }` | answers with raw text: the answer of `generateText`, or not JSON → `llm.invalid_output` |
 | `{ kind: "truncated", text?, usage?, providerMetadata? }` | stops on the output token limit after `text` → `llm.output_truncated` |
 | `{ kind: "tool-call", toolName, input, text?, usage?, providerMetadata? }` | answers `text`, then calls the tool; with `maxSteps` above 1 the next step takes the next response |
-| `{ kind: "unavailable" }` | fails like a provider returning HTTP 503 → `llm.unavailable` |
+| `{ kind: "unavailable", statusCode?, retryable?, responseBody? }` | fails like a provider returning HTTP 503 (or `statusCode`, with the provider's `responseBody`) → `llm.unavailable`; `retryable` defaults to `false`, so the AI SDK does not back off in tests |
 | `{ kind: "hang" }` | never answers until aborted → `llm.timeout` (use fake timers) |
 
 `usage` is `{ inputTokens, outputTokens, cachedInputTokens? }`, default 10 and 5. `providerMetadata` is what the
@@ -437,7 +466,7 @@ expect(await stream.text).toBe("Apollo is 64% done.");
 | `{ kind: "text", text, usage?, providerMetadata? }` | streams `text` word by word and stops |
 | `{ kind: "tool-call", toolName, input, text?, usage?, providerMetadata? }` | streams `text`, then calls the tool; the next step takes the next response |
 | `{ kind: "truncated", text?, usage?, providerMetadata? }` | stops on the output token limit → `llm.output_truncated` |
-| `{ kind: "unavailable" }` | fails like HTTP 503 before anything streams → `llm.unavailable` |
+| `{ kind: "unavailable", statusCode?, retryable?, responseBody? }` | fails like HTTP 503 (or as shaped, as in `fakeModel`) before anything streams → `llm.unavailable` |
 | `{ kind: "error", text? }` | streams `text`, then a provider error → `llm.unavailable` |
 | `{ kind: "hang", text? }` | streams `text`, then waits for the abort → `llm.aborted` or `llm.timeout` |
 

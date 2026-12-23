@@ -1,5 +1,5 @@
 import { SpanStatusCode, trace, type Span, type Tracer } from "@opentelemetry/api";
-import type { CostSource, LlmOutcome, LlmUsage } from "./contract.js";
+import type { CostSource, LlmOutcome, LlmUsage, ProviderError } from "./contract.js";
 
 export const TRACER_NAME = "@softure-ai/llm";
 export const STRUCTURED_SPAN_NAME = "llm.generate_structured";
@@ -44,9 +44,17 @@ export function startCallSpan(
 /** Ends the span with the outcome. Never records the prompt, the output or the call's attributes. */
 export function endCallSpan(
   span: Span,
-  outcome: { code: LlmOutcome; model?: string; usage?: LlmUsage; costUsd?: number | null; costSource?: CostSource | null },
+  outcome: {
+    code: LlmOutcome;
+    model?: string;
+    usage?: LlmUsage;
+    costUsd?: number | null;
+    costSource?: CostSource | null;
+    providerError?: ProviderError;
+  },
 ): void {
   span.setAttribute("softure.llm.outcome", outcome.code);
+  if (outcome.providerError !== undefined) recordProviderError(span, outcome.providerError);
   if (outcome.model !== undefined) span.setAttribute("gen_ai.response.model", outcome.model);
   if (outcome.usage !== undefined) {
     span.setAttribute("gen_ai.usage.input_tokens", outcome.usage.inputTokens);
@@ -84,4 +92,11 @@ export function failCallSpan(span: Span, error: unknown): void {
   if (error instanceof Error) span.recordException(error);
   span.setStatus({ code: SpanStatusCode.ERROR, message: "unexpected error" });
   span.end();
+}
+
+/** The provider's status (when it answered one), retryability and message: never the request or the prompt. */
+function recordProviderError(span: Span, providerError: ProviderError): void {
+  if (providerError.statusCode !== null) span.setAttribute("softure.llm.provider.status_code", providerError.statusCode);
+  span.setAttribute("softure.llm.provider.retryable", providerError.retryable);
+  span.setAttribute("softure.llm.provider.message", providerError.message);
 }

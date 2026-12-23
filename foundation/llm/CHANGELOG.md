@@ -6,6 +6,15 @@ in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](
 
 ## Unreleased
 
+- **`llm.unavailable` says why the provider failed** (#2002): the failed result (`result.providerError`), the `onCall`
+  record (`providerError`) and the span (`softure.llm.provider.status_code`, `.retryable`, `.message`) carry the HTTP
+  status, whether a retry may help (`false` for a 4xx refusal such as a BYOK key out of credit, `true` for a network
+  failure, 408, 429 or 5xx) and the provider's message (behind OpenRouter with the upstream provider's error), one
+  line, at most 300 characters; never the request, the prompt or the answer. Exhausted retries report their last
+  error. For `generateStructured`, `generateText`, `embedTexts` and `streamChat`. The code stays `llm.unavailable`.
+- On the result `providerError` is not enumerable, so a result passed on as it is still serialises and compares as
+  `{ ok: false, error }`. New types `ProviderError`, `LlmFailure`, `LlmResult`.
+- `fakeModel` / `fakeChatModel` `{ kind: "unavailable" }` take `statusCode`, `retryable` and `responseBody`.
 - **A rejected structured answer keeps the provider's billed cost** (#2003): when `generateStructured` ends with
   `llm.invalid_output` (the answer does not match the schema) or `llm.output_truncated` raised by the AI SDK,
   `onUsage` and `onCall` now carry the cost the provider reported for that answer (`costSource: "provider"`), read

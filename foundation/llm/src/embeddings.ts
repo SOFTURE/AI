@@ -2,10 +2,20 @@
 // time limit, stable error codes, usage and cost records and spans as the text calls. The model object comes from the
 // app: an AI SDK provider, or one of the two adapters of this package (`workersAiEmbeddingModel` on Cloudflare,
 // `openAiCompatibleEmbeddingModel` for any OpenAI-compatible endpoint).
-import { err, ok, systemClock, type Clock, type Result } from "@softure-ai/core";
+import { ok, systemClock, type Clock } from "@softure-ai/core";
 import type { Tracer } from "@opentelemetry/api";
 import { AISDKError, embedMany, type EmbeddingModel } from "ai";
-import type { CostSource, LlmCallHook, LlmErrorCode, LlmUsage, ModelPricing, UsageRecord } from "./contract.js";
+import type {
+  CostSource,
+  LlmCallHook,
+  LlmErrorCode,
+  LlmResult,
+  LlmUsage,
+  ModelPricing,
+  ProviderError,
+  UsageRecord,
+} from "./contract.js";
+import { readProviderError, toLlmFailure } from "./provider-error.js";
 import { EMBED_SPAN_NAME, endCallSpan, failCallSpan, getDefaultTracer, startCallSpan } from "./tracing.js";
 import { getCostUsd } from "./usage.js";
 
@@ -59,12 +69,13 @@ export interface Embedder {
   /** The model id vectors come from: store it next to them, so a change of model can be seen and re-embedded. */
   readonly modelId: string;
   readonly dimensions: number;
-  embedTexts(request: EmbedRequest): Promise<Result<EmbedResult, LlmErrorCode>>;
+  /** A failure is `{ ok: false, error, providerError? }`: `providerError` says why the provider failed the call. */
+  embedTexts(request: EmbedRequest): Promise<LlmResult<EmbedResult>>;
 }
 
 type EmbedOutcome =
   | { readonly kind: "answered"; readonly embeddings: number[][]; readonly tokens: number | null }
-  | { readonly kind: "failed"; readonly code: LlmErrorCode; readonly tokens?: number | null }
+  | { readonly kind: "failed"; readonly code: LlmErrorCode; readonly tokens?: number | null; readonly providerError?: ProviderError }
   | { readonly kind: "timed_out" };
 
 /** Creates the app's embedding access. Invalid options throw a `RangeError` naming the option. */
@@ -84,7 +95,7 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
   const tracer = options.tracer ?? getDefaultTracer();
   const { provider, modelId } = options.model;
 
-  async function embedTexts(request: EmbedRequest): Promise<Result<EmbedResult, LlmErrorCode>> {
+  async function embedTexts(request: EmbedRequest): Promise<LlmResult<EmbedResult>> {
     assertTimeout(request.timeoutMs, "embedTexts: timeoutMs");
     if (request.values.length === 0) {
       return ok({ embeddings: [], usage: toUsage(0), usageReported: true, model: modelId, costUsd: null, costSource: null });
@@ -113,7 +124,9 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
     const usage = tokens === null ? undefined : toUsage(tokens);
     const costUsd = usage === undefined ? null : getCostUsd(pricing, modelId, usage);
     const costSource: CostSource | null = costUsd === null ? null : "price_table";
-    endCallSpan(span, { code, model: modelId, ...(usage === undefined ? {} : { usage }), costUsd, costSource });
+    const providerError = outcome.kind === "failed" ? outcome.providerError : undefined;
+    const withProviderError = providerError === undefined ? {} : { providerError };
+    endCallSpan(span, { code, model: modelId, ...(usage === undefined ? {} : { usage }), costUsd, costSource, ...withProviderError });
     if (usage !== undefined && options.onUsage !== undefined) {
       await options.onUsage({ model: modelId, provider, usage, costUsd, costSource, outcome: code, durationMs, at: startedAt, attributes });
     }
@@ -129,9 +142,10 @@ export function createEmbedder(options: EmbedderOptions): Embedder {
         startedAt,
         durationMs,
         attributes,
+        ...withProviderError,
       });
     }
-    if (outcome.kind !== "answered") return err(code === "ok" ? "llm.unavailable" : code);
+    if (outcome.kind !== "answered") return toLlmFailure(code === "ok" ? "llm.unavailable" : code, providerError);
     return ok({
       embeddings: outcome.embeddings,
       usage: toUsage(outcome.tokens ?? 0),
@@ -180,7 +194,10 @@ async function callEmbeddings(input: {
   if (settled.kind === "timed_out" || controller.signal.aborted) return { kind: "timed_out" };
   if (settled.kind === "rejected") {
     if (settled.error instanceof DOMException && settled.error.name === "TimeoutError") return { kind: "timed_out" };
-    if (AISDKError.isInstance(settled.error)) return { kind: "failed", code: "llm.unavailable" };
+    if (AISDKError.isInstance(settled.error)) {
+      const providerError = readProviderError(settled.error);
+      return { kind: "failed", code: "llm.unavailable", ...(providerError === null ? {} : { providerError }) };
+    }
     throw settled.error;
   }
   return { kind: "answered", embeddings: settled.value.embeddings, tokens: readReportedTokens(settled.value.usage.tokens) };
