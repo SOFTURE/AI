@@ -18,4 +18,10 @@ dependencies, which drops `css-select` 5 and `domutils` 3.2.2; verify and gate.
   jobs are green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (140b396): dropped the stale `node_modules/@softure-ai/*` entries of
+  `examples/next-app/package-lock.json` and re-ran `npm install --package-lock-only --ignore-scripts`; `security` and
+  `seo` now record `css-select` 7.0.0 and `domutils` 4.1.2, `node-html-parser`, `node-html-markdown`, `css-select` 5.2.2
+  and `domutils` 3.2.2 are gone; a second `npm install --package-lock-only` leaves the lockfile unchanged; after
+  `npm run build`, `npm ci` exits 0 and `npm ls domutils` shows only 4.1.2; `npm audit --package-lock-only` no longer
+  lists `domutils` (its remaining `ws` findings under `wrangler` predate this change); `npm run typecheck` in the app
+  passes.

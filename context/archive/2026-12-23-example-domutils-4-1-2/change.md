@@ -1,12 +1,13 @@
 ---
 change_id: example-domutils-4-1-2
 title: "Move the example app's domutils out of the advisories' range (issues #1984 to #1989)"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 1984
 branch: claude/project-thread-j1huh6
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -25,3 +26,8 @@ already resolves `domutils` 4.1.2; only the example app's lockfile still holds 3
 
 ## Notes
 - frame skipped: no product question; the advisories name the outcome.
+
+## Done
+- `examples/next-app/package-lock.json`: the packed workspace packages' entries re-read from their manifests; `domutils`
+  resolves only to 4.1.2, outside the advisories' range, and the old `node-html-parser` / `css-select` 5 chain is gone.
+- No release: the example app is not published and no package manifest changed.
