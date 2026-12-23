@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.26
 
 - **Production jobs and the server run exactly the pinned CLI** (#1971). The `softure-deploy` bin is a self-contained
   bundle of every dependency, built from SOFTURE/AI's lockfile, so the dependency versions npx resolves are never
