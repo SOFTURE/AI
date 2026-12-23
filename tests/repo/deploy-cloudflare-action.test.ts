@@ -260,7 +260,7 @@ describe("the deploy-cloudflare action", () => {
   it("verifies with the pinned CLI and deploy.json", () => {
     const result = run("verify", { APP_URL: "https://shop.example.com", DEPLOY_CONFIG: "deploy.json", DEPLOY_CLI_VERSION: "0.7.1" });
     expect(result.status).toBe(0);
-    expect(result.log).toBe("npx --yes --package=@softure-ai/deploy@0.7.1 softure-deploy verify https://shop.example.com --config=deploy.json\n");
+    expect(result.log).toBe("npx --yes --ignore-scripts --package=@softure-ai/deploy@0.7.1 softure-deploy verify https://shop.example.com --config=deploy.json\n");
   });
 
   it("rolls back only after a deploy that verified red, and says so", () => {

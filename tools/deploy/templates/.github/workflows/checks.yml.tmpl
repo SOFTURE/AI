@@ -31,6 +31,6 @@ jobs:
   checks:
     uses: SOFTURE/AI/.github/workflows/deploy-release-checks.yml@{{workflowsRef}}
     with:
-      static-command: npx next typegen && npx tsc --noEmit && npm run lint --if-present
+      static-command: npx --no-install next typegen && npx --no-install tsc --noEmit && npm run lint --if-present
       unit: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-tests') }}
       shards: 1

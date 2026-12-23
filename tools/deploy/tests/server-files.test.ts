@@ -44,7 +44,7 @@ const ENV_PROD = "AUTH_SECRET='s3cret'\n";
 const STUB_NPX = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$NPX_LOG"
 if [ -n "\${FAIL_NPX_ON:-}" ] && [[ " $* " == *"$FAIL_NPX_ON"* ]]; then exit 1; fi
-if [ "\${1:-}" = "--yes" ]; then shift 2; fi
+if [ "\${1:-}" = "--yes" ]; then shift 3; fi
 # The off-site copy (issue #1210): records the settings it got in its environment, writes the status SQL and the
 # summary of OFFSITE_RESULT (ok, failed, crash).
 if [[ " $* " == *" upload "* ]]; then
@@ -504,8 +504,8 @@ describe("deploy.sh with a database counts the tables of the deploy.json the rel
     expect(second.status).toBe(0);
     const config = join(server, "releases/v2/deploy.json");
     expect(readRowCountCalls()).toEqual([
-      expect.stringMatching(new RegExp(`^--yes @softure-ai/deploy@9\\.9\\.9 row-counts --config=${config} --out=\\S+/counts-before\\.json$`)) as unknown,
-      expect.stringMatching(new RegExp(`^--yes @softure-ai/deploy@9\\.9\\.9 row-counts --config=${config} --compare=\\S+/counts-before\\.json --out=\\S+/counts-after\\.json$`)) as unknown,
+      expect.stringMatching(new RegExp(`^--yes --ignore-scripts @softure-ai/deploy@9\\.9\\.9 row-counts --config=${config} --out=\\S+/counts-before\\.json$`)) as unknown,
+      expect.stringMatching(new RegExp(`^--yes --ignore-scripts @softure-ai/deploy@9\\.9\\.9 row-counts --config=${config} --compare=\\S+/counts-before\\.json --out=\\S+/counts-after\\.json$`)) as unknown,
     ]);
     expect(readDockerLog()).toContain("compose --env-file .env.prod --file docker-compose.yml up --detach --wait --remove-orphans traefik app");
   });
@@ -610,7 +610,7 @@ describe("deploy.sh with a database on a host without Node", () => {
         "ENTRYPOINT []",
         `COPY --from=${IMAGE_PINS.node} /usr/local/bin/node /usr/local/bin/node`,
         `COPY --from=${IMAGE_PINS.node} /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm`,
-        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0",
+        "RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && node --version && npm install --global --ignore-scripts --no-audit --no-fund @softure-ai/deploy@9.9.9 @softure-ai/backup@0.1.0",
         "",
       ].join("\n"),
     );
@@ -1001,7 +1001,7 @@ describe("deploy.sh with database.access compose-exec", () => {
   });
 
   function readNpxCalls(): string[] {
-    return readFileSync(npxLog, "utf8").trim().split("\n").map((line) => line.replace(/^--yes @softure-ai\/deploy@9\.9\.9 /, ""));
+    return readFileSync(npxLog, "utf8").trim().split("\n").map((line) => line.replace(/^--yes --ignore-scripts @softure-ai\/deploy@9\.9\.9 /, ""));
   }
 
   it("dumps, guards and counts through the postgres service as POSTGRES_USER on POSTGRES_DB", () => {
@@ -1499,7 +1499,7 @@ describe("deploy.sh maintain", () => {
       `step|settings|ok\nbackup: wrote ${server}/backups/db-20261006-120000.dump (2048 bytes)\nstep|backup|ok|db-20261006-120000.dump\nstep|offsite-backup|ok|not configured\nstep|verify-backup|ok|skipped\n${QUIET_CLEANUP_STEPS.join("\n")}\nresult|ok\n`,
     );
     expect(readFileSync(npxLog, "utf8")).toMatch(
-      new RegExp(`--yes @softure-ai/deploy@9\\.9\\.9 backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30\n$`),
+      new RegExp(`--yes --ignore-scripts @softure-ai/deploy@9\\.9\\.9 backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30\n$`),
     );
   });
 
@@ -1815,7 +1815,7 @@ describe("deploy.sh maintain test-restores its backup (issue #561)", () => {
   }
 
   function readNpxCalls(): string[] {
-    return readFileSync(npxLog, "utf8").trim().split("\n").map((line) => line.replace(/^--yes @softure-ai\/deploy@9\.9\.9 /, ""));
+    return readFileSync(npxLog, "utf8").trim().split("\n").map((line) => line.replace(/^--yes --ignore-scripts @softure-ai\/deploy@9\.9\.9 /, ""));
   }
 
   function readVerifyCalls(): string[] {
@@ -1972,7 +1972,7 @@ describe("deploy.sh maintain sends an encrypted off-site copy (issue #1210)", ()
     const calls = readUploadCalls();
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(
-      new RegExp(`^--yes @softure-ai/backup@0\\.1\\.0 upload --app=\\S+ --file=${server}/backups/${DUMP} --status-sql=\\S+/offsite-status\\.sql --summary=\\S+/offsite-summary$`),
+      new RegExp(`^--yes --ignore-scripts @softure-ai/backup@0\\.1\\.0 upload --app=\\S+ --file=${server}/backups/${DUMP} --status-sql=\\S+/offsite-status\\.sql --summary=\\S+/offsite-summary$`),
     );
     // The secret reaches the CLI only through its environment: never in an argument, never on stdout or stderr.
     expect(readFileSync(npxLog, "utf8")).not.toContain(SECRET);

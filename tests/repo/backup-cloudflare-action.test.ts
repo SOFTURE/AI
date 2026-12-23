@@ -174,7 +174,7 @@ describe("the backup-cloudflare action", () => {
       expect(result.status).toBe(0);
       expect(result.log).toBe(
         [
-          `npx --yes --package=@softure-ai/backup@0.1.1 softure-backup run --app=acme-app --summary=${join(dir, "softure-backup-summary")} --config=deploy.json`,
+          `npx --yes --ignore-scripts --package=@softure-ai/backup@0.1.1 softure-backup run --app=acme-app --summary=${join(dir, "softure-backup-summary")} --config=deploy.json`,
           `BACKUP_CLI_VERSION=0.1.1`,
           `BACKUP_DATABASE_URL=${DATABASE_URL}`,
           "BACKUP_PG_DUMP=/tmp/softure-pg-dump",
@@ -189,7 +189,7 @@ describe("the backup-cloudflare action", () => {
     it("leaves --config out when the app has no deploy.json", () => {
       const result = run("run", { ...RUN_ENV, DEPLOY_CONFIG: "missing.json" });
       expect(result.log.split("\n")[0]).toBe(
-        `npx --yes --package=@softure-ai/backup@0.1.1 softure-backup run --app=acme-app --summary=${join(dir, "softure-backup-summary")}`,
+        `npx --yes --ignore-scripts --package=@softure-ai/backup@0.1.1 softure-backup run --app=acme-app --summary=${join(dir, "softure-backup-summary")}`,
       );
     });
 

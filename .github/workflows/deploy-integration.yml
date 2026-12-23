@@ -384,7 +384,7 @@ jobs:
           if [ "$FAIL_ON_FLAKY" = "true" ]; then args+=(--fail-on-flaky); fi
           if [ "$NOTES_REF" != "refs/notes/integration" ]; then args+=("--notes-ref=$NOTES_REF"); fi
           if [ "$REF_PREFIX" != "integration/" ]; then args+=("--ref-prefix=$REF_PREFIX"); fi
-          npx --yes "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}"
+          npx --yes --ignore-scripts "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}"
       - name: Delete the integration ref
         if: always()
         env:

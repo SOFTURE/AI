@@ -281,7 +281,7 @@ describe("the deploy action (issue #468)", () => {
             ...env,
           },
         });
-      const base = ["--yes", "--package=@softure-ai/deploy@0.1.3", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
+      const base = ["--yes", "--ignore-scripts", "--package=@softure-ai/deploy@0.1.3", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
       expect(run({}).stdout.split("\n")).toEqual([...base, ""]);
       expect(run({ ORIGIN_ADDRESS: "203.0.113.7" }).stdout.split("\n")).toEqual([...base, "--origin=203.0.113.7", ""]);
       const malformed = run({ ORIGIN_ADDRESS: "https://203.0.113.7/" });
@@ -1761,6 +1761,7 @@ describe("deploy-integration.yml (issue #248)", () => {
       );
     const base = [
       "--yes",
+      "--ignore-scripts",
       "--package=@softure-ai/deploy@0.1.5",
       "softure-deploy",
       "integration",
@@ -2389,7 +2390,7 @@ describe("the example checks caller (issue #406)", () => {
 
   it("runs the unit tests on demand or with the run-tests label only, and Next's type generation before tsc", () => {
     expect(job.with?.unit).toBe("${{ github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'run-tests') }}");
-    expect(String(job.with?.["static-command"])).toMatch(/^npx next typegen && npx tsc --noEmit/);
+    expect(String(job.with?.["static-command"])).toMatch(/^npx --no-install next typegen && npx --no-install tsc --noEmit/);
   });
 });
 
@@ -2541,7 +2542,7 @@ exit "\${SMOKE_EXIT:-0}"
     const result = runSmoke({});
     expect(result.status, result.stdout).toBe(0);
     expect(result.log).toBe(
-      `--yes --package=@softure-ai/deploy@0.4.8 softure-deploy smoke https://example.com --tag=v1.2.3 --commit=${commit} --path=/api/health/build --deployed-at=2026-10-29T15:00:00Z\n`,
+      `--yes --ignore-scripts --package=@softure-ai/deploy@0.4.8 softure-deploy smoke https://example.com --tag=v1.2.3 --commit=${commit} --path=/api/health/build --deployed-at=2026-10-29T15:00:00Z\n`,
     );
     expect(result.stdout).toContain("PASS    release  release v1.2.3");
     expect(result.summary).toBe("Smoke check: passed\n\n```text\nPASS    release  release v1.2.3\n```\n");

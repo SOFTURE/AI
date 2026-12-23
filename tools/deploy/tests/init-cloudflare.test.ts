@@ -273,9 +273,9 @@ describe("softure-deploy init --host=cloudflare", () => {
     expect(job?.["runs-on"]).toBe("ubuntu-latest");
     expect(job?.environment).toBe("backup-verify");
     expect(text).toContain("image: postgres:17\n");
-    expect(text).toContain("npx softure migrate --export-migrations ./softure-migrations");
+    expect(text).toContain("npx --no-install softure migrate --export-migrations ./softure-migrations");
     expect(text).toContain(
-      "npx --yes --package=@softure-ai/backup@0.1.1 softure-backup verify --app=shop --identity=- --config=deploy.json --migrations-dir=softure-migrations",
+      "npx --yes --ignore-scripts --package=@softure-ai/backup@0.1.1 softure-backup verify --app=shop --identity=- --config=deploy.json --migrations-dir=softure-migrations",
     );
     expect(text).not.toContain("BACKUP_S3_SECRET_ACCESS_KEY");
     expect(text).not.toContain("MIGRATE_DATABASE_URL");

@@ -82,7 +82,7 @@ jobs:
     uses: SOFTURE/AI/.github/workflows/deploy-release-checks.yml@master
     with:
       tag: ${{ github.event.release.tag_name || inputs.tag }}
-      static-command: npx next typegen && npx tsc --noEmit && npm run lint --if-present
+      static-command: npx --no-install next typegen && npx --no-install tsc --noEmit && npm run lint --if-present
       unit: false
       guard-in-job: true
 

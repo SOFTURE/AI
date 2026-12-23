@@ -422,7 +422,7 @@ describe("the verify job's origin address from app-vars", () => {
         APP_VARS: JSON.stringify({ DEPLOY_ORIGIN_IP: "203.0.113.7" }),
         ...env,
       }).stdout.split("\n");
-    const base = ["--yes", "--package=@softure-ai/deploy@0.1.6", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
+    const base = ["--yes", "--ignore-scripts", "--package=@softure-ai/deploy@0.1.6", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
     expect(run({ ORIGIN_ADDRESS: "203.0.113.8" })).toEqual([...base, "--origin=203.0.113.8", ""]);
     expect(run({})).toEqual([...base, ""]);
   });

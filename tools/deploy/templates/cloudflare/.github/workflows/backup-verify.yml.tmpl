@@ -53,7 +53,7 @@ jobs:
           cache: npm
       - run: npm ci
       # The migrations the app ships, for the schema guard (a VPS copies them out of its image instead).
-      - run: npx softure migrate --export-migrations ./softure-migrations
+      - run: npx --no-install softure migrate --export-migrations ./softure-migrations
       - name: PostgreSQL tools
         run: |
           cat > "$RUNNER_TEMP/pg_restore" <<'WRAPPER'
@@ -75,7 +75,7 @@ jobs:
         # The key goes in on stdin, never as an argument.
         run: |
           printf '%s\n' "$BACKUP_AGE_IDENTITY" \
-            | npx --yes --package=@softure-ai/backup@{{backupCliVersion}} softure-backup verify --app={{name}} --identity=- --config=deploy.json --migrations-dir=softure-migrations
+            | npx --yes --ignore-scripts --package=@softure-ai/backup@{{backupCliVersion}} softure-backup verify --app={{name}} --identity=- --config=deploy.json --migrations-dir=softure-migrations
       # A red run becomes an issue: one open issue per failure streak, assigned to the owner (an organisation cannot be
       # assigned, then it is opened without), so it reaches notifications and the issue count.
       - name: Report the failed check

@@ -354,7 +354,7 @@ runs:
           ? spawnSync(process.execPath, [cli, ...args], { env, stdio: "inherit" })
           : spawnSync(
               "npx",
-              ["--yes", `--package=@softure-ai/deploy@${process.env.DEPLOY_CLI_VERSION}`, "softure-deploy", ...args],
+              ["--yes", "--ignore-scripts", `--package=@softure-ai/deploy@${process.env.DEPLOY_CLI_VERSION}`, "softure-deploy", ...args],
               { env, stdio: "inherit" },
             );
         if (result.status !== 0) process.exit(result.status ?? 1);
@@ -601,7 +601,7 @@ runs:
         if [ -n "${DEPLOY_CLI:-}" ]; then
           env -u VERIFY_ENV "${variables[@]}" node "$DEPLOY_CLI" verify "$APP_URL" --config="$DEPLOY_CONFIG" "${origin[@]}"
         else
-          env -u VERIFY_ENV "${variables[@]}" npx --yes "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy verify "$APP_URL" --config="$DEPLOY_CONFIG" "${origin[@]}"
+          env -u VERIFY_ENV "${variables[@]}" npx --yes --ignore-scripts "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy verify "$APP_URL" --config="$DEPLOY_CONFIG" "${origin[@]}"
         fi
     # The smoke check (issue #878): the app's build info against the release just sent. A stale container, a failed
     # pull or a rolled-back stack passes the health route, but answers another release, another commit or a start
@@ -681,7 +681,7 @@ runs:
         if [ -n "${DEPLOY_CLI:-}" ]; then
           node "$DEPLOY_CLI" "${args[@]}" > "$output" 2>&1 || status=$?
         else
-          npx --yes "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}" > "$output" 2>&1 || status=$?
+          npx --yes --ignore-scripts "--package=@softure-ai/deploy@$DEPLOY_CLI_VERSION" softure-deploy "${args[@]}" > "$output" 2>&1 || status=$?
         fi
         cat "$output"
         if [ "$status" = "0" ]; then result=passed; else result=failed; fi

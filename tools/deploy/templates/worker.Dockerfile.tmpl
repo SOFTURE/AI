@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/root/.npm CI=true npm ci --no-audit --no-fund
 # binaries (@resvg/resvg-js) and playwright's optional imports that esbuild cannot bundle, and the kit resolves
 # hyperframes and gsap at run time through createRequire(import.meta.url), which works only from node_modules.
 RUN mkdir -p .esbuild && printf 'export {};\n' > .esbuild/empty.mjs \
- && npx --yes esbuild@{{esbuildVersion}} scripts/worker.ts --bundle --platform=node --format=esm --target=node22 \
+ && npx --yes --ignore-scripts esbuild@{{esbuildVersion}} scripts/worker.ts --bundle --platform=node --format=esm --target=node22 \
       --alias:server-only=./.esbuild/empty.mjs \
       --banner:js="import { createRequire as __bundleCreateRequire } from 'module'; const require = __bundleCreateRequire(import.meta.url);" \
       --external:pg --external:@electric-sql/pglite \

@@ -173,7 +173,7 @@ describe("the check job", () => {
 });
 
 describe("the verify step", () => {
-  const ARGS = ["--yes", "--package=@softure-ai/deploy@0.1.8", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
+  const ARGS = ["--yes", "--ignore-scripts", "--package=@softure-ai/deploy@0.1.8", "softure-deploy", "verify", "https://example.com", "--config=deploy.json"];
 
   // A stand-in npx prints its arguments, then its environment as JSON, as the CLI would see them.
   function verify(env: Record<string, string>): Result {

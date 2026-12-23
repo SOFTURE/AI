@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **The `softure-backup` bin is a self-contained bundle** (#1971): every dependency is bundled when the version is
+  built, so `npx --package=@softure-ai/backup@<version>` runs exactly that version's code whatever npx resolves for the
+  dependency ranges. The `backup-cloudflare` action and the example `backup-verify.yml` run it with `--ignore-scripts`.
+
 ## 0.1.5
 
 - **`restore`, `fetch` and `verify` never take a copy dated in the future as the newest (#1876).** The newest copy is

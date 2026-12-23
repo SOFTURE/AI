@@ -175,7 +175,7 @@ describe("planInitFiles", () => {
   it("writes the Dockerfile of the ops recipe, with public/ and the migrate step only when the app has them", () => {
     const full = textOf(plan(), "Dockerfile");
     expect(full).toContain("COPY --from=builder /app/public ./public");
-    expect(full).toContain("npx --yes esbuild@0.28.2 scripts/migrate.ts --bundle");
+    expect(full).toContain("npx --yes --ignore-scripts esbuild@0.28.2 scripts/migrate.ts --bundle");
     expect(full).toContain("COPY --from=builder /app/softure-migrations ./softure-migrations");
     expect(full).toContain("find scripts/ops -maxdepth 1 -name '*.ts' ! -name '*.test.ts'");
     expect(full).toContain("--outdir=ops --out-extension:.js=.mjs");
