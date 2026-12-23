@@ -1,12 +1,13 @@
 ---
 change_id: mcp-access-client-id-control-chars
 title: "mcp-access: findOAuthClient treats a client_id with control characters as unknown (issue #1970)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1970
 branch: claude/project-thread-dgfaef
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -30,3 +31,7 @@ and an error-level log line. `findOAuthClient` returns `null` before the lookup 
 
 ## Notes
 - frame skipped: the issue names the defect and the fix.
+
+## Done
+- `findOAuthClient` returns null for a client id with a control character; `/authorize` and `/token` answer
+  unknown client. Rides the next mcp-access release (patch).
