@@ -33,4 +33,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx softure-skills doctor
+      - run: npx --no softure-skills doctor
