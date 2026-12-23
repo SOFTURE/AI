@@ -5,6 +5,11 @@ import type { MailProvider, ProviderMessage, ProviderOutcome } from "../contract
 
 export const RESEND_ENDPOINT = "https://api.resend.com/emails";
 export const RESEND_API_KEY_ENV = "RESEND_API_KEY";
+/**
+ * The `User-Agent` sent unless `resend({ userAgent })` names another. Resend refuses a request without one (403); Node's
+ * `fetch` adds its own, but a runtime such as Cloudflare Workers sends none.
+ */
+export const RESEND_USER_AGENT = "softure-ai-mailing";
 
 export interface ResendOptions {
   /**
@@ -16,6 +21,8 @@ export interface ResendOptions {
   readonly endpoint?: string;
   /** Injected in tests; default: the global `fetch`. */
   readonly fetch?: typeof fetch;
+  /** The `User-Agent` of every send. Default: `softure-ai-mailing`. */
+  readonly userAgent?: string;
 }
 
 /** Resend's name for an idempotency key that another request is still using: retry later. */
@@ -30,6 +37,8 @@ const REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
 /** Sends through Resend's HTTP API. */
 export function resend(options: ResendOptions = {}): MailProvider {
   const endpoint = options.endpoint ?? RESEND_ENDPOINT;
+  const customUserAgent = options.userAgent?.trim() ?? "";
+  const userAgent = customUserAgent === "" ? RESEND_USER_AGENT : customUserAgent;
   return {
     name: "resend",
     supportsAttachments: true,
@@ -47,6 +56,7 @@ export function resend(options: ResendOptions = {}): MailProvider {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
           ...(message.idempotencyKey === null ? {} : { "Idempotency-Key": message.idempotencyKey }),
+          "User-Agent": userAgent,
         },
         body: JSON.stringify(toResendBody(message)),
         signal,

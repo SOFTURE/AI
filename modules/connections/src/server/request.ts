@@ -31,7 +31,7 @@ import {
   type CredentialHeader,
   type ProviderAccountInput,
 } from "./credentials.js";
-import { findProvider } from "./options.js";
+import { findProvider, getConnectionsOptions } from "./options.js";
 import type { ConnectionsContext } from "./store.js";
 import { getAccessToken, replaceRejectedToken } from "./tokens.js";
 
@@ -97,9 +97,10 @@ type HttpCallResult = Ok<unknown> | (Err<`${string}.${string}`> & { readonly sta
 async function callWithConnection<O extends { readonly headers?: HeadersInit }, R extends HttpCallResult>(
   ctx: ConnectionsContext,
   account: ProviderAccountInput,
-  options: O,
+  callerOptions: O,
   call: (options: O) => Promise<R>,
 ): Promise<R | ConnectionRequestFailure> {
+  const options = withDefaultUserAgent(callerOptions, getConnectionsOptions(ctx.config).userAgent);
   const target = {
     provider: account.provider,
     accountId: account.accountId ?? DEFAULT_ACCOUNT_ID,
@@ -149,14 +150,28 @@ async function rejectCredential(ctx: ConnectionsContext, account: ProviderAccoun
 }
 
 /**
+ * The options with a `user-agent` header added when the caller set none (GitHub refuses a call without one, and some
+ * runtimes send none). Pairs, as below, so an invalid caller value is only read inside `requestJson`'s try.
+ */
+function withDefaultUserAgent<O extends { readonly headers?: HeadersInit }>(options: O, userAgent: string): O {
+  const pairs = toHeaderPairs(options.headers);
+  if (pairs.some(([name]) => name.toLowerCase() === "user-agent")) return options;
+  return { ...options, headers: [...pairs, ["user-agent", userAgent]] };
+}
+
+/**
  * The options with the credential's header replaced (names compared case-insensitively). The headers stay a list of pairs: a `Headers` built here
  * would throw a message quoting an invalid value, outside `requestJson`'s try that keeps such messages in.
  */
 function withCredentialHeader<O extends { readonly headers?: HeadersInit }>(options: O, credential: CredentialHeader): O {
+  const pairs = toHeaderPairs(options.headers);
+  return { ...options, headers: [...pairs.filter(([name]) => name.toLowerCase() !== credential.name), [credential.name, credential.value]] };
+}
+
+function toHeaderPairs(headers: HeadersInit | undefined): [string, string][] {
   const pairs: [string, string][] = [];
-  const { headers } = options;
   if (headers instanceof Headers) headers.forEach((value, name) => void pairs.push([name, value]));
   else if (Array.isArray(headers)) pairs.push(...headers.map(([name, value]): [string, string] => [String(name), String(value)]));
   else if (headers !== undefined) pairs.push(...Object.entries(headers));
-  return { ...options, headers: [...pairs.filter(([name]) => name.toLowerCase() !== credential.name), [credential.name, credential.value]] };
+  return pairs;
 }

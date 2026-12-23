@@ -54,6 +54,17 @@ describe("requestWithConnection", () => {
       expect(test.fake.calls.refresh).toBe(0);
     });
 
+    it("adds the module's User-Agent when the call sets none and keeps one the caller set", async () => {
+      await setUp({ connections: { userAgent: "vault-app/1.0" } });
+      await connectFake(test);
+      expect(test.fake.calls.lastUserAgent).toBe("vault-app/1.0");
+      const api = createRecordingFetch(status(200, { ok: true }));
+      await requestWithConnection(test.ctx, { provider: "fake" }, { url: API, fetch: api.fetch });
+      await requestWithConnection(test.ctx, { provider: "fake" }, { url: API, fetch: api.fetch, headers: { "User-Agent": "caller/2" } });
+      await requestWithConnection(test.ctx, { provider: "fake" }, { url: API, fetch: api.fetch, headers: new Headers({ "user-agent": "caller/3" }) });
+      expect(api.calls.map((call) => call.headers.get("user-agent"))).toEqual(["vault-app/1.0", "caller/2", "caller/3"]);
+    });
+
     it("refreshes once and retries once when the provider refuses the token early, keeping the connection", async () => {
       await setUp();
       await connectFake(test);

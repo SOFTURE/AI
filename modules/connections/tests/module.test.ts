@@ -37,6 +37,7 @@ describe("the connections module", () => {
       httpTimeoutMs: 10_000,
       keysEnv: "SOFTURE_CONNECTIONS_KEYS",
       accountReturnPath: "/",
+      userAgent: "softure-ai-connections",
     });
     expect(connections({ providers: [OAUTH, { kind: "api_key", id: "raindrop" }] }).options.providers).toEqual([
       {

@@ -155,6 +155,7 @@ async function refreshUnderLease(
     params: { grant_type: "refresh_token", refresh_token: refreshToken },
     fetch: options.fetch ?? globalThis.fetch,
     timeoutMs: options.httpTimeoutMs,
+    userAgent: options.userAgent,
   });
 
   if (answer.kind !== "tokens") {

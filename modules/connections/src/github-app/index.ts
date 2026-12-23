@@ -21,3 +21,4 @@ export {
   type GithubUserCodeExchange,
 } from "./client.js";
 export { createGithubAppJwt, type GithubAppCredentials, type GithubAppKeyInvalid } from "./jwt.js";
+export { DEFAULT_USER_AGENT } from "../user-agent.js";

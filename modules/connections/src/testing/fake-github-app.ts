@@ -199,6 +199,10 @@ export function createFakeGithubApp(options: FakeGithubAppOptions = {}): FakeGit
     return id;
   }
 
+  function hasUserAgent(init: RequestInit): boolean {
+    return (new Headers(init.headers).get("user-agent") ?? "").trim() !== "";
+  }
+
   function readBearer(init: RequestInit): string | null {
     const authorization = new Headers(init.headers).get("authorization") ?? "";
     return authorization.startsWith("Bearer ") ? authorization.slice(7) : null;
@@ -276,6 +280,8 @@ export function createFakeGithubApp(options: FakeGithubAppOptions = {}): FakeGit
   async function route(input: string | URL, init: RequestInit): Promise<Response> {
     const url = new URL(typeof input === "string" ? input : input.toString());
     if (url.origin !== API_ORIGIN) return notFound();
+    // GitHub refuses a request without a User-Agent; so does the fake, so a client that sends none fails on Node too.
+    if (!hasUserAgent(init)) return json(403, { message: "Request forbidden by administrative rules. Please make sure your request has a User-Agent header" });
     const failure = failures.shift();
     if (failure === "unavailable") return json(503, { message: "Service unavailable" });
     if (failure === "rate_limited") return json(429, { message: "API rate limit exceeded" }, { "retry-after": "30" });
