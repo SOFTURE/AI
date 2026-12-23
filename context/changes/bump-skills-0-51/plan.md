@@ -23,4 +23,9 @@ the owner's three follow-up steps against the repository and apply what applies.
   and `tests/repo` pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (2cb64ba): skills 0.51.0 installed (manifest, lockfile, npm latest agree); the installer replaced bare
+  `npx softure-skills` in the managed block of AGENTS.md; `state` left context/state.json unchanged; doctor exit 0,
+  no `workflow-shape` (`migrations: null`); sweep: 0 incomplete; doctor --audit: no high or critical advisory;
+  `doctor.yml` runs `npx --no softure-skills doctor` and its repository test follows; `git grep` finds no other bare
+  call; typecheck, lint (language gate included) and tests/repo (1375 passed, deploy-workflows after installing
+  openssh-client in the container) pass.

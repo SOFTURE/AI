@@ -1,12 +1,13 @@
 ---
 change_id: bump-skills-0-51
 title: "Bump @softure-ai/skills to 0.51.0"
-status: active
+status: archived
 roadmap_item: null
 issue: 1979
 branch: claude/project-thread-5i64jg
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -29,3 +30,11 @@ workflows the installer prints.
 - research skipped: a devDependency bump; the owner's issue summarises the release notes, and the doctor run after
   the install plus a search for bare `npx softure-skills` are the checks that matter.
 - frame skipped: no product question; the owner's word names the outcome.
+
+## Done
+- `@softure-ai/skills` ^0.50.1 to ^0.51.0 (manifest and lock; installed, lockfile and npm latest agree).
+- The installer refreshed the managed block of `AGENTS.md` (no bare `npx softure-skills`); `npx --no softure-skills
+  state` leaves `context/state.json` unchanged; the doctor exits 0 (`migrations` stays `null`), the sweep lists
+  nothing incomplete, `doctor --audit` finds no high or critical advisory.
+- `.github/workflows/doctor.yml` runs `npx --no softure-skills doctor`; `roadmap-sync.yml` already used the pinned CI
+  form. `actions/checkout` in both stays on the v7.0.1 SHA pin (newer than the v4.4.0 the issue named).
