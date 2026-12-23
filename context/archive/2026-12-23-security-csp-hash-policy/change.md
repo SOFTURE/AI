@@ -1,7 +1,7 @@
 ---
 change_id: security-csp-hash-policy
 title: "security/csp: a hash-based policy for prerendered pages (no nonce)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 1968
 branch: claude/project-thread-eyubh7
