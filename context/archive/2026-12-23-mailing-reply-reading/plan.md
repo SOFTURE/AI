@@ -21,5 +21,5 @@ Two phases, a failing test first in each.
 - Done when: `npx vitest run modules/mailing` passes; typecheck, lint green.
 
 ## Progress
-- [ ] Phase 1: the sender's own text wherever it stands
-- [ ] Phase 2: a delay notice is not a bounce
+- [x] Phase 1: the sender's own text wherever it stands (f1dbee4; red first: 4 new tests failed, the bottom-posted opt-out read as `""`; after: `npx vitest run modules/mailing` 1023 passed)
+- [x] Phase 2: a delay notice is not a bounce (e64eaae; red first: `isDelayNotice` missing, and the job-path test failed without the source change; after: `npx vitest run modules/mailing` 1026 passed, typecheck, ESLint and language gate green)

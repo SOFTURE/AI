@@ -1,12 +1,13 @@
 ---
 change_id: mailing-reply-reading
 title: "mailing: opt-outs below a quote, wrapped attributions and delay notices in replies (issue #2011)"
-status: active
+status: archived
 roadmap_item: null
 issue: 2011
 branch: claude/project-thread-wioxpj
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
