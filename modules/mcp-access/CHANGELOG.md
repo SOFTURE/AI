@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- **A malformed client id is an unknown client:** `findOAuthClient` answers `null` for a `client_id` that holds a
+  control character, before it queries. `/authorize` shows the unknown-client page and `/token` answers 401
+  `invalid_client`, instead of a server error and an error-level log line for invalid input.
+
 ## 0.7.14
 
 - **A password change frees the token places it ended:** issuing a token now also deletes the owner's tokens issued
