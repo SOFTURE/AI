@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.9.0
 
 - Every outbound call sends a `User-Agent` (issue #1964): the GitHub App calls, the GitHub user code exchange, and the
   OAuth token, refresh and revoke calls (module and `/user-oauth`). Before, none was sent, so on a runtime whose

@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`privacy@x.y.z`).
 
-## Unreleased
+## 0.3.1
 
 - **The GDPR export and erasure reach the consents of the account's address only once the account has proven it owns
   the address** (issue #1973): a provider identity that verified the same email, or the invitation mailed to it

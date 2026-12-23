@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.4.3
 
 - **Embedding usage is never `NaN`** (#1969): when the model reports no token count (`workersAiEmbeddingModel` always,
   `openAiCompatibleEmbeddingModel` on an answer without `usage`), `embedTexts` answers `usage` 0 and the new

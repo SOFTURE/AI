@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.23
 
 - A rejected action (the network drops mid-submit, a stale action after a deploy) no longer crashes `JobsPanel` to
   the error boundary: Run now, Retry, Cancel and Retry item show the generic error under their row and report the
