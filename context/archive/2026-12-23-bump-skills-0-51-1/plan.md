@@ -18,3 +18,8 @@ the `actions/checkout` pins the owner named and replace any Node.js 20 pin left.
   is clean; no Node.js 20 checkout pin in `.github/workflows/`; typecheck, lint and tests/repo pass.
 
 ## Progress
+- [x] Phase 1 (daafe22): skills 0.51.1 installed (manifest, lockfile and node_modules agree); the installer left the
+  managed block of AGENTS.md unchanged; `state` left context/state.json unchanged; doctor: context/ contract OK;
+  sweep: 0 incomplete; doctor --audit: no high or critical advisory; every `actions/checkout` in
+  `.github/workflows/` (40 uses) pins the v7.0.1 SHA, verified with `git ls-remote` against the upstream tag;
+  typecheck, lint (language gate included) and tests/repo (1387 passed) pass.
