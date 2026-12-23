@@ -74,7 +74,7 @@ describe("embedTexts", () => {
     const result = await createEmbedder({ model, dimensions: 4 }).embedTexts({ values: [] });
     expect(result).toEqual({
       ok: true,
-      value: { embeddings: [], usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, reasoningTokens: 0 }, model: "fake-embedding-model", costUsd: null, costSource: null },
+      value: { embeddings: [], usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, reasoningTokens: 0 }, usageReported: true, model: "fake-embedding-model", costUsd: null, costSource: null },
     });
     expect(model.calls).toEqual([]);
   });
@@ -146,6 +146,33 @@ describe("workersAiEmbeddingModel", () => {
     ]);
   });
 
+  it("answers usage 0 marked as not reported, with no onUsage and onCall usage null, when Workers AI reports no tokens (#1969)", async () => {
+    const usage: UsageRecord[] = [];
+    const calls: LlmCallRecord[] = [];
+    const binding: WorkersAiBinding = {
+      run: (_model, input) => Promise.resolve({ shape: [input.text.length, 3], data: input.text.map(() => [0.1, 0.2, 0.3]) }),
+    };
+    const embedder = createEmbedder({
+      model: workersAiEmbeddingModel({ binding, model: "@cf/baai/bge-m3" }),
+      dimensions: 3,
+      pricing: { "@cf/baai/bge-m3": { inputPerMillion: 0.012, outputPerMillion: 0 } },
+      onUsage: (record) => void usage.push(record),
+      onCall: (record) => void calls.push(record),
+    });
+
+    const result = await embedder.embedTexts({ values: ["hello world", "abc"] });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.usage).toEqual({ inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedInputTokens: 0, reasoningTokens: 0 });
+    expect(result.value.usageReported).toBe(false);
+    expect(result.value.costUsd).toBeNull();
+    expect(result.value.costSource).toBeNull();
+    expect(usage).toEqual([]);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ operation: "embedTexts", outcome: "ok", usage: null, costUsd: null, costSource: null });
+  });
+
   it("maps a throwing binding to llm.unavailable after its retries", async () => {
     let attempts = 0;
     const binding: WorkersAiBinding = {
@@ -193,6 +220,22 @@ describe("openAiCompatibleEmbeddingModel", () => {
     expect(requests[0]?.url).toBe("https://embeddings.example/v1/embeddings");
     expect(requests[0]?.headers.get("authorization")).toBe("Bearer k-1");
     expect(requests[0]?.body).toEqual({ model: "text-embed", input: ["first", "second"], encoding_format: "float", dimensions: 2 });
+  });
+
+  it("answers usage 0 marked as not reported when the answer has no usage object (#1969)", async () => {
+    const calls: LlmCallRecord[] = [];
+    const fetch: typeof globalThis.fetch = () => Promise.resolve(Response.json({ data: [{ index: 0, embedding: [1, 0] }] }));
+    const embedder = createEmbedder({
+      model: openAiCompatibleEmbeddingModel({ baseUrl: "http://embeddings.local/v1", model: "bge-m3", fetch }),
+      dimensions: 2,
+      pricing: { "bge-m3": { inputPerMillion: 0.02, outputPerMillion: 0 } },
+      onCall: (record) => void calls.push(record),
+    });
+
+    const result = await embedder.embedTexts({ values: ["x"] });
+
+    expect(result).toMatchObject({ ok: true, value: { usage: { inputTokens: 0, totalTokens: 0 }, usageReported: false, costUsd: null } });
+    expect(calls[0]).toMatchObject({ usage: null, costUsd: null });
   });
 
   it("sends no authorization header without a key", async () => {
