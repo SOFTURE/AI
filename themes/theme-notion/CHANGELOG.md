@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.64.2
 
 - **A long word no longer widens the page on a phone (#1998).** `PageLayout`'s column has a minimum of zero
   (`grid-cols-1`), so a direct child holding a long unbreakable word (an issued token in a `break-words` box) wraps
