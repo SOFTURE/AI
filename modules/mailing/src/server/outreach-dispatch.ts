@@ -114,6 +114,23 @@ async function readDay(db: OutreachContext["db"], input: { readonly id: string; 
 }
 
 /**
+ * Whole minutes since the mailbox's last send or live claim (on any day), `null` when it has neither: the gap the
+ * next claim waits for.
+ */
+async function readMinutesSinceLastSend(db: OutreachContext["db"], input: { readonly id: string; readonly now: Date; readonly staleBefore: Date }): Promise<number | null> {
+  const rows = await db
+    .select({
+      last: sql<Date | string | null>`greatest(max(${outreachMessages.sentAt}), max(${outreachMessages.claimedAt}) filter (where ${outreachMessages.status} = 'claimed' and ${outreachMessages.claimedAt} >= ${input.staleBefore}))`,
+    })
+    .from(outreachMessages)
+    .where(eq(outreachMessages.mailbox, input.id));
+  const last = rows[0]?.last ?? null;
+  if (last === null) return null;
+  const lastMs = new Date(last).getTime();
+  return Math.max(Math.floor((input.now.getTime() - lastMs) / 60_000), 0);
+}
+
+/**
  * Claims the oldest due message when a slot is free, in one transaction under the mailbox's lock; `null` when none. A
  * claim older than `staleClaimMs` (a crash between claim and outcome) is claimed again: the ledger decides whether its
  * mail still goes out.
@@ -135,7 +152,8 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         ),
       );
     const { pacing } = mailbox;
-    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0 });
+    const minutesSinceLastSend = await readMinutesSinceLastSend(tx, { id, now, staleBefore });
+    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0, minutesSinceLastSend });
     if (due === 0) return null;
     const rows = await tx.execute<{ id: string }>(sql`
       select m.id from mailing.outreach_messages as m
@@ -294,7 +312,7 @@ export interface OutreachBudget {
   /** The day's cap: 0 on a day off, else the warm-up step's cap or `dailyCap`. */
   readonly dayCap: number;
   readonly sentToday: number;
-  /** Messages the dispatcher may send now (it sends one per run). */
+  /** Messages the dispatcher may send now (it sends one per run); 0 until `minGapMinutes` passed since the last send. */
   readonly dueNow: number;
   /** Messages waiting in the queue. */
   readonly queued: number;
@@ -320,6 +338,7 @@ export async function getOutreachBudget(ctx: OutreachContext, id: string): Promi
   const { pacing } = mailbox;
   const dayOff = getDayOff({ moment, window: pacing.window, holidays: pacing.holidays });
   const dayCap = dayOff === null ? await readDay(ctx.db, { id, mailbox, date: moment.date }) : 0;
-  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0) });
+  const minutesSinceLastSend = await readMinutesSinceLastSend(ctx.db, { id, now, staleBefore });
+  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0), minutesSinceLastSend });
   return { mailbox: id, date: moment.date, dayOff, dayCap, sentToday, dueNow, queued: row?.queued ?? 0 };
 }

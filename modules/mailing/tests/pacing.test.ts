@@ -107,6 +107,15 @@ describe("getDueCount", () => {
     expect(getDueCount({ ...base, holidays, moment: { date: "2026-12-17", weekday: 4, minute: 12 * 60 + 59 } })).toBe(10);
   });
 
+  it("is 0 until minGapMinutes passed since the mailbox's last send, however many slots passed (issue #2008)", () => {
+    const moment = { date: "2026-12-16", weekday: 3, minute: 12 * 60 + 59 };
+    expect(getDueCount({ ...base, moment, minutesSinceLastSend: 0 })).toBe(0);
+    expect(getDueCount({ ...base, moment, minutesSinceLastSend: 2 })).toBe(0);
+    expect(getDueCount({ ...base, moment, minutesSinceLastSend: 3 })).toBe(10);
+    expect(getDueCount({ ...base, moment, minutesSinceLastSend: null })).toBe(10);
+    expect(getDueCount({ ...base, minGapMinutes: 0, moment, minutesSinceLastSend: 0 })).toBe(10);
+  });
+
   it("lets the whole cap out by the last minute of the window", () => {
     expect(getDueCount({ ...base, moment: { date: "2026-12-16", weekday: 3, minute: 12 * 60 + 59 } })).toBe(10);
   });

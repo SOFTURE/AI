@@ -137,14 +137,19 @@ export interface DueCountInput {
   readonly minGapMinutes: number;
   /** Messages already sent (or claimed) on the local date. */
   readonly usedToday: number;
+  /** Whole minutes since the mailbox's last send (or live claim) on any day; `null` or absent when it never sent. */
+  readonly minutesSinceLastSend?: number | null;
 }
 
 /**
  * How many messages may go out now: the day's slots that already passed, less what the day used. 0 on a day off
- * (outside the window's days, or a holiday) and outside the window's hours.
+ * (outside the window's days, or a holiday), outside the window's hours, and until `minGapMinutes` passed since the
+ * mailbox's last send: the slots space the plan, the gap spaces the sends, so a backlog of passed slots (messages
+ * queued late, a worker that was down) still leaves at the configured pace.
  */
 export function getDueCount(input: DueCountInput): number {
   const { moment, window } = input;
+  if (input.minutesSinceLastSend !== undefined && input.minutesSinceLastSend !== null && input.minutesSinceLastSend < input.minGapMinutes) return 0;
   if (getDayOff({ moment, window, holidays: input.holidays }) !== null) return 0;
   const sinceOpen = moment.minute - parseClockTime(window.start);
   const windowMinutes = getWindowMinutes(window);

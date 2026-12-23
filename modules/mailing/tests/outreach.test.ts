@@ -230,6 +230,20 @@ describe("dispatchOutreach", () => {
     expect(await getOutreachBudget(test.ctx, "sales")).toEqual({ mailbox: "sales", date: "2026-12-16", dayOff: "weekday", dayCap: 0, sentToday: 0, dueNow: 0, queued: 0 });
   });
 
+  it("keeps minGapMinutes between sends when passed slots piled up, so a backlog leaves at the configured pace (issue #2008)", async () => {
+    // Wednesday 15:00 in Warsaw: most slots of the 09:00 to 16:00 window already passed when the ten messages arrive.
+    test = await createTestOutreach({ now: new Date("2026-12-16T14:00:00Z"), pacing: { window: { start: "09:00", end: "16:00" }, dailyCap: 10, minGapMinutes: 20 } });
+    for (let index = 0; index < 10; index += 1) await queue(test, { to: `lead-${index}@example.org` });
+    const sentAt: number[] = [];
+    for (let minute = 0; minute < 60; minute += 1) {
+      const [result] = await dispatchOutreach(test.ctx);
+      if (result?.sent !== null && result?.sent !== undefined) sentAt.push(minute);
+      if (minute === 1) expect(await getOutreachBudget(test.ctx, "sales")).toMatchObject({ sentToday: 1, dueNow: 0 });
+      test.clock.advance(60_000);
+    }
+    expect(sentAt).toEqual([0, 20, 40]);
+  });
+
   it("sends a follow-up into its first message's conversation, answering the Message-ID the provider gave it", async () => {
     test = await createTestOutreach();
     const first = await queue(test);
