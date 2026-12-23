@@ -1,12 +1,13 @@
 ---
 change_id: drafts-context-patch
 title: "drafts: patch a draft's context with a revision, an edit, or on its own (issue #2009)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2009
 branch: claude/project-thread-939iyv
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent

@@ -15,4 +15,4 @@ and checks.
 - Done when: the drafts tests, tests/repo, typecheck and lint pass.
 
 ## Progress
-- [ ] Phase 1: a draft's context follows its versions
+- [x] Phase 1: a draft's context follows its versions (c844e0a; tests first, 5 red then green: drafts tests 73 passed, tests/repo passed, typecheck, ESLint and the language gate green locally)
