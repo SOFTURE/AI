@@ -116,6 +116,8 @@ export const outreachMessages = mailingSchema.table("outreach_messages", {
   scope: text("scope").notNull(),
   recipientKey: text("recipient_key").notNull(),
   toAddress: text("to_address").notNull(),
+  /** The message's own sender (`queueOutreach({ from })`); null for the mailbox's `from`. */
+  fromAddress: text("from_address"),
   ownerId: text("owner_id"),
   subject: text("subject").notNull(),
   textBody: text("text_body").notNull(),

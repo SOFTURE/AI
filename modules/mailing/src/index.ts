@@ -17,7 +17,7 @@ export const MODULE_ID = "mailing";
 export const mailing = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.3.3",
+    version: "0.3.4",
     runtimes: ["node", "workers"],
     dependsOn: { jobs: "*?" },
     dbSchema: "mailing",
@@ -141,9 +141,11 @@ export {
   DEFAULT_WARMUP,
   type MailboxOptions,
   type MailboxPacing,
+  type MailboxPacingInput,
   type MailingOptions,
   type MailingOptionsInput,
   type MailingPanelGuard,
+  type PacingResolver,
   type SendWindow,
   type WarmupStep,
 } from "./options.js";

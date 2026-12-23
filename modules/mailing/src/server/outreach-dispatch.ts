@@ -9,8 +9,9 @@ import { TRANSACTIONAL_KIND, type MailingErrorCode, type OutgoingMail } from "..
 import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, type DayOff } from "../pacing.js";
 import { deliveries, outreachMessages } from "../schema.js";
 import { deliverOnce, type HaltingErrorCode } from "./deliveries.js";
-import { getMailingOptions } from "./options.js";
-import { findOutreachMailbox, listOutreachMailboxIds, OUTREACH_SCOPE_PREFIX, type OutreachContext } from "./outreach.js";
+import { getMailingModule, getMailingOptions } from "./options.js";
+import type { MailboxPacingInput } from "../options.js";
+import { listOutreachMailboxIds, OUTREACH_SCOPE_PREFIX, resolveOutreachMailbox, type OutreachContext, type OutreachMailbox } from "./outreach.js";
 import { isSuppressed } from "./suppressions.js";
 
 /** The longest a message waits after its provider was unavailable, when the provider named no wait. */
@@ -20,7 +21,7 @@ const MAX_REFERENCES = 20;
 /** How many refused messages one run of a mailbox gets past before it stops; a refusal uses no slot. */
 const MAX_CLAIMS_PER_RUN = 25;
 
-type Mailbox = NonNullable<ReturnType<typeof findOutreachMailbox>>;
+type Mailbox = OutreachMailbox;
 
 /** Why a mailbox stopped sending in a run: its provider is unavailable, refuses the account, or another sender holds the mail. */
 export type OutreachHalt = HaltingErrorCode | "mailing.unavailable" | "mailing.delivery_in_flight";
@@ -43,6 +44,7 @@ interface ClaimedMessage {
   readonly scope: string;
   readonly recipientKey: string;
   readonly toAddress: string;
+  readonly fromAddress: string | null;
   readonly subject: string;
   readonly textBody: string;
   readonly htmlBody: string | null;
@@ -53,12 +55,22 @@ interface ClaimedMessage {
 
 type SendResult = "sent" | "rejected" | OutreachHalt;
 
-/** Sends what is due now from every mailbox with `pacing`, or from the one named. Throws on a database failure. */
-export async function dispatchOutreach(ctx: OutreachContext, options: { readonly mailbox?: string } = {}): Promise<OutreachDispatch[]> {
+/**
+ * Which mailboxes a run serves: every mailbox with `pacing`, or the one named. `pacing` (only with `mailbox`) is that
+ * mailbox's pacing for this run instead of `outreach.resolvePacing` and the static one; the cap and the warm-up are
+ * still counted per mailbox id.
+ */
+export type DispatchOutreachOptions = { readonly mailbox?: string; readonly pacing?: undefined } | { readonly mailbox: string; readonly pacing: MailboxPacingInput };
+
+/**
+ * Sends what is due now from every mailbox with `pacing`, or from the one named. Throws on a database failure and for
+ * an invalid run-time pacing.
+ */
+export async function dispatchOutreach(ctx: OutreachContext, options: DispatchOutreachOptions = {}): Promise<OutreachDispatch[]> {
   const ids = listOutreachMailboxIds(ctx).filter((id) => options.mailbox === undefined || id === options.mailbox);
   const results: OutreachDispatch[] = [];
   for (const id of ids) {
-    const mailbox = findOutreachMailbox(ctx, id);
+    const mailbox = await resolveOutreachMailbox(ctx, id, options.pacing);
     if (mailbox !== null) results.push(await dispatchMailbox(ctx, id, mailbox));
   }
   return results;
@@ -114,6 +126,23 @@ async function readDay(db: OutreachContext["db"], input: { readonly id: string; 
 }
 
 /**
+ * Whole minutes since the mailbox's last send or live claim (on any day), `null` when it has neither: the gap the
+ * next claim waits for.
+ */
+async function readMinutesSinceLastSend(db: OutreachContext["db"], input: { readonly id: string; readonly now: Date; readonly staleBefore: Date }): Promise<number | null> {
+  const rows = await db
+    .select({
+      last: sql<Date | string | null>`greatest(max(${outreachMessages.sentAt}), max(${outreachMessages.claimedAt}) filter (where ${outreachMessages.status} = 'claimed' and ${outreachMessages.claimedAt} >= ${input.staleBefore}))`,
+    })
+    .from(outreachMessages)
+    .where(eq(outreachMessages.mailbox, input.id));
+  const last = rows[0]?.last ?? null;
+  if (last === null) return null;
+  const lastMs = new Date(last).getTime();
+  return Math.max(Math.floor((input.now.getTime() - lastMs) / 60_000), 0);
+}
+
+/**
  * Claims the oldest due message when a slot is free, in one transaction under the mailbox's lock; `null` when none. A
  * claim older than `staleClaimMs` (a crash between claim and outcome) is claimed again: the ledger decides whether its
  * mail still goes out.
@@ -135,7 +164,8 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         ),
       );
     const { pacing } = mailbox;
-    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0 });
+    const minutesSinceLastSend = await readMinutesSinceLastSend(tx, { id, now, staleBefore });
+    const due = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: usedRows[0]?.used ?? 0, minutesSinceLastSend });
     if (due === 0) return null;
     const rows = await tx.execute<{ id: string }>(sql`
       select m.id from mailing.outreach_messages as m
@@ -157,6 +187,7 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         scope: outreachMessages.scope,
         recipientKey: outreachMessages.recipientKey,
         toAddress: outreachMessages.toAddress,
+        fromAddress: outreachMessages.fromAddress,
         subject: outreachMessages.subject,
         textBody: outreachMessages.textBody,
         htmlBody: outreachMessages.htmlBody,
@@ -222,6 +253,20 @@ async function readLedgerMessageId(ctx: OutreachContext, message: ClaimedMessage
 /** Stands for the provider's id of a mail the ledger has as sent without one (an imported delivery). */
 const IMPORTED_MESSAGE_ID = "imported";
 
+/**
+ * The configuration with mailbox `id` sending from `from`, for the one send of a message with its own sender
+ * (`queueOutreach({ from })`): the route stays the mailbox's provider, and `OutgoingMail` never carries an address.
+ */
+function withMailboxFrom(config: OutreachContext["config"], id: string, from: string): OutreachContext["config"] {
+  const module = getMailingModule(config);
+  const options = getMailingOptions(config);
+  const mailboxes = options.mailboxes ?? {};
+  const mailbox = mailboxes[id];
+  if (mailbox === undefined) return config;
+  const routed = { ...module, options: { ...options, mailboxes: { ...mailboxes, [id]: { ...mailbox, from } } } };
+  return { ...config, modules: config.modules.map((candidate) => (candidate === module ? routed : candidate)) };
+}
+
 /** Sends a claimed message through the ledger and records the outcome, fenced by its attempt. */
 async function sendClaimed(ctx: OutreachContext, id: string, mailbox: Mailbox, message: ClaimedMessage): Promise<SendResult> {
   const fence = and(eq(outreachMessages.id, message.id), eq(outreachMessages.status, "claimed"), eq(outreachMessages.attempts, message.attempts));
@@ -233,7 +278,8 @@ async function sendClaimed(ctx: OutreachContext, id: string, mailbox: Mailbox, m
   if (await isSuppressed(ctx, message.toAddress)) return reject("mailing.suppressed");
 
   const thread = await readThreadContext(ctx, message.followsId);
-  const outcome = await deliverOnce(ctx, { scope: `${OUTREACH_SCOPE_PREFIX}${message.scope}`, mail: buildMail(id, message, thread) });
+  const sendCtx = message.fromAddress === null ? ctx : { ...ctx, config: withMailboxFrom(ctx.config, id, message.fromAddress) };
+  const outcome = await deliverOnce(sendCtx, { scope: `${OUTREACH_SCOPE_PREFIX}${message.scope}`, mail: buildMail(id, message, thread) });
   const now = ctx.clock.now();
   const markSent = async (sent: { readonly id: string; readonly threadId?: string; readonly messageId?: string }): Promise<"sent"> => {
     await ctx.db
@@ -294,15 +340,19 @@ export interface OutreachBudget {
   /** The day's cap: 0 on a day off, else the warm-up step's cap or `dailyCap`. */
   readonly dayCap: number;
   readonly sentToday: number;
-  /** Messages the dispatcher may send now (it sends one per run). */
+  /** Messages the dispatcher may send now (it sends one per run); 0 until `minGapMinutes` passed since the last send. */
   readonly dueNow: number;
   /** Messages waiting in the queue. */
   readonly queued: number;
 }
 
-/** The mailbox's day as the dispatcher sees it now; `null` for a mailbox without `pacing`. Throws on a database failure. */
-export async function getOutreachBudget(ctx: OutreachContext, id: string): Promise<OutreachBudget | null> {
-  const mailbox = findOutreachMailbox(ctx, id);
+/**
+ * The mailbox's day as the dispatcher sees it now, with this run's pacing (`options.pacing`, else
+ * `outreach.resolvePacing`, else the static one); `null` for a mailbox without `pacing`. Throws on a database failure
+ * and for an invalid run-time pacing.
+ */
+export async function getOutreachBudget(ctx: OutreachContext, id: string, options: { readonly pacing?: MailboxPacingInput } = {}): Promise<OutreachBudget | null> {
+  const mailbox = await resolveOutreachMailbox(ctx, id, options.pacing);
   if (mailbox === null) return null;
   const now = ctx.clock.now();
   const staleBefore = new Date(now.getTime() - getMailingOptions(ctx.config).staleClaimMs);
@@ -320,6 +370,7 @@ export async function getOutreachBudget(ctx: OutreachContext, id: string): Promi
   const { pacing } = mailbox;
   const dayOff = getDayOff({ moment, window: pacing.window, holidays: pacing.holidays });
   const dayCap = dayOff === null ? await readDay(ctx.db, { id, mailbox, date: moment.date }) : 0;
-  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0) });
+  const minutesSinceLastSend = await readMinutesSinceLastSend(ctx.db, { id, now, staleBefore });
+  const dueNow = getDueCount({ mailboxId: id, moment, window: pacing.window, holidays: pacing.holidays, dayCap, minGapMinutes: pacing.minGapMinutes, usedToday: sentToday + (row?.claimed ?? 0), minutesSinceLastSend });
   return { mailbox: id, date: moment.date, dayOff, dayCap, sentToday, dueNow, queued: row?.queued ?? 0 };
 }

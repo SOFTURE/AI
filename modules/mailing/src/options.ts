@@ -4,7 +4,17 @@ import { z } from "zod";
 import { isMailbox, isMailKind, isSingleAddress } from "./address.js";
 import { DEFAULT_ATTACHMENT_CONTENT_TYPES, DEFAULT_MAX_ATTACHMENTS, getContentTypeEssence, isContentType, MAX_ATTACHMENT_BYTES } from "./attachments.js";
 import { isRecipientGroup, OTHER_RECIPIENT_GROUP, OWN_RECIPIENT_GROUP } from "./recipient-groups.js";
-import type { CampaignRecipientFilter, CampaignRecipientSource, LegacyUnsubscribe, MailboxReader, MailProvider, OnReplyHook, OnUnsubscribedHook, ReplyClassifier } from "./contract.js";
+import type {
+  CampaignRecipientFilter,
+  CampaignRecipientSource,
+  LegacyUnsubscribe,
+  MailboxReader,
+  MailProvider,
+  OnReplyHook,
+  OnUnsubscribedHook,
+  OutreachHookContext,
+  ReplyClassifier,
+} from "./contract.js";
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 /** How long a delivery claim may stay open before another sender may take it over (and send again, same key). */
@@ -93,7 +103,7 @@ const warmupSchema = z
   .array(z.strictObject({ untilDay: z.number().int().min(1).max(365), cap: z.number().int().min(1).max(2_000) }))
   .refine((steps) => steps.every((step, index) => index === 0 || step.untilDay > (steps[index - 1]?.untilDay ?? 0)), "untilDay must grow step by step");
 
-const mailboxPacingSchema = z.strictObject({
+export const mailboxPacingSchema = z.strictObject({
   /** The IANA time zone of the send window and of the day the cap counts, e.g. `Europe/Warsaw`. */
   timeZone: z.string().refine(isTimeZone, "must be an IANA time zone such as Europe/Warsaw"),
   /** When one-to-one mail goes out. Default 09:00 to 16:00, Monday to Friday. */
@@ -126,6 +136,14 @@ const mailboxSchema = z.strictObject({
 export type MailboxOptions = z.output<typeof mailboxSchema>;
 /** The pacing of a mailbox, parsed. */
 export type MailboxPacing = z.output<typeof mailboxPacingSchema>;
+/** The pacing of a mailbox as an app writes it (`mailboxes.<id>.pacing`), before the defaults. */
+export type MailboxPacingInput = z.input<typeof mailboxPacingSchema>;
+
+/**
+ * Reads a mailbox's pacing for one run of the dispatcher or the budget (the owner edits it at run time); `null` keeps
+ * the mailbox's static `pacing`. Parsed like `mailboxes.<id>.pacing`. Set in `mailing({ outreach: { resolvePacing } })`.
+ */
+export type PacingResolver = (mailbox: string, ctx: OutreachHookContext) => Promise<MailboxPacingInput | null> | MailboxPacingInput | null;
 
 const outreachOptionsSchema = z.strictObject({
   /** Days after a first one-to-one mail before the same recipient may get another first mail; 0 turns it off. */
@@ -138,6 +156,8 @@ const outreachOptionsSchema = z.strictObject({
   classifyReply: z.custom<ReplyClassifier>((value) => typeof value === "function", "must be a function").optional(),
   /** Reacts to every new reply in its transaction (see `OnReplyHook`). */
   onReply: z.custom<OnReplyHook>((value) => typeof value === "function", "must be a function").optional(),
+  /** The pacing of each run, read on every dispatch and budget (see `PacingResolver`); cap and warm-up stay per mailbox. */
+  resolvePacing: z.custom<PacingResolver>((value) => typeof value === "function", "must be a function").optional(),
 });
 
 const mailboxesSchema = z

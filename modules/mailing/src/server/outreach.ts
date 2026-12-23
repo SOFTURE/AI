@@ -6,11 +6,12 @@ import { randomUUID } from "node:crypto";
 import { err, ok, type Err, type ModuleContext, type Ok } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
-import { isSingleAddress, MAX_SUBJECT_LENGTH } from "../address.js";
+import { isMailbox, isSingleAddress, MAX_SUBJECT_LENGTH } from "../address.js";
 import type { OutreachErrorCode } from "../contract.js";
 import { getEntityRefId, parseMailbox } from "../mime.js";
-import type { MailboxOptions } from "../options.js";
+import { mailboxPacingSchema, type MailboxOptions, type MailboxPacing, type MailboxPacingInput } from "../options.js";
 import { outreachMessages } from "../schema.js";
+import { getSenderDomain } from "./dns.js";
 import { getMailingOptions } from "./options.js";
 import { isSuppressed } from "./suppressions.js";
 import { getRecipientKey } from "./unsubscribe-link.js";
@@ -26,6 +27,7 @@ export const MAX_OUTREACH_SCOPE_LENGTH = 128 - OUTREACH_SCOPE_PREFIX.length;
 const MAX_TEXT_LENGTH = 100_000;
 const MAX_HTML_LENGTH = 500_000;
 const MAX_OWNER_ID_LENGTH = 128;
+const MAX_FROM_LENGTH = 320;
 const DAY_MS = 86_400_000;
 const REPLY_PREFIX = /^\s*re:/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +40,13 @@ export interface QueueOutreachInput {
    * e.g. `campaign-7:first`. A second message with the same scope and recipient is refused (`mailing.duplicate`).
    */
   readonly scope: string;
+  /**
+   * The message's sender, e.g. a campaign's alias `Ann at Acme <ann.acme@example.com>`: an address or `Name <address>`
+   * on the domain of the mailbox's `from` (the account signs that domain), else `mailing.invalid_input`. The account
+   * must be allowed to send as that address (a Gmail "Send mail as" alias). Default: the first message's sender for a
+   * follow-up, else the mailbox's `from`.
+   */
+  readonly from?: string;
   /** The recipient's address. A follow-up may leave it out: it goes to its first message's recipient. */
   readonly to?: string;
   /** Required for a first message; a follow-up defaults to `Re: ` and the first message's subject. */
@@ -64,15 +73,37 @@ export type QueueOutreachResult = Ok<QueuedOutreach> | Err<"mailing.invalid_inpu
 interface Parent {
   readonly mailbox: string;
   readonly toAddress: string;
+  readonly fromAddress: string | null;
   readonly subject: string;
 }
 
+/** A mailbox of `mailing({ mailboxes })` that paces one-to-one mail. */
+export type OutreachMailbox = MailboxOptions & { readonly pacing: MailboxPacing };
+
 /** The mailbox of `mailing({ mailboxes })` with that id, when it paces one-to-one mail. */
-export function findOutreachMailbox(ctx: Pick<OutreachContext, "config">, id: string): (MailboxOptions & { readonly pacing: NonNullable<MailboxOptions["pacing"]> }) | null {
+export function findOutreachMailbox(ctx: Pick<OutreachContext, "config">, id: string): OutreachMailbox | null {
   const mailboxes = getMailingOptions(ctx.config).mailboxes ?? {};
   const mailbox = Object.hasOwn(mailboxes, id) ? mailboxes[id] : undefined;
   if (mailbox?.pacing === undefined) return null;
   return { ...mailbox, pacing: mailbox.pacing };
+}
+
+/**
+ * The mailbox with the pacing of this run: `pacing` when the caller gives one, else the answer of
+ * `outreach.resolvePacing`, else its static `pacing`; `null` for a mailbox without a static `pacing`. Throws, naming
+ * the mailbox, for a pacing that does not parse (the app's bug), and when the resolver throws.
+ */
+export async function resolveOutreachMailbox(ctx: OutreachContext, id: string, pacing?: MailboxPacingInput): Promise<OutreachMailbox | null> {
+  const mailbox = findOutreachMailbox(ctx, id);
+  if (mailbox === null) return null;
+  const input = pacing ?? (await getMailingOptions(ctx.config).outreach.resolvePacing?.(id, ctx)) ?? null;
+  if (input === null) return mailbox;
+  const parsed = mailboxPacingSchema.safeParse(input);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => `${issue.path.join(".") || "pacing"}: ${issue.message}`).join("; ");
+    throw new Error(`@softure-ai/mailing: the pacing of mailbox ${id} is invalid: ${issues}`);
+  }
+  return { ...mailbox, pacing: parsed.data };
 }
 
 /** The ids of the mailboxes that pace one-to-one mail, in the order of the options. */
@@ -89,6 +120,11 @@ export function getOutreachMessageId(input: { readonly scope: string; readonly r
   return `${getEntityRefId(`${OUTREACH_SCOPE_PREFIX}${input.scope}:${input.recipientKey}`)}@${domain}`;
 }
 
+/** Whether `from` may send a message of `mailbox`: a single sender on the domain of the mailbox's own `from`. */
+function isMailboxSender(from: string, mailbox: OutreachMailbox): boolean {
+  return from.length <= MAX_FROM_LENGTH && isMailbox(from) && getSenderDomain(from) === getSenderDomain(mailbox.from);
+}
+
 function hasValidContent(input: QueueOutreachInput): boolean {
   if (!SCOPE.test(input.scope) || input.scope.length > MAX_OUTREACH_SCOPE_LENGTH) return false;
   if (input.text.trim() === "" || input.text.length > MAX_TEXT_LENGTH) return false;
@@ -101,7 +137,7 @@ function hasValidContent(input: QueueOutreachInput): boolean {
 
 async function findParent(ctx: OutreachContext, id: string): Promise<Parent | undefined> {
   const rows = await ctx.db
-    .select({ mailbox: outreachMessages.mailbox, toAddress: outreachMessages.toAddress, subject: outreachMessages.subject })
+    .select({ mailbox: outreachMessages.mailbox, toAddress: outreachMessages.toAddress, fromAddress: outreachMessages.fromAddress, subject: outreachMessages.subject })
     .from(outreachMessages)
     .where(eq(outreachMessages.id, id))
     .limit(1);
@@ -140,6 +176,8 @@ function getFollowUpSubject(parentSubject: string): string {
 export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachInput): Promise<QueueOutreachResult> {
   const mailbox = findOutreachMailbox(ctx, input.mailbox);
   if (mailbox === null || !hasValidContent(input)) return err("mailing.invalid_input");
+  const ownFrom = input.from?.trim();
+  if (ownFrom !== undefined && !isMailboxSender(ownFrom, mailbox)) return err("mailing.invalid_input");
 
   const parent = input.follows === undefined ? undefined : await findParent(ctx, input.follows);
   if (input.follows !== undefined && parent?.mailbox !== input.mailbox) return err("mailing.invalid_input");
@@ -150,6 +188,7 @@ export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachIn
   const subject = input.subject ?? (parent === undefined ? undefined : getFollowUpSubject(parent.subject));
   if (subject === undefined || subject.length > MAX_SUBJECT_LENGTH) return err("mailing.invalid_input");
 
+  const from = ownFrom ?? parent?.fromAddress ?? null;
   if (await isSuppressed(ctx, to)) return err("mailing.suppressed");
   if (parent === undefined && (await isRecentlyContacted(ctx, recipientKey, input.scope))) return err("mailing.recently_contacted");
 
@@ -163,6 +202,7 @@ export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachIn
       scope: input.scope,
       recipientKey,
       toAddress: to,
+      fromAddress: from,
       ownerId: input.ownerId ?? null,
       subject,
       textBody: input.text,
@@ -172,7 +212,7 @@ export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachIn
       status: "queued",
       attempts: 0,
       notBefore: input.notBefore ?? now,
-      rfcMessageId: getOutreachMessageId({ scope: input.scope, recipientKey, from: mailbox.from }),
+      rfcMessageId: getOutreachMessageId({ scope: input.scope, recipientKey, from: from ?? mailbox.from }),
       createdAt: now,
     })
     .onConflictDoNothing({ target: [outreachMessages.scope, outreachMessages.recipientKey] })

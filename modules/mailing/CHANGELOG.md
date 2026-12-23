@@ -4,6 +4,22 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## 0.3.4
+
+- One-to-one pacing keeps `minGapMinutes` between real sends (issue #2008). Before, the gap only spaced the day's
+  planned slots: messages queued late in the day, or a worker that was down, let every passed slot go out one per
+  dispatcher run, so one a minute. `getOutreachBudget().dueNow` is 0 until the gap since the last send passed, and
+  `getDueCount` takes `minutesSinceLastSend`.
+- Pacing at run time (issue #2008): `mailing({ outreach: { resolvePacing } })` answers a mailbox's pacing for every
+  dispatch and budget (the job handler and the admin page included), and `dispatchOutreach(ctx, { mailbox, pacing })`
+  and `getOutreachBudget(ctx, mailbox, { pacing })` take one per call. Cap and warm-up stay counted per mailbox. New
+  types `MailboxPacingInput`, `PacingResolver`, `DispatchOutreachOptions`.
+- A sender per one-to-one message (issue #2008): `queueOutreach({ from })`, an address or `Name <address>` on the
+  domain of the mailbox's `from`, kept with the message (migration 0010 adds `outreach_messages.from_address`); a
+  follow-up keeps its first message's sender.
+- Migrate: run the migrations (0010). An app that rebuilt the module per run to change a mailbox's sender or pacing
+  can pass `from` when queueing and set `outreach.resolvePacing` instead.
+
 ## 0.3.3
 
 - `resend()` sends a `User-Agent` (issue #1964): `softure-ai-mailing` (exported as `RESEND_USER_AGENT`), or
