@@ -138,6 +138,7 @@ connections({
 | `onReconnectRequired` | `(event, ctx) => void \| Promise<void>` | none | Section 10. |
 | `onConnectionChanged` | `(event, ctx) => void \| Promise<void>` | none | Section 10. |
 | `fetch` | `FetchFunction` | global `fetch` | The token client's `fetch`; tests pass the fake provider's. |
+| `userAgent` | `string` | `"softure-ai-connections"` | The `User-Agent` of the token, refresh and revoke calls, and of `requestWithConnection` calls that set none. GitHub answers 403 without one, and Cloudflare Workers' `fetch` sends none by itself. |
 | `routes` | `{ page, callback }` | `/admin/connections`, `/api/connections/callback` | Where the page and the callback are mounted. |
 | `messages` | partial dictionaries per locale | built in | Copy overrides (section 9). |
 
@@ -188,7 +189,8 @@ if (!inbox.ok) return inbox; // connections.reconnect_required is terminal; refr
 ```
 
 `requestWithConnection` takes every option of `requestJson` (`schema`, `method`, `body` or `form`, `idempotencyKey`,
-`readHeaders`, `fetch`, `timeoutMs`), sets the `Authorization` header (it replaces one the caller passes) and returns
+`readHeaders`, `fetch`, `timeoutMs`), sets the `Authorization` header (it replaces one the caller passes), adds the module's `userAgent` when the
+caller's `headers` carry no `User-Agent`, and returns
 the `requestJson` result unchanged, with these exceptions:
 
 - the credential cannot be read: the `connections.*` code of `getAccessToken` or `getCredential`, nothing is sent;
@@ -359,7 +361,9 @@ const repositories = await listGithubInstallationRepositories(token.value.token)
 | `connections.github_app_unexpected` | anything else, a body this client cannot read |
 
 Each failure carries `status` (null when no answer came); a token, the key or GitHub's message never appears in one.
-The JWT is RS256, issued a minute back and valid nine minutes; the imported key is cached per process.
+The JWT is RS256, issued a minute back and valid nine minutes; the imported key is cached per process. Every call
+sends `User-Agent: softure-ai-connections` (GitHub answers 403 without one, and Workers' `fetch` adds none); pass
+`userAgent` in the options to send the app's own name.
 
 ### Users' own OAuth grants (`/user-oauth`)
 
@@ -420,7 +424,7 @@ const fresh = await refreshUserAccessToken(dropbox, client, refreshToken.value);
 | `connections.user_oauth_unavailable` | a network failure, a timeout, 429, 5xx, a redirect or an unreadable answer: retry later |
 
 Each failure carries `status` and the provider's `oauthError` code (null when none); never a token or the provider's
-description. `createFakeOAuthProvider` serves this flow too: `fake.user.definition` and `fake.user.client`, with
+description. The token, refresh and revoke calls send `User-Agent: softure-ai-connections`, or the `userAgent` option. `createFakeOAuthProvider` serves this flow too: `fake.user.definition` and `fake.user.client`, with
 `answerFields` for the provider's own identifiers and `revokeStyle: "bearer"`.
 
 ## 5. Migrations and tables
@@ -576,7 +580,8 @@ const app = createFakeGithubApp({
   setupUrl: "https://app.test/api/source/setup",
   resolveUserId: async (token) => readUserId(await github.fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${token}` } })),
 });
-// app.credentials (appId, a PKCS#1 key) and app.fetch go to the github-app calls; `privateKey: process.env.APP_KEY`
+// app.credentials (appId, a PKCS#1 key) and app.fetch go to the github-app calls; like GitHub, both fakes answer 403
+// to a request without a User-Agent (fake.calls.lastUserAgent records the provider's last one); `privateKey: process.env.APP_KEY`
 // makes the fake use the key an app in another process was started with (an end-to-end stack)
 const setup = app.install(installUrl, { account: { login: "octocat" }, userIds: [501], repositories: [{ fullName: "octocat/notes" }] });
 app.uninstall(installationId); // every call about it answers 404

@@ -1,5 +1,7 @@
 // The module's own contributor: a user's consents in their export, and gone with their account,
-// including the ones their email address gave before the account existed.
+// including the ones their email address gave before the account existed once the account has proven
+// the address (here a provider identity); an account that only registered with it gets none of them.
+import { identities } from "@softure-ai/auth";
 import { privacy } from "@softure-ai/privacy";
 import { collectUserData, eraseUserData, getEmailKey, recordConsent } from "@softure-ai/privacy/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,6 +19,8 @@ describe("the consents contributor", () => {
     test = await createTestPrivacy();
     ada = await seedUser(test, "ada@example.com");
     bob = await seedUser(test, "bob@example.com");
+    // Ada's provider verified her address; Bob only registered with his.
+    await test.ctx.db.insert(identities).values({ provider: "google", subject: "ada", userId: ada.id, email: ada.email, createdAt: NOW, lastLoginAt: NOW });
     // Ada joined the waitlist before registering; Bob too.
     await recordConsent(test.ctx, { subject: { email: "ADA@example.com" }, purpose: "newsletter", granted: true, source: "waitlist" });
     await recordConsent(test.ctx, { subject: { email: bob.email }, purpose: "newsletter", granted: true, source: "waitlist" });
@@ -36,6 +40,16 @@ describe("the consents contributor", () => {
     expect(await countRows("user_id", ada.id)).toBe(0);
     expect(await countRows("email_key", getEmailKey(ada.email))).toBe(0);
     expect(await countRows("user_id", bob.id)).toBe(DOCUMENTS.length);
+    expect(await countRows("email_key", getEmailKey(bob.email))).toBe(1);
+  });
+
+  it("leaves out and keeps the email's consents of an account that never proved its address", async () => {
+    const result = await collectUserData(test.ctx, bob.id);
+    if (!result.ok) throw new Error(result.error);
+    const consents = (result.value.document.data["privacy"] as { consents: { purpose: string; subject: string }[] }).consents;
+    expect(consents.map(({ purpose, subject }) => `${subject}:${purpose}`)).toEqual(["account:terms", "account:privacy-policy"]);
+    expect(await eraseUserData(test.ctx, bob.id)).toEqual({ ok: true, value: undefined });
+    expect(await countRows("user_id", bob.id)).toBe(0);
     expect(await countRows("email_key", getEmailKey(bob.email))).toBe(1);
   });
 

@@ -74,8 +74,15 @@ export async function registerMcpClient(ctx: McpAccessContext, input: OAuthClien
   return { client, clientSecret: secret?.secret ?? null };
 }
 
+/** Control characters never occur in an issued client id, and the database refuses some of them in a query. */
+const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/**
+ * The client with this public id, or null. An id that no client could have (empty, too long, with a control
+ * character) is null before the query, so a malformed request gets the unknown-client answer, not a database error.
+ */
 export async function findOAuthClient(ctx: McpAccessContext, clientId: string): Promise<OAuthClientRow | null> {
-  if (clientId === "" || clientId.length > 255) return null;
+  if (clientId === "" || clientId.length > 255 || CONTROL_CHARACTER.test(clientId)) return null;
   const [client] = await ctx.db.select().from(oauthClients).where(eq(oauthClients.clientId, clientId));
   return client ?? null;
 }

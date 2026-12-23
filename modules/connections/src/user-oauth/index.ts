@@ -19,3 +19,4 @@ export { defineUserOAuthProvider, type UserOAuthClient, type UserOAuthProvider, 
 export { openUserSecret, sealUserSecret, type OpenUserSecretResult, type UserSecretOwner } from "./secrets.js";
 export { createCodeChallenge, createUserOAuthState, hashUserOAuthState, type UserOAuthState } from "./state.js";
 export { generateConnectionsKey, readKeyring, type Keyring, type KeyringResult } from "../server/crypto.js";
+export { DEFAULT_USER_AGENT } from "../user-agent.js";

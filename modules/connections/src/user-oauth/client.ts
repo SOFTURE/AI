@@ -6,6 +6,7 @@
 import { requestJson, systemClock, type Clock, type FetchFunction } from "@softure-ai/core";
 import { requestTokens, revokeToken, type TokenCallResult, type TokenResponse } from "../server/token-client.js";
 import type { UserOAuthClient, UserOAuthProvider } from "./provider.js";
+import { resolveUserAgent } from "../user-agent.js";
 import { createCodeChallenge } from "./state.js";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -16,6 +17,8 @@ export interface UserOAuthCallOptions {
   /** The clock the expiry is computed with. Default the system clock. */
   readonly clock?: Clock;
   readonly timeoutMs?: number;
+  /** The `User-Agent` of the token, refresh and revoke calls (GitHub refuses a call without one). Default `softure-ai-connections`. */
+  readonly userAgent?: string;
 }
 
 /** Why a call did not give a grant. */
@@ -125,15 +128,29 @@ export async function revokeUserGrant(provider: UserOAuthProvider, client: UserO
   if (provider.revoke === undefined) return false;
   const fetch = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const userAgent = resolveUserAgent(options.userAgent);
   if (provider.revoke.style === "rfc7009") {
-    return revokeToken({ provider, client, params: { token }, fetch, timeoutMs, revokeUrl: provider.revoke.url });
+    return revokeToken({ provider, client, params: { token }, fetch, timeoutMs, userAgent, revokeUrl: provider.revoke.url });
   }
-  const answer = await requestJson({ url: provider.revoke.url, method: "POST", headers: { authorization: `Bearer ${token}` }, fetch, timeoutMs });
+  const answer = await requestJson({
+    url: provider.revoke.url,
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "user-agent": userAgent },
+    fetch,
+    timeoutMs,
+  });
   return answer.ok;
 }
 
 function callTokenEndpoint(provider: UserOAuthProvider, client: UserOAuthClient, params: Record<string, string>, options: UserOAuthCallOptions): Promise<TokenCallResult> {
-  return requestTokens({ provider, client, params, fetch: options.fetch ?? globalThis.fetch, timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  return requestTokens({
+    provider,
+    client,
+    params,
+    fetch: options.fetch ?? globalThis.fetch,
+    timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    userAgent: resolveUserAgent(options.userAgent),
+  });
 }
 
 function toGrant(answer: TokenCallResult, provider: UserOAuthProvider, previousRefreshToken: string | null, options: UserOAuthCallOptions, isRefresh: boolean): UserOAuthResult<UserOAuthGrant> {

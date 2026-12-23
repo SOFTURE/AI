@@ -290,13 +290,17 @@ const { embeddings, usage, model } = result.value; // one vector per text, in or
 | `onUsage`, `onCall`, `timeoutMs`, `maxRetries`, `clock`, `tracer` | as `createLlm` | `onCall` records have `operation: "embedTexts"`; the time limit covers every batch |
 
 `embedTexts({ values, timeoutMs?, attributes? })` splits the texts into the model's batches (AI SDK `embedMany`) and
-returns `Result<{ embeddings, usage, model, costUsd, costSource }, LlmErrorCode>`; no texts make no call. `modelId`
-and `dimensions` on the embedder name what the vectors came from: store the model id next to them, so a change of model
-can be found and re-embedded.
+returns `Result<{ embeddings, usage, usageReported, model, costUsd, costSource }, LlmErrorCode>`; no texts make no
+call. `modelId` and `dimensions` on the embedder name what the vectors came from: store the model id next to them, so a
+change of model can be found and re-embedded.
+
+When the model answers without a token count (Workers AI always; an `/embeddings` server that sends no `usage`),
+`usage` is 0 and `usageReported` is `false`; `onUsage` does not run, `onCall` gets `usage: null`, and `costUsd` is
+`null` whatever `pricing` says. A count is never `NaN`. To bill such calls, estimate the tokens from the texts.
 
 | Adapter | Options |
 | --- | --- |
-| `workersAiEmbeddingModel` | `binding` (`env.AI`), `model` (e.g. `@cf/baai/bge-m3`), `maxEmbeddingsPerCall` (default 100). Workers AI reports no token counts, so `usage` is 0 and `costUsd` is `null` |
+| `workersAiEmbeddingModel` | `binding` (`env.AI`), `model` (e.g. `@cf/baai/bge-m3`), `maxEmbeddingsPerCall` (default 100). Workers AI reports no token counts, so `usage` is 0 with `usageReported: false` and `costUsd` is `null` |
 | `openAiCompatibleEmbeddingModel` | `baseUrl` (`/embeddings` is appended), `model`, `apiKey?` (bearer), `dimensions?` (asks the API for shorter vectors), `maxEmbeddingsPerCall` (default 96), `provider` (default `openai-compatible`), `fetch` |
 
 Both fail with AI SDK's `APICallError`: a network failure, a 408, 429 or 5xx and a throwing binding are retried within

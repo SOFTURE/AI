@@ -4,8 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`auth@x.y.z`).
 
-## Unreleased
+## 0.2.26
 
+- **`findVerifiedAccountEmail(db, userId)`** in `@softure-ai/auth/server` (issue #1973): the account's email when the
+  account has proven it owns the address (a provider identity that verified the same email, or the invitation mailed
+  to it and accepted by the account), otherwise null. Password registration does not confirm the address, so modules
+  that link rows recorded under an email before the account existed use it (`@softure-ai/waitlist`,
+  `@softure-ai/privacy` GDPR export and erasure).
+  - Migrate: nothing required.
 - **`toSafeNextPath` checks the path after normalising it** (issue #1972): a `next` value whose dot segments
   normalise to a path starting with `//` now gives the fallback, so the redirect after login stays on the app.
   - Migrate: nothing required. An app that re-checks the returned path itself can drop that check.

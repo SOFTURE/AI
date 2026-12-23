@@ -3,6 +3,7 @@ import { NextResponse } from "next/server.js";
 import { describe, expect, it } from "vitest";
 import {
   buildContentSecurityPolicy,
+  buildHashContentSecurityPolicy,
   buildReportingEndpoints,
   createCspNonce,
   createCspProxy,
@@ -11,6 +12,8 @@ import {
 } from "@softure-ai/security/csp";
 
 const NONCE = "AAECAwQFBgcICQoLDA0ODw==";
+const HASH = "'sha256-CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5M='";
+const OTHER_HASH = "'sha256-mrneJXaKwXIjXhGbdjYuzdrTOHj+mneSzd2+RyNvmoc='";
 
 function directivesOf(policy: string): Map<string, string> {
   return new Map(
@@ -122,6 +125,81 @@ describe("buildContentSecurityPolicy", () => {
   it("gives Next the nonce from script-src, as its renderer reads it", () => {
     expect(getScriptNonceFromHeader(buildContentSecurityPolicy({ nonce: NONCE }))).toBe(NONCE);
     expect(getScriptNonceFromHeader(buildContentSecurityPolicy({ nonce: NONCE, development: true }))).toBe(NONCE);
+  });
+});
+
+describe("buildHashContentSecurityPolicy", () => {
+  it("builds the same defaults as the nonce policy, with 'self' and the hashes in script-src", () => {
+    expect(buildHashContentSecurityPolicy({ hashes: [HASH, OTHER_HASH] })).toBe(
+      `default-src 'self'; script-src 'self' ${HASH} ${OTHER_HASH}; style-src 'self' 'unsafe-inline'; ` +
+        "img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; " +
+        "frame-ancestors 'none'",
+    );
+  });
+
+  it("differs from the nonce policy built with the same options only in script-src", () => {
+    const shared = {
+      development: true,
+      reportUri: "/api/csp-report",
+      directives: { "connect-src": ["https://api.example.com"], "frame-src": ["https://www.youtube.com"] },
+    } as const;
+    const nonce = directivesOf(buildContentSecurityPolicy({ ...shared, nonce: NONCE }));
+    const hash = directivesOf(buildHashContentSecurityPolicy({ ...shared, hashes: [HASH] }));
+
+    expect(hash.get("script-src")).toBe(`'self' ${HASH} 'unsafe-eval'`);
+    expect(nonce.get("script-src")).toBe(`'self' 'nonce-${NONCE}' 'strict-dynamic' 'unsafe-eval'`);
+    nonce.delete("script-src");
+    hash.delete("script-src");
+    expect(hash).toEqual(nonce);
+  });
+
+  it("carries no nonce and no strict-dynamic, and builds with no hashes at all", () => {
+    const policy = buildHashContentSecurityPolicy({ hashes: [] });
+    expect(directivesOf(policy).get("script-src")).toBe("'self'");
+    expect(policy).not.toContain("nonce-");
+    expect(policy).not.toContain("strict-dynamic");
+  });
+
+  it("lists a repeated hash once and keeps the order", () => {
+    expect(directivesOf(buildHashContentSecurityPolicy({ hashes: [OTHER_HASH, HASH, OTHER_HASH] })).get("script-src")).toBe(
+      `'self' ${OTHER_HASH} ${HASH}`,
+    );
+  });
+
+  it("accepts sha384, sha512 and base64url hash sources", () => {
+    const sha384 = "'sha384-vuz+yO71bcb30P4dMUNzy6/D2y+6d/n0KcOnt5clJtTBxEDoKAqGay0stFlC8Dpr'";
+    const sha512 = "'sha512-8p0Ggfr7AZyLMR3CqtGVLlTyiFmgkUsoB2B8gxzC7Rg0Zmu1NeXok8f8DniPxckSUHZsngULWJIVSLCFcNvh+Q=='";
+    const base64url = "'sha256-CihokcEcBW4atb_CW_XWsvWwbTjqwQlE9nj9ii5ww5M'";
+
+    expect(directivesOf(buildHashContentSecurityPolicy({ hashes: [sha384, sha512, base64url] })).get("script-src")).toBe(
+      `'self' ${sha384} ${sha512} ${base64url}`,
+    );
+  });
+
+  it("adds sources, replaces script-src's defaults and drops a directive like the nonce policy", () => {
+    const directives = directivesOf(
+      buildHashContentSecurityPolicy({
+        hashes: [HASH],
+        replace: ["script-src"],
+        directives: { "script-src": ["https://static.example.com"], "frame-ancestors": null },
+      }),
+    );
+    expect(directives.get("script-src")).toBe("https://static.example.com");
+    expect(directives.has("frame-ancestors")).toBe(false);
+  });
+
+  it.each([
+    ["a bare digest", "CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5M="],
+    ["no quotes", "sha256-CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5M="],
+    ["an unknown algorithm", "'sha1-CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5M='"],
+    ["a digest of the wrong length", "'sha256-CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5'"],
+    ["a sha384 digest under sha256", "'sha256-vuz+yO71bcb30P4dMUNzy6/D2y+6d/n0KcOnt5clJtTBxEDoKAqGay0stFlC8Dpr'"],
+    ["a nonce source", `'nonce-${NONCE}'`],
+    ["a source that breaks the header", "'sha256-CihokcEcBW4atb/CW/XWsvWwbTjqwQlE9nj9ii5ww5M='; script-src *"],
+  ])("throws on %s", (_label, hash) => {
+    expect(() => buildHashContentSecurityPolicy({ hashes: [hash] })).toThrow(
+      `buildHashContentSecurityPolicy: ${JSON.stringify(hash)} is not a hash source`,
+    );
   });
 });
 

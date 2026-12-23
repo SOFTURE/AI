@@ -84,3 +84,4 @@ export {
   type ProviderDefinitionInput,
 } from "./options.js";
 export { accounts, oauthStates } from "./schema.js";
+export { DEFAULT_USER_AGENT } from "./user-agent.js";

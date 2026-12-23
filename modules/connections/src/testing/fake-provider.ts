@@ -92,6 +92,8 @@ export interface FakeOAuthProvider {
     /** The form of the last token or revoke call, client secret included, for assertions. */
     readonly lastForm: URLSearchParams | null;
     readonly lastAuthorization: string | null;
+    /** The `User-Agent` of the last call (token, revoke or API); a call without one is answered 403, as GitHub does. */
+    readonly lastUserAgent: string | null;
   };
 }
 
@@ -122,7 +124,7 @@ export function createFakeOAuthProvider(options: FakeOAuthProviderOptions = {}):
   const accessTokens = new Set<string>();
   const failures: FakeFailure[] = [];
   let delay = 0;
-  const calls = { authorizationCode: 0, refresh: 0, revoke: 0, api: 0, lastForm: null as URLSearchParams | null, lastAuthorization: null as string | null };
+  const calls = { authorizationCode: 0, refresh: 0, revoke: 0, api: 0, lastForm: null as URLSearchParams | null, lastAuthorization: null as string | null, lastUserAgent: null as string | null };
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -209,6 +211,10 @@ export function createFakeOAuthProvider(options: FakeOAuthProviderOptions = {}):
 
   const fetch: FetchFunction = async (input, init) => {
     const url = String(input);
+    const userAgent = new Headers(init.headers).get("user-agent");
+    calls.lastUserAgent = userAgent;
+    // Like GitHub: a request without a User-Agent is refused, so a client that sends none fails on Node too.
+    if ((userAgent ?? "").trim() === "") return json(403, { error: "user_agent_required" });
     // Before the token endpoint's bookkeeping: `failNext` and `lastForm` stay about token and revoke calls.
     if (url === urls.api && (init.method ?? "GET") === "GET") return handleApi(new Headers(init.headers).get("authorization"));
     // A form arrives as `URLSearchParams` from `requestJson`, or as its text from a hand-written call.

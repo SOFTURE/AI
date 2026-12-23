@@ -2,6 +2,7 @@
 // what the token reaches, the user-side check of an installation and the code exchange, and every failure as a code.
 import { createFakeGithubProvider } from "@softure-ai/auth/testing";
 import {
+  DEFAULT_USER_AGENT,
   createGithubAppJwt,
   createGithubInstallationToken,
   exchangeGithubUserCode,
@@ -19,7 +20,7 @@ const REDIRECT_URI = "https://app.example/api/source/callback";
 function createApp() {
   const github = createFakeGithubProvider({ openSignUp: true });
   const resolveUserId = async (token: string): Promise<number | null> => {
-    const answer = await github.fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${token}` } });
+    const answer = await github.fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${token}`, "user-agent": "test" } });
     return answer.ok ? ((await answer.json()) as { id: number }).id : null;
   };
   const app = createFakeGithubApp({ slug: "vault-app", setupUrl: "https://app.example/api/source/setup", resolveUserId });
@@ -179,6 +180,37 @@ describe("the GitHub App calls", () => {
   });
 });
 
+describe("the User-Agent", () => {
+  it("is refused when missing, as GitHub refuses it", async () => {
+    const { app, installationId } = createApp();
+    const answer = await app.fetch(`https://api.github.com/app/installations/${String(installationId)}`, { method: "GET" });
+    expect(answer.status).toBe(403);
+  });
+
+  it("goes on every App call and the code exchange, softure-ai-connections unless the options name another", async () => {
+    const { app, github, installationId } = createApp();
+    const seen: (string | null)[] = [];
+    const record = (target: typeof app.fetch): typeof app.fetch => (input, init) => {
+      seen.push(new Headers(init.headers).get("user-agent"));
+      return target(input, init);
+    };
+
+    const installation = await getGithubAppInstallation(app.credentials, installationId, { fetch: record(app.fetch) });
+    const token = await createGithubInstallationToken(app.credentials, installationId, { fetch: record(app.fetch), userAgent: "vault-app/1.0" });
+    if (!token.ok) throw new Error(token.error);
+    const listed = await listGithubInstallationRepositories(token.value.token, { fetch: record(app.fetch), userAgent: "  " });
+    const { code, verifier } = authorizeUser(github);
+    const exchanged = await exchangeGithubUserCode(
+      { clientId: "fake-github-client", clientSecret: "fake-github-secret", code, redirectUri: REDIRECT_URI, codeVerifier: verifier },
+      { fetch: record(github.fetch), userAgent: "vault-app/1.0" },
+    );
+
+    expect([installation.ok, listed.ok, exchanged.ok]).toEqual([true, true, true]);
+    expect(DEFAULT_USER_AGENT).toBe("softure-ai-connections");
+    expect(seen).toEqual(["softure-ai-connections", "vault-app/1.0", "softure-ai-connections", "vault-app/1.0"]);
+  });
+});
+
 describe("the user side", () => {
   it("exchanges the code and lists the installation's repositories only for a user who reaches it", async () => {
     const { app, github, installationId } = createApp();
@@ -223,7 +255,7 @@ describe("the fake App's repository contents", () => {
   async function readAs(app: ReturnType<typeof createFakeGithubApp>, installationId: number, path: string, accept = "application/vnd.github+json") {
     const token = await createGithubInstallationToken(app.credentials, installationId, { fetch: app.fetch });
     if (!token.ok) throw new Error(token.error);
-    return app.fetch(`https://api.github.com${path}`, { method: "GET", headers: { authorization: `Bearer ${token.value.token}`, accept } });
+    return app.fetch(`https://api.github.com${path}`, { method: "GET", headers: { authorization: `Bearer ${token.value.token}`, accept, "user-agent": "test" } });
   }
 
   it("lists the head's tree with folders and files, and answers a file's bytes raw or base64", async () => {
@@ -287,12 +319,12 @@ describe("the fake App's repository contents", () => {
     const other = app.createInstallation({ account: { login: "mallory" }, userIds: [666], repositories: [{ fullName: "mallory/stuff" }] });
 
     expect((await readAs(app, other, "/repos/octocat/notes/commits/main")).status).toBe(404);
-    const anonymous = await app.fetch("https://api.github.com/repos/octocat/notes/commits/main", { method: "GET" });
+    const anonymous = await app.fetch("https://api.github.com/repos/octocat/notes/commits/main", { method: "GET", headers: { "user-agent": "test" } });
     expect(anonymous.status).toBe(401);
     const token = await createGithubInstallationToken(app.credentials, reaching, { fetch: app.fetch });
     if (!token.ok) throw new Error(token.error);
     app.uninstall(reaching);
-    const afterUninstall = await app.fetch("https://api.github.com/repos/octocat/notes/commits/main", { method: "GET", headers: { authorization: `Bearer ${token.value.token}` } });
+    const afterUninstall = await app.fetch("https://api.github.com/repos/octocat/notes/commits/main", { method: "GET", headers: { authorization: `Bearer ${token.value.token}`, "user-agent": "test" } });
     expect(afterUninstall.status).toBe(401);
   });
 });
