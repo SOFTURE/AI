@@ -6,6 +6,17 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- A reply's own text is everything its sender wrote, wherever it stands (issue #2011). Before, `stripQuotedText` kept
+  only what came before the first quoted line, so an opt-out written below a quote or between its lines was lost and
+  the reply counted as `reply`. A quote marker followed by a quote is an attribution and only it goes; a marker
+  followed by unquoted text (a forwarded or Outlook-style original) still ends the own text.
+- An attribution wrapped over two or three lines (mail programs wrap at 78 characters) is read as a quote marker
+  (issue #2011).
+- A delivery delay notice is no longer a bounce (issue #2011): `isDelayNotice(message)` (a delivery report with
+  `Action: delayed` and no failed recipient in its text, or a delay subject from Gmail, Postfix, Sendmail or
+  Exchange) is read as `auto-reply`, so the address is not suppressed while the mail may still arrive.
+- Migrate: nothing to change. An app that worked around these in its own `outreach.classifyReply` can drop the
+  workaround.
 - An answer to a reply (issue #2014): `queueOutreach({ answers: replyId, scope, text })` goes to the address the
   reply came from, in the reply's conversation, with `In-Reply-To` on the reply's own `Message-ID`. Before, a
   follow-up could only go to the first recipient, so an answer to someone who replied from another address (a

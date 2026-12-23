@@ -146,6 +146,21 @@ describe("syncOutreachReplies", () => {
     expect(rows.rows).toEqual([{ source: "bounce" }]);
   });
 
+  it("stores a delay notice as an automatic reply and suppresses nobody (issue #2011)", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    const first = await sendFirst(test);
+    test.reader.deliver({
+      threadId: "delay-thread",
+      fromAddress: "mailer-daemon@googlemail.com",
+      subject: "Delivery Status Notification (Delay)",
+      text: "Delivery incomplete, still trying.\nMessage-ID: <fake-1@mail.example.net>",
+    });
+    await syncOutreachReplies(test.ctx);
+    expect(await listReplies(test)).toMatchObject([{ kind: "auto-reply", message_id: first }]);
+    expect(await isSuppressed(test.ctx, "bob@example.org")).toBe(false);
+  });
+
   it("skips the mailbox's own messages and a message deleted since it was listed", async () => {
     test = await createTestSync();
     await syncOutreachReplies(test.ctx);

@@ -12,13 +12,16 @@ export {
   MAX_CONTEXT_LENGTH,
   rejectDraft,
   requestRevision,
+  updateDraftContext,
   type AddDraftInput,
   type ApproveDraftInput,
   type CreateDraftInput,
   type DeleteDraftsInput,
+  type DraftContextPatch,
   type EditDraftInput,
   type ListDraftsOptions,
   type RequestRevisionInput,
+  type UpdateDraftContextInput,
 } from "./drafts.js";
 export { buildDefaultRevisionPrompt } from "./generate.js";
 export { checkDraftsTable } from "./health.js";

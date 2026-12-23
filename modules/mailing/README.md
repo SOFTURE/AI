@@ -710,8 +710,11 @@ mailing({
   by a quoted `Message-ID`) is stored once in `mailing.outreach_replies` with its text without the quoted part and
   its kind: `reply`, `auto-reply`, `bounce` or `opt-out`. Rules decide the kind (`classifyReply`, with
   `DEFAULT_OPT_OUT_PATTERNS` plus `outreach.optOutPatterns`, `DEFAULT_QUOTE_MARKERS` plus `outreach.quoteMarkers`),
-  or the app's `outreach.classifyReply` (an LLM, say), which gets the rules' guess. An opt-out suppresses the
-  recipient (source `reply`), a bounce too (source `bounce`). `outreach.onReply(event, ctx)` runs for every new
+  or the app's `outreach.classifyReply` (an LLM, say), which gets the rules' guess. The own text (`stripQuotedText`)
+  is everything the sender wrote, above, between or below quoted lines; a marker followed by a quote (also one
+  wrapped over up to three lines) is an attribution, a marker followed by unquoted text starts a forwarded original
+  and ends the own text. A delivery delay notice (`isDelayNotice`: `Action: delayed`, or a delay subject) is an
+  `auto-reply`, not a bounce. An opt-out suppresses the recipient (source `reply`), a bounce too (source `bounce`). `outreach.onReply(event, ctx)` runs for every new
   reply in the transaction that stores it; a throw leaves the cursor where it was, so the next run tries again.
 - **Jobs.** Two handlers run it from the worker; schedule them like any other queue:
 
