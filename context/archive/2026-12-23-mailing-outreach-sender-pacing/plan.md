@@ -28,4 +28,4 @@ Three phases, a failing test first in each.
 ## Progress
 - [x] Phase 1: the gap holds for a backlog (8760b66; red first: the issue scenario sent the backlog one a minute, budget dueNow 7; after: pacing + outreach tests pass)
 - [x] Phase 2: pacing at run time (e252935; red first: 3 new tests failed; after: `npx vitest run modules/mailing` 1015 passed, tsc green)
-- [ ] Phase 3: sender per message
+- [x] Phase 3: sender per message (e7ae1c8, bump 5910583; red first: 2 new tests failed; after: `npx vitest run modules/mailing` 1017 passed, typecheck, ESLint and language gate green)

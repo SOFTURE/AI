@@ -1,12 +1,13 @@
 ---
 change_id: mailing-outreach-sender-pacing
 title: "mailing: sender and pacing per outreach message, and a gap that holds for a backlog (issue #2008)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2008
 branch: claude/project-thread-38npuc
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
