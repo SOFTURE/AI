@@ -1,6 +1,6 @@
 {
   "id": "mailing",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "runtimes": ["node", "workers"],
   "dependsOn": { "jobs": "*?" },
   "dbSchema": "mailing",
