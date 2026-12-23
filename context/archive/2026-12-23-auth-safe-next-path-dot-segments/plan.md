@@ -12,3 +12,5 @@ One phase, test first: the three inputs from the issue fall back; then the check
 - Done when: auth tests, typecheck and lint pass.
 
 ## Progress
+- [x] Phase 1: check the normalised path (fd596dc; red first: 4 of 22 failed in `safe-next-path.test.ts`; after:
+  `npx vitest run modules/auth` 573 passed, `npm run typecheck` and ESLint green)

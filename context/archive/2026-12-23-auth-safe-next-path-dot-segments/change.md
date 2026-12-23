@@ -1,12 +1,13 @@
 ---
 change_id: auth-safe-next-path-dot-segments
 title: "auth: toSafeNextPath refuses a path that normalises to another host (issue #1972)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1972
 branch: claude/project-thread-b6fk9f
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
