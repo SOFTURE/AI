@@ -1,12 +1,13 @@
 ---
 change_id: privacy-verified-email-match
 title: "waitlist, privacy: export and erasure reach email-keyed rows only for a proven address (issue #1973)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1973
 branch: claude/project-thread-mr6ufm
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent

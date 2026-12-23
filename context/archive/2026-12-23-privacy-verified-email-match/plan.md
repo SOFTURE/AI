@@ -17,4 +17,4 @@ Tests first. auth gains `findVerifiedAccountEmail`; the waitlist and privacy con
 - Done when: auth, waitlist and privacy tests, typecheck, lint pass.
 
 ## Progress
-- [ ] Phase 1: the proof in auth, used by both contributors
+- [x] Phase 1: the proof in auth, used by both contributors — 412326d (new tests fail on the old code, 3 failures; auth, waitlist, privacy suites 942/942; typecheck, lint, language gate green)
