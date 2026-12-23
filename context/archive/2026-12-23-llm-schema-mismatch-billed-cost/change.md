@@ -1,12 +1,13 @@
 ---
 change_id: llm-schema-mismatch-billed-cost
 title: "llm: keep the provider's billed cost when generateStructured fails on the schema (issue #2003)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2003
 branch: claude/project-thread-9pw51d
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent

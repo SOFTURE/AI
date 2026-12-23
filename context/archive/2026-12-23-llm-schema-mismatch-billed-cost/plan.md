@@ -14,4 +14,4 @@ One phase, red test first.
 - Done when: `npx vitest run foundation/llm`, `npm run typecheck`, `npm run lint` pass.
 
 ## Progress
-- [ ] Phase 1: provider cost on NoObjectGeneratedError failures
+- [x] Phase 1: provider cost on NoObjectGeneratedError failures (5184982; red first: the two new billed-cost tests got `null, null` for cost and source; after: `npx vitest run foundation/llm` 124 passed, `npm run typecheck` and ESLint green)
