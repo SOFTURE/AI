@@ -15,6 +15,10 @@ in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](
 - On the result `providerError` is not enumerable, so a result passed on as it is still serialises and compares as
   `{ ok: false, error }`. New types `ProviderError`, `LlmFailure`, `LlmResult`.
 - `fakeModel` / `fakeChatModel` `{ kind: "unavailable" }` take `statusCode`, `retryable` and `responseBody`.
+- **A rejected structured answer keeps the provider's billed cost** (#2003): when `generateStructured` ends with
+  `llm.invalid_output` (the answer does not match the schema) or `llm.output_truncated` raised by the AI SDK,
+  `onUsage` and `onCall` now carry the cost the provider reported for that answer (`costSource: "provider"`), read
+  from the finished step. Before, they carried `null` or the price table's figure.
 
 ## 0.4.3
 

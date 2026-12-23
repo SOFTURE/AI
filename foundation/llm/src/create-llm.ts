@@ -369,11 +369,17 @@ function toToolSettings(tools: ToolSet | undefined, maxSteps: number) {
 
 /**
  * A timeout or provider failure after steps finished keeps their model, usage and provider cost, so the tokens spent
- * before it are recorded; a timeout becomes a failure with `llm.timeout`.
+ * before it are recorded; a timeout becomes a failure with `llm.timeout`. A failure that already has its usage (an
+ * answer the SDK rejected) takes only the provider cost from the steps.
  */
 function withFinishedSteps<T>(outcome: CallOutcome<T>, steps: readonly FinishedStep[]): CallOutcome<T> {
   if (outcome.kind === "answered" || steps.length === 0) return outcome;
-  if (outcome.kind === "failed" && outcome.usage !== undefined) return outcome;
+  if (outcome.kind === "failed" && outcome.usage !== undefined) {
+    // A NoObjectGeneratedError carries usage but no provider metadata; the finished steps carry the billed cost.
+    return outcome.providerCostUsd === undefined || outcome.providerCostUsd === null
+      ? { ...outcome, providerCostUsd: sumProviderCost(steps) }
+      : outcome;
+  }
   const code = outcome.kind === "timed_out" ? "llm.timeout" : outcome.code;
   return {
     kind: "failed",
