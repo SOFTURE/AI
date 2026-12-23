@@ -17,4 +17,5 @@ shared helpers exported from `http-json.ts` and the overloads in both functions.
 - Done when: core tests, typecheck and lint pass; existing tests unchanged.
 
 ## Progress
-- [ ] Phase 1: readHeaders for requestBytes and requestText
+- [x] Phase 1: readHeaders for requestBytes and requestText (4b2d58f; red first: 9 of 12 new tests failed; after:
+  `npx vitest run foundation/core modules/connections modules/alerts` 916 passed, 4 skipped; `npm run typecheck` green)

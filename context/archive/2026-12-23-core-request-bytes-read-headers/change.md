@@ -1,12 +1,13 @@
 ---
 change_id: core-request-bytes-read-headers
 title: "core: requestBytes and requestText read response headers (readHeaders, issue #1965)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 1965
 branch: claude/project-thread-mebp71
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
