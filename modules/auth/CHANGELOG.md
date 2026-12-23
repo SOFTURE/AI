@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`auth@x.y.z`).
 
+## Unreleased
+
+- **`toSafeNextPath` checks the path after normalising it** (issue #1972): a `next` value whose dot segments
+  normalise to a path starting with `//` now gives the fallback, so the redirect after login stays on the app.
+  - Migrate: nothing required. An app that re-checks the returned path itself can drop that check.
+
 ## 0.2.25
 
 - **The route guard says it is not an access check, and `findUncheckedPages` proves the pages check** (issue #1535):

@@ -12,10 +12,18 @@ export function toSafeNextPath(candidate: unknown, fallback: string): string {
     console.warn(`@softure-ai/auth: a next path of ${String(candidate.length)} characters is over the ${String(MAX_NEXT_PATH_LENGTH)} limit; using the fallback`);
     return fallback;
   }
-  if (!candidate.startsWith("/") || candidate.startsWith("//") || candidate.startsWith("/\\")) return fallback;
+  if (!candidate.startsWith("/") || isNetworkPath(candidate)) return fallback;
   // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
   if (/[\u0000-\u001f\u007f\\]/.test(candidate)) return fallback;
   const url = new URL(candidate, BASE);
   if (url.origin !== BASE) return fallback;
-  return `${url.pathname}${url.search}${url.hash}`;
+  // Dot segments are removed only now (`/.//host` becomes `//host`), so the result is checked again.
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  if (isNetworkPath(path)) return fallback;
+  return path;
+}
+
+/** Whether a browser reads `path` as another host (`//host`, `/\host`). */
+function isNetworkPath(path: string): boolean {
+  return path.startsWith("//") || path.startsWith("/\\");
 }
