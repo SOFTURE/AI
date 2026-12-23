@@ -1,10 +1,11 @@
 // Reads a Gmail mailbox for replies (users.history.list, users.messages.get): the history of one label (INBOX by
-// default), which Gmail keeps for about a week, and the messages it added. The token callbacks are the sender's
+// default), which Gmail keeps for about a week, and the messages it added; after an expired history point, the
+// label's messages received since a time (users.messages.list). The token callbacks are the sender's
 // (`gmail()`), and the token needs `gmail.readonly`. Everything read is the sender's text: zod narrows the answer, the
 // text is decoded by its charset, and HTML becomes plain text in a linear scan.
 import { z } from "zod";
 import { isSingleAddress } from "../address.js";
-import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure } from "../contract.js";
+import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure, ReceivedSinceOutcome } from "../contract.js";
 import { parseMailbox } from "../mime.js";
 import { htmlToText } from "../replies.js";
 import { readRetryAfter } from "./resend.js";
@@ -53,6 +54,11 @@ const WireHistoryPageSchema = z.object({
     .default([]),
 });
 
+const WireMessageListSchema = z.object({
+  messages: z.array(z.object({ id: z.string().min(1) })).default([]),
+  nextPageToken: z.string().nullish(),
+});
+
 /** A Gmail mailbox's replies, read with the account's token. */
 export function gmailReader(options: GmailReaderOptions): MailboxReader {
   const apiUrl = (options.apiUrl ?? GMAIL_API_URL).replace("{userId}", encodeURIComponent(options.userId ?? "me"));
@@ -90,6 +96,22 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
       }
       // The page limit: the next read starts after the last record read here, so nothing is skipped.
       return { status: "ok", messageIds: [...ids], cursor: lastRecordId ?? cursor, hasMore: true };
+    },
+    async listReceivedSince(since, { signal }): Promise<ReceivedSinceOutcome> {
+      // Gmail lists newest first; `after:` takes whole seconds, rounded down so nothing at the boundary is missed.
+      const ids = new Set<string>();
+      let pageToken: string | null = null;
+      for (let page = 0; page < GMAIL_HISTORY_MAX_PAGES; page += 1) {
+        const query = new URLSearchParams({ q: `after:${String(Math.floor(since.getTime() / 1000))}`, labelIds: labelId, maxResults: "500" });
+        if (pageToken !== null) query.set("pageToken", pageToken);
+        const answer = await read(`${apiUrl}messages?${query.toString()}`, WireMessageListSchema, signal);
+        if (answer.status !== "ok") return toFailure(answer);
+        for (const message of answer.value.messages) ids.add(message.id);
+        if (!answer.value.nextPageToken) return { status: "ok", messageIds: [...ids].reverse(), hasMore: false };
+        pageToken = answer.value.nextPageToken;
+      }
+      // The page limit: the newest messages were listed, older ones since `since` were not.
+      return { status: "ok", messageIds: [...ids].reverse(), hasMore: true };
     },
     async getMessage(id, { signal }): Promise<MessageOutcome> {
       const answer = await read(`${apiUrl}messages/${encodeURIComponent(id)}?format=full`, WireMessageSchema, signal);

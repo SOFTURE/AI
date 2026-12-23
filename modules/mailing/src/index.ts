@@ -104,6 +104,7 @@ export type {
   MailboxReader,
   MessageOutcome,
   ReadFailure,
+  ReceivedSinceOutcome,
   ReplyKind,
   LegacyUnsubscribe,
   LegacyUnsubscribeParams,
