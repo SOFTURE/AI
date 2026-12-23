@@ -19,7 +19,7 @@ export const MODULE_ID = "feature-switches";
 export const featureSwitches = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.2.2",
+    version: "0.2.3",
     runtimes: ["node", "workers"],
     dependsOn: { auth: "^0.2.0" },
     dbSchema: "features",
