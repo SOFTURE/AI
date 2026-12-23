@@ -1,6 +1,6 @@
 "use client";
 
-import { type InvalidEvent, type ReactNode, useId, useState } from "react";
+import { type InvalidEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { normalizeAmountInput } from "./amount.js";
 import { type ClassNames, createSlotClassGetter } from "./class-names.js";
 import type { CopyProps } from "./copy.js";
@@ -12,6 +12,7 @@ import {
   INPUT_CLASS,
   NUMBER_INPUT_CLASS,
   SUFFIX_PADDING_CLASS,
+  TEXTAREA_CLASS,
 } from "./field.js";
 import { getCheckedAfterSubmit, useFieldError, useFieldValue, useSubmitCount, useSubmittedFieldNames } from "./form-context.js";
 import type { HintAppearance } from "./hint.js";
@@ -66,7 +67,7 @@ function useFieldIds({ id, name, error, hint, hintAs }: Pick<BaseFieldProps, "id
   };
 }
 
-function pickFieldSlots(classNames: ClassNames<InputFieldSlot> | undefined): ClassNames<FieldSlot> | undefined {
+function pickFieldSlots(classNames: ClassNames<FieldSlot> | undefined): ClassNames<FieldSlot> | undefined {
   if (classNames === undefined) return undefined;
   const { root, labelRow, label, tooltip, error, hint } = classNames;
   return { root, labelRow, label, tooltip, error, hint };
@@ -197,6 +198,98 @@ export function TextField({
           className={slot("input")}
         />
       </WithSuffix>
+    </Field>
+  );
+}
+
+export type TextAreaFieldSlot = FieldSlot | "textarea";
+
+interface TextAreaFieldOwnProps {
+  /** Caller copy shown in the empty field. */
+  readonly placeholder?: string;
+  readonly autoComplete?: string;
+  readonly maxLength?: number;
+  /** Lines shown when the field is empty, and the least it shrinks to; it grows with longer text (default 3). */
+  readonly rows?: number;
+}
+
+export type TextAreaFieldProps = Omit<BaseFieldProps, "classNames"> &
+  FieldValueProps &
+  TextAreaFieldOwnProps & { readonly classNames?: ClassNames<TextAreaFieldSlot> };
+
+/** Sets a textarea's height to fit its text; `rows` stays the minimum because the height is measured from `auto`. */
+function fitTextareaToContent(textarea: HTMLTextAreaElement): void {
+  textarea.style.height = "auto";
+  const frame = textarea.offsetHeight - textarea.clientHeight;
+  textarea.style.height = `${String(textarea.scrollHeight + frame)}px`;
+}
+
+/** A labelled multi-line text field that grows with its text; inside an `ActionForm` it replays a rejected submit. */
+export function TextAreaField({
+  name,
+  label,
+  id,
+  hint,
+  hintAs,
+  hintProps,
+  error,
+  required = false,
+  value: controlledValue,
+  defaultValue = "",
+  onValueChange,
+  placeholder,
+  autoComplete,
+  maxLength,
+  rows = 3,
+  classNames,
+  unstyled,
+  locale,
+  messages,
+}: TextAreaFieldProps) {
+  const replayed = useFieldValue(name, defaultValue);
+  const ids = useFieldIds({ id, name, error, hint, hintAs });
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const slot = createSlotClassGetter<"textarea">({ defaults: { textarea: TEXTAREA_CLASS }, classNames, unstyled });
+  // Fit on mount (a replayed value remounts the field) and whenever the owner of a controlled field sets a value.
+  useLayoutEffect(() => {
+    if (textareaRef.current !== null) fitTextareaToContent(textareaRef.current);
+  }, [controlledValue, rows]);
+  return (
+    <Field
+      label={label}
+      fieldId={ids.inputId}
+      hint={hint}
+      hintAs={hintAs}
+      hintId={ids.hintId}
+      hintProps={hintProps}
+      error={ids.shownError}
+      errorId={ids.errorId}
+      classNames={pickFieldSlots(classNames)}
+      unstyled={unstyled}
+      locale={locale}
+      messages={messages}
+    >
+      <textarea
+        ref={textareaRef}
+        // Uncontrolled, a new key remounts the textarea when a rejected submit replays another value.
+        key={controlledValue === undefined ? replayed : undefined}
+        value={controlledValue}
+        defaultValue={controlledValue === undefined ? replayed : undefined}
+        onChange={(event) => {
+          fitTextareaToContent(event.currentTarget);
+          onValueChange?.(event.currentTarget.value);
+        }}
+        id={ids.inputId}
+        name={name}
+        rows={rows}
+        required={required}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        maxLength={maxLength}
+        aria-invalid={ids.errorId === undefined ? undefined : true}
+        aria-describedby={ids.describedBy}
+        className={slot("textarea")}
+      />
     </Field>
   );
 }

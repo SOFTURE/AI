@@ -122,7 +122,7 @@ or a comment throw.
 | Actions | `Button` (`primary`, `secondary`, `ghost`, `danger`, `ink`, `ink-outline`; `sm`, `md`, `lg`; `pending`, `pendingLabel`), `ButtonLink`, `ButtonAnchor`, `IconButton` (a toggle with `aria-pressed="true"` shows the pressed look: accent fill and an inset ring), `getButtonClass` |
 | Icons | `ArrowLeftIcon` … `ChatIcon`, `ChildIcon`, `LoanIcon`, `EyeIcon` / `EyeOffIcon` for a show / hide toggle, `ShareIcon` and `SquarePlusIcon` for the iOS install steps (38, decorative, `size` and `className`; `IconProps` for an app's own icon) |
 | Surfaces | `Card` (`boxed`, `lead`, `flat`; `step`, `done`, `accent`, `headingLevel`, `headingSize`, `collapsible`), `CardDisclosure`, `CollapsibleSection`, `Stat`, `EmptyState`, `Hint`, `FormError`, `Checklist` (onboarding items), `DeferredRender` (stream a slow part) |
-| Fields | `Field`, `FieldGroup`, `TextField`, `PasswordField`, `MoneyField`, `SuggestedAmountField`, `ColorField` + `normalizeHexColor`, `SelectField`, `CheckboxField` (`required`, `requiredMessage`), `INPUT_CLASS`, `NUMBER_INPUT_CLASS` |
+| Fields | `Field`, `FieldGroup`, `TextField`, `TextAreaField` (`rows`, grows with its text), `PasswordField`, `MoneyField`, `SuggestedAmountField`, `ColorField` + `normalizeHexColor`, `SelectField`, `CheckboxField` (`required`, `requiredMessage`), `INPUT_CLASS`, `NUMBER_INPUT_CLASS`, `TEXTAREA_CLASS` |
 | Controls | `Select` (ARIA listbox), `Switch`, `SwitchControl`, `Checkbox`, `SegmentedControl`, `SEGMENTED_GROUP_CLASS` + `SEGMENT_ACTIVE_CLASS` / `SEGMENT_IDLE_CLASS` (an app's own segments), `CopyButton` |
 | Navigation | `AppHeaderBar`, `AccountMenu`, `MobileMenu` (the app shell), `Stepper` (multi-step forms), `Tabs` (ARIA tabs, roving focus), `TabPanels` (panels for a tab bar of links), `SegmentedNav` (links drawn as segments, `aria-current`), `getQueryHref`, `QuerySegmentedNav` (in `@softure-ai/ui/next`), `DisclosureMenu` + `useDisclosure` (a panel of links), `ExternalLink`, `ServerExternalLink` |
 | Dialogs and feedback | `Modal` (`form`, `confirmation`, `panel`; `motion`), `useModalClose`, `StandingPanel`, `ModalBody`, `ModalFooter`, `ModalForm`, `ConfirmActionButton`, `ActionFormModal`, `ModalTrigger`, `ToastHost` + `announceToast`, `useDismissed` (dismiss a banner for N days) |
@@ -209,6 +209,15 @@ to observe edits.
 ```tsx
 const [rate, setRate] = useState("5");
 <TextField name="rate" label="Rate" inputMode="decimal" suffix="%" value={rate} onValueChange={setRate} />
+```
+
+`TextAreaField` is the multi-line `TextField`: the same props and replay (minus `type`, `inputMode` and `suffix`),
+plus `rows` (default 3), the height of the empty field and the least it shrinks to. It grows with its text and
+cannot be resized by hand; to cap it, pass `classNames={{ textarea: "sft:max-h-60 sft:overflow-y-auto" }}` (or the
+app's own classes with `unstyled`). Its look is `TEXTAREA_CLASS`: `INPUT_CLASS`'s frame without the fixed height.
+
+```tsx
+<TextAreaField name="notes" label="Notes" rows={4} maxLength={2000} />
 ```
 
 `CheckboxField` renders a `Switch` (`labelAs="setting"`, the default) or a `Checkbox` (`labelAs="statement"`) and
