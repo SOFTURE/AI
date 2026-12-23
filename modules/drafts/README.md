@@ -101,8 +101,9 @@ Every function takes `{ db, clock, config }`; `db` may be the caller's transacti
 | --- | --- |
 | `createDraft(ctx, { kind, subjectId, context, actorId? })` | asks the model and stores a pending draft, superseding the pending one; `llm.*` or `drafts.invalid_output` write nothing |
 | `addDraft(ctx, { kind, subjectId, context, title?, body, actorId? })` | stores a draft the app wrote itself, superseding the same way |
-| `requestRevision(ctx, id, { feedback, actorId, expectedVersion? })` | the model's next version from the current text and the feedback |
-| `editDraft(ctx, id, { title?, body, actorId, expectedVersion? })` | a person's change as the next version; an unchanged text stores nothing |
+| `requestRevision(ctx, id, { feedback, actorId, expectedVersion?, contextPatch? })` | the model's next version from the current text and the feedback |
+| `editDraft(ctx, id, { title?, body, actorId, expectedVersion?, contextPatch? })` | a person's change as the next version; an unchanged text stores no version |
+| `updateDraftContext(ctx, id, { patch, expectedVersion? })` | patches a pending draft's context without a new version, e.g. a change the owner asked for that a job runs later |
 | `approveDraft(ctx, id, { actorId, sendAt?, expectedVersion? })` | `approved` and the `drafts.send` job in one transaction, due at `sendAt` |
 | `rejectDraft(ctx, id, { actorId, expectedVersion? })` | `rejected`; it stays in the history |
 | `getDraft`, `listDrafts({ status?, kind?, subjectId?, limit? })`, `countPendingDrafts` | reads; `listDrafts` lists pending ones by default, newest first |
@@ -110,7 +111,12 @@ Every function takes `{ db, clock, config }`; `db` may be the caller's transacti
 | `setDraftReminder(ctx, id, { at } \| { workingDays })`, `clearDraftReminder` | one reminder per draft, any status |
 
 Writes answer `drafts.not_pending` for a decided or superseded draft and `drafts.conflict` when `expectedVersion` is
-not the current one (another reviewer or a revision got there first). `addWorkingDays(from, days, calendar)` and
+not the current one (another reviewer or a revision got there first).
+
+A draft's `context` describes its current version. `contextPatch` on `requestRevision` and `editDraft` is merged in
+the same transaction as the new version (the revision's prompt builders get the merged context), and
+`updateDraftContext` merges a patch on its own. A patch's keys replace the context's keys, a key set to `null` is
+removed, and the merged context stays within `MAX_CONTEXT_LENGTH` (else `drafts.invalid_input`). `addWorkingDays(from, days, calendar)` and
 `isWorkingDay` (main entry) are the calendar on its own.
 
 ## 4. Mounting

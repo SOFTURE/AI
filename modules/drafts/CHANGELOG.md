@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.4.0
+
+- A draft's context follows its versions (#2009): `requestRevision` and `editDraft` take `contextPatch`, merged into
+  the context in the same transaction as the new version (a revision's prompt builders get the merged context), and
+  `updateDraftContext(ctx, id, { patch, expectedVersion? })` patches a pending draft's context without a new version,
+  e.g. to note a change the owner asked for that a job runs later. A patch's keys replace, a key set to `null` is
+  removed; the merged context stays within `MAX_CONTEXT_LENGTH`. An app that wrote `drafts.context` with its own
+  `UPDATE` can drop it. `DraftContextPatch` and `UpdateDraftContextInput` are exported.
+
 ## 0.3.0
 
 - `deleteDrafts(ctx, { subjectId, kind? })` in `@softure-ai/drafts/server` deletes every draft of a subject (of one

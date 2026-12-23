@@ -185,6 +185,6 @@ export {
   type GmailTokenResult,
 } from "./providers/gmail.js";
 export { GMAIL_HISTORY_MAX_PAGES, gmailReader, type GmailReaderOptions } from "./providers/gmail-reader.js";
-export { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, isAutoReply, isBounce, stripQuotedText } from "./replies.js";
+export { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, isAutoReply, isBounce, isDelayNotice, stripQuotedText } from "./replies.js";
 export { readRetryAfter, resend, RESEND_API_KEY_ENV, RESEND_ENDPOINT, RESEND_USER_AGENT, type ResendOptions } from "./providers/resend.js";
 export { campaigns, deliveries, mailingSchema, suppressions, type DeliveryStatus, type OutreachStatus, type OutreachSyncOutcome } from "./schema.js";

@@ -1,6 +1,17 @@
 // Drafts and versions: generation through the model (plain and structured), app-written drafts, supersede per
 // subject and kind, edits and revisions as versions, conflicts, decisions, lists and counts.
-import { addDraft, approveDraft, countPendingDrafts, createDraft, editDraft, getDraft, listDrafts, rejectDraft, requestRevision } from "@softure-ai/drafts/server";
+import {
+  addDraft,
+  approveDraft,
+  countPendingDrafts,
+  createDraft,
+  editDraft,
+  getDraft,
+  listDrafts,
+  rejectDraft,
+  requestRevision,
+  updateDraftContext,
+} from "@softure-ai/drafts/server";
 import { defineDraftKind, draftsTable } from "@softure-ai/drafts";
 import { tool } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -274,5 +285,76 @@ describe("listDrafts", () => {
     expect((await listDrafts(test.ctx, { kind: "reply" })).map((draft) => draft.body)).toEqual(["B"]);
     expect((await listDrafts(test.ctx, { status: "all", subjectId: "lead-1" })).map((draft) => draft.body)).toEqual(["C"]);
     expect(await countPendingDrafts(test.ctx)).toEqual({ total: 2, byKind: { outreach: 1, reply: 1 } });
+  });
+});
+
+describe("the context of the current version", () => {
+  it("merges a revision's context patch in the same write, and the model sees the merged context", async () => {
+    const test = (current = await createTestDrafts({ answers: [{ kind: "text", text: "Yes, we ship to Berlin." }, { kind: "text", text: "Yes, to Munich too." }] }));
+    const created = await createDraft(test.ctx, { ...REPLY, context: { message: "Do you ship to Berlin?", facts: ["berlin"], request: "Mention Munich." } });
+    if (!created.ok) throw new Error("refused");
+    const revised = await requestRevision(test.ctx, created.value.id, {
+      feedback: "Mention Munich.",
+      actorId: "user-2",
+      expectedVersion: 1,
+      contextPatch: { message: "Do you ship to Munich?", facts: ["berlin", "munich"], request: null },
+    });
+    expect(revised.ok && [revised.value.version, revised.value.context]).toEqual([2, { message: "Do you ship to Munich?", facts: ["berlin", "munich"] }]);
+    expect(getPromptText(test.model, 1)).toContain("Answer this message: Do you ship to Munich?");
+    expect((await getDraft(test.ctx, created.value.id))?.context).toEqual({ message: "Do you ship to Munich?", facts: ["berlin", "munich"] });
+  });
+
+  it("keeps the context when a revision fails or comes too late", async () => {
+    const test = (current = await createTestDrafts({ answers: [{ kind: "unavailable" }] }));
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes." });
+    if (!created.ok) throw new Error("refused");
+    expect(await requestRevision(test.ctx, created.value.id, { feedback: "More.", actorId: "user-2", contextPatch: { facts: [] } })).toEqual({ ok: false, error: "llm.unavailable" });
+    await editDraft(test.ctx, created.value.id, { body: "Yes, we do.", actorId: "user-2" });
+    expect(await requestRevision(test.ctx, created.value.id, { feedback: "More.", actorId: "user-2", expectedVersion: 1, contextPatch: { facts: [] } })).toEqual({
+      ok: false,
+      error: "drafts.conflict",
+    });
+    expect((await getDraft(test.ctx, created.value.id))?.context).toEqual(REPLY.context);
+  });
+
+  it("merges an edit's context patch with the new version, and on its own when the text is unchanged", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    const edited = await editDraft(test.ctx, created.value.id, { body: "Yes, in 2 days.", actorId: "user-2", contextPatch: { unsourced: ["2 days"] } });
+    expect(edited.ok && [edited.value.version, edited.value.context]).toEqual([2, { ...REPLY.context, unsourced: ["2 days"] }]);
+    const same = await editDraft(test.ctx, created.value.id, { body: "Yes, in 2 days.", actorId: "user-2", expectedVersion: 2, contextPatch: { unsourced: null } });
+    expect(same.ok && [same.value.versions.length, same.value.context]).toEqual([2, REPLY.context]);
+  });
+
+  it("patches a pending draft's context without a new version", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    test.clock.advance(MINUTE_MS);
+    const noted = await updateDraftContext(test.ctx, created.value.id, { patch: { pendingRevision: { feedback: "Shorter.", version: 1 } }, expectedVersion: 1 });
+    expect(noted.ok && noted.value).toMatchObject({
+      version: 1,
+      context: { ...REPLY.context, pendingRevision: { feedback: "Shorter.", version: 1 } },
+      updatedAt: new Date(NOW.getTime() + MINUTE_MS),
+    });
+    const cleared = await updateDraftContext(test.ctx, created.value.id, { patch: { pendingRevision: null, missing: null } });
+    expect(cleared.ok && cleared.value.context).toEqual(REPLY.context);
+    expect((await getDraft(test.ctx, created.value.id))?.versions).toHaveLength(1);
+  });
+
+  it("refuses a context patch for a newer version, a decided or unknown draft, and a context over the limit", async () => {
+    const test = (current = await createTestDrafts());
+    const created = await addDraft(test.ctx, { ...REPLY, context: { big: "x".repeat(150_000) }, body: "Yes, we do." });
+    if (!created.ok) throw new Error("refused");
+    await editDraft(test.ctx, created.value.id, { body: "Yes, we ship.", actorId: "user-2" });
+    expect(await updateDraftContext(test.ctx, created.value.id, { patch: { note: "a" }, expectedVersion: 1 })).toEqual({ ok: false, error: "drafts.conflict" });
+    expect(await updateDraftContext(test.ctx, created.value.id, { patch: { more: "x".repeat(60_000) } })).toEqual({ ok: false, error: "drafts.invalid_input" });
+    expect(await editDraft(test.ctx, created.value.id, { body: "Yes.", actorId: "user-2", contextPatch: { more: "x".repeat(60_000) } })).toEqual({ ok: false, error: "drafts.invalid_input" });
+    expect(await updateDraftContext(test.ctx, created.value.id, { patch: [] as unknown as Record<string, unknown> })).toEqual({ ok: false, error: "drafts.invalid_input" });
+    expect(await updateDraftContext(test.ctx, "00000000-0000-4000-8000-000000000000", { patch: {} })).toEqual({ ok: false, error: "drafts.not_found" });
+    await rejectDraft(test.ctx, created.value.id, { actorId: "user-2" });
+    expect(await updateDraftContext(test.ctx, created.value.id, { patch: { note: "a" } })).toEqual({ ok: false, error: "drafts.not_pending" });
+    expect((await getDraft(test.ctx, created.value.id))?.context).toEqual({ big: "x".repeat(150_000) });
   });
 });
