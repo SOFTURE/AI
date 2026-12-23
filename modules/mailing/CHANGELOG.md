@@ -15,11 +15,20 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - A delivery delay notice is no longer a bounce (issue #2011): `isDelayNotice(message)` (a delivery report with
   `Action: delayed` and no failed recipient in its text, or a delay subject from Gmail, Postfix, Sendmail or
   Exchange) is read as `auto-reply`, so the address is not suppressed while the mail may still arrive.
-- Migrate: nothing to change. An app that worked around these in its own `outreach.classifyReply` can drop the
+- Replies are no longer lost after an expired reply cursor or in a new conversation (issue #2012).
+  `MailboxReader.listReceivedSince(since, { signal })` (optional, new `ReceivedSinceOutcome`) lists the messages
+  received since a time; `gmailReader` and `fakeMailboxReader` implement it. When the stored point has expired, the
+  reply sync reads what was received since the last read (an hour earlier, for clock skew), skips replies already
+  stored, and moves to the current point; `gap` is reported only when the reader has no such method or its list was
+  cut short. A mail in no known conversation that quotes none of our `Message-ID`s is matched by its sender: the
+  latest one-to-one message of the mailbox sent to that recipient key before it arrived, so an opt-out written as a
+  new mail suppresses the address and a reply skips the conversation's follow-ups.
+- Migrate: nothing to change (a custom `MailboxReader` may add `listReceivedSince`). An app that worked around these in its own `outreach.classifyReply` can drop the
   workaround.
 - `gmailReader({ labelIds })` reads several labels with one cursor (issue #2013), e.g. `["INBOX", "SPAM"]`, so a
   reply that Gmail files as spam or a filter archives is read and an opt-out in it stops the follow-ups. Each message
-  is listed once; with one label the requests are as before. `labelId` stays as a deprecated alias; giving both, or
+  is listed once; with one label the requests are as before. `listReceivedSince` lists each label (spam with
+  `includeSpamTrash`) and merges them. `labelId` stays as a deprecated alias; giving both, or
   an empty label, throws.
 
 ## 0.3.4

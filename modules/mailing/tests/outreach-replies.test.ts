@@ -8,10 +8,12 @@ import { runDueJobs } from "@softure-ai/jobs/testing";
 import { mailing, type MailingOptionsInput, type OnReplyHook, type ReplyEvent } from "@softure-ai/mailing";
 import { defineOutreachDispatchHandler, defineOutreachSyncHandler, getReplySyncSource, syncOutreachReplies } from "@softure-ai/mailing/jobs";
 import { dispatchOutreach, isSuppressed, queueOutreach } from "@softure-ai/mailing/server";
-import { fakeMailboxReader, fakeMailProvider, type FakeMailboxReader, type FakeMailProvider } from "@softure-ai/mailing/testing";
+import { fakeMailboxReader, fakeMailProvider, type FakeMailboxReader, type FakeMailboxReaderOptions, type FakeMailProvider } from "@softure-ai/mailing/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const NOW = new Date("2026-12-16T11:59:00Z");
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 interface TestSync {
   readonly ctx: JobsContext;
@@ -22,9 +24,9 @@ interface TestSync {
   readonly events: ReplyEvent[];
 }
 
-async function createTestSync(outreach: Partial<NonNullable<MailingOptionsInput["outreach"]>> = {}): Promise<TestSync> {
+async function createTestSync(outreach: Partial<NonNullable<MailingOptionsInput["outreach"]>> = {}, readerOptions: FakeMailboxReaderOptions = {}): Promise<TestSync> {
   const provider = fakeMailProvider({ threads: true, idempotencyKeys: false });
-  const reader = fakeMailboxReader();
+  const reader = fakeMailboxReader(readerOptions);
   const events: ReplyEvent[] = [];
   const onReply: OnReplyHook = (event) => {
     events.push(event);
@@ -91,7 +93,7 @@ describe("syncOutreachReplies", () => {
     await syncOutreachReplies(test.ctx);
     const first = await sendFirst(test);
     test.reader.deliver({ threadId: "thread-1", text: "Sounds good, call me.\n\nOn Wed, Ann wrote:\n> Hello" });
-    test.reader.deliver({ threadId: "thread-9", text: "Unrelated" });
+    test.reader.deliver({ threadId: "thread-9", fromAddress: "carol@example.org", text: "Unrelated" });
     expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 2, stored: 1, failed: null });
     expect(await listReplies(test)).toEqual([{ provider_message_id: "in-1", kind: "reply", text_body: "Sounds good, call me.", message_id: first }]);
     expect(test.events).toEqual([
@@ -156,6 +158,40 @@ describe("syncOutreachReplies", () => {
     expect(await listReplies(test)).toEqual([]);
   });
 
+  it("matches a new mail from the recipient by the sender's address and skips the conversation's follow-up", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    const first = await sendFirst(test);
+    const followUp = await queueOutreach(test.ctx, { mailbox: "sales", scope: "campaign-7:second", to: "bob@example.org", subject: "Re: Quick question", text: "Any news?", follows: first });
+    if (!followUp.ok) throw new Error(followUp.error);
+    test.reader.deliver({ threadId: "new-thread", fromAddress: "bob@example.org", subject: "Your mail", text: "Let's talk next week." });
+    test.reader.deliver({ threadId: "other-thread", fromAddress: "carol@example.org", subject: "Hello", text: "Who are you?" });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 2, stored: 1 });
+    expect(await listReplies(test)).toEqual([{ provider_message_id: "in-1", kind: "reply", text_body: "Let's talk next week.", message_id: first }]);
+    await dispatchOutreach(test.ctx);
+    const rows = await test.database.client.query<{ status: string; reason: string | null }>("SELECT status, reason FROM mailing.outreach_messages WHERE id = $1", [followUp.value.id]);
+    expect(rows.rows).toEqual([{ status: "skipped", reason: "mailing.thread_replied" }]);
+    expect(test.provider.sent).toHaveLength(1);
+  });
+
+  it("suppresses the recipient after an opt-out sent as a new mail", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    const first = await sendFirst(test);
+    test.reader.deliver({ threadId: "new-thread", fromAddress: "bob@example.org", subject: "Stop", text: "Please do not contact us again." });
+    await syncOutreachReplies(test.ctx);
+    expect(await listReplies(test)).toMatchObject([{ kind: "opt-out", message_id: first }]);
+    expect(await isSuppressed(test.ctx, "bob@example.org")).toBe(true);
+  });
+
+  it("does not match by address a mail that arrived before anything was sent to the sender", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "old-thread", fromAddress: "bob@example.org", receivedAt: new Date(NOW.getTime() - 60_000), text: "An older note" });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 1, stored: 0 });
+  });
+
   it("uses the app's classifier and keeps the guess it is given", async () => {
     const classify = vi.fn(() => Promise.resolve("auto-reply" as const));
     test = await createTestSync({ classifyReply: classify });
@@ -195,7 +231,7 @@ describe("syncOutreachReplies", () => {
   });
 
   it("records how each mailbox's last sync ended, keeping the time of the last gap", async () => {
-    test = await createTestSync();
+    test = await createTestSync({}, { listsReceived: false });
     const read = async () =>
       (await test.database.client.query<{ mailbox: string; outcome: string; synced_at: Date; gap_at: Date | null }>("SELECT mailbox, outcome, synced_at, gap_at FROM mailing.outreach_syncs")).rows;
     await syncOutreachReplies(test.ctx);
@@ -215,13 +251,65 @@ describe("syncOutreachReplies", () => {
     expect(await read()).toEqual([{ mailbox: "sales", outcome: "ok", synced_at: new Date(NOW.getTime() + 180_000), gap_at: gapAt }]);
   });
 
-  it("starts again from now when the stored point expired", async () => {
-    test = await createTestSync();
+  it("starts again from now when the stored point expired and the reader cannot list by time", async () => {
+    test = await createTestSync({}, { listsReceived: false });
     await syncOutreachReplies(test.ctx);
     test.reader.deliver({ threadId: "thread-1" });
     test.reader.expireCursors();
     expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ gap: true, read: 0 });
     expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("1");
+  });
+
+  it("reads what arrived since the last sync when the stored point expired", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    const first = await sendFirst(test);
+    test.clock.advance(8 * DAY);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() - 2 * HOUR), text: "Before the last sync" });
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() + DAY), text: "Stop, please." });
+    test.reader.expireCursors();
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 1, stored: 1, gap: false, failed: null });
+    expect(await listReplies(test)).toEqual([{ provider_message_id: "in-2", kind: "opt-out", text_body: "Stop, please.", message_id: first }]);
+    expect(await isSuppressed(test.ctx, "bob@example.org")).toBe(true);
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("2");
+    const rows = await test.database.client.query<{ outcome: string }>("SELECT outcome FROM mailing.outreach_syncs");
+    expect(rows.rows).toEqual([{ outcome: "ok" }]);
+  });
+
+  it("does not fetch again a reply already stored when it reads by time", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Yes" });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ stored: 1 });
+    test.reader.expireCursors();
+    const getMessage = vi.spyOn(test.reader, "getMessage");
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 0, stored: 0, gap: false });
+    expect(getMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the expired point when the list by time fails, and reads it next time", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Yes" });
+    test.reader.expireCursors();
+    vi.spyOn(test.reader, "listReceivedSince").mockResolvedValueOnce({ status: "unavailable", httpStatus: 503 });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ failed: "unavailable", stored: 0, gap: false });
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("0");
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ failed: null, stored: 1, gap: false });
+  });
+
+  it("reports a gap when the list by time was cut short, after storing what it read", async () => {
+    test = await createTestSync({}, { pageSize: 1 });
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Older" });
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() + HOUR), text: "Newer" });
+    test.reader.expireCursors();
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 1, stored: 1, gap: true });
+    expect((await listReplies(test)).map((reply) => reply.text_body)).toEqual(["Newer"]);
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("2");
   });
 
   it("runs as job handlers: dispatch sends, sync reads", async () => {

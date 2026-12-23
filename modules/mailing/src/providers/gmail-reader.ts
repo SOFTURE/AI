@@ -1,10 +1,11 @@
 // Reads a Gmail mailbox for replies (users.history.list, users.messages.get): the history of its labels (INBOX by
-// default, or several, such as INBOX and SPAM), which Gmail keeps for about a week, and the messages it added. The token callbacks are the sender's
+// default, or several, such as INBOX and SPAM), which Gmail keeps for about a week, and the messages it added; after
+// an expired history point, the labels' messages received since a time (users.messages.list). The token callbacks are the sender's
 // (`gmail()`), and the token needs `gmail.readonly`. Everything read is the sender's text: zod narrows the answer, the
 // text is decoded by its charset, and HTML becomes plain text in a linear scan.
 import { z } from "zod";
 import { isSingleAddress } from "../address.js";
-import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure } from "../contract.js";
+import type { ChangesOutcome, CursorOutcome, InboundMessage, MailboxReader, MessageOutcome, ReadFailure, ReceivedSinceOutcome } from "../contract.js";
 import { parseMailbox } from "../mime.js";
 import { htmlToText } from "../replies.js";
 import { readRetryAfter } from "./resend.js";
@@ -63,6 +64,11 @@ const WireHistoryPageSchema = z.object({
     .default([]),
 });
 
+const WireMessageListSchema = z.object({
+  messages: z.array(z.object({ id: z.string().min(1) })).default([]),
+  nextPageToken: z.string().nullish(),
+});
+
 /** A Gmail mailbox's replies, read with the account's token. */
 export function gmailReader(options: GmailReaderOptions): MailboxReader {
   const apiUrl = (options.apiUrl ?? GMAIL_API_URL).replace("{userId}", encodeURIComponent(options.userId ?? "me"));
@@ -76,6 +82,25 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
 
   function read<S extends z.ZodType>(url: string, schema: S, signal: AbortSignal): Promise<ReadAnswer<z.output<S>>> {
     return readJson(call, { fetchImpl, url, schema, signal });
+  }
+
+  async function listLabelSince(label: string, since: Date, signal: AbortSignal): Promise<ReceivedSinceOutcome> {
+    // Gmail lists newest first; `after:` takes whole seconds, rounded down so nothing at the boundary is missed.
+    const ids = new Set<string>();
+    let pageToken: string | null = null;
+    for (let page = 0; page < GMAIL_HISTORY_MAX_PAGES; page += 1) {
+      const query = new URLSearchParams({ q: `after:${String(Math.floor(since.getTime() / 1000))}`, labelIds: label, maxResults: "500" });
+      // The message list leaves spam and trash out unless asked.
+      if (SPAM_TRASH_LABELS.has(label)) query.set("includeSpamTrash", "true");
+      if (pageToken !== null) query.set("pageToken", pageToken);
+      const answer = await read(`${apiUrl}messages?${query.toString()}`, WireMessageListSchema, signal);
+      if (answer.status !== "ok") return toFailure(answer);
+      for (const message of answer.value.messages) ids.add(message.id);
+      if (!answer.value.nextPageToken) return { status: "ok", messageIds: [...ids].reverse(), hasMore: false };
+      pageToken = answer.value.nextPageToken;
+    }
+    // The page limit: the newest messages were listed, older ones since `since` were not.
+    return { status: "ok", messageIds: [...ids].reverse(), hasMore: true };
   }
 
   return {
@@ -110,6 +135,18 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
       // The page limit: the next read starts after the last record read here, so nothing is skipped.
       return { status: "ok", messageIds: [...ids], cursor: lastRecordId ?? cursor, hasMore: true };
     },
+    async listReceivedSince(since, { signal }): Promise<ReceivedSinceOutcome> {
+      // One list per label (several `labelIds` in one list would mean all of them at once), merged by id, oldest first.
+      const ids = new Set<string>();
+      let hasMore = false;
+      for (const label of labelIds) {
+        const listed = await listLabelSince(label, since, signal);
+        if (listed.status !== "ok") return listed;
+        for (const id of listed.messageIds) ids.add(id);
+        hasMore ||= listed.hasMore;
+      }
+      return { status: "ok", messageIds: [...ids], hasMore };
+    },
     async getMessage(id, { signal }): Promise<MessageOutcome> {
       const answer = await read(`${apiUrl}messages/${encodeURIComponent(id)}?format=full`, WireMessageSchema, signal);
       if (answer.status === "not_found") return { status: "gone" };
@@ -118,6 +155,8 @@ export function gmailReader(options: GmailReaderOptions): MailboxReader {
     },
   };
 }
+
+const SPAM_TRASH_LABELS: ReadonlySet<string> = new Set(["SPAM", "TRASH"]);
 
 /** The labels to read: `labelIds`, else the deprecated `labelId`, else the inbox. Both, or an empty label, is the app's bug. */
 function resolveLabelIds(options: GmailReaderOptions): readonly string[] {
