@@ -217,7 +217,8 @@ function isMailboxReader(value: unknown): value is MailboxReader {
     candidate.name !== "" &&
     typeof candidate.getCursor === "function" &&
     typeof candidate.listChanges === "function" &&
-    typeof candidate.getMessage === "function"
+    typeof candidate.getMessage === "function" &&
+    (candidate.listReceivedSince === undefined || typeof candidate.listReceivedSince === "function")
   );
 }
 

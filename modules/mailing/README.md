@@ -697,9 +697,12 @@ mailing({
   day's cap, sends, what is due now and what waits; on a day off `dayCap` is 0 and `dayOff` says why (`"weekday"`
   outside `window.days`, `"holiday"`).
 - **Replies.** `syncOutreachReplies(ctx, { mailbox? })` (`@softure-ai/mailing/jobs`) reads each reader's changes
-  from a cursor kept in `@softure-ai/jobs`' sync state (the first run only stores where to start; an expired
-  cursor skips to now and reports `gap`). A message from someone else in a one-to-one conversation (by thread, or
-  by a quoted `Message-ID`) is stored once in `mailing.outreach_replies` with its text without the quoted part and
+  from a cursor kept in `@softure-ai/jobs`' sync state (the first run only stores where to start). An expired
+  cursor (the worker was down longer than the provider keeps its history) moves to now after reading what was
+  received since the last read, from an hour before it, with the reader's `listReceivedSince`; replies already
+  stored are skipped. It reports `gap` only when the reader cannot list by time or its list was cut short. A message
+  from someone else in a one-to-one conversation (by thread, by a quoted `Message-ID`, or a new mail from an address
+  we wrote to: the latest message sent to that recipient key before it arrived) is stored once in `mailing.outreach_replies` with its text without the quoted part and
   its kind: `reply`, `auto-reply`, `bounce` or `opt-out`. Rules decide the kind (`classifyReply`, with
   `DEFAULT_OPT_OUT_PATTERNS` plus `outreach.optOutPatterns`, `DEFAULT_QUOTE_MARKERS` plus `outreach.quoteMarkers`),
   or the app's `outreach.classifyReply` (an LLM, say), which gets the rules' guess. An opt-out suppresses the
@@ -722,8 +725,10 @@ export const handlers: JobHandlers = {
 
 - **Readers.** `gmailReader({ getAccessToken, replaceRejectedToken?, userId?, labelId?, apiUrl?, fetch? })` reads the
   history of one label (default `INBOX`, scope `gmail.readonly`), up to `GMAIL_HISTORY_MAX_PAGES` pages a run (then
-  `hasMore`, the next run carries on). Another provider implements `MailboxReader` (`getCursor`, `listChanges`,
-  `getMessage`); `fakeMailboxReader()` (`/testing`) delivers messages in tests.
+  `hasMore`, the next run carries on); after an expired point it lists the label's messages since a time
+  (`users.messages.list`, the newest `GMAIL_HISTORY_MAX_PAGES` pages). Another provider implements `MailboxReader`
+  (`getCursor`, `listChanges`, `getMessage`, and optionally `listReceivedSince`); `fakeMailboxReader()` (`/testing`)
+  delivers messages in tests (`listsReceived: false` for a reader without the list by time).
 - **Personal data.** The queue keeps the address and the content to send later; replies keep their text.
   `exportOutreachRecipient(ctx, address)` answers both for an access request, `eraseOutreachRecipient(ctx, address)`
   deletes the address's messages, follow-ups and replies (section 11).
@@ -1176,7 +1181,7 @@ usual for business contacts); the module does not decide it.
 - The display name in `from` and `senders` cannot contain commas, semicolons or quotes (no RFC 5322 quoting).
 - One-to-one mail: one message per mailbox and dispatch run, so the schedule's interval caps the pace; replies are
   read only through a `MailboxReader` (`gmailReader()` today; no IMAP reader). A reply that neither sits in the
-  conversation nor quotes the `Message-ID` is not matched. No open or click tracking.
+  conversation, quotes the `Message-ID` nor comes from an address we wrote to is not matched. No open or click tracking.
 - Address checks are structural (one `@`, a dot in the domain, no separators); the provider has the
   last word.
 

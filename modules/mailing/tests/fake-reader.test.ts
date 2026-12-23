@@ -33,9 +33,23 @@ describe("fakeMailboxReader", () => {
     expect(reader.reads).toBe(5);
   });
 
+  it("lists what was received since a time, oldest first, the newest page when it is cut short", async () => {
+    const reader = fakeMailboxReader({ pageSize: 2 });
+    reader.deliver({ threadId: "t1", receivedAt: new Date("2026-12-01T09:00:00Z") });
+    reader.deliver({ threadId: "t2", receivedAt: new Date("2026-12-01T10:00:00Z") });
+    reader.deliver({ threadId: "t3", receivedAt: new Date("2026-12-01T11:00:00Z") });
+    reader.deliver({ threadId: "t4", receivedAt: new Date("2026-12-01T12:00:00Z") });
+    reader.remove("in-4");
+    await expect(reader.listReceivedSince?.(new Date("2026-12-01T10:00:00Z"), { signal })).resolves.toEqual({ status: "ok", messageIds: ["in-2", "in-3"], hasMore: false });
+    await expect(reader.listReceivedSince?.(new Date("2026-12-01T08:00:00Z"), { signal })).resolves.toEqual({ status: "ok", messageIds: ["in-2", "in-3"], hasMore: true });
+    expect("listReceivedSince" in fakeMailboxReader({ listsReceived: false })).toBe(false);
+  });
+
   it("is accepted as a mailbox reader, and anything else is refused", () => {
     const provider = fakeMailProvider();
     expect(() => mailing({ provider, from: "app@example.com", mailboxes: { sales: { from: "ann@example.com", provider, reader: fakeMailboxReader() } } })).not.toThrow();
     expect(() => mailing({ provider, from: "app@example.com", mailboxes: { sales: { from: "ann@example.com", provider, reader: { name: "x" } as never } } })).toThrow(/mailbox reader/);
+    const listsNothing = { ...fakeMailboxReader(), listReceivedSince: "no" } as never;
+    expect(() => mailing({ provider, from: "app@example.com", mailboxes: { sales: { from: "ann@example.com", provider, reader: listsNothing } } })).toThrow(/mailbox reader/);
   });
 });

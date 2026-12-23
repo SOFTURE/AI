@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- Replies are no longer lost after an expired reply cursor or in a new conversation (issue #2012).
+  `MailboxReader.listReceivedSince(since, { signal })` (optional, new `ReceivedSinceOutcome`) lists the messages
+  received since a time; `gmailReader` and `fakeMailboxReader` implement it. When the stored point has expired, the
+  reply sync reads what was received since the last read (an hour earlier, for clock skew), skips replies already
+  stored, and moves to the current point; `gap` is reported only when the reader has no such method or its list was
+  cut short. A mail in no known conversation that quotes none of our `Message-ID`s is matched by its sender: the
+  latest one-to-one message of the mailbox sent to that recipient key before it arrived, so an opt-out written as a
+  new mail suppresses the address and a reply skips the conversation's follow-ups.
+
 ## 0.3.4
 
 - One-to-one pacing keeps `minGapMinutes` between real sends (issue #2008). Before, the gap only spaced the day's

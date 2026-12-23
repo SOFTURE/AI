@@ -12,6 +12,8 @@ import { fakeMailboxReader, fakeMailProvider, type FakeMailboxReader, type FakeM
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const NOW = new Date("2026-12-16T11:59:00Z");
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 interface TestSync {
   readonly ctx: JobsContext;
@@ -214,7 +216,7 @@ describe("syncOutreachReplies", () => {
   });
 
   it("records how each mailbox's last sync ended, keeping the time of the last gap", async () => {
-    test = await createTestSync();
+    test = await createTestSync({}, { listsReceived: false });
     const read = async () =>
       (await test.database.client.query<{ mailbox: string; outcome: string; synced_at: Date; gap_at: Date | null }>("SELECT mailbox, outcome, synced_at, gap_at FROM mailing.outreach_syncs")).rows;
     await syncOutreachReplies(test.ctx);
@@ -234,13 +236,65 @@ describe("syncOutreachReplies", () => {
     expect(await read()).toEqual([{ mailbox: "sales", outcome: "ok", synced_at: new Date(NOW.getTime() + 180_000), gap_at: gapAt }]);
   });
 
-  it("starts again from now when the stored point expired", async () => {
-    test = await createTestSync();
+  it("starts again from now when the stored point expired and the reader cannot list by time", async () => {
+    test = await createTestSync({}, { listsReceived: false });
     await syncOutreachReplies(test.ctx);
     test.reader.deliver({ threadId: "thread-1" });
     test.reader.expireCursors();
     expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ gap: true, read: 0 });
     expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("1");
+  });
+
+  it("reads what arrived since the last sync when the stored point expired", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    const first = await sendFirst(test);
+    test.clock.advance(8 * DAY);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() - 2 * HOUR), text: "Before the last sync" });
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() + DAY), text: "Stop, please." });
+    test.reader.expireCursors();
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 1, stored: 1, gap: false, failed: null });
+    expect(await listReplies(test)).toEqual([{ provider_message_id: "in-2", kind: "opt-out", text_body: "Stop, please.", message_id: first }]);
+    expect(await isSuppressed(test.ctx, "bob@example.org")).toBe(true);
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("2");
+    const rows = await test.database.client.query<{ outcome: string }>("SELECT outcome FROM mailing.outreach_syncs");
+    expect(rows.rows).toEqual([{ outcome: "ok" }]);
+  });
+
+  it("does not fetch again a reply already stored when it reads by time", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Yes" });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ stored: 1 });
+    test.reader.expireCursors();
+    const getMessage = vi.spyOn(test.reader, "getMessage");
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 0, stored: 0, gap: false });
+    expect(getMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps the expired point when the list by time fails, and reads it next time", async () => {
+    test = await createTestSync();
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Yes" });
+    test.reader.expireCursors();
+    vi.spyOn(test.reader, "listReceivedSince").mockResolvedValueOnce({ status: "unavailable", httpStatus: 503 });
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ failed: "unavailable", stored: 0, gap: false });
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("0");
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ failed: null, stored: 1, gap: false });
+  });
+
+  it("reports a gap when the list by time was cut short, after storing what it read", async () => {
+    test = await createTestSync({}, { pageSize: 1 });
+    await syncOutreachReplies(test.ctx);
+    await sendFirst(test);
+    test.reader.deliver({ threadId: "thread-1", receivedAt: NOW, text: "Older" });
+    test.reader.deliver({ threadId: "thread-1", receivedAt: new Date(NOW.getTime() + HOUR), text: "Newer" });
+    test.reader.expireCursors();
+    expect((await syncOutreachReplies(test.ctx))[0]).toMatchObject({ read: 1, stored: 1, gap: true });
+    expect((await listReplies(test)).map((reply) => reply.text_body)).toEqual(["Newer"]);
+    expect(await getSyncCursor(test.ctx, getReplySyncSource("sales"))).toBe("2");
   });
 
   it("runs as job handlers: dispatch sends, sync reads", async () => {
