@@ -13,8 +13,8 @@ export const IMAGE_PINS = {
     "13": "postgres:13.23@sha256:4689940c683801b4ab839ab3b0a0a3555a5fe425371422310944e89eca7d8068",
     "14": "postgres:14.25@sha256:c0e9c0e9bac7e4c1834b698217a03ee5c708de30d313c84a506972de0e24b059",
     "15": "postgres:15.20@sha256:dc4093953f104054d485ef4829eb20b7e72d7aec8851de75408333d4002f9dcd",
-    "16": "postgres:16.16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea",
-    "17": "postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a",
+    "16": "postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
+    "17": "postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
     "18": "postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
   } as Readonly<Record<string, string>>,
   /** postgres:<major>-alpine: the base of deploy.sh's helper image, which carries that major's client tools. */

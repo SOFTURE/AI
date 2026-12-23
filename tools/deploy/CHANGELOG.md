@@ -6,6 +6,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.7.26
 
+- **Refreshed base image pins.** `IMAGE_PINS` carries the current digests of the same Postgres 16.16 and 17.12 tags,
+  which upstream rebuilt. Migrate: re-run `init --force`, or copy the new digests into the generated files.
 - **Production jobs and the server run exactly the pinned CLI** (#1971). The `softure-deploy` bin is a self-contained
   bundle of every dependency, built from SOFTURE/AI's lockfile, so the dependency versions npx resolves are never
   loaded. Every `npx` of the CLIs in the deploy actions, the reusable workflows, the generated `deploy.sh`,
