@@ -36,3 +36,9 @@
 - Deploy package tests and the repository tests green, typecheck, lint, build green, CI green, npm shows the release.
 
 ## Progress
+- [x] Phase 1: retention live + previous (`find_previous_tag`), helper RUN line marked with `$TOOLS_REPOSITORY`,
+  `build-cache` prunes that mark first (refusal named, not fatal), `images-prune` summary step, `images-prune` reserved
+  for hooks, schema regenerated, e2e app regenerated, tests (6 new, 15 updated; 147 in server-files green), README,
+  CHANGELOG (da95823).
+- [x] Phase 2: `npm run image-pins -- --check` (every pin matches), `release:version deploy patch` (lockfile only the
+  version line, local tag deleted), deploy-cli-version defaults 0.7.27 (9623b74 and the archive commit).

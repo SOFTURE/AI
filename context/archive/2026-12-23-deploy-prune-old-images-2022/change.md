@@ -1,12 +1,13 @@
 ---
 change_id: deploy-prune-old-images-2022
 title: "deploy: a healthy release keeps only the live and the previous image of the app, and prunes its own helper-image build cache (issue #2022)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2022
 branch: claude/project-thread-j55fmv
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -31,3 +32,12 @@ how much space it reclaimed. Other apps' images stay untouched, and a failed rel
 
 ## Notes
 - frame skipped: the issue names the problem and the asks.
+- Archived 2026-12-23: a healthy release, maintain and cleanup keep only the live and the previous image tag of the
+  app, prune this app's marked helper builds and report `images-prune`.
+
+## Done
+- `deploy.sh` keeps the live and the previous tag of this app's images (and its worker's) after a healthy release, in
+  `maintain` and in `cleanup`; `releases.keep` bounds only the release folders; the helper image build is marked and
+  its unused records pruned by that mark; new step `images-prune` with the reclaimed space; a failed release removes
+  nothing.
+- Released in `@softure-ai/deploy@0.7.27` (version bump in the same pull request).
