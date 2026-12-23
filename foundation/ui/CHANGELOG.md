@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## Unreleased
+
+- `TextAreaField`: a labelled multi-line text field with `TextField`'s contract (`name`, `label`, `hint`,
+  `defaultValue` or controlled `value` + `onValueChange`, `required`, `maxLength`, `placeholder`, error wiring and
+  replay after a rejected `ActionForm` submit) plus `rows` (default 3). It grows with its text; `rows` is its least
+  height. Its look is the new `TEXTAREA_CLASS`, the input frame without the fixed height. `INPUT_CLASS` and
+  `NUMBER_INPUT_CLASS` are unchanged.
+  - Migrate: an app's own textarea field built from `Field`, `useFieldValue`, `useFieldError` and `INPUT_CLASS` can
+    become `<TextAreaField>`.
+
 ## 0.3.13
 
 - `MiniProgress` is never an unnamed progressbar: drawn without `aria-label` or `aria-labelledby`, it is named by the
