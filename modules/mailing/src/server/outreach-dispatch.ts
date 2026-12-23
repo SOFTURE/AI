@@ -7,7 +7,7 @@
 import { and, count, eq, min, or, sql } from "drizzle-orm";
 import { TRANSACTIONAL_KIND, type MailingErrorCode, type OutgoingMail } from "../contract.js";
 import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, type DayOff } from "../pacing.js";
-import { deliveries, outreachMessages } from "../schema.js";
+import { deliveries, outreachMessages, outreachReplies } from "../schema.js";
 import { deliverOnce, type HaltingErrorCode } from "./deliveries.js";
 import { getMailingModule, getMailingOptions } from "./options.js";
 import type { MailboxPacingInput } from "../options.js";
@@ -49,6 +49,7 @@ interface ClaimedMessage {
   readonly textBody: string;
   readonly htmlBody: string | null;
   readonly followsId: string | null;
+  readonly answersId: string | null;
   readonly rfcMessageId: string;
   readonly attempts: number;
 }
@@ -93,7 +94,7 @@ async function dispatchMailbox(ctx: OutreachContext, id: string, mailbox: Mailbo
 
 /**
  * Before a claim: a queued follow-up whose conversation got a reply, an opt-out or a bounce is skipped (when it asked
- * for it), and one whose first message was rejected, skipped or cancelled is cancelled. Returns how many it closed.
+ * for it; an answer only for one stored after the reply it answers, by storage then arrival), and one whose first message was rejected, skipped or cancelled is cancelled. Returns how many it closed.
  */
 async function settleFollowUps(ctx: OutreachContext, mailbox: string): Promise<number> {
   const replied = await ctx.db.execute<{ id: string }>(sql`
@@ -104,6 +105,10 @@ async function settleFollowUps(ctx: OutreachContext, mailbox: string): Promise<n
       and exists (
         select 1 from mailing.outreach_replies as r join mailing.outreach_messages as m on m.id = r.message_id
         where m.mailbox = p.mailbox and m.provider_thread_id = p.provider_thread_id and r.kind in ('reply', 'opt-out', 'bounce')
+          and (f.answers_id is null or exists (
+            select 1 from mailing.outreach_replies as a
+            where a.id = f.answers_id and (r.created_at, r.received_at) > (a.created_at, a.received_at)
+          ))
       )
     returning f.id`);
   const orphaned = await ctx.db.execute<{ id: string }>(sql`
@@ -192,6 +197,7 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         textBody: outreachMessages.textBody,
         htmlBody: outreachMessages.htmlBody,
         followsId: outreachMessages.followsId,
+        answersId: outreachMessages.answersId,
         rfcMessageId: outreachMessages.rfcMessageId,
         attempts: outreachMessages.attempts,
       });
@@ -205,8 +211,28 @@ interface ThreadContext {
   readonly references: readonly string[];
 }
 
-/** The conversation a follow-up goes into and the `Message-ID`s of its chain, oldest first. */
-async function readThreadContext(ctx: OutreachContext, followsId: string | null): Promise<ThreadContext> {
+/** The answered reply's own `Message-ID` and the address its conversation started with. */
+interface AnsweredReply {
+  readonly rfcMessageId: string | null;
+  readonly firstRecipient: string;
+}
+
+async function readAnsweredReply(ctx: OutreachContext, answersId: string): Promise<AnsweredReply | undefined> {
+  const rows = await ctx.db
+    .select({ rfcMessageId: outreachReplies.rfcMessageId, firstRecipient: outreachMessages.toAddress })
+    .from(outreachReplies)
+    .innerJoin(outreachMessages, eq(outreachMessages.id, outreachReplies.messageId))
+    .where(eq(outreachReplies.id, answersId))
+    .limit(1);
+  return rows[0];
+}
+
+/**
+ * The conversation a follow-up goes into and the `Message-ID`s of its chain, oldest first; an answer's chain ends with
+ * the reply it answers, so `In-Reply-To` names that reply.
+ */
+async function readThreadContext(ctx: OutreachContext, input: { readonly followsId: string | null; readonly answered: AnsweredReply | undefined }): Promise<ThreadContext> {
+  const { followsId } = input;
   const references: string[] = [];
   let threadId: string | undefined;
   let next = followsId;
@@ -222,7 +248,9 @@ async function readThreadContext(ctx: OutreachContext, followsId: string | null)
     threadId ??= row.providerThreadId ?? undefined;
     next = row.followsId;
   }
-  return { threadId, references };
+  const replyId = input.answered?.rfcMessageId ?? null;
+  if (replyId !== null && !references.includes(replyId)) references.push(replyId);
+  return { threadId, references: references.slice(-MAX_REFERENCES) };
 }
 
 function buildMail(id: string, message: ClaimedMessage, thread: ThreadContext): OutgoingMail {
@@ -276,8 +304,11 @@ async function sendClaimed(ctx: OutreachContext, id: string, mailbox: Mailbox, m
   };
   // One-to-one mail is transactional (no list footer), so the ledger does not check the suppression list: this does.
   if (await isSuppressed(ctx, message.toAddress)) return reject("mailing.suppressed");
+  // An answer also stops when the address its conversation started with opted out or bounced since it was queued.
+  const answered = message.answersId === null ? undefined : await readAnsweredReply(ctx, message.answersId);
+  if (answered !== undefined && (await isSuppressed(ctx, answered.firstRecipient))) return reject("mailing.suppressed");
 
-  const thread = await readThreadContext(ctx, message.followsId);
+  const thread = await readThreadContext(ctx, { followsId: message.followsId, answered });
   const sendCtx = message.fromAddress === null ? ctx : { ...ctx, config: withMailboxFrom(ctx.config, id, message.fromAddress) };
   const outcome = await deliverOnce(sendCtx, { scope: `${OUTREACH_SCOPE_PREFIX}${message.scope}`, mail: buildMail(id, message, thread) });
   const now = ctx.clock.now();

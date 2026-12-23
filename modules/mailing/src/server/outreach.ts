@@ -1,7 +1,8 @@
 // The one-to-one queue: a message from a mailbox waits here with its content until the dispatcher sends it in a slot of
 // the mailbox's day (`dispatchOutreach`). A first message is refused for a suppressed recipient and for one contacted
 // within `outreach.cooldownDays`; a follow-up names the message whose conversation it continues and goes to the same
-// recipient from the same mailbox.
+// recipient from the same mailbox. An answer names a stored reply instead and goes to the address that reply came from,
+// in its conversation.
 import { randomUUID } from "node:crypto";
 import { err, ok, type Err, type ModuleContext, type Ok } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
@@ -10,7 +11,7 @@ import { isMailbox, isSingleAddress, MAX_SUBJECT_LENGTH } from "../address.js";
 import type { OutreachErrorCode } from "../contract.js";
 import { getEntityRefId, parseMailbox } from "../mime.js";
 import { mailboxPacingSchema, type MailboxOptions, type MailboxPacing, type MailboxPacingInput } from "../options.js";
-import { outreachMessages } from "../schema.js";
+import { outreachMessages, outreachReplies } from "../schema.js";
 import { getSenderDomain } from "./dns.js";
 import { getMailingOptions } from "./options.js";
 import { isSuppressed } from "./suppressions.js";
@@ -47,7 +48,10 @@ export interface QueueOutreachInput {
    * follow-up, else the mailbox's `from`.
    */
   readonly from?: string;
-  /** The recipient's address. A follow-up may leave it out: it goes to its first message's recipient. */
+  /**
+   * The recipient's address. A follow-up may leave it out: it goes to its first message's recipient; an answer goes to
+   * the reply's sender, and a `to` that is another address is `mailing.invalid_input`.
+   */
   readonly to?: string;
   /** Required for a first message; a follow-up defaults to `Re: ` and the first message's subject. */
   readonly subject?: string;
@@ -58,7 +62,17 @@ export interface QueueOutreachInput {
   readonly ownerId?: string;
   /** The id of the message this one follows up: it goes into that conversation, after that message was sent. */
   readonly follows?: string;
-  /** For a follow-up: skip it when its conversation got a reply, an opt-out or a bounce. Default true. */
+  /**
+   * The id of a stored reply (`ReplyEvent.replyId`) this message answers: it goes to the address the reply came from,
+   * in the reply's conversation after the message the reply matched, with `In-Reply-To` on the reply's `Message-ID`.
+   * Not together with `follows`. Both that address and the conversation's first recipient must not be suppressed. A
+   * reply stored before migration 0011 has no sender and cannot be answered (`mailing.invalid_input`).
+   */
+  readonly answers?: string;
+  /**
+   * For a follow-up: skip it when its conversation got a reply, an opt-out or a bounce; for an answer, only one stored
+   * after the reply it answers. Default true.
+   */
   readonly skipIfReplied?: boolean;
   /** Not sent before this time; default now. */
   readonly notBefore?: Date;
@@ -132,7 +146,8 @@ function hasValidContent(input: QueueOutreachInput): boolean {
   if (input.ownerId !== undefined && (input.ownerId === "" || input.ownerId.length > MAX_OWNER_ID_LENGTH)) return false;
   if (input.subject !== undefined && (input.subject.trim() === "" || input.subject.length > MAX_SUBJECT_LENGTH || /[\r\n]/.test(input.subject))) return false;
   if (input.notBefore !== undefined && Number.isNaN(input.notBefore.getTime())) return false;
-  return input.follows === undefined || UUID.test(input.follows);
+  if (input.follows !== undefined && input.answers !== undefined) return false;
+  return (input.follows === undefined || UUID.test(input.follows)) && (input.answers === undefined || UUID.test(input.answers));
 }
 
 async function findParent(ctx: OutreachContext, id: string): Promise<Parent | undefined> {
@@ -140,6 +155,20 @@ async function findParent(ctx: OutreachContext, id: string): Promise<Parent | un
     .select({ mailbox: outreachMessages.mailbox, toAddress: outreachMessages.toAddress, fromAddress: outreachMessages.fromAddress, subject: outreachMessages.subject })
     .from(outreachMessages)
     .where(eq(outreachMessages.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+interface AnsweredReply {
+  readonly messageId: string;
+  readonly fromAddress: string | null;
+}
+
+async function findAnsweredReply(ctx: OutreachContext, input: { readonly id: string; readonly mailbox: string }): Promise<AnsweredReply | undefined> {
+  const rows = await ctx.db
+    .select({ messageId: outreachReplies.messageId, fromAddress: outreachReplies.fromAddress })
+    .from(outreachReplies)
+    .where(and(eq(outreachReplies.id, input.id), eq(outreachReplies.mailbox, input.mailbox)))
     .limit(1);
   return rows[0];
 }
@@ -179,17 +208,23 @@ export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachIn
   const ownFrom = input.from?.trim();
   if (ownFrom !== undefined && !isMailboxSender(ownFrom, mailbox)) return err("mailing.invalid_input");
 
-  const parent = input.follows === undefined ? undefined : await findParent(ctx, input.follows);
-  if (input.follows !== undefined && parent?.mailbox !== input.mailbox) return err("mailing.invalid_input");
-  const to = input.to?.trim() ?? parent?.toAddress;
+  const answered = input.answers === undefined ? undefined : await findAnsweredReply(ctx, { id: input.answers, mailbox: input.mailbox });
+  if (input.answers !== undefined && (answered?.fromAddress ?? null) === null) return err("mailing.invalid_input");
+  const followsId = answered?.messageId ?? input.follows;
+  const parent = followsId === undefined ? undefined : await findParent(ctx, followsId);
+  if (followsId !== undefined && parent?.mailbox !== input.mailbox) return err("mailing.invalid_input");
+  // A follow-up goes to its first message's recipient, an answer to the reply's sender.
+  const target = answered?.fromAddress ?? parent?.toAddress;
+  const to = input.to?.trim() ?? target;
   if (to === undefined || !isSingleAddress(to)) return err("mailing.invalid_input");
   const recipientKey = getRecipientKey(to);
-  if (parent !== undefined && getRecipientKey(parent.toAddress) !== recipientKey) return err("mailing.invalid_input");
+  if (target !== undefined && getRecipientKey(target) !== recipientKey) return err("mailing.invalid_input");
   const subject = input.subject ?? (parent === undefined ? undefined : getFollowUpSubject(parent.subject));
   if (subject === undefined || subject.length > MAX_SUBJECT_LENGTH) return err("mailing.invalid_input");
 
   const from = ownFrom ?? parent?.fromAddress ?? null;
   if (await isSuppressed(ctx, to)) return err("mailing.suppressed");
+  if (answered !== undefined && parent !== undefined && (await isSuppressed(ctx, parent.toAddress))) return err("mailing.suppressed");
   if (parent === undefined && (await isRecentlyContacted(ctx, recipientKey, input.scope))) return err("mailing.recently_contacted");
 
   const now = ctx.clock.now();
@@ -207,7 +242,8 @@ export async function queueOutreach(ctx: OutreachContext, input: QueueOutreachIn
       subject,
       textBody: input.text,
       htmlBody: input.html ?? null,
-      followsId: input.follows ?? null,
+      followsId: followsId ?? null,
+      answersId: input.answers ?? null,
       skipIfReplied: input.skipIfReplied ?? true,
       status: "queued",
       attempts: 0,

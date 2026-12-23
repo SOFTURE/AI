@@ -61,7 +61,7 @@ async function countRows(table: string): Promise<number> {
 
 describe("exportOutreachRecipient", () => {
   it("answers an empty list for an address the queue never held", async () => {
-    expect(await exportOutreachRecipient(ctx, "nobody@example.org")).toEqual({ ok: true, value: { messages: [] } });
+    expect(await exportOutreachRecipient(ctx, "nobody@example.org")).toEqual({ ok: true, value: { messages: [], replies: [] } });
   });
 
   it("returns every message to the address, whatever its case, with its own replies", async () => {
@@ -91,6 +91,7 @@ describe("exportOutreachRecipient", () => {
             replies: [{ kind: "reply", receivedAt: NOW, text: "Sounds good" }],
           },
         ],
+        replies: [],
       },
     });
   });
@@ -105,15 +106,15 @@ describe("eraseOutreachRecipient", () => {
     await queue({ to: "carol@example.org", scope: "campaign-7:other" });
     await suppressRecipient(ctx, "bob@example.org");
 
-    expect(await eraseOutreachRecipient(ctx, "BOB@example.org")).toEqual({ ok: true, value: { messages: 2 } });
+    expect(await eraseOutreachRecipient(ctx, "BOB@example.org")).toEqual({ ok: true, value: { messages: 2, replies: 0 } });
 
     expect(await countRows("outreach_messages")).toBe(1);
     expect(await countRows("outreach_replies")).toBe(0);
     expect(await isSuppressed(ctx, "bob@example.org")).toBe(true);
-    expect(await exportOutreachRecipient(ctx, "bob@example.org")).toEqual({ ok: true, value: { messages: [] } });
+    expect(await exportOutreachRecipient(ctx, "bob@example.org")).toEqual({ ok: true, value: { messages: [], replies: [] } });
   });
 
   it("answers zero for an address the queue never held", async () => {
-    expect(await eraseOutreachRecipient(ctx, "nobody@example.org")).toEqual({ ok: true, value: { messages: 0 } });
+    expect(await eraseOutreachRecipient(ctx, "nobody@example.org")).toEqual({ ok: true, value: { messages: 0, replies: 0 } });
   });
 });
