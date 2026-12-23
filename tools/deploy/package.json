@@ -41,7 +41,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/bundle-cli.mjs",
     "schema": "tsx scripts/write-schema.ts",
     "e2e-app": "tsx scripts/write-e2e-app.ts",
     "image-pins": "tsx scripts/refresh-image-pins.ts"
