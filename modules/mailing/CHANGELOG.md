@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mailing@x.y.z`).
 
+## Unreleased
+
+- `resend()` sends a `User-Agent` (issue #1964): `softure-ai-mailing` (exported as `RESEND_USER_AGENT`), or
+  `resend({ userAgent })`. Before, none was sent, so on a runtime whose `fetch` adds none (Cloudflare Workers) Resend
+  answered every send with 403 and the mail came back `refused`.
+- Migrate: an app that wrapped the `fetch` it passes to `resend()` to add a `User-Agent` can drop the wrapper; pass
+  `userAgent` to send its own name.
+
 ## 0.3.2
 
 - Holidays in one-to-one pacing (issue #1836): `mailboxes.<id>.pacing.holidays` (`YYYY-MM-DD` days local to

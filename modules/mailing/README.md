@@ -780,8 +780,9 @@ mailing({
 | `smtp()` | `@softure-ai/mailing/smtp` | any SMTP server (e.g. `smtp.gmail.com`) with a user and password | Node only (`node:tls`) | the ledger only | `--google-workspace` for Google, else the provider's selector and `--spf-include` |
 | `fakeMailProvider()` | `@softure-ai/mailing/testing` | memory, a file or a URL | Node, Workers | — | — |
 
-`resend({ apiKey?, endpoint?, fetch? })`: without `apiKey` it reads `RESEND_API_KEY` on every send,
-so the configuration loads at build time without the secret.
+`resend({ apiKey?, endpoint?, fetch?, userAgent? })`: without `apiKey` it reads `RESEND_API_KEY` on every send,
+so the configuration loads at build time without the secret. Every send carries `User-Agent: softure-ai-mailing`
+(`RESEND_USER_AGENT`), or `userAgent`: Resend refuses a request without one, and Workers' `fetch` adds none.
 
 **`gmail()`: from the app's own Google account.** The mail is uploaded whole (`message/rfc822`, up to 35 MB) with
 an access token of the sending account (scope `https://www.googleapis.com/auth/gmail.send`). Take the token from a
