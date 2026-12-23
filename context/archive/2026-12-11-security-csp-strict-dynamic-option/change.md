@@ -1,11 +1,12 @@
 ---
 change_id: security-csp-strict-dynamic-option
 title: "security/csp: an option to leave 'strict-dynamic' out, for scripts an edge injects"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 branch: claude/security-csp-strict-dynamic-option
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -26,3 +27,4 @@ in `script-src` and lets the hosts the app adds there apply.
 
 ## Notes
 - frame skipped: one missing option, cause shown above. research inline here: the only code is `getDefaultDirectives`.
+- Archived 2026-12-23: `strictDynamic: false` shipped in `@softure-ai/security` 0.2.18 on npm.
