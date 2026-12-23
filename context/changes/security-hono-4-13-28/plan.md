@@ -16,4 +16,7 @@ One phase: `npm update hono --package-lock-only --ignore-scripts`, verify the lo
   lists `hono`; the marketing-kit tests pass; typecheck and lint pass; CI is green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (2fba649): lockfile `hono` 4.13.18 to 4.13.28 (3 lines: version, `resolved`, `integrity`), produced by
+  `npm update hono --package-lock-only --ignore-scripts`; `npm ci` clean, `npm ls hono` 4.13.28 (deduped under
+  `@hono/node-server`); `npm audit --package-lock-only` 0 vulnerabilities; `vitest run tools/marketing-kit` 138 files,
+  2521 tests passed; typecheck passes.
