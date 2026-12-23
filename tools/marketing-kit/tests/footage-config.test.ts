@@ -149,6 +149,14 @@ describe("footage films in marketing.json", () => {
     expect(loadError(makeConfig([{ id: "a", title: "A", clips: [{ id: "c", source: "c.mov" }], captionMaxLines: 5 }]))).toContain("footage[0].captionMaxLines");
   });
 
+  it("keeps the sentence break of the caption cards, leaves it out when absent and refuses a non-boolean", () => {
+    const film = findFootage(load(makeConfig([{ id: "a", title: "A", clips: [{ id: "c", source: "c.mov" }], captionBreakOnSentence: true }])), "a");
+    expect(film?.captionBreakOnSentence).toBe(true);
+    const plain = findFootage(load(makeConfig([{ id: "a", title: "A", clips: [{ id: "c", source: "c.mov" }] }])), "a");
+    expect(plain !== null && "captionBreakOnSentence" in plain).toBe(false);
+    expect(loadError(makeConfig([{ id: "a", title: "A", clips: [{ id: "c", source: "c.mov" }], captionBreakOnSentence: "yes" }]))).toContain("footage[0].captionBreakOnSentence");
+  });
+
   it("keeps a caption entrance and the underline highlight, leaves the entrance out when absent and refuses an unknown one", () => {
     const film = findFootage(load(makeConfig([{ id: "a", title: "A", clips: [{ id: "c", source: "c.mov" }], captionStyle: "highlight", captionEntrance: "pop", captionHighlightStyle: "underline" }])), "a");
     expect(film?.captionEntrance).toBe("pop");

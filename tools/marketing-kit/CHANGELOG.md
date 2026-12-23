@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.81.0
+
+- **Every sentence can start a new caption card.** A footage film's `captionBreakOnSentence: true` keeps the words of two
+  sentences off one card in every caption style, in the render and the draft alike: a card ends after a word ending in
+  `.`, `?`, `!` or `…` (a closing quote or bracket after it allowed) and wherever the words' new optional `sentence` id
+  changes, so a sentence the cut kept without its full stop no longer runs into the next clip's sentence; evening out
+  (`captionMinWords`) never joins or moves words across a sentence either. A sentence's lone last word still joins the
+  card before it when the join fits (`captionMaxWords` + 1, `captionMaxCharacters`), otherwise words move over inside
+  the sentence. `TimedWord` takes `sentence?: string`, which `remapWords` keeps; `captionChunks`, `phraseChunks` and
+  `balanceCaptionGroups` take `breakOnSentence`. New exports `isSentenceBreak`, `isCaptionGroupBreak`. Without the
+  key, cards stay as in 0.80.0.
+
 ## 0.80.0
 
 - **The photo cover's text block takes a precise height, inside the networks' safe zones.** `renderPhotoCover` takes

@@ -934,7 +934,9 @@ softure-marketing footage <film> --step=render       # the EDL as it is, maybe e
   (`getFootageCaptionChunks`). `captionMaxWords` sets the words a card aims at (default 4 for `highlight`, 6 for
   `phrase`); `captionMinWords` (2: never a one-word card) evens out a short card: it joins the card before it when the
   join holds at most one word over the target and `captionMaxCharacters` (what fits the box's width), otherwise words
-  move over from the card before (`balanceCaptionGroups`); without it, cards stay as cut. The caption text metrics are exported (`CAPTION_LINE_HEIGHT`,
+  move over from the card before (`balanceCaptionGroups`); without it, cards stay as cut. `captionBreakOnSentence: true` starts every sentence on a new card: a card
+  ends after a word ending in `.`, `?`, `!` or `…` and where the words' `sentence` id (`TimedWord.sentence`, an id the app
+  gives, kept by `remapWords`) changes, and evening out never crosses a sentence (`isSentenceBreak`). The caption text metrics are exported (`CAPTION_LINE_HEIGHT`,
   `CAPTION_PILL_PADDING`) for an app that sizes the box itself. Before the render the caption and end-card fonts are checked against the film's words: a letter no
   file of the brand font draws (an accented letter outside a Latin-only subset) stops the run with the letters it lacks. The **end card** follows the cut over its last
   frame. `social.posts` may name a footage film; its `posts.md` carries no persona disclosure.

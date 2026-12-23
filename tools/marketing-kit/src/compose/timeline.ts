@@ -343,6 +343,8 @@ export interface CaptionChunkOptions {
   minWords?: number;
   /** The most characters a short chunk's join may make, words joined by spaces (`balanceCaptionGroups`); absent: no limit. */
   maxCharacters?: number;
+  /** Whether a chunk ends at every sentence break and never joins words across one (`isSentenceBreak`); default false. */
+  breakOnSentence?: boolean;
 }
 
 /**
@@ -357,6 +359,26 @@ export function isCaptionBreak(previous: TimedWord, next: TimedWord): boolean {
   return next.start - previous.end > CAPTION_BREAK_SECONDS;
 }
 
+const SENTENCE_END_PATTERN = /[.?!…]["'”»)]*$/u;
+
+/**
+ * Whether a new sentence starts between `previous` and `next`: `previous` ends one (`.`, `?`, `!` or `…`, a closing
+ * quote or bracket after it allowed), or both words carry a `sentence` id and the ids differ. A word without an id
+ * never makes a break by its id alone.
+ */
+export function isSentenceBreak(previous: TimedWord, next: TimedWord): boolean {
+  if (SENTENCE_END_PATTERN.test(previous.text)) return true;
+  return previous.sentence !== undefined && next.sentence !== undefined && previous.sentence !== next.sentence;
+}
+
+/**
+ * Whether two neighbouring caption groups must stay apart: a silence between them (`isCaptionBreak`) and, with
+ * `breakOnSentence`, a sentence break (`isSentenceBreak`).
+ */
+export function isCaptionGroupBreak(previous: TimedWord, next: TimedWord, breakOnSentence: boolean): boolean {
+  return isCaptionBreak(previous, next) || (breakOnSentence && isSentenceBreak(previous, next));
+}
+
 /** How short caption chunks are evened out (`balanceCaptionGroups`). */
 export interface CaptionBalanceOptions {
   /** The fewest words a chunk shows; 1 leaves the chunks as they are. */
@@ -365,6 +387,8 @@ export interface CaptionBalanceOptions {
   maxWords: number;
   /** The most characters a join may make, words joined by spaces (what fits the caption's width); absent: no limit. */
   maxCharacters?: number;
+  /** Whether groups of two sentences (`isSentenceBreak`) neither join nor trade words; default false. */
+  breakOnSentence?: boolean;
 }
 
 function getGroupText(words: readonly TimedWord[]): string {
@@ -378,15 +402,16 @@ function getGroupText(words: readonly TimedWord[]): string {
  * group after it. A text shorter than `minWords` stays as it is. The groups are new arrays; no word changes.
  */
 export function balanceCaptionGroups(groups: readonly (readonly TimedWord[])[], options: CaptionBalanceOptions): TimedWord[][] {
-  const { minWords, maxWords, maxCharacters } = options;
+  const { minWords, maxWords, maxCharacters, breakOnSentence = false } = options;
   const result = groups.map((group) => [...group]);
   if (minWords <= 1) return result;
   const fits = (words: readonly TimedWord[]): boolean => words.length <= maxWords + 1 && (maxCharacters === undefined || getGroupText(words).length <= maxCharacters);
   const balanced: TimedWord[][] = [];
   for (const group of result) {
     const before = balanced.at(-1);
-    // A group after a silence (`isCaptionBreak`) neither joins the one before it nor takes words from it.
-    const previous = before !== undefined && !isCaptionBreak(before.at(-1) as TimedWord, group[0] as TimedWord) ? before : undefined;
+    // A group after a silence (`isCaptionBreak`), or a new sentence with `breakOnSentence`, neither joins the one
+    // before it nor takes words from it.
+    const previous = before !== undefined && !isCaptionGroupBreak(before.at(-1) as TimedWord, group[0] as TimedWord, breakOnSentence) ? before : undefined;
     if (group.length < minWords && previous !== undefined) {
       if (fits([...previous, ...group])) {
         previous.push(...group);
@@ -398,7 +423,7 @@ export function balanceCaptionGroups(groups: readonly (readonly TimedWord[])[], 
     balanced.push(group);
   }
   const [first, second] = balanced;
-  if (first === undefined || second === undefined || first.length >= minWords || isCaptionBreak(first.at(-1) as TimedWord, second[0] as TimedWord)) return balanced;
+  if (first === undefined || second === undefined || first.length >= minWords || isCaptionGroupBreak(first.at(-1) as TimedWord, second[0] as TimedWord, breakOnSentence)) return balanced;
   if (fits([...first, ...second])) return [[...first, ...second], ...balanced.slice(2)];
   // `second` has more than `minWords` words while the loop runs, so `shift` returns a word.
   while (first.length < minWords && second.length > minWords) first.push(second.shift() as TimedWord);
@@ -418,17 +443,18 @@ export function splitAfterKept(words: TimedWord[], keepsWithNext: ((word: TimedW
 
 /**
  * Words → caption chunks: at most `maxWords` words, broken after the end of a sentence and after a comma, so a caption
- * does not glue two thoughts together, and at every silence over `CAPTION_BREAK_SECONDS`; never after a word `keepsWithNext` keeps, unless punctuation ends it or every
+ * does not glue two thoughts together, at every silence over `CAPTION_BREAK_SECONDS` and, with `breakOnSentence`, at
+ * every sentence break (`isSentenceBreak`, a new sentence id too); never after a word `keepsWithNext` keeps, unless punctuation ends it or every
  * word of the chunk is kept. With `minWords`, short chunks are evened out (`balanceCaptionGroups`). A number as
  * `options` is `maxWords`.
  */
 export function captionChunks(words: TimedWord[], options: number | CaptionChunkOptions = {}): CaptionChunk[] {
-  const { maxWords = 4, keepsWithNext, minWords = 1, maxCharacters } = typeof options === "number" ? { maxWords: options } : options;
+  const { maxWords = 4, keepsWithNext, minWords = 1, maxCharacters, breakOnSentence = false } = typeof options === "number" ? { maxWords: options } : options;
   const groups: TimedWord[][] = [];
   let current: TimedWord[] = [];
   for (const word of words) {
     const previous = current.at(-1);
-    if (previous !== undefined && isCaptionBreak(previous, word)) {
+    if (previous !== undefined && isCaptionGroupBreak(previous, word, breakOnSentence)) {
       groups.push(current);
       current = [];
     }
@@ -443,7 +469,7 @@ export function captionChunks(words: TimedWord[], options: number | CaptionChunk
     }
   }
   if (current.length > 0) groups.push(current);
-  return balanceCaptionGroups(groups, { minWords, maxWords, maxCharacters }).map((group) => ({
+  return balanceCaptionGroups(groups, { minWords, maxWords, maxCharacters, breakOnSentence }).map((group) => ({
     words: group,
     start: (group[0] as TimedWord).start,
     end: (group[group.length - 1] as TimedWord).end,

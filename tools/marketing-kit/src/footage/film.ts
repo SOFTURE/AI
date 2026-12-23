@@ -202,6 +202,11 @@ export interface FootageFilm {
   /** The most characters a short card's join may make (what fits the caption's width); absent: no limit. */
   captionMaxCharacters?: number;
   /**
+   * Whether every sentence starts a new caption card (`isSentenceBreak`: a word's end or its `sentence` id): no card
+   * holds words of two sentences, and evening out never joins or moves words across one. Absent: off.
+   */
+  captionBreakOnSentence?: boolean;
+  /**
    * The least time between the starts of two EDL overlays, in seconds (the app's own budget, e.g. 8 for one in about
    * 8 s); absent: only one overlay at a time.
    */

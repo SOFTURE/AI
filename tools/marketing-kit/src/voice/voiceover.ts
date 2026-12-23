@@ -18,6 +18,11 @@ export interface TimedWord {
   text: string;
   start: number;
   end: number;
+  /**
+   * The sentence the word belongs to, an id the app gives (e.g. its transcript's sentence id); caption cards with
+   * `breakOnSentence` never hold words of two ids (`isSentenceBreak`). Absent: only the word's end marks a sentence.
+   */
+  sentence?: string;
 }
 
 export interface CharacterAlignment {

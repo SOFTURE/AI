@@ -267,6 +267,7 @@ function resolveFootage(data: MarketingJson, at: (relative: string) => string): 
       ...(film.captionMaxWords === undefined ? {} : { captionMaxWords: film.captionMaxWords }),
       ...(film.captionMinWords === undefined ? {} : { captionMinWords: film.captionMinWords }),
       ...(film.captionMaxCharacters === undefined ? {} : { captionMaxCharacters: film.captionMaxCharacters }),
+      ...(film.captionBreakOnSentence === undefined ? {} : { captionBreakOnSentence: film.captionBreakOnSentence }),
       edit: {
         zoomPercent: film.edit.zoomPercent,
         zoomEaseFrames: film.edit.zoomEaseFrames,
