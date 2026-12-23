@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`waitlist@x.y.z`).
 
+## Unreleased
+
+- **The GDPR export and erasure reach the sign-up of the account's address only once the account has proven it owns
+  the address** (issue #1973): a provider identity that verified the same email, or the invitation mailed to it
+  (`findVerifiedAccountEmail` of `@softure-ai/auth` 0.2.26). An account that only registered with a password no longer
+  gets, or erases, the sign-up recorded under its address. Requires `@softure-ai/auth` `^0.2.26`.
+  - Migrate: upgrade `@softure-ai/auth` to 0.2.26 with this version.
+
 ## 0.6.0
 
 - The join action no longer answers with an unsubscribe link (issue #1876): submitting the form does not prove who

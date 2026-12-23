@@ -339,6 +339,11 @@ section 11.
 Its own part is the consent ledger. The export lists every consent of the account and of its email
 address (`privacy.consents`, oldest first, each marked `account` or `email`; the email key is left
 out). The deletion removes them: once the data is gone there is nothing left to prove consent for.
+The consents of the email address count only once the account has proven it owns the address
+(`findVerifiedAccountEmail` of `@softure-ai/auth/server`: a provider identity that verified the same
+email, or the invitation mailed to it), because password registration does not confirm it. An
+account that only registered with a password gets, and erases, only the consents of its own id; the
+address's own consents stay with the address (its unsubscribe link still withdraws them).
 An email subject is stored only as a keyed email key, so the table holds no address; the key is a
 pseudonym, not anonymous data, because whoever holds `SOFTURE_EMAIL_KEY_SECRET` and the address can compute it.
 Rate limit rows of `security` hold only SHA-256 prefixes of user ids and emails and are pruned two
