@@ -9,8 +9,8 @@
 //   };
 //
 // The reply sync reads what arrived in each mailbox with a `reader` since its history point (a jobs sync cursor per
-// mailbox), keeps the messages in a conversation a one-to-one mail started (by the provider's thread id, or for a
-// bounce by a Message-ID it quotes), stores each once (a jobs sync item per message) with its kind, suppresses the
+// mailbox), keeps the messages in a conversation a one-to-one mail started (by the provider's thread id, for a
+// bounce by a Message-ID it quotes, else by the sender: a new mail from an address we wrote to), stores each once (a jobs sync item per message) with its kind, suppresses the
 // recipient after a bounce or an opt-out, and calls `onReply` in the same transaction. The cursor moves only after
 // every message of the batch was handled, so a failure re-reads the batch and the sync items keep it from counting twice.
 // Every sync stores how it ended per mailbox (`mailing.outreach_syncs`), which the admin page shows.
@@ -18,7 +18,7 @@ import { randomUUID } from "node:crypto";
 import { ok } from "@softure-ai/core";
 import { defineJobHandler, skipSyncItem, type JobHandler } from "@softure-ai/jobs";
 import { advanceSyncCursor, getSyncCursor, processSyncItem, type JobsContext } from "@softure-ai/jobs/server";
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { InboundMessage, MailboxReader, ReadFailure, ReplyKind } from "../contract.js";
 import { parseMailbox } from "../mime.js";
@@ -28,6 +28,7 @@ import { outreachMessages, outreachReplies, outreachSyncs, type OutreachSyncOutc
 import { getMailingOptions } from "../server/options.js";
 import { dispatchOutreach } from "../server/outreach-dispatch.js";
 import { suppressRecipient } from "../server/suppressions.js";
+import { getRecipientKey } from "../server/unsubscribe-link.js";
 
 const MAX_REPLY_TEXT = 100_000;
 const MAX_QUOTED_IDS = 50;
@@ -137,7 +138,10 @@ async function syncMailbox(ctx: JobsContext, options: MailingOptions, mailbox: S
   return { ...summary, read, stored, hasMore: changes.hasMore };
 }
 
-/** The one-to-one message a reply belongs to: the latest sent one of its conversation, else one whose Message-ID it quotes. */
+/**
+ * The one-to-one message a reply belongs to: the latest sent one of its conversation, else one whose Message-ID it
+ * quotes, else (a new mail from the recipient) the latest one sent to its sender before it arrived.
+ */
 async function findRepliedMessage(ctx: JobsContext, mailbox: string, message: InboundMessage): Promise<MatchedMessage | undefined> {
   const columns = { id: outreachMessages.id, scope: outreachMessages.scope, ownerId: outreachMessages.ownerId, toAddress: outreachMessages.toAddress };
   const byThread = await ctx.db
@@ -148,13 +152,32 @@ async function findRepliedMessage(ctx: JobsContext, mailbox: string, message: In
     .limit(1);
   if (byThread[0] !== undefined) return byThread[0];
   const quoted = [...new Set(Array.from(message.text.matchAll(MESSAGE_ID_IN_TEXT), (match) => match[1] ?? ""))].filter((id) => id !== "").slice(0, MAX_QUOTED_IDS);
-  if (quoted.length === 0) return undefined;
+  if (quoted.length === 0) return findMessageToSender(ctx, mailbox, message);
   const byId = await ctx.db
     .select(columns)
     .from(outreachMessages)
     .where(and(eq(outreachMessages.mailbox, mailbox), inArray(outreachMessages.rfcMessageId, quoted), isNotNull(outreachMessages.sentAt)))
     .limit(1);
-  return byId[0];
+  return byId[0] ?? (await findMessageToSender(ctx, mailbox, message));
+}
+
+/** The latest one-to-one message of the mailbox sent to the message's sender (by recipient key) before it arrived. */
+async function findMessageToSender(ctx: JobsContext, mailbox: string, message: InboundMessage): Promise<MatchedMessage | undefined> {
+  if (message.fromAddress === null) return undefined;
+  const [bySender] = await ctx.db
+    .select({ id: outreachMessages.id, scope: outreachMessages.scope, ownerId: outreachMessages.ownerId, toAddress: outreachMessages.toAddress })
+    .from(outreachMessages)
+    .where(
+      and(
+        eq(outreachMessages.mailbox, mailbox),
+        eq(outreachMessages.recipientKey, getRecipientKey(message.fromAddress)),
+        isNotNull(outreachMessages.sentAt),
+        lte(outreachMessages.sentAt, message.receivedAt),
+      ),
+    )
+    .orderBy(desc(outreachMessages.sentAt))
+    .limit(1);
+  return bySender;
 }
 
 async function readKind(ctx: JobsContext, options: MailingOptions, message: InboundMessage, text: string): Promise<ReplyKind> {
