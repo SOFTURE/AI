@@ -6,6 +6,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- A reply's own text is everything its sender wrote, wherever it stands (issue #2011). Before, `stripQuotedText` kept
+  only what came before the first quoted line, so an opt-out written below a quote or between its lines was lost and
+  the reply counted as `reply`. A quote marker followed by a quote is an attribution and only it goes; a marker
+  followed by unquoted text (a forwarded or Outlook-style original) still ends the own text.
+- An attribution wrapped over two or three lines (mail programs wrap at 78 characters) is read as a quote marker
+  (issue #2011).
+- A delivery delay notice is no longer a bounce (issue #2011): `isDelayNotice(message)` (a delivery report with
+  `Action: delayed` and no failed recipient in its text, or a delay subject from Gmail, Postfix, Sendmail or
+  Exchange) is read as `auto-reply`, so the address is not suppressed while the mail may still arrive.
 - Replies are no longer lost after an expired reply cursor or in a new conversation (issue #2012).
   `MailboxReader.listReceivedSince(since, { signal })` (optional, new `ReceivedSinceOutcome`) lists the messages
   received since a time; `gmailReader` and `fakeMailboxReader` implement it. When the stored point has expired, the
@@ -14,6 +23,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   cut short. A mail in no known conversation that quotes none of our `Message-ID`s is matched by its sender: the
   latest one-to-one message of the mailbox sent to that recipient key before it arrived, so an opt-out written as a
   new mail suppresses the address and a reply skips the conversation's follow-ups.
+- Migrate: nothing to change (a custom `MailboxReader` may add `listReceivedSince`). An app that worked around these in its own `outreach.classifyReply` can drop the
+  workaround.
 
 ## 0.3.4
 
