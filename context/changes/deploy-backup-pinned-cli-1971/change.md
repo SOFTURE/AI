@@ -1,12 +1,13 @@
 ---
 change_id: deploy-backup-pinned-cli-1971
 title: "deploy, backup: production jobs and the server run a self-contained CLI and no unpinned npx (issue #1971)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1971
 branch: claude/project-thread-b2ma1y
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -28,3 +29,11 @@ from this repository's lockfile, and no default command fetches the latest relea
 
 ## Notes
 - frame skipped: the issue names the gap and the options.
+- Archived 2026-12-23: the deploy and backup bins are self-contained bundles, and every npx of production jobs, the
+  init templates and deploy.sh is pinned with --ignore-scripts or limited to the app's tools with --no-install.
+
+## Done
+- `softure-deploy` and `softure-backup` are self-contained bundles; every npx of the CLIs in the actions, workflows,
+  templates, examples and `deploy.sh` runs with `--ignore-scripts`, the app's own tools with `--no-install`; guard
+  `findUnpinnedNpx` and its repository test.
+- Unreleased: `@softure-ai/deploy` and `@softure-ai/backup` ride the next release.

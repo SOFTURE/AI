@@ -29,3 +29,15 @@
   green, CI green.
 
 ## Progress
+- [x] Phase 1: `scripts/bundle-cli.mjs` (bins bundled from their sources through the `@softure-ai/source` condition,
+  unexpected imports fail the build), build scripts of deploy and backup, `tests/repo/bundle-cli.test.ts` (both bins
+  bundled into a temporary folder and run without node_modules) (88a7d77). Packed tarballs checked:
+  `release:pack --package deploy|backup --dry-run` ok; the extracted deploy tarball runs `init` (templates found) and
+  backup `help` with no node_modules.
+- [x] Phase 2: `findUnpinnedNpx` in `@softure-ai/deploy/testing` with unit tests, guard `tests/repo/pinned-npx.test.ts`
+  (red first: 24 findings), `--ignore-scripts` on every CLI npx and the helper image install, `--no-install` for the
+  app's tools (deploy-cloudflare defaults, Dockerfile, checks.yml, backup-verify.yml, release-checks default,
+  examples), init's Cloudflare step names tsx, e2e npx stub, e2e app regenerated, README, CHANGELOGs (049a708).
+- Gates: `npm run typecheck` exit 0; eslint of the touched files exit 0; `npm run lint:language` exit 0;
+  `npx vitest run tools/deploy modules/backup tests/repo`: 114 failures from command strings and npx stubs fixed, the
+  failing files re-run green (6 files, 623 tests).
