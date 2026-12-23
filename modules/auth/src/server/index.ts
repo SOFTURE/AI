@@ -91,3 +91,4 @@ export {
 } from "./sessions.js";
 export { isRegistrationClosed } from "./switches.js";
 export { createTemporaryPassword, READABLE_PASSWORD_ALPHABET, type TemporaryPasswordOptions } from "./temporary-password.js";
+export { findVerifiedAccountEmail } from "./verified-email.js";

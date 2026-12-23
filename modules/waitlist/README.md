@@ -454,7 +454,10 @@ npx tsx scripts/import-signups.ts --file=signups.json --commit
 - The waitlist contributes to `@softure-ai/privacy`: the export of an account holds the sign-up of
   its email address (scopes, placement, dates, `confirmedAt`, a pending request's scopes, the
   channel), and
-  deleting the account deletes that sign-up.
+  deleting the account deletes that sign-up. Both only once the account has proven it owns the
+  address (`findVerifiedAccountEmail` of `@softure-ai/auth/server`: a provider identity that verified
+  the same email, or the invitation mailed to it): password registration does not confirm the
+  address, so an account that only registered with it neither gets nor erases the sign-up.
   Privacy's own part covers the consents the sign-up recorded.
 - Consents are recorded per scope with the document version in force, so the app can show what a
   person agreed to and when (`listConsents` of `@softure-ai/privacy/server`, subject `{ email }`).

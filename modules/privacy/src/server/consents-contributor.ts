@@ -1,7 +1,8 @@
 // The privacy module's own part of a GDPR export and deletion: the consent ledger. A user's
-// consents are the rows of their account and the rows of their email address recorded before
-// the account existed (a waitlist sign-up).
-import { users } from "@softure-ai/auth";
+// consents are the rows of their account and, once the account has proven it owns its address
+// (`findVerifiedAccountEmail`), the rows of that address recorded before the account existed (a
+// waitlist sign-up). Registering with someone's address must not hand over or erase their consents.
+import { findVerifiedAccountEmail } from "@softure-ai/auth/server";
 import { ok, type ModuleContext, type Ok, type PrivacyContributor } from "@softure-ai/core";
 import type { Queryable } from "@softure-ai/db";
 import { asc, eq, or, type SQL } from "drizzle-orm";
@@ -18,12 +19,12 @@ export interface PrivacyUserData {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The rows of the account and of its email; null when no account has this id. */
+/** The rows of the account and of its proven email; null for an id that is not a UUID. */
 async function matchUserConsents(db: Queryable, userId: string): Promise<SQL | null> {
   if (!UUID.test(userId)) return null;
-  const [account] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
-  if (account === undefined) return eq(consents.userId, userId);
-  return or(eq(consents.userId, userId), eq(consents.emailKey, getEmailKey(account.email))) ?? null;
+  const email = await findVerifiedAccountEmail(db, userId);
+  if (email === null) return eq(consents.userId, userId);
+  return or(eq(consents.userId, userId), eq(consents.emailKey, getEmailKey(email))) ?? null;
 }
 
 export async function exportConsentUserData(context: ModuleContext, userId: string): Promise<Ok<PrivacyUserData>> {

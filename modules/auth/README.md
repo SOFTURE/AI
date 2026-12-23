@@ -970,6 +970,11 @@ contributes to `@softure-ai/privacy` (`privacy` flags on):
 - **Deletion** (`deleteAuthUserData`): the user's sessions, pending reset, roles, identities, the invitations to its
   email (the one it was created from included; those it sent stay without an inviter) and then the account row, so every session ends with the account. Privacy runs auth after the modules that
   depend on it, and the app's contributors before all modules.
+- **Proven address** (`findVerifiedAccountEmail(db, userId)`, `/server`): password registration does not confirm the
+  email, so a module that keeps rows under an address from before the account existed (a waitlist sign-up, consents
+  keyed by email) links them to the account only through this function. It answers the account's email when a
+  provider identity verified the same address or the account was created from an invitation mailed to it, and null
+  otherwise (a password-only account, an unknown id).
 
 `isCurrentPassword(ctx, userId, password)` (`/server`) checks the password again before an action
 that cannot be undone, such as the account deletion; the caller counts the attempt first. An account a
