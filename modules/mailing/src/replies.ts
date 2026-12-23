@@ -16,6 +16,9 @@ export const DEFAULT_OPT_OUT_PATTERNS: readonly RegExp[] = [
 const SIGNATURE_SEPARATOR = /^-- ?$/;
 const BOUNCE_SENDERS = /^(mailer-daemon|postmaster|mail-daemon|mailerdaemon)@/i;
 const AUTO_SUBJECT = /^\s*(auto(matic)?[ -]?(reply|response)|out of (the )?office|autoreply)\b/i;
+const DELAY_SUBJECT =
+  /^\s*(delivery status notification \(delay\)|delayed mail\b|delivery delayed\b|mail delivery delayed\b|warning: (message \S+ delayed|could not send message for past))/i;
+const DELIVERY_ACTION = /^\s*action:\s*(\w+)\s*$/i;
 const AUTO_PRECEDENCE = /^\s*(auto[_-]reply|bulk|junk|list)\s*$/i;
 
 /** Lines an attribution can wrap over: mail programs wrap at 78 characters, so a long name or date takes two or three. */
@@ -92,9 +95,33 @@ function getHeader(message: InboundMessage, name: string): readonly string[] {
   return message.headers[name] ?? [];
 }
 
-/** A delivery failure report: from a mailer daemon, or a `multipart/report` of delivery status. */
-export function isBounce(message: InboundMessage): boolean {
+/** A delivery report: from a mailer daemon, or a `multipart/report` of delivery status. */
+function isDeliveryMessage(message: InboundMessage): boolean {
   return (message.fromAddress !== null && BOUNCE_SENDERS.test(message.fromAddress)) || isDeliveryReport(message.contentType);
+}
+
+/** The `Action:` values of a delivery report's text, one per recipient, lowercase. */
+function getDeliveryActions(text: string): readonly string[] {
+  return text.split("\n").flatMap((line) => {
+    const action = DELIVERY_ACTION.exec(line)?.[1];
+    return action === undefined ? [] : [action.toLowerCase()];
+  });
+}
+
+/**
+ * A delivery report that the mail is only delayed and may still arrive: `Action: delayed` and no failed recipient in
+ * its text, or a delay subject (Gmail, Postfix, Sendmail, Exchange). Not a bounce: the address is not suppressed.
+ */
+export function isDelayNotice(message: InboundMessage): boolean {
+  if (!isDeliveryMessage(message)) return false;
+  const actions = getDeliveryActions(message.text);
+  if (actions.includes("failed")) return false;
+  return actions.includes("delayed") || DELAY_SUBJECT.test(message.subject);
+}
+
+/** A delivery failure report: from a mailer daemon, or a `multipart/report` of delivery status, and not a delay notice. */
+export function isBounce(message: InboundMessage): boolean {
+  return isDeliveryMessage(message) && !isDelayNotice(message);
 }
 
 /** `multipart/report; report-type=delivery-status`, read without a pattern (the header is the sender's). */
@@ -111,10 +138,13 @@ export function isAutoReply(message: InboundMessage): boolean {
   return AUTO_SUBJECT.test(message.subject);
 }
 
-/** The kind of a message: a bounce, then an automatic reply, then an opt-out by `optOutPatterns`, else a reply. */
+/**
+ * The kind of a message: a bounce, then an automatic reply (a delay notice included), then an opt-out by
+ * `optOutPatterns`, else a reply.
+ */
 export function classifyReply(message: InboundMessage, ownText: string, optOutPatterns: readonly RegExp[] = DEFAULT_OPT_OUT_PATTERNS): ReplyKind {
   if (isBounce(message)) return "bounce";
-  if (isAutoReply(message)) return "auto-reply";
+  if (isDelayNotice(message) || isAutoReply(message)) return "auto-reply";
   if (optOutPatterns.some((pattern) => pattern.test(ownText))) return "opt-out";
   return "reply";
 }

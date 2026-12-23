@@ -1,5 +1,5 @@
 // Reading replies: the quoted part cut off, the kind by headers, sender and patterns, and HTML read as text.
-import { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, stripQuotedText, type InboundMessage } from "@softure-ai/mailing";
+import { classifyReply, DEFAULT_OPT_OUT_PATTERNS, DEFAULT_QUOTE_MARKERS, htmlToText, isBounce, isDelayNotice, stripQuotedText, type InboundMessage } from "@softure-ai/mailing";
 import { describe, expect, it } from "vitest";
 
 function createMessage(overrides: Partial<InboundMessage> = {}): InboundMessage {
@@ -78,6 +78,29 @@ describe("classifyReply", () => {
     expect(classifyReply(createMessage({ contentType: 'multipart/report; report-type="delivery-status"; boundary="x"' }), "")).toBe("bounce");
     expect(classifyReply(createMessage({ contentType: "Multipart/Report; boundary=x;\r\n Report-Type = delivery-status" }), "")).toBe("bounce");
     expect(classifyReply(createMessage({ contentType: "multipart/report; report-type=disposition-notification" }), "")).toBe("reply");
+  });
+
+  it("reads a delay notice as an automatic reply, not a bounce (issue #2011)", () => {
+    const report = 'multipart/report; report-type="delivery-status"; boundary="x"';
+    const delays = [
+      createMessage({ fromAddress: "mailer-daemon@googlemail.com", subject: "Delivery Status Notification (Delay)", contentType: report }),
+      createMessage({ fromAddress: "mailer-daemon@example.org", subject: "Warning: message 4AbC delayed 4 hours" }),
+      createMessage({ fromAddress: "mailer-daemon@example.org", subject: "Delayed Mail (still being retried)" }),
+      createMessage({ fromAddress: "postmaster@example.org", subject: "Delivery delayed:Quick question" }),
+      createMessage({ fromAddress: "mailer-daemon@example.org", subject: "Undelivered Mail", text: "Reporting-MTA: dns; mx.example.org\n\nAction: delayed\nStatus: 4.4.7" }),
+    ];
+    for (const message of delays) {
+      expect(isDelayNotice(message)).toBe(true);
+      expect(isBounce(message)).toBe(false);
+      expect(classifyReply(message, "")).toBe("auto-reply");
+    }
+  });
+
+  it("keeps a failure report a bounce", () => {
+    const failed = createMessage({ fromAddress: "mailer-daemon@googlemail.com", subject: "Delivery Status Notification (Failure)", text: "Action: failed\nStatus: 5.1.1" });
+    expect(isDelayNotice(failed)).toBe(false);
+    expect(classifyReply(failed, "")).toBe("bounce");
+    expect(isDelayNotice(createMessage({ subject: "Re: sorry for the delay" }))).toBe(false);
   });
 
   it("reads automatic replies by their headers and subject", () => {
