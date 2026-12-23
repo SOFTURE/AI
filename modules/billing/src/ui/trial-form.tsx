@@ -1,11 +1,11 @@
 "use client";
 
 import type { Locale } from "@softure-ai/core";
-import { Button, type ClassNames, createSlotClassGetter, FormError, TextField } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { Button, type ClassNames, createSlotClassGetter, FormError, TextField, useGuardedActionState } from "@softure-ai/ui";
 import { INITIAL_TRIAL_FORM_STATE, type TrialFormState } from "../contract.js";
 import { EMAIL_FIELD, TRIAL_LAST_DAY_FIELD } from "../fields.js";
 import { getBillingErrorMessage, type BillingMessages } from "../messages/index.js";
+import { getRejectedTrialState } from "./rejected-states.js";
 
 // The admin form that extends an account's trial for free: the account's email and the trial's
 // new last day. It submits straight to its server action, which checks the admin role first; after
@@ -31,7 +31,7 @@ const DEFAULT_CLASSES: Readonly<Record<TrialFormSlot, string>> = {
 };
 
 export function TrialForm({ action, messages, locale, classNames, unstyled }: TrialFormProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_TRIAL_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_TRIAL_FORM_STATE, getRejectedTrialState);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
   const copy = messages.admin.trial;
   const error = state.error === undefined ? undefined : getBillingErrorMessage(messages, state.error);

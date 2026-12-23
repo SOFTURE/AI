@@ -11,6 +11,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   (`findVerifiedAccountEmail` of `@softure-ai/auth` 0.2.26). An account that only registered with a password gets, and
   erases, only the consents recorded under its own id. Requires `@softure-ai/auth` `^0.2.26`.
   - Migrate: upgrade `@softure-ai/auth` to 0.2.26 with this version.
+- A rejected delete action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `DeleteAccountForm` to the error boundary: it shows the generic `core.unexpected` error (the password is never
+  kept) and reports the cause with `console.error`. The form still posts without JavaScript. Needs `@softure-ai/ui`
+  0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
 
 ## 0.3.0
 

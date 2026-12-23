@@ -11,6 +11,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   answered every send with 403 and the mail came back `refused`.
 - Migrate: an app that wrapped the `fetch` it passes to `resend()` to add a `User-Agent` can drop the wrapper; pass
   `userAgent` to send its own name.
+- A rejected cancel action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `OutreachPanel` to the error boundary: the row shows the panel's failure message and the cause is reported with
+  `console.error`. Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to
+  `^0.3.14`.
 
 ## 0.3.2
 

@@ -1,12 +1,11 @@
 "use client";
 
 import { formatMessage, type Locale } from "@softure-ai/core";
-import { Button, Checkbox, type ClassNames, createSlotClassGetter, FormError, PasswordField } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { Button, Checkbox, type ClassNames, createSlotClassGetter, FormError, PasswordField, useGuardedActionState } from "@softure-ai/ui";
 import { type DeleteAccountField, type DeleteAccountFormState, INITIAL_DELETE_ACCOUNT_STATE } from "../contract.js";
 import { getPrivacyErrorMessage, getReauthenticationMessages, type PrivacyMessages } from "../messages/index.js";
 
-// The account deletion form. It submits straight to its server action through `useActionState`,
+// The account deletion form. It submits straight to its server action through `useGuardedActionState`,
 // so it works without JavaScript and the redirect after a deletion is followed. It asks for the
 // current password and an explicit confirmation. An account that signs in with a provider can
 // confirm by signing in with it again instead (one small form per provider, posting `provider` and
@@ -57,8 +56,13 @@ const DEFAULT_CLASSES: Readonly<Record<DeleteAccountFormSlot, string>> = {
   reauthenticationLead: "sft:m-0 sft:text-sm sft:text-muted",
 };
 
+/** A rejected action (the network drops, a stale action after a deploy): the generic error, the password never kept. */
+function getRejectedState(): DeleteAccountFormState {
+  return { status: "error", error: "core.unexpected" };
+}
+
 export function DeleteAccountForm({ action, messages, reauthentication, locale, classNames, unstyled }: DeleteAccountFormProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_DELETE_ACCOUNT_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_DELETE_ACCOUNT_STATE, getRejectedState);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
   const copy = getReauthenticationMessages(messages);
   const message = state.error === undefined ? undefined : getPrivacyErrorMessage(messages, state.error);

@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`feature-switches@x.y.z`).
 
+## Unreleased
+
+- A rejected save (the network drops mid-submit, a stale action after a deploy) no longer crashes `SwitchPanel` to
+  the error boundary: the switch shows the generic `core.unexpected` error, goes back to its old value and reports the
+  cause with `console.error`. Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`). Migrate: update
+  `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.2.2
 
 - Runs on Cloudflare Workers (runtime-providers RP-7): the manifest lists `runtimes: ["node", "workers"]` and the

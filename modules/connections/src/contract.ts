@@ -183,4 +183,6 @@ export type ConnectionChange = ConnectionChangedEvent["change"];
 export interface ConnectionFormState {
   readonly status: "idle" | "ok" | "error";
   readonly error?: ConnectionsFormErrorCode;
+  /** The username as typed, to fill the key form's field again after an error (never a password or key). */
+  readonly username?: string;
 }

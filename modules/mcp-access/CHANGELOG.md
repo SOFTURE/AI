@@ -16,6 +16,11 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   slashes and colons. A match keeps its text but its brackets turn round (`[/NOTE CONTENT]` becomes
   `(/NOTE CONTENT)`) instead of carrying a zero-width joiner; a marker without brackets keeps the joiner. README.
   - Migrate: nothing. An app that added its own loose matcher on top can drop it.
+- A rejected issue action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `TokenManager` to the error boundary: the issue form (MCP or API token) shows the generic `core.unexpected` error,
+  keeps the typed token name and reports the cause with `console.error`. `IssueTokenFormState`'s error may carry
+  `name`, the name as typed, which fills the field again. Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`).
+  Migrate: update `@softure-ai/ui` to `^0.3.14`.
 
 ## 0.7.14
 

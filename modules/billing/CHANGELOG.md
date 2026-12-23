@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`billing@x.y.z`).
 
+## Unreleased
+
+- A rejected server action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `PaymentForm`, `GrantForm`, `TrialForm`, `AccountLookup`, `GrantHistory` or `PaymentRequestList` to the error
+  boundary: the form shows the generic `core.unexpected` error, keeps what was typed (invoice details, email, plan,
+  last day) and reports the cause with `console.error`. Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`).
+  Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.13.0
 
 - A sales feed for another system (issue #1827): `billingFeedRoute` and `billingPlansRoute` in the new entry

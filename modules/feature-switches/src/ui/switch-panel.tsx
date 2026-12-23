@@ -1,13 +1,13 @@
 "use client";
 
 import { formatMessage, type Locale } from "@softure-ai/core";
-import { type ClassNames, createSlotClassGetter, FormError, Switch } from "@softure-ai/ui";
-import { useActionState, useState, useTransition } from "react";
+import { type ActionRejection, type ClassNames, createSlotClassGetter, FormError, Switch, useGuardedActionState } from "@softure-ai/ui";
+import { useState, useTransition } from "react";
 import type { SwitchFormState } from "../contract.js";
 import { type FeatureSwitchesMessages, getSwitchErrorMessage } from "../messages/index.js";
 
 // The switches panel: one row per declared switch, each a ui `Switch` that saves on change through
-// the panel's server action (`useActionState`). The row shows the requested value while the save
+// the panel's server action (`useGuardedActionState`). The row shows the requested value while the save
 // runs and the server's answer after it; a refused or failed save puts the old value back and
 // shows the error. Copy comes from the module's messages; styling only from @softure-ai/ui classes.
 
@@ -54,6 +54,11 @@ const DEFAULT_CLASSES: Readonly<Record<SwitchPanelSlot, string>> = {
   undefined: "sft:m-0 sft:flex sft:flex-col sft:gap-1 sft:text-xs sft:text-muted",
 };
 
+/** A rejected save (the network drops, a stale action after a deploy): the generic error, the switch back at its old value. */
+function getRejectedState({ previous }: ActionRejection<SwitchFormState, FormData>): SwitchFormState {
+  return { status: "error", isEnabled: previous.isEnabled, error: "core.unexpected" };
+}
+
 function SwitchItem({
   row,
   action,
@@ -69,7 +74,7 @@ function SwitchItem({
   slot: (part: SwitchPanelSlot) => string | undefined;
   unstyled: boolean | undefined;
 }) {
-  const [state, dispatch, isPending] = useActionState(action, { status: "idle", isEnabled: row.isEnabled });
+  const [state, dispatch, isPending] = useGuardedActionState(action, { status: "idle", isEnabled: row.isEnabled }, getRejectedState);
   const [requested, setRequested] = useState(row.isEnabled);
   const [, startTransition] = useTransition();
 

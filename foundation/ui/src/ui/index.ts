@@ -57,4 +57,5 @@ export * from "./stepper.js";
 export * from "./suggested-amount-field.js";
 export * from "./tabs.js";
 export * from "./toast.js";
+export * from "./guarded-action-state.js";
 export * from "./use-dismissed.js";
