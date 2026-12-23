@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-caption-sentence-break
 title: "marketing-kit: a caption card never crosses a sentence boundary"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-caption-sentence-break
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
@@ -40,3 +41,9 @@ kept without its full stop, followed by the first words of the next sentence fro
 ## Notes
 - research skipped: the findings (the cutters, the evening out, `remapWords`) are in Context.
 - frame skipped: a grouping rule with a clear cause and a stated wish of the adopting app's owner.
+
+## Done
+`captionBreakOnSentence` on a footage film starts every sentence on a new caption card in `captionChunks`,
+`phraseChunks` and `balanceCaptionGroups` (`isSentenceBreak`: a sentence-ending word or a new `TimedWord.sentence` id;
+`remapWords` keeps the id). Locked by `caption-sentence-break.test.ts` (17 tests) and `footage-config.test.ts`; 13 of
+them fail on 0.80.0. Released as marketing-kit 0.81.0.
