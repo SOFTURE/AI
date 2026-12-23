@@ -22,6 +22,13 @@ describe("toSafeNextPath", () => {
     expect(toSafeNextPath(candidate, "/home")).toBe("/home");
   });
 
+  it.each(["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example", "/./%2e//evil.example/path?q=1"])(
+    "falls back when dot segments normalise %j to another host",
+    (candidate) => {
+      expect(toSafeNextPath(candidate, "/home")).toBe("/home");
+    },
+  );
+
   it("normalises dot segments without leaving the origin", () => {
     expect(toSafeNextPath("/a/../../b", "/home")).toBe("/b");
   });

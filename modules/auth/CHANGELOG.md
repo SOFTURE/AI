@@ -12,6 +12,9 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   that link rows recorded under an email before the account existed use it (`@softure-ai/waitlist`,
   `@softure-ai/privacy` GDPR export and erasure).
   - Migrate: nothing required.
+- **`toSafeNextPath` checks the path after normalising it** (issue #1972): a `next` value whose dot segments
+  normalise to a path starting with `//` now gives the fallback, so the redirect after login stays on the app.
+  - Migrate: nothing required. An app that re-checks the returned path itself can drop that check.
 
 ## 0.2.25
 
