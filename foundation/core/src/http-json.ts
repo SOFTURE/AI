@@ -4,7 +4,7 @@
 // the key there. The body stays `unknown` unless a zod schema narrows it. Response headers are read only by name from
 // the caller's allow-list, and an error answer's body only through the caller's `errorSchema`, so nothing secret is
 // surfaced by accident. The exported helpers below `requestJson` are shared with `requestBytes` (http-bytes.ts) and
-// are not part of the package's API.
+// `requestText` (http-text.ts) and are not part of the package's API.
 import type { z } from "zod";
 import { systemClock, type Clock } from "./clock.js";
 import { err, ok, type Err, type Ok } from "./result.js";
@@ -177,7 +177,7 @@ export async function requestJson(
   },
 ): Promise<Ok<unknown> | HttpJsonFailure> {
   // Before anything is sent: a write must not go out when its answer cannot be read.
-  assertHeaderNames(options.readHeaders);
+  assertHeaderNames("requestJson", options.readHeaders);
   const fetchFunction = options.fetch ?? globalThis.fetch;
   const method = options.method ?? "GET";
   const isWrite = method !== "GET";
@@ -422,7 +422,8 @@ export function responseFailure(code: HttpJsonFailureCode, response: Response, c
   return httpFailure(code, response.status);
 }
 
-function withHeaders(failure: HttpJsonFailure, headers: HttpJsonResponseHeaders | undefined): HttpJsonFailure {
+/** The failure with the headers read by `readHeaders`; a call without the option keeps its shape. */
+export function withHeaders<F extends { readonly ok: false }>(failure: F, headers: HttpJsonResponseHeaders | undefined): F {
   return headers === undefined ? failure : { ...failure, headers };
 }
 
@@ -433,15 +434,17 @@ function withErrorBody(failure: HttpJsonFailure, errorSchema: z.ZodType | undefi
   return withBody;
 }
 
-function assertHeaderNames(names: readonly string[] | undefined): void {
+/** Throws for a `readHeaders` name that is not a valid header name, before anything is sent. */
+export function assertHeaderNames(caller: string, names: readonly string[] | undefined): void {
   for (const name of names ?? []) {
     if (!HEADER_NAME_PATTERN.test(name)) {
-      throw new RangeError(`requestJson: readHeaders holds an invalid header name ${JSON.stringify(name)}`);
+      throw new RangeError(`${caller}: readHeaders holds an invalid header name ${JSON.stringify(name)}`);
     }
   }
 }
 
-function readResponseHeaders(response: Response, names: readonly string[]): HttpJsonResponseHeaders {
+/** The headers named in `names`, keyed as written; `null` for one the answer does not carry. */
+export function readResponseHeaders(response: Response, names: readonly string[]): HttpJsonResponseHeaders {
   return Object.fromEntries(names.map((name) => [name, response.headers.get(name)]));
 }
 
