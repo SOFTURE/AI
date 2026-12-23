@@ -18,7 +18,7 @@ const NPX_START = /(?:^|[\s"'`(;|&[,])npx(?=\s)/gu;
 const COMMENT_LINE = /^\s*(?:#|\/\/)/u;
 const SEPARATORS = new Set(["&&", "||", "|", ";", "\\"]);
 // `command -v npx` and the like name the program without running it.
-const LOOKUP_BEFORE = /(?:command\s+-v|which|type)\s+$/u;
+const LOOKUP_WORDS = ["-v", "which", "type"];
 const NO_INSTALL = new Set(["--no-install", "--no"]);
 // `<name>@<version>`: an exact version, a template placeholder (`{{cliVersion}}`) or a version variable.
 const PINNED_SPEC =
@@ -27,7 +27,16 @@ const PINNED_SPEC =
 const VARIABLE_SPEC = /^\$\{?\w+\}?$/u;
 
 function unquote(token: string): string {
-  return token.replace(/["']/gu, "").replace(/[,\]]+$/u, "");
+  // A loop rather than a trailing-class regex, which backtracks on long runs of commas.
+  let end = token.length;
+  while (end > 0 && (token[end - 1] === "," || token[end - 1] === "]")) end -= 1;
+  return token.slice(0, end).replace(/["']/gu, "");
+}
+
+function isLookup(before: string): boolean {
+  const words = before.trimEnd().split(" ");
+  const last = words.at(-1) ?? "";
+  return LOOKUP_WORDS.includes(last) && (last !== "-v" || words.at(-2) === "command");
 }
 
 function readArguments(rest: string): string[] {
@@ -63,7 +72,7 @@ export function findUnpinnedNpx(text: string): UnpinnedNpx[] {
     if (COMMENT_LINE.test(content)) return;
     for (const match of content.matchAll(NPX_START)) {
       const start = match.index + match[0].length;
-      if (LOOKUP_BEFORE.test(content.slice(0, start - "npx".length))) continue;
+      if (isLookup(content.slice(0, start - "npx".length))) continue;
       const tokens = readArguments(content.slice(start));
       const reason = checkCommand(tokens);
       if (reason) findings.push({ line: index + 1, command: ["npx", ...tokens].join(" "), reason });
