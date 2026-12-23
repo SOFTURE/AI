@@ -5,18 +5,28 @@
 import { systemClock } from "./clock.js";
 import {
   DEFAULT_TIMEOUT_MS,
+  assertHeaderNames,
   getRequestBody,
   getStatusFailureCode,
   httpFailure,
+  readResponseHeaders,
   responseFailure,
+  withHeaders,
   type HttpJsonFailure,
   type HttpJsonMethod,
+  type HttpJsonResponseHeaders,
   type RequestJsonOptions,
+  type RequestJsonReadHeadersOptions,
 } from "./http-json.js";
 import { err, ok, type Err, type Ok } from "./result.js";
 
-/** A failed `requestBytes`: a `requestJson` failure, or a body larger than `maxBytes` (`core.http_too_large`). */
-export type HttpBytesFailure = HttpJsonFailure | (Err<"core.http_too_large"> & { readonly status: number });
+/**
+ * A failed `requestBytes`: a `requestJson` failure, or a body larger than `maxBytes` (`core.http_too_large`). A call
+ * made with `readHeaders` adds `headers` to every failure that had a response.
+ */
+export type HttpBytesFailure =
+  | HttpJsonFailure
+  | (Err<"core.http_too_large"> & { readonly status: number; readonly headers?: HttpJsonResponseHeaders });
 
 export type HttpBytesFailureCode = HttpBytesFailure["error"];
 
@@ -24,6 +34,14 @@ export type HttpBytesFailureCode = HttpBytesFailure["error"];
 export interface HttpBytesAnswer {
   readonly bytes: Uint8Array;
   readonly contentType: string | null;
+}
+
+/** The value of a call made with `readHeaders`: the bytes and content type, and the requested headers. */
+export type HttpBytesHeadersAnswer<H extends string> = HttpBytesAnswer & { readonly headers: HttpJsonResponseHeaders<H> };
+
+/** The calls without `readHeaders`, whose value keeps today's shape. */
+interface WithoutReadHeaders {
+  readonly readHeaders?: undefined;
 }
 
 interface RequestBytesBaseOptions extends RequestJsonOptions {
@@ -57,9 +75,18 @@ export const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
  * Call `url` (a GET unless `method` says otherwise) and read its body as bytes. Statuses fail as in `requestJson`
  * (3xx, 401 and 403 refused, 409 and 412 a conflict, 429 rate limited, 5xx unavailable, any other non-2xx an
  * unexpected answer). A `Content-Length` above `maxBytes`, or a body that grows past it, is `core.http_too_large`
- * and the rest is not read. Throws for a misuse (an invalid `maxBytes`, a GET with a body) before anything is sent.
+ * and the rest is not read. With `readHeaders` the value gains `headers` (each requested name, `null` when the answer
+ * lacks it), and a failure that had a response carries them too. Throws for a misuse (an invalid `maxBytes` or header
+ * name, a GET with a body) before anything is sent.
  */
-export async function requestBytes(options: RequestBytesOptions): Promise<Ok<HttpBytesAnswer> | HttpBytesFailure> {
+export function requestBytes<const H extends string>(
+  options: RequestBytesOptions & RequestJsonReadHeadersOptions<H>,
+): Promise<Ok<HttpBytesHeadersAnswer<H>> | HttpBytesFailure>;
+export function requestBytes(options: RequestBytesOptions & WithoutReadHeaders): Promise<Ok<HttpBytesAnswer> | HttpBytesFailure>;
+export async function requestBytes(
+  options: RequestBytesOptions & { readonly readHeaders?: readonly string[] },
+): Promise<Ok<HttpBytesAnswer> | HttpBytesFailure> {
+  assertHeaderNames("requestBytes", options.readHeaders);
   const maxBytes = getMaxBytes("requestBytes", options.maxBytes);
   const method = options.method ?? "GET";
   // Read as unknown: a JavaScript caller can pass what the types rule out.
@@ -88,14 +115,16 @@ export async function requestBytes(options: RequestBytesOptions): Promise<Ok<Htt
     return httpFailure("core.http_unreachable", null);
   }
 
+  const headers = options.readHeaders === undefined ? undefined : readResponseHeaders(response, options.readHeaders);
   const statusFailureCode = getStatusFailureCode(response);
   if (statusFailureCode !== null) {
     await cancelBody(response);
-    return responseFailure(statusFailureCode, response, options.clock ?? systemClock);
+    return withHeaders(responseFailure(statusFailureCode, response, options.clock ?? systemClock), headers);
   }
   const bytes = await readCappedBody(response, maxBytes);
-  if (!bytes.ok) return bytes;
-  return ok({ bytes: bytes.value, contentType: response.headers.get("content-type") });
+  if (!bytes.ok) return withHeaders(bytes, headers);
+  const answer = { bytes: bytes.value, contentType: response.headers.get("content-type") };
+  return ok(headers === undefined ? answer : { ...answer, headers });
 }
 
 /** `maxBytes` or the default; throws for a value that is not a positive integer, before anything is sent. */

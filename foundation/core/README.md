@@ -444,26 +444,35 @@ if (!token.ok && token.errorBody?.error === "invalid_grant") {
 }
 ```
 
-**External files.** `requestBytes({ url, method?, body?, accept?, maxBytes?, idempotencyKey?, fetch?, headers?, timeoutMs?, clock? })`
+**External files.** `requestBytes({ url, method?, body?, accept?, maxBytes?, idempotencyKey?, fetch?, headers?, timeoutMs?, readHeaders?, clock? })`
 downloads a binary body (a PDF, an image) with the same timeout, redirect and status rules and the same codes as
 `requestJson`, and answers `Ok<{ bytes: Uint8Array, contentType: string | null }>`. `accept` sets `Accept` (default
 `*/*`); a JSON `body` goes with a write only. The body is read in chunks under `maxBytes` (default 25 MiB,
 `DEFAULT_MAX_BYTES`): a `Content-Length` above it, or a body that grows past it, is `core.http_too_large` (with the
-status) and the rest is not read.
+status) and the rest is not read. `readHeaders` works as in `requestJson`: the value gains `headers` (each requested
+name, `null` when the answer lacks it), and a failure that had a response (a refused or failed status,
+`core.http_too_large`, a body that broke off) carries the same `headers`, so a 403 that is a rate limit can be told
+apart from a lost permission.
 
 ```ts
 const pdf = await requestBytes({ url: invoicePdfUrl, headers: { authorization: `Bearer ${key}` }, accept: "application/pdf" });
 if (!pdf.ok) return pdf;
 await saveFile(pdf.value.bytes, pdf.value.contentType);
+
+const asset = await requestBytes({ url: assetUrl, headers: { authorization: `Bearer ${token}` }, readHeaders: ["etag", "x-ratelimit-remaining", "x-ratelimit-reset"] });
+if (!asset.ok && asset.status === 403 && asset.headers?.["x-ratelimit-remaining"] === "0") {
+  // rate limited, not forbidden: retry after x-ratelimit-reset
+}
 ```
 
-**Text pages.** `requestText({ url, accept?, maxBytes?, followRedirects?, notFoundAsNull?, fetch?, headers?, timeoutMs?, clock? })`
+**Text pages.** `requestText({ url, accept?, maxBytes?, followRedirects?, notFoundAsNull?, fetch?, headers?, timeoutMs?, readHeaders?, clock? })`
 reads a text body (an HTML page, a CSV export) with the same timeout, status rules, `Retry-After` parsing, size cap and
 codes as `requestBytes`, and answers `Ok<{ text, url, status, contentType }>`. The body is decoded with the `charset` of
 `Content-Type` (UTF-8 when it has none or an unknown one). `accept` sets `Accept` (default HTML first). Redirects are
 refused (`core.http_refused`) unless `followRedirects: true`, which follows them and answers the final `url`; use it
 for public pages only, since the headers follow the redirect. With `notFoundAsNull: true`, 404 and 410 answer
-`ok(null)` instead of `core.http_unexpected_answer`.
+`ok(null)` instead of `core.http_unexpected_answer`. `readHeaders` adds `headers` as in `requestBytes`; `ok(null)` stays
+`null`.
 
 ```ts
 const page = await requestText({ url: listingUrl, followRedirects: true, notFoundAsNull: true });

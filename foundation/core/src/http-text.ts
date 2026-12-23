@@ -4,7 +4,18 @@
 // so a credential header never reaches another host by accident. The answer names the final URL.
 import { systemClock } from "./clock.js";
 import { cancelBody, getMaxBytes, readCappedBody, type HttpBytesFailure } from "./http-bytes.js";
-import { DEFAULT_TIMEOUT_MS, getStatusFailureCode, httpFailure, responseFailure, type RequestJsonOptions } from "./http-json.js";
+import {
+  DEFAULT_TIMEOUT_MS,
+  assertHeaderNames,
+  getStatusFailureCode,
+  httpFailure,
+  readResponseHeaders,
+  responseFailure,
+  withHeaders,
+  type HttpJsonResponseHeaders,
+  type RequestJsonOptions,
+  type RequestJsonReadHeadersOptions,
+} from "./http-json.js";
 import { ok, type Ok } from "./result.js";
 
 /** A failed `requestText`: the same union as `requestBytes` (`core.http_*`, `core.http_too_large` included). */
@@ -18,6 +29,14 @@ export interface HttpTextAnswer {
   readonly url: string;
   readonly status: number;
   readonly contentType: string | null;
+}
+
+/** The value of a call made with `readHeaders`: the answer as without it, and the requested headers. */
+export type HttpTextHeadersAnswer<H extends string> = HttpTextAnswer & { readonly headers: HttpJsonResponseHeaders<H> };
+
+/** The calls without `readHeaders`, whose value keeps today's shape. */
+interface WithoutReadHeaders {
+  readonly readHeaders?: undefined;
 }
 
 export interface RequestTextOptions extends RequestJsonOptions {
@@ -41,17 +60,31 @@ const CHARSET_PATTERN = /;\s*charset\s*=\s*"?([^";\s]+)"?/i;
  * GET `url` and read its body as text, decoded with the `charset` of `Content-Type` (UTF-8 when it has none or names
  * one this runtime cannot decode). Statuses fail as in `requestJson` (3xx, 401 and 403 refused, 409 and 412 a
  * conflict, 429 rate limited, 5xx unavailable, any other non-2xx an unexpected answer), except 404 and 410 with
- * `notFoundAsNull`. A `Content-Length` above `maxBytes`, or a body that grows past it, is `core.http_too_large`. Throws
- * for an invalid `maxBytes` before anything is sent.
+ * `notFoundAsNull`. A `Content-Length` above `maxBytes`, or a body that grows past it, is `core.http_too_large`. With
+ * `readHeaders` the value gains `headers` (each requested name, `null` when the answer lacks it), and a failure that had
+ * a response carries them too; `ok(null)` stays `null`. Throws for an invalid `maxBytes` or header name before anything
+ * is sent.
  */
+export function requestText<const H extends string>(
+  options: RequestTextOptions & RequestJsonReadHeadersOptions<H> & { readonly notFoundAsNull: true },
+): Promise<Ok<HttpTextHeadersAnswer<H> | null> | HttpTextFailure>;
+export function requestText<const H extends string>(
+  options: RequestTextOptions & RequestJsonReadHeadersOptions<H> & { readonly notFoundAsNull?: false },
+): Promise<Ok<HttpTextHeadersAnswer<H>> | HttpTextFailure>;
+export function requestText<const H extends string>(
+  options: RequestTextOptions & RequestJsonReadHeadersOptions<H>,
+): Promise<Ok<HttpTextHeadersAnswer<H> | null> | HttpTextFailure>;
 export function requestText(
-  options: RequestTextOptions & { readonly notFoundAsNull: true },
+  options: RequestTextOptions & WithoutReadHeaders & { readonly notFoundAsNull: true },
 ): Promise<Ok<HttpTextAnswer | null> | HttpTextFailure>;
 export function requestText(
-  options: RequestTextOptions & { readonly notFoundAsNull?: false },
+  options: RequestTextOptions & WithoutReadHeaders & { readonly notFoundAsNull?: false },
 ): Promise<Ok<HttpTextAnswer> | HttpTextFailure>;
-export function requestText(options: RequestTextOptions): Promise<Ok<HttpTextAnswer | null> | HttpTextFailure>;
-export async function requestText(options: RequestTextOptions): Promise<Ok<HttpTextAnswer | null> | HttpTextFailure> {
+export function requestText(options: RequestTextOptions & WithoutReadHeaders): Promise<Ok<HttpTextAnswer | null> | HttpTextFailure>;
+export async function requestText(
+  options: RequestTextOptions & { readonly readHeaders?: readonly string[] },
+): Promise<Ok<HttpTextAnswer | null> | HttpTextFailure> {
+  assertHeaderNames("requestText", options.readHeaders);
   const maxBytes = getMaxBytes("requestText", options.maxBytes);
   const fetchFunction = options.fetch ?? globalThis.fetch;
 
@@ -76,15 +109,17 @@ export async function requestText(options: RequestTextOptions): Promise<Ok<HttpT
     await cancelBody(response);
     return ok(null);
   }
+  const headers = options.readHeaders === undefined ? undefined : readResponseHeaders(response, options.readHeaders);
   const statusFailureCode = getStatusFailureCode(response);
   if (statusFailureCode !== null) {
     await cancelBody(response);
-    return responseFailure(statusFailureCode, response, options.clock ?? systemClock);
+    return withHeaders(responseFailure(statusFailureCode, response, options.clock ?? systemClock), headers);
   }
   const bytes = await readCappedBody(response, maxBytes);
-  if (!bytes.ok) return bytes;
+  if (!bytes.ok) return withHeaders(bytes, headers);
   const contentType = response.headers.get("content-type");
   return ok({
+    ...(headers === undefined ? {} : { headers }),
     text: decodeText(bytes.value, contentType),
     // A constructed `Response` (a test's fake) has no URL; the requested one is then the final one.
     url: response.url === "" ? String(options.url) : response.url,

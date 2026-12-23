@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
+## Unreleased
+
+- `requestBytes` and `requestText` take `readHeaders`, with `requestJson`'s rules: an allow-list of response header
+  names, checked before anything is sent; the value gains `headers` (`null` for a header the answer lacks), and a
+  failure that had a response (a refused or failed status, `core.http_too_large`, a body that broke off) carries the
+  same `headers`. A 403 that is a rate limit (`x-ratelimit-remaining: 0`) can now be told apart from a lost
+  permission, and a download keeps its `ETag` or `Content-Disposition`. New types `HttpBytesHeadersAnswer` and
+  `HttpTextHeadersAnswer`. Calls without `readHeaders` keep their shapes.
+  - Migrate: an app that wraps `fetch` to remember the last response's headers can pass `readHeaders` instead.
+
 ## 0.2.11
 
 - `foldText` and `foldWords`: text in lower case without accents (and, for `foldWords`, its words separated by single

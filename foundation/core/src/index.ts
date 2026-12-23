@@ -73,6 +73,7 @@ export {
   type HttpBytesAnswer,
   type HttpBytesFailure,
   type HttpBytesFailureCode,
+  type HttpBytesHeadersAnswer,
   type RequestBytesOptions,
   type RequestBytesReadOptions,
   type RequestBytesWriteOptions,
@@ -82,6 +83,7 @@ export {
   type HttpTextAnswer,
   type HttpTextFailure,
   type HttpTextFailureCode,
+  type HttpTextHeadersAnswer,
   type RequestTextOptions,
 } from "./http-text.js";
 export { foldText, foldWords } from "./fold-text.js";
