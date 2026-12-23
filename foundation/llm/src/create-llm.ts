@@ -1,4 +1,4 @@
-import { err, ok, systemClock, type Clock, type Result } from "@softure-ai/core";
+import { ok, systemClock, type Clock } from "@softure-ai/core";
 import type { Tracer } from "@opentelemetry/api";
 import {
   AISDKError,
@@ -16,8 +16,10 @@ import type {
   CostSource,
   LlmCallHook,
   LlmErrorCode,
+  LlmResult,
   LlmUsage,
   ModelPricing,
+  ProviderError,
   StructuredResult,
   TextResult,
   UsageRecord,
@@ -32,6 +34,7 @@ import {
   TEXT_SPAN_NAME,
   type TracedStep,
 } from "./tracing.js";
+import { readProviderError, toLlmFailure } from "./provider-error.js";
 import { startStreamChat, type ChatRequest, type ChatStream } from "./stream-chat.js";
 import { resolveCost, sumProviderCost, sumUsage, toLlmUsage } from "./usage.js";
 
@@ -96,8 +99,9 @@ export interface TextRequest extends BaseRequest {
 }
 
 export interface Llm {
-  generateStructured<T>(request: StructuredRequest<T>): Promise<Result<StructuredResult<T>, LlmErrorCode>>;
-  generateText(request: TextRequest): Promise<Result<TextResult, LlmErrorCode>>;
+  /** A failure is `{ ok: false, error, providerError? }`: `providerError` says why the provider failed the call. */
+  generateStructured<T>(request: StructuredRequest<T>): Promise<LlmResult<StructuredResult<T>>>;
+  generateText(request: TextRequest): Promise<LlmResult<TextResult>>;
   /**
    * Streams a chat answer through AI SDK `streamText` and returns its result (call `toUIMessageStreamResponse()`).
    * Records the whole answer, every step included, once it ends, fails, times out or is aborted.
@@ -129,6 +133,7 @@ type CallOutcome<T> =
       readonly model?: string;
       readonly usage?: LlmUsage;
       readonly providerCostUsd?: number | null;
+      readonly providerError?: ProviderError;
     }
   | { readonly kind: "timed_out" };
 
@@ -162,7 +167,7 @@ export function createLlm(options: LlmOptions): Llm {
   const tracer = options.tracer ?? getDefaultTracer();
   const pricing = options.pricing ?? {};
 
-  async function runCall<T>(call: ModelCall<T>): Promise<Result<CallSuccess<T>, LlmErrorCode>> {
+  async function runCall<T>(call: ModelCall<T>): Promise<LlmResult<CallSuccess<T>>> {
     const { request } = call;
     assertTimeout(request.timeoutMs, `${call.operation}: timeoutMs`);
     assertPositiveInteger(request.maxOutputTokens, `${call.operation}: maxOutputTokens`);
@@ -196,6 +201,7 @@ export function createLlm(options: LlmOptions): Llm {
       readonly usage: LlmUsage | null;
       readonly costUsd: number | null;
       readonly costSource: CostSource | null;
+      readonly providerError?: ProviderError;
     }): Promise<void> => {
       if (options.onCall === undefined) return;
       await options.onCall({ operation: call.operation, provider, ...ended, startedAt, durationMs, attributes });
@@ -204,7 +210,7 @@ export function createLlm(options: LlmOptions): Llm {
     if (outcome.kind === "timed_out") {
       endCallSpan(span, { code: "llm.timeout" });
       await report({ outcome: "llm.timeout", model: modelId, usage: null, costUsd: null, costSource: null });
-      return err("llm.timeout");
+      return toLlmFailure("llm.timeout", undefined);
     }
     const answeredModel = outcome.model ?? modelId;
     const { costUsd, costSource } = resolveCost({
@@ -214,7 +220,9 @@ export function createLlm(options: LlmOptions): Llm {
       providerCostUsd: outcome.providerCostUsd ?? null,
     });
     const code = outcome.kind === "answered" ? "ok" : outcome.code;
-    endCallSpan(span, { code, model: answeredModel, usage: outcome.usage, costUsd, costSource });
+    const providerError = outcome.kind === "failed" ? outcome.providerError : undefined;
+    const withProviderError = providerError === undefined ? {} : { providerError };
+    endCallSpan(span, { code, model: answeredModel, usage: outcome.usage, costUsd, costSource, ...withProviderError });
 
     if (outcome.usage !== undefined && options.onUsage !== undefined) {
       await options.onUsage({
@@ -229,13 +237,13 @@ export function createLlm(options: LlmOptions): Llm {
         attributes,
       });
     }
-    await report({ outcome: code, model: answeredModel, usage: outcome.usage ?? null, costUsd, costSource });
+    await report({ outcome: code, model: answeredModel, usage: outcome.usage ?? null, costUsd, costSource, ...withProviderError });
 
-    if (outcome.kind === "failed") return err(outcome.code);
+    if (outcome.kind === "failed") return toLlmFailure(outcome.code, providerError);
     return ok({ output: outcome.output, usage: outcome.usage, model: answeredModel, costUsd, costSource });
   }
 
-  async function generateStructured<T>(request: StructuredRequest<T>): Promise<Result<StructuredResult<T>, LlmErrorCode>> {
+  async function generateStructured<T>(request: StructuredRequest<T>): Promise<LlmResult<StructuredResult<T>>> {
     return runCall<T>({
       operation: "generateStructured",
       spanName: STRUCTURED_SPAN_NAME,
@@ -246,7 +254,7 @@ export function createLlm(options: LlmOptions): Llm {
     });
   }
 
-  async function generateText(request: TextRequest): Promise<Result<TextResult, LlmErrorCode>> {
+  async function generateText(request: TextRequest): Promise<LlmResult<TextResult>> {
     assertPositiveInteger(request.maxChars, "generateText: maxChars");
     const result = await runCall({
       operation: "generateText",
@@ -370,6 +378,7 @@ function withFinishedSteps<T>(outcome: CallOutcome<T>, steps: readonly FinishedS
   return {
     kind: "failed",
     code,
+    ...(outcome.kind === "failed" && outcome.providerError !== undefined ? { providerError: outcome.providerError } : {}),
     model: steps.at(-1)?.response.modelId,
     usage: sumUsage(steps.map((step) => step.usage)) ?? undefined,
     providerCostUsd: sumProviderCost(steps),
@@ -384,7 +393,10 @@ function classifyFailure(error: unknown): CallOutcome<never> {
   // The last allowed step called a tool although it was asked to answer.
   if (ToolChoiceViolationError.isInstance(error)) return { kind: "failed", code: "llm.invalid_output" };
   if (error instanceof DOMException && error.name === "TimeoutError") return { kind: "timed_out" };
-  if (AISDKError.isInstance(error)) return { kind: "failed", code: "llm.unavailable" };
+  if (AISDKError.isInstance(error)) {
+    const providerError = readProviderError(error);
+    return { kind: "failed", code: "llm.unavailable", ...(providerError === null ? {} : { providerError }) };
+  }
   throw error;
 }
 

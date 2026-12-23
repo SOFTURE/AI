@@ -1,6 +1,9 @@
 // Test double for code that calls @softure-ai/llm: an AI SDK model that answers from a script.
-import { APICallError, type ProviderMetadata } from "ai";
+import type { ProviderMetadata } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { toFakeApiCallError, type FakeFailure } from "./fake-failure.js";
+
+export type { FakeFailure } from "./fake-failure.js";
 
 const DEFAULT_MODEL_ID = "fake-model";
 const DEFAULT_USAGE: FakeUsage = { inputTokens: 10, outputTokens: 5 };
@@ -36,8 +39,11 @@ export type FakeResponse =
    * step takes the next response.
    */
   | ({ readonly kind: "tool-call"; readonly toolName: string; readonly input: unknown; readonly text?: string } & FakeAnswerDetails)
-  /** Fails like a provider returning HTTP 503 (`llm.unavailable`). */
-  | { readonly kind: "unavailable" }
+  /**
+   * Fails like a provider returning HTTP 503 (`llm.unavailable`); `statusCode`, `retryable` and `responseBody` shape
+   * the failure, e.g. a 400 refusal with OpenRouter's error body.
+   */
+  | ({ readonly kind: "unavailable" } & FakeFailure)
   /** Never answers; ends only when the call is aborted (`llm.timeout`). */
   | { readonly kind: "hang" };
 
@@ -93,13 +99,7 @@ async function answer(
     case "tool-call":
       return toToolCallResult(response, modelId, call.callNumber);
     case "unavailable":
-      throw new APICallError({
-        message: "fakeModel: the provider is unavailable",
-        url: "https://fake-model.invalid/v1",
-        requestBodyValues: {},
-        statusCode: 503,
-        isRetryable: false,
-      });
+      throw toFakeApiCallError("fakeModel: the provider is unavailable", response);
     case "hang":
       return new Promise<never>((_resolve, reject) => {
         if (abortSignal === undefined) return;

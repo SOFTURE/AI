@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **`llm.unavailable` says why the provider failed** (#2002): the failed result (`result.providerError`), the `onCall`
+  record (`providerError`) and the span (`softure.llm.provider.status_code`, `.retryable`, `.message`) carry the HTTP
+  status, whether a retry may help (`false` for a 4xx refusal such as a BYOK key out of credit, `true` for a network
+  failure, 408, 429 or 5xx) and the provider's message (behind OpenRouter with the upstream provider's error), one
+  line, at most 300 characters; never the request, the prompt or the answer. Exhausted retries report their last
+  error. For `generateStructured`, `generateText`, `embedTexts` and `streamChat`. The code stays `llm.unavailable`.
+- On the result `providerError` is not enumerable, so a result passed on as it is still serialises and compares as
+  `{ ok: false, error }`. New types `ProviderError`, `LlmFailure`, `LlmResult`.
+- `fakeModel` / `fakeChatModel` `{ kind: "unavailable" }` take `statusCode`, `retryable` and `responseBody`.
+
 ## 0.4.3
 
 - **Embedding usage is never `NaN`** (#1969): when the model reports no token count (`workersAiEmbeddingModel` always,

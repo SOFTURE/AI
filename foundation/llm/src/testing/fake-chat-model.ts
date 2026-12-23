@@ -1,10 +1,12 @@
 // Streaming test double for code that calls `streamChat`: an AI SDK model that streams answers from a script.
-import { APICallError, simulateReadableStream } from "ai";
+import { simulateReadableStream } from "ai";
+import { toFakeApiCallError, type FakeFailure } from "./fake-failure.js";
 import { MockLanguageModelV4 } from "ai/test";
 import type { FakeModelOptions, FakeProviderMetadata, FakeUsage } from "./index.js";
 
 const DEFAULT_MODEL_ID = "fake-model";
 const DEFAULT_USAGE: FakeUsage = { inputTokens: 10, outputTokens: 5 };
+const UNAVAILABLE_MESSAGE = "fakeChatModel: the provider is unavailable";
 
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer Part> ? Part : never;
@@ -24,8 +26,8 @@ export type FakeChatResponse =
   | ({ readonly kind: "tool-call"; readonly toolName: string; readonly input: unknown; readonly text?: string } & FakeStreamDetails)
   /** Streams `text` (default none) and stops on the output token limit (`llm.output_truncated`). */
   | ({ readonly kind: "truncated"; readonly text?: string } & FakeStreamDetails)
-  /** Fails like a provider returning HTTP 503 before anything streams (`llm.unavailable`). */
-  | { readonly kind: "unavailable" }
+  /** Fails like a provider returning HTTP 503 before anything streams (`llm.unavailable`); shaped as in `fakeModel`. */
+  | ({ readonly kind: "unavailable" } & FakeFailure)
   /** Streams `text` (default none), then sends a provider error (`llm.unavailable`). */
   | { readonly kind: "error"; readonly text?: string }
   /** Streams `text` (default none), then never finishes; ends only when the call is aborted (`llm.aborted`, `llm.timeout`). */
@@ -62,7 +64,7 @@ export function fakeChatModel(...args: [FakeChatModelOptions | FakeChatResponse,
       callCount += 1;
       // `responses` is non-empty and the index is clamped to it.
       const response = responses[index]!;
-      if (response.kind === "unavailable") return Promise.reject(unavailableError());
+      if (response.kind === "unavailable") return Promise.reject(toFakeApiCallError(UNAVAILABLE_MESSAGE, response));
       const parts = toParts(response, modelId, callCount);
       if (response.kind === "hang") return Promise.resolve({ stream: hangingStream(parts, call.abortSignal) });
       return Promise.resolve({ stream: simulateReadableStream<StreamPart>({ chunks: parts, chunkDelayInMs }) });
@@ -102,7 +104,7 @@ function toParts(response: Exclude<FakeChatResponse, { kind: "unavailable" }>, m
         finish("tool-calls", response),
       ];
     case "error":
-      return [...head, ...textParts, { type: "error", error: unavailableError() }];
+      return [...head, ...textParts, { type: "error", error: toFakeApiCallError(UNAVAILABLE_MESSAGE, {}) }];
     case "hang":
       return [...head, ...textParts];
   }
@@ -137,12 +139,4 @@ function hangingStream(parts: StreamPart[], abortSignal: AbortSignal | undefined
   });
 }
 
-function unavailableError(): APICallError {
-  return new APICallError({
-    message: "fakeChatModel: the provider is unavailable",
-    url: "https://fake-model.invalid/v1",
-    requestBodyValues: {},
-    statusCode: 503,
-    isRetryable: false,
-  });
-}
+
