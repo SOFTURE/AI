@@ -39,7 +39,10 @@ export type DraftsErrorCode =
   | "llm.output_truncated"
   | "llm.timeout";
 
-/** JSON the AI saw: what the app passed as `context` when the draft was made. */
+/**
+ * JSON the AI saw: what the app passed as `context` when the draft was made, patched by later revisions, edits and
+ * `updateDraftContext`, so it describes the current version.
+ */
 export type DraftContext = Readonly<Record<string, unknown>>;
 
 /** One version of a draft, oldest first in `DraftRecord.versions`. */
