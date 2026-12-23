@@ -736,7 +736,7 @@ export function getFrameTime(frame: number): number {
 /**
  * The words the film says, in film time: the words of each segment's sound span (its own, or `audio`) that fall in it
  * (by the middle of the part that can be said, `toSayableWord`), shifted by where the segment lands, each ending where
- * it can be said; fillers left out. Every cut shifts every later word.
+ * it can be said, its `sentence` kept; fillers left out. Every cut shifts every later word.
  */
 export function remapWords(edl: Edl, words: Record<string, TimedWord[]>, fillers: readonly string[]): TimedWord[] {
   const starts = getSegmentStarts(edl);
@@ -750,7 +750,7 @@ export function remapWords(edl: Edl, words: Record<string, TimedWord[]>, fillers
       const word = toSayableWord(timed);
       const middle = (word.start + word.end) / 2;
       if (middle < sound.start || middle >= sound.end || isFiller(word.text, fillers)) continue;
-      film.push({ text: word.text, start: r3(Math.max(word.start, sound.start) + offset), end: r3(Math.min(word.end, sound.end) + offset) });
+      film.push({ text: word.text, start: r3(Math.max(word.start, sound.start) + offset), end: r3(Math.min(word.end, sound.end) + offset), ...(word.sentence === undefined ? {} : { sentence: word.sentence }) });
     }
   });
   return film;

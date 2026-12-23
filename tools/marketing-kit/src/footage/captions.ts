@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, balanceCaptionGroups, captionChunks, isCaptionBreak, resolveLayout, splitAfterKept, type CaptionLayout, type LayoutOverride } from "../compose/timeline.js";
+import { CAPTION_LINE_HEIGHT, CAPTION_PILL_PADDING, balanceCaptionGroups, captionChunks, isCaptionGroupBreak, resolveLayout, splitAfterKept, type CaptionLayout, type LayoutOverride } from "../compose/timeline.js";
 import type { BrandFont } from "../config/config.js";
 import { readCharacterMap, type CharacterMap } from "../og/character-map.js";
 import type { TimedWord } from "../voice/voiceover.js";
@@ -38,6 +38,8 @@ export interface PhraseChunkOptions {
   minWords?: number;
   /** The most characters a short phrase's join may make (`balanceCaptionGroups`); absent: no limit. */
   maxCharacters?: number;
+  /** Whether a phrase ends at every sentence break and never joins words across one (`isSentenceBreak`); default false. */
+  breakOnSentence?: boolean;
 }
 
 /**
@@ -48,14 +50,14 @@ export interface PhraseChunkOptions {
  * are then evened out (`balanceCaptionGroups`).
  */
 export function phraseChunks(words: TimedWord[], options: PhraseChunkOptions = {}): PhraseChunk[] {
-  const { keepsWithNext, maxWords = MAX_PHRASE_WORDS, minWords = 1, maxCharacters } = options;
+  const { keepsWithNext, maxWords = MAX_PHRASE_WORDS, minWords = 1, maxCharacters, breakOnSentence = false } = options;
   const groups: TimedWord[][] = [];
   let current: TimedWord[] = [];
   words.forEach((word, index) => {
     const previous = words[index - 1];
     const isPreviousKept = previous !== undefined && keepsWithNext !== undefined && keepsWithNext(previous);
     // A kept word holds the phrase over a short pause, never over a silence (`isCaptionBreak`).
-    const isPause = previous !== undefined && ((!isPreviousKept && word.start - previous.end > PHRASE_GAP_SECONDS) || isCaptionBreak(previous, word));
+    const isPause = previous !== undefined && ((!isPreviousKept && word.start - previous.end > PHRASE_GAP_SECONDS) || isCaptionGroupBreak(previous, word, breakOnSentence));
     if (current.length > 0 && isPause) {
       groups.push(current);
       current = [];
@@ -76,15 +78,15 @@ export function phraseChunks(words: TimedWord[], options: PhraseChunkOptions = {
     const previous = merged.at(-1);
     const first = group[0] as TimedWord;
     const last = previous?.at(-1);
-    const isClose = last !== undefined && first.start - last.end <= PHRASE_GAP_SECONDS;
+    const isClose = last !== undefined && first.start - last.end <= PHRASE_GAP_SECONDS && !(breakOnSentence && isCaptionGroupBreak(last, first, true));
     if (previous !== undefined && group.length < MIN_PHRASE_WORDS && previous.length < maxWords && isClose) previous.push(...group);
     else merged.push(group);
   }
-  return balanceCaptionGroups(merged, { minWords, maxWords, maxCharacters }).map((group) => ({ words: group, start: (group[0] as TimedWord).start, end: (group[group.length - 1] as TimedWord).end }));
+  return balanceCaptionGroups(merged, { minWords, maxWords, maxCharacters, breakOnSentence }).map((group) => ({ words: group, start: (group[0] as TimedWord).start, end: (group[group.length - 1] as TimedWord).end }));
 }
 
 /** What a film's caption cards are cut by; without `language`, no language default applies. */
-export type CaptionWordsFilm = Pick<FootageFilm, "captionKeepWithNext" | "captionMinWords" | "captionMaxWords" | "captionMaxCharacters"> & { language?: string };
+export type CaptionWordsFilm = Pick<FootageFilm, "captionKeepWithNext" | "captionMinWords" | "captionMaxWords" | "captionMaxCharacters" | "captionBreakOnSentence"> & { language?: string };
 
 const NUMBER_PATTERN = /^\d+(?:[.,]\d+)*$/u;
 
@@ -101,8 +103,8 @@ export function getCaptionKeepsWithNext(film: CaptionWordsFilm): (word: TimedWor
 /**
  * A footage film's caption cards in film time: none without captions, `captionChunks` for `highlight` and `ribbon`,
  * `phraseChunks` otherwise; both keep the film's kept words with the next (`getCaptionKeepsWithNext`) and take the film's
- * `captionMaxWords`, `captionMinWords` and `captionMaxCharacters` (absent: each style's defaults, no evening out). The
- * render and the draft share it.
+ * `captionMaxWords`, `captionMinWords` and `captionMaxCharacters` (absent: each style's defaults, no evening out), and
+ * with `captionBreakOnSentence` start every sentence on a new card. The render and the draft share it.
  */
 export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFilm, "captions" | "captionStyle">, timed: TimedWord[]): PhraseChunk[] {
   if (!film.captions) return [];
@@ -114,6 +116,7 @@ export function getFootageCaptionChunks(film: CaptionWordsFilm & Pick<FootageFil
     ...(film.captionMaxWords === undefined ? {} : { maxWords: film.captionMaxWords }),
     ...(film.captionMinWords === undefined ? {} : { minWords: film.captionMinWords }),
     ...(film.captionMaxCharacters === undefined ? {} : { maxCharacters: film.captionMaxCharacters }),
+    ...(film.captionBreakOnSentence === true ? { breakOnSentence: true } : {}),
   };
   return film.captionStyle === "highlight" || film.captionStyle === "ribbon" ? captionChunks(words, options) : phraseChunks(words, options);
 }

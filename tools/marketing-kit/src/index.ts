@@ -424,6 +424,8 @@ export {
   balanceCaptionGroups,
   CAPTION_BREAK_SECONDS,
   isCaptionBreak,
+  isCaptionGroupBreak,
+  isSentenceBreak,
   captionChunks,
   splitAfterKept,
   crossfadeArgs,

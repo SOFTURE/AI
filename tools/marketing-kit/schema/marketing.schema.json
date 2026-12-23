@@ -3051,6 +3051,10 @@
             "minimum": 8,
             "maximum": 200
           },
+          "captionBreakOnSentence": {
+            "description": "Whether every sentence starts a new caption card (a word ending in . ? ! … or a new transcript sentence id): no card holds two sentences; without it, off.",
+            "type": "boolean"
+          },
           "edit": {
             "description": "The cut's look; the defaults read as an ordinary phone video.",
             "default": {},

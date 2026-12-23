@@ -658,6 +658,10 @@ const footageSchema = z
       .max(200)
       .optional()
       .describe("The most characters a short card's join may make (8-200, what fits the caption's width); without it, no limit."),
+    captionBreakOnSentence: z
+      .boolean()
+      .optional()
+      .describe("Whether every sentence starts a new caption card (a word ending in . ? ! … or a new transcript sentence id): no card holds two sentences; without it, off."),
     edit: z
       .strictObject({
         zoomPercent: z.number().min(105).max(112).default(108).describe("How far a zoom cut punches in (105-112 %, default 108)."),
