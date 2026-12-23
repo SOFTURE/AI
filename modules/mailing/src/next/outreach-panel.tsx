@@ -2,10 +2,10 @@
 
 // The one-to-one part of the mailing admin page: the mailboxes with today's budget and the last reply sync, the queue
 // with its status filter and Cancel for a queued message, and the latest replies. Cancel is a form posting to the
-// server action through `useActionState`, with its error shown in place. Rows come prepared from the server
+// server action through `useGuardedActionState`, with its error shown in place. Rows come prepared from the server
 // (`toOutreachPanelData`); copy comes from the module's messages, styling only from @softure-ai/ui classes.
-import { Button, type ClassNames, createSlotClassGetter, FormError } from "@softure-ai/ui";
-import { useActionState, type ReactNode } from "react";
+import { Button, type ClassNames, createSlotClassGetter, FormError, useGuardedActionState } from "@softure-ai/ui";
+import type { ReactNode } from "react";
 import type { MailingPanelFormState, ReplyKind } from "../contract.js";
 import { getMailingErrorMessage, type MailingMessages } from "../messages/index.js";
 import type { OutreachStatus } from "../schema.js";
@@ -78,6 +78,11 @@ const KIND_TONES: Readonly<Record<ReplyKind, string>> = {
 
 const IDLE: MailingPanelFormState = { status: "idle" };
 
+/** A rejected action (the network drops, a stale action after a deploy): the generic error in place. */
+function getRejectedState(): MailingPanelFormState {
+  return { status: "error", error: "core.unexpected" };
+}
+
 type Slot = (part: OutreachPanelSlot) => string | undefined;
 
 function getFormError(messages: MailingMessages, state: MailingPanelFormState): string | undefined {
@@ -88,7 +93,7 @@ function getFormError(messages: MailingMessages, state: MailingPanelFormState): 
 }
 
 function CancelForm({ action, id, messages, slot, unstyled }: { action: OutreachPanelAction; id: string; messages: MailingMessages; slot: Slot; unstyled: boolean | undefined }) {
-  const [state, dispatch, isPending] = useActionState(action, IDLE);
+  const [state, dispatch, isPending] = useGuardedActionState(action, IDLE, getRejectedState);
   return (
     <form action={dispatch} className={slot("actions")}>
       <input type="hidden" name="id" value={id} />

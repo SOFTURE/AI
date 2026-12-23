@@ -1,8 +1,22 @@
 "use client";
 
 import { formatMessage, type Locale } from "@softure-ai/core";
-import { Button, ButtonLink, Checkbox, type ClassNames, createSlotClassGetter, FormError, Modal, ModalBody, ModalFooter, TextField } from "@softure-ai/ui";
-import { type ReactNode, useActionState, useEffect, useRef, useState } from "react";
+import {
+  type ActionRejection,
+  Button,
+  ButtonLink,
+  Checkbox,
+  type ClassNames,
+  createSlotClassGetter,
+  FormError,
+  getSubmittedText,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  TextField,
+  useGuardedActionState,
+} from "@softure-ai/ui";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { IssuedApiTokenView, IssuedToken, IssueTokenFormState, RevokeGrantFormState, RevokeTokenFormState } from "../contract.js";
 import { getTokenErrorMessage, type McpAccessMessages } from "../messages/index.js";
 import { MAX_TOKEN_NAME_LENGTH } from "../limits.js";
@@ -12,12 +26,21 @@ import { MAX_TOKEN_NAME_LENGTH } from "../limits.js";
 // the owner's tokens of both kinds with a revoke button each, and, with OAuth on, the apps
 // connected through OAuth with a disconnect button each. Revoke and disconnect ask first, in a
 // confirmation dialog that names the token or app and says it loses access at once. Both forms submit to their
-// server actions through `useActionState`. The plaintext lives only in the issue form's state:
+// server actions through `useGuardedActionState`. The plaintext lives only in the issue form's state:
 // "Done" or leaving the page drops it. Focus follows the one-time token: its heading takes focus
 // when it appears, and "Done" hands focus back to the name field. Copy comes from the module's
 // messages; styling only from @softure-ai/ui classes.
 
 export type IssueTokenAction = (previous: IssueTokenFormState, formData: FormData) => Promise<IssueTokenFormState>;
+/**
+ * The issue form's state after its action rejected (the network drops, a stale action after a deploy): the generic
+ * error, with the typed token name kept.
+ */
+function getRejectedIssueState({ payload }: ActionRejection<IssueTokenFormState, FormData>): IssueTokenFormState {
+  const name = getSubmittedText(payload, "name");
+  return { status: "error", error: "core.unexpected", ...(name === undefined ? {} : { name }) };
+}
+
 export type RevokeTokenAction = (previous: RevokeTokenFormState, formData: FormData) => Promise<RevokeTokenFormState>;
 export type RevokeGrantAction = (previous: RevokeGrantFormState, formData: FormData) => Promise<RevokeGrantFormState>;
 
@@ -235,7 +258,7 @@ function IssueForm({
   slot: Slot;
   unstyled: boolean | undefined;
 }) {
-  const [state, formAction, isPending] = useActionState(action, { status: "idle" });
+  const [state, formAction, isPending] = useGuardedActionState(action, { status: "idle" }, getRejectedIssueState);
   // The id of the issued token the owner dismissed; a new one shows again.
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const issued = state.status === "ok" && state.issued.id !== dismissedId ? state.issued : null;
@@ -260,6 +283,7 @@ function IssueForm({
             maxLength={MAX_TOKEN_NAME_LENGTH}
             required
             autoComplete="off"
+            defaultValue={state.status === "error" ? (state.name ?? "") : ""}
             locale={locale}
             unstyled={unstyled}
           />
@@ -332,7 +356,7 @@ function ApiIssueForm({
   slot: Slot;
   unstyled: boolean | undefined;
 }) {
-  const [state, formAction, isPending] = useActionState(action, { status: "idle" });
+  const [state, formAction, isPending] = useGuardedActionState(action, { status: "idle" }, getRejectedIssueState);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const issued = state.status === "api-ok" && state.issued.id !== dismissedId ? state.issued : null;
   const formRef = useRef<HTMLFormElement>(null);
@@ -356,6 +380,7 @@ function ApiIssueForm({
             maxLength={MAX_TOKEN_NAME_LENGTH}
             required
             autoComplete="off"
+            defaultValue={state.status === "error" ? (state.name ?? "") : ""}
             locale={locale}
             unstyled={unstyled}
           />

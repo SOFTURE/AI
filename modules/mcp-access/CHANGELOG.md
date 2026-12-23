@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- A rejected issue action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `TokenManager` to the error boundary: the issue form (MCP or API token) shows the generic `core.unexpected` error,
+  keeps the typed token name and reports the cause with `console.error`. `IssueTokenFormState`'s error may carry
+  `name`, the name as typed, which fills the field again. Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`).
+  Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.7.14
 
 - **A password change frees the token places it ended:** issuing a token now also deletes the owner's tokens issued

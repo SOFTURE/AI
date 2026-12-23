@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.14
+
+- `useGuardedActionState(action, initialState, onRejected)`: `useActionState` for a form whose server action may
+  reject (the network drops mid-submit, a stale server action after a deploy). The rejection no longer reaches the
+  error boundary: it becomes the state `onRejected` builds (the module's generic error, with the typed non-secret
+  values kept) and the cause is reported with `console.error`. On the server the action goes to React as it is, so a
+  server action keeps its no-JavaScript form post. With it: `guardFormAction` (the wrapper alone), `getSubmittedText`
+  (a text field of the submitted `FormData`) and the types `FormStateAction`, `ActionRejection`,
+  `RejectedStateBuilder`. Every package form now uses it; a repository test fails on a package source that calls
+  React's `useActionState` directly. Migrate: nothing.
+
 ## 0.3.13
 
 - `MiniProgress` is never an unnamed progressbar: drawn without `aria-label` or `aria-labelledby`, it is named by the

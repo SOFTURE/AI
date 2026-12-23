@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`waitlist@x.y.z`).
 
+## Unreleased
+
+- A rejected join action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `WaitlistForm` to the error boundary: it shows the generic `core.unexpected` error, keeps the typed email and the
+  checked scopes and reports the cause with `console.error`. The form still posts without JavaScript. Needs
+  `@softure-ai/ui` 0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.6.0
 
 - The join action no longer answers with an unsubscribe link (issue #1876): submitting the form does not prove who

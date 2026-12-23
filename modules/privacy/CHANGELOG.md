@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`privacy@x.y.z`).
 
+## Unreleased
+
+- A rejected delete action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `DeleteAccountForm` to the error boundary: it shows the generic `core.unexpected` error (the password is never
+  kept) and reports the cause with `console.error`. The form still posts without JavaScript. Needs `@softure-ai/ui`
+  0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.3.0
 
 - **Breaking.** The key of an email subject (`{ email }`, stored in `consents.email_key`) is no longer a plain

@@ -1,15 +1,16 @@
 "use client";
 
 import { formatMessage, type Locale } from "@softure-ai/core";
-import { Button, Checkbox, type ClassNames, createSlotClassGetter, FormError, Modal, ModalBody, ModalFooter, type ModalSlot, TextField } from "@softure-ai/ui";
-import { type MouseEvent, useActionState, useRef, useState } from "react";
+import { Button, Checkbox, type ClassNames, createSlotClassGetter, FormError, Modal, ModalBody, ModalFooter, type ModalSlot, TextField, useGuardedActionState } from "@softure-ai/ui";
+import { type MouseEvent, useRef, useState } from "react";
 import { INITIAL_AUTH_FORM_STATE } from "../contract.js";
 import { type AuthMessages, getAuthErrorMessage, getInvitationMessages } from "../messages/index.js";
 import type { AuthFormAction } from "./auth-forms.js";
+import { getRejectedAuthState } from "./rejected-auth-state.js";
 
 // The invitations panel of the admin page: a form to invite an email with roles, then the sent invitations, each with
 // its state and, while it is pending or expired, Resend and Revoke. Every form posts to its server action through
-// `useActionState`, so it works without JavaScript; a success redirects back to the page, which reads the list again.
+// `useGuardedActionState`, so it works without JavaScript; a success redirects back to the page, which reads the list again.
 // With JavaScript, Revoke first asks in a dialog; its confirm submits the row's form, so the action path is the same.
 // Copy comes from the module's messages (the page formats dates); styling only from @softure-ai/ui classes.
 
@@ -71,7 +72,7 @@ function InviteForm({ action, roles, messages, locale, slot, unstyled }: {
   slot: Slot;
   unstyled: boolean | undefined;
 }) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const copy = getInvitationMessages(messages);
   const error = state.error === undefined ? undefined : getAuthErrorMessage(messages, state.error);
   return (
@@ -111,7 +112,7 @@ interface RowActionProps {
 }
 
 function RowAction({ id, action, label, messages, slot, unstyled }: RowActionProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   return (
     <form action={formAction}>
       <input type="hidden" name="id" value={id} />
@@ -132,7 +133,7 @@ function RevokeAction({ id, email, action, messages, locale, slot, modalClassNam
   readonly locale: Locale | undefined;
   readonly modalClassNames: ClassNames<ModalSlot> | undefined;
 }) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const [isConfirming, setIsConfirming] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const copy = getInvitationMessages(messages);

@@ -1,10 +1,10 @@
 "use client";
 
-import { Button, ButtonLink, type ClassNames, createSlotClassGetter, FormError, type LinkComponentType } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { Button, ButtonLink, type ClassNames, createSlotClassGetter, FormError, type LinkComponentType, useGuardedActionState } from "@softure-ai/ui";
 import { INITIAL_ADMIN_ACTION_STATE, type AdminActionState } from "../contract.js";
 import { REQUEST_FIELD } from "../fields.js";
 import { getBillingErrorMessage, type BillingMessages } from "../messages/index.js";
+import { getRejectedAdminState } from "./rejected-states.js";
 
 // The admin page's open invoice requests, each with a Grant and a Dismiss button and a link to its
 // account's history. Rows come prepared from the server (copy and dates in the app's locale); each
@@ -69,8 +69,8 @@ function RequestItem({
   slot: Slot;
   unstyled: boolean | undefined;
 }) {
-  const [granted, grant, isGranting] = useActionState(grantAction, INITIAL_ADMIN_ACTION_STATE);
-  const [dismissed, dismiss, isDismissing] = useActionState(dismissAction, INITIAL_ADMIN_ACTION_STATE);
+  const [granted, grant, isGranting] = useGuardedActionState(grantAction, INITIAL_ADMIN_ACTION_STATE, getRejectedAdminState);
+  const [dismissed, dismiss, isDismissing] = useGuardedActionState(dismissAction, INITIAL_ADMIN_ACTION_STATE, getRejectedAdminState);
   const copy = messages.admin.requests;
   const failed = granted.status === "error" ? granted : dismissed.status === "error" ? dismissed : null;
   const isPending = isGranting || isDismissing;

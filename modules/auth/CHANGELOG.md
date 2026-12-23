@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`auth@x.y.z`).
 
+## Unreleased
+
+- A rejected server action (the network drops mid-submit, a stale action after a deploy) no longer crashes the auth
+  forms (`LoginForm`, `RegisterForm`, `ChangePasswordForm`, `ForgotPasswordForm`, `ResetPasswordForm`) or the
+  `InvitationPanel` forms to the error boundary: the form shows the generic `core.unexpected` error, keeps the typed
+  email (never a password) and reports the cause with `console.error`. The forms still post without JavaScript.
+  Needs `@softure-ai/ui` 0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.2.25
 
 - **The route guard says it is not an access check, and `findUncheckedPages` proves the pages check** (issue #1535):

@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 version in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- A rejected action (the network drops mid-submit, a stale action after a deploy) no longer crashes
+  `ConnectionsPanel` to the error boundary: Connect, the key form and Disconnect show the generic `core.unexpected`
+  error under the connection and report the cause with `console.error`; the key form keeps a typed username (never a
+  password or key). `ConnectionFormState` may carry `username`, which fills the field again. Needs `@softure-ai/ui`
+  0.3.14 (`useGuardedActionState`). Migrate: update `@softure-ai/ui` to `^0.3.14`.
+
 ## 0.8.0
 
 - **`@softure-ai/connections/user-oauth`**: OAuth 2.0 connections that belong to the app's own users (each user

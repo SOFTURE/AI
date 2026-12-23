@@ -13,14 +13,16 @@ import {
   type HintPlacement,
   type InputFieldSlot,
   TextField,
+  useGuardedActionState,
 } from "@softure-ai/ui";
-import { type ReactNode, useActionState, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { INITIAL_WAITLIST_FORM_STATE, type WaitlistFormState, type WaitlistFormSuccessState } from "../contract.js";
 import { EMAIL_FIELD, getScopeFieldName, PLACEMENT_FIELD } from "../fields.js";
 import { getWaitlistErrorMessage, type WaitlistMessages } from "../messages/index.js";
+import { getRejectedWaitlistState } from "./rejected-waitlist-state.js";
 
 // The waitlist form: an email field, one checkbox per consent scope and the submit button. It
-// submits straight to its server action through `useActionState`, so it works before (and without)
+// submits straight to its server action through `useGuardedActionState`, so it works before (and without)
 // JavaScript; after a sign-up it shows the confirmation (or, with double opt-in, where to confirm)
 // instead of the form, with the person's unsubscribe link when the action returned one; `success` replaces that
 // view with the app's own and `onSuccess` follows it. Copy comes from the module's messages and the scope labels
@@ -130,7 +132,7 @@ export function WaitlistForm({
   submitVariant = "primary",
   submitFullWidth = true,
 }: WaitlistFormProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_WAITLIST_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_WAITLIST_FORM_STATE, getRejectedWaitlistState);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
   // Each answer is a new state object, so remembering the last one notified keeps re-renders and
   // Strict Mode's second effect run from calling `onSuccess` twice.

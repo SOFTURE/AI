@@ -1,7 +1,7 @@
 "use client";
 
-import { Button, type ClassNames, createSlotClassGetter, FormError } from "@softure-ai/ui";
-import { useActionState, type ReactNode } from "react";
+import { Button, type ClassNames, createSlotClassGetter, FormError, useGuardedActionState } from "@softure-ai/ui";
+import type { ReactNode } from "react";
 import type { JobRunOutcome, JobsFormState, JobStatus, ScheduleHealth } from "../contract.js";
 import { getJobsErrorMessage, type JobsMessages } from "../messages/index.js";
 import type { SyncItemStatus } from "../sync.js";
@@ -9,7 +9,7 @@ import type { SyncItemStatus } from "../sync.js";
 // The jobs admin panel: the queues with their counts, pause and schedule health, a Run now action for a scheduled
 // one and Pause or Resume when those actions are passed;
 // the recent failed, cancelled and retrying jobs with Retry or Cancel; the recent runs (when passed); the sync ledger per source with a status filter
-// and Retry item. Every action is a form posting to a server action through `useActionState`, with its error shown in
+// and Retry item. Every action is a form posting to a server action through `useGuardedActionState`, with its error shown in
 // place. Rows come prepared from the server (`toJobsPanelData`): codes only, never a payload or an error text. Copy
 // comes from the module's messages; styling only from @softure-ai/ui classes.
 
@@ -168,6 +168,11 @@ const SYNC_TONES: Readonly<Record<SyncItemStatus, string>> = {
 
 const IDLE: JobsFormState = { status: "idle" };
 
+/** A rejected action (the network drops, a stale action after a deploy): the generic error in place. */
+function getRejectedState(): JobsFormState {
+  return { status: "error", error: "core.unexpected" };
+}
+
 type Slot = (part: JobsPanelSlot) => string | undefined;
 
 interface ActionFormProps {
@@ -181,7 +186,7 @@ interface ActionFormProps {
 }
 
 function ActionForm({ action, fields, label, pendingLabel, messages, slot, unstyled }: ActionFormProps) {
-  const [state, dispatch, isPending] = useActionState(action, IDLE);
+  const [state, dispatch, isPending] = useGuardedActionState(action, IDLE, getRejectedState);
   let notice: string | null = null;
   if (state.notice === "run_enqueued") notice = messages.queues.runEnqueued;
   if (state.notice === "run_joined") notice = messages.queues.runJoined;

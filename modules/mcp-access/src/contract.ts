@@ -160,7 +160,13 @@ export type IssueTokenFormState =
   /** An API token was issued (`kind=api` in the form): its one-time reveal. */
   | { readonly status: "api-ok"; readonly issued: IssuedApiTokenView }
   /** `message`: the app's own refusal text from the `beforeIssue` gate, shown instead of the code's copy. */
-  | { readonly status: "error"; readonly error: TokenFormErrorCode; readonly message?: string };
+  | {
+      readonly status: "error";
+      readonly error: TokenFormErrorCode;
+      readonly message?: string;
+      /** The token name as typed, to fill the field again after an error. */
+      readonly name?: string;
+    };
 
 /** A connected app (an OAuth grant) as its owner sees it. */
 export interface OAuthGrantView {

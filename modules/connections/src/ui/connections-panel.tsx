@@ -1,15 +1,14 @@
 "use client";
 
 import type { Locale } from "@softure-ai/core";
-import { Button, type ClassNames, createSlotClassGetter, FormError, PasswordField, TextField } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { type ActionRejection, Button, type ClassNames, createSlotClassGetter, FormError, getSubmittedText, PasswordField, TextField, useGuardedActionState } from "@softure-ai/ui";
 import type { ConnectionFormState, ConnectionKind, ConnectionStatus } from "../contract.js";
 import { type ConnectionsMessages, getConnectionsErrorMessage } from "../messages/index.js";
 
 // The connections panel: one item per declared provider account with its status and details, and its actions.
 // OAuth accounts get connect or reconnect (a server action that sends the browser to the provider); API key
 // and Basic accounts get a form whose secret field is never filled back in. A connected account can be
-// disconnected. Every form posts to a server action through `useActionState` and shows its error in place.
+// disconnected. Every form posts to a server action through `useGuardedActionState` and shows its error in place.
 // Copy comes from the module's messages; styling only from @softure-ai/ui classes.
 
 export type ConnectionPanelAction = (previous: ConnectionFormState, formData: FormData) => Promise<ConnectionFormState>;
@@ -75,6 +74,12 @@ const STATUS_TONES: Readonly<Record<ConnectionStatus, string>> = {
 
 const IDLE: ConnectionFormState = { status: "idle" };
 
+/** A rejected action (the network drops, a stale action after a deploy): the generic error, with a typed username kept. */
+function getRejectedState({ payload }: ActionRejection<ConnectionFormState, FormData>): ConnectionFormState {
+  const username = getSubmittedText(payload, "username");
+  return { status: "error", error: "core.unexpected", ...(username === undefined ? {} : { username }) };
+}
+
 type Slot = (part: ConnectionsPanelSlot) => string | undefined;
 
 interface ItemProps {
@@ -100,7 +105,7 @@ function ErrorLine({ state, messages, unstyled }: { state: ConnectionFormState; 
 }
 
 function ConnectForm({ row, actions, messages, slot, unstyled }: ItemProps) {
-  const [state, dispatch, isPending] = useActionState(actions.start, IDLE);
+  const [state, dispatch, isPending] = useGuardedActionState(actions.start, IDLE, getRejectedState);
   const label = row.status === "not_connected" ? messages.actions.connect : messages.actions.reconnect;
   return (
     <form action={dispatch} className={slot("actions")}>
@@ -114,12 +119,12 @@ function ConnectForm({ row, actions, messages, slot, unstyled }: ItemProps) {
 }
 
 function CredentialForm({ row, actions, messages, locale, slot, unstyled }: ItemProps) {
-  const [state, dispatch, isPending] = useActionState(actions.save, IDLE);
+  const [state, dispatch, isPending] = useGuardedActionState(actions.save, IDLE, getRejectedState);
   return (
     <form action={dispatch} className={slot("actions")}>
       <TargetFields row={row} />
       <input type="hidden" name="kind" value={row.kind} />
-      {row.kind === "basic" && <TextField name="username" label={messages.fields.username} autoComplete="off" required unstyled={unstyled} locale={locale} />}
+      {row.kind === "basic" && <TextField name="username" label={messages.fields.username} autoComplete="off" required defaultValue={state.username ?? ""} unstyled={unstyled} locale={locale} />}
       <PasswordField
         name={row.kind === "basic" ? "password" : "apiKey"}
         label={row.kind === "basic" ? messages.fields.password : messages.fields.apiKey}
@@ -136,7 +141,7 @@ function CredentialForm({ row, actions, messages, locale, slot, unstyled }: Item
 }
 
 function DisconnectForm({ row, actions, messages, slot, unstyled }: ItemProps) {
-  const [state, dispatch, isPending] = useActionState(actions.disconnect, IDLE);
+  const [state, dispatch, isPending] = useGuardedActionState(actions.disconnect, IDLE, getRejectedState);
   return (
     <form action={dispatch} className={slot("actions")}>
       <TargetFields row={row} />

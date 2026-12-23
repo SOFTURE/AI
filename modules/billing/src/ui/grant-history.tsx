@@ -1,12 +1,12 @@
 "use client";
 
 import type { Locale } from "@softure-ai/core";
-import { Button, type ClassNames, createSlotClassGetter, FormError, TextField } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { Button, type ClassNames, createSlotClassGetter, FormError, TextField, useGuardedActionState } from "@softure-ai/ui";
 import { INITIAL_ADMIN_ACTION_STATE } from "../contract.js";
 import { EMAIL_FIELD, GRANT_FIELD } from "../fields.js";
 import { getBillingErrorMessage, type BillingMessages } from "../messages/index.js";
 import type { AdminAction } from "./payment-requests.js";
+import { getRejectedAdminState } from "./rejected-states.js";
 
 // The admin page's account history: a lookup by email (its action sends the admin to the page with
 // the account's id, so no address lands in a URL) and the account's manual grants and provider
@@ -51,7 +51,7 @@ const DEFAULT_CLASSES: Readonly<Record<GrantHistorySlot, string>> = {
 type Slot = (part: GrantHistorySlot) => string | undefined;
 
 function HistoryItem({ row, revokeAction, messages, slot, unstyled }: { row: GrantHistoryRow; revokeAction: AdminAction; messages: BillingMessages; slot: Slot; unstyled: boolean | undefined }) {
-  const [state, formAction, isPending] = useActionState(revokeAction, INITIAL_ADMIN_ACTION_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(revokeAction, INITIAL_ADMIN_ACTION_STATE, getRejectedAdminState);
   const copy = messages.admin.history;
   return (
     <li className={slot("item")} data-history-id={row.id}>
@@ -102,7 +102,7 @@ export interface AccountLookupProps {
 
 /** The email lookup of the history card; a found account reloads the page on its history. */
 export function AccountLookup({ action, messages, locale, classNames, unstyled }: AccountLookupProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_ADMIN_ACTION_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_ADMIN_ACTION_STATE, getRejectedAdminState);
   const slot = createSlotClassGetter<AccountLookupSlot>({ defaults: { root: "sft:flex sft:flex-col sft:gap-3 sft:font-sans" }, classNames, unstyled });
   const copy = messages.admin.history;
   const error = state.status === "error" ? getBillingErrorMessage(messages, state.error) : undefined;

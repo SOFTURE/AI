@@ -14,13 +14,16 @@ import {
   type InputFieldSlot,
   PasswordField,
   TextField,
+  useGuardedActionState,
 } from "@softure-ai/ui";
-import { type InvalidEvent, type ReactNode, useActionState, useState } from "react";
+import { type InvalidEvent, type ReactNode, useState } from "react";
 import { type AuthFormField, type AuthFormState, INITIAL_AUTH_FORM_STATE } from "../contract.js";
 import { type AuthMessages, getAuthErrorMessage } from "../messages/index.js";
+import { getRejectedAuthState } from "./rejected-auth-state.js";
 
-// The auth forms. Each submits straight to its server action through `useActionState`, so it
-// works before (and without) JavaScript, and a server-side redirect after login is followed.
+// The auth forms. Each submits straight to its server action through `useGuardedActionState`, so it
+// works before (and without) JavaScript, and a server-side redirect after login is followed. A rejected
+// action shows the generic error in the form and keeps the typed email (never a password).
 // Copy comes from the module's messages; styling only from @softure-ai/ui classes and tokens.
 
 export type AuthFormAction = (previous: AuthFormState, formData: FormData) => Promise<AuthFormState>;
@@ -188,7 +191,7 @@ export interface LoginFormProps extends AuthFormBaseProps {
 
 export function LoginForm(props: LoginFormProps) {
   const { action, messages, next, registerHref, forgotPasswordHref, notice, classNames, unstyled, submitVariant } = props;
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const errors = useErrors(state, messages, ["email", "password"]);
   const field = getFieldLook(props);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
@@ -277,7 +280,7 @@ export interface RegisterFormProps extends AuthFormBaseProps {
 export function RegisterForm(props: RegisterFormProps) {
   const { action, messages, next, loginHref, requireConsent, minPasswordLength, consentLabel, consentProps, extraFields, invitation } = props;
   const { classNames, unstyled, submitVariant } = props;
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const fields: AuthFormField[] = invitation === undefined ? ["email", "password"] : ["password"];
   const errors = useErrors(state, messages, requireConsent ? [...fields, "consent"] : fields);
   const field = getFieldLook(props);
@@ -350,7 +353,7 @@ export interface ChangePasswordFormProps extends AuthFormBaseProps {
 
 export function ChangePasswordForm(props: ChangePasswordFormProps) {
   const { action, messages, minPasswordLength, classNames, unstyled, submitVariant } = props;
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const errors = useErrors(state, messages, ["currentPassword", "newPassword"]);
   const field = getFieldLook(props);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
@@ -401,7 +404,7 @@ export interface ForgotPasswordFormProps extends AuthFormBaseProps {
 /** Asks for a reset link. Its confirmation is the same whether or not the email has an account. */
 export function ForgotPasswordForm(props: ForgotPasswordFormProps) {
   const { action, messages, ttlMinutes, loginHref, classNames, unstyled, submitVariant } = props;
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const errors = useErrors(state, messages, ["email"]);
   const field = getFieldLook(props);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
@@ -458,7 +461,7 @@ export interface ResetPasswordFormProps extends AuthFormBaseProps {
 /** Sets a new password from a reset link; its action goes to the login page on success. */
 export function ResetPasswordForm(props: ResetPasswordFormProps) {
   const { action, messages, token, minPasswordLength, classNames, unstyled, submitVariant } = props;
-  const [state, formAction, isPending] = useActionState(action, INITIAL_AUTH_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_AUTH_FORM_STATE, getRejectedAuthState);
   const errors = useErrors(state, messages, ["newPassword"]);
   const field = getFieldLook(props);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });

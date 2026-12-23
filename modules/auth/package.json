@@ -86,13 +86,13 @@
     "@softure-ai/jobs": "^0.1.1",
     "@softure-ai/mailing": "^0.3.0",
     "@softure-ai/ops": "^0.2.0",
-    "@softure-ai/ui": "^0.3.0",
+    "@softure-ai/ui": "^0.3.14",
     "drizzle-orm": "^0.45.2",
     "next": "^16.0.0",
     "react": "^19.0.0"
   },
   "devDependencies": {
-    "@softure-ai/ui": "^0.3.0"
+    "@softure-ai/ui": "^0.3.14"
   },
   "peerDependenciesMeta": {
     "@softure-ai/jobs": {

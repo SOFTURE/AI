@@ -1,11 +1,11 @@
 "use client";
 
 import type { Locale } from "@softure-ai/core";
-import { Button, type ClassNames, createSlotClassGetter, FormError, SelectField, type SelectOption, TextField } from "@softure-ai/ui";
-import { useActionState } from "react";
+import { Button, type ClassNames, createSlotClassGetter, FormError, SelectField, type SelectOption, TextField, useGuardedActionState } from "@softure-ai/ui";
 import { INITIAL_GRANT_FORM_STATE, type GrantFormState } from "../contract.js";
 import { EMAIL_FIELD, PLAN_FIELD } from "../fields.js";
 import { getBillingErrorMessage, type BillingMessages } from "../messages/index.js";
+import { getRejectedGrantState } from "./rejected-states.js";
 
 // The admin form that grants a plan to an account once its payment arrived (the manual adapter):
 // the account's email and the plan. It submits straight to its server action, which checks the
@@ -33,7 +33,7 @@ const DEFAULT_CLASSES: Readonly<Record<GrantFormSlot, string>> = {
 };
 
 export function GrantForm({ action, plans, messages, locale, classNames, unstyled }: GrantFormProps) {
-  const [state, formAction, isPending] = useActionState(action, INITIAL_GRANT_FORM_STATE);
+  const [state, formAction, isPending] = useGuardedActionState(action, INITIAL_GRANT_FORM_STATE, getRejectedGrantState);
   const slot = createSlotClassGetter({ defaults: DEFAULT_CLASSES, classNames, unstyled });
   const copy = messages.admin;
   const error = state.error === undefined ? undefined : getBillingErrorMessage(messages, state.error);
