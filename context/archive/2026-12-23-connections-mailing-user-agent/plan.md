@@ -20,5 +20,5 @@ default header and the option make them green.
 - Done when: `npx vitest run modules/mailing` passes, typecheck and lint green.
 
 ## Progress
-- [ ] Phase 1: connections
-- [ ] Phase 2: mailing
+- [x] Phase 1: connections (e93c129; red first: the fakes' 403 turned 101 connections tests red; after: `npx vitest run modules/connections` 243 passed, 4 skipped; `npm run typecheck` and ESLint green)
+- [x] Phase 2: mailing (81d9dd5; red first: 21 resend tests failed on the fake's 403; after: `npx vitest run modules/mailing` 1009 passed; ESLint green)

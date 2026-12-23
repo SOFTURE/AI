@@ -1,12 +1,13 @@
 ---
 change_id: connections-mailing-user-agent
 title: "connections, mailing: a default User-Agent on GitHub, OAuth and Resend calls (issue #1964)"
-status: open
+status: archived
 roadmap_item: null
 issue: 1964
 branch: claude/project-thread-i2et31
 created: 2026-12-23
 updated: 2026-12-23
+archived_at: 2026-12-23
 ---
 
 ## Intent
