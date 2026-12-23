@@ -263,7 +263,7 @@ describe("doctor.yml", () => {
       expect(trigger?.["paths-ignore"]).toBeUndefined();
     }
     expect(Object.keys(workflow.jobs)).toEqual(["context-doctor"]);
-    expect(workflow.jobs["context-doctor"]?.steps?.some((step) => step.run === "npx softure-skills doctor")).toBe(true);
+    expect(workflow.jobs["context-doctor"]?.steps?.some((step) => step.run === "npx --no softure-skills doctor")).toBe(true);
     expect(workflow.jobs["context-doctor"]?.["timeout-minutes"]).toBeGreaterThan(0);
   });
 
