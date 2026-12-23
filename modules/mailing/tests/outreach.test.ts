@@ -161,6 +161,20 @@ describe("queueOutreach", () => {
     expect(await listMessages(test)).toHaveLength(1);
   });
 
+  it("keeps a sender on the mailbox's domain with the message and refuses one elsewhere (issue #2008)", async () => {
+    test = await createTestOutreach();
+    const id = await queue(test, { from: "Ann at Campaign 7 <ann.c7@sales.example.com>" });
+    const followUp = await queue(test, { scope: "campaign-7:follow-up-1", follows: id, text: "Any thoughts?" });
+    const rows = await test.database.client.query<{ id: string; from_address: string | null }>("SELECT id, from_address FROM mailing.outreach_messages ORDER BY created_at");
+    expect(rows.rows).toEqual([
+      { id, from_address: "Ann at Campaign 7 <ann.c7@sales.example.com>" },
+      { id: followUp, from_address: "Ann at Campaign 7 <ann.c7@sales.example.com>" },
+    ]);
+    for (const from of ["ann@other.example.com", "Ann <ann@example.com>", "not an address", "Ann <ann@sales.example.com>\r\nBcc: x@example.org", ""]) {
+      expect(await queueOutreach(test.ctx, { ...FIRST, scope: "campaign-8:first", from })).toEqual({ ok: false, error: "mailing.invalid_input" });
+    }
+  });
+
   it("cancels a queued message once", async () => {
     test = await createTestOutreach();
     const id = await queue(test);
@@ -201,6 +215,18 @@ describe("dispatchOutreach", () => {
     expect(ledger.rows).toEqual([{ scope: "outreach:campaign-7:first", status: "sent" }]);
     await dispatchOutreach(test.ctx);
     expect(test.provider.sent).toHaveLength(2);
+  });
+
+  it("sends a message from its own sender and the next one from the mailbox's (issue #2008)", async () => {
+    test = await createTestOutreach();
+    await queue(test, { from: "Campaign 7 <c7@sales.example.com>" });
+    await queue(test, { to: "carol@example.org" });
+    await dispatchOutreach(test.ctx);
+    await dispatchOutreach(test.ctx);
+    expect(test.provider.sent.map((mail) => [mail.to, mail.from])).toEqual([
+      ["bob@example.org", "Campaign 7 <c7@sales.example.com>"],
+      ["carol@example.org", "Ann <ann@sales.example.com>"],
+    ]);
   });
 
   it("stops at the day's cap of a warming mailbox and reports the budget", async () => {

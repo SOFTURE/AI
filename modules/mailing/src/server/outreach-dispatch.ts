@@ -9,7 +9,7 @@ import { TRANSACTIONAL_KIND, type MailingErrorCode, type OutgoingMail } from "..
 import { countDaysBetween, getDayCap, getDayOff, getDueCount, getLocalMoment, type DayOff } from "../pacing.js";
 import { deliveries, outreachMessages } from "../schema.js";
 import { deliverOnce, type HaltingErrorCode } from "./deliveries.js";
-import { getMailingOptions } from "./options.js";
+import { getMailingModule, getMailingOptions } from "./options.js";
 import type { MailboxPacingInput } from "../options.js";
 import { listOutreachMailboxIds, OUTREACH_SCOPE_PREFIX, resolveOutreachMailbox, type OutreachContext, type OutreachMailbox } from "./outreach.js";
 import { isSuppressed } from "./suppressions.js";
@@ -44,6 +44,7 @@ interface ClaimedMessage {
   readonly scope: string;
   readonly recipientKey: string;
   readonly toAddress: string;
+  readonly fromAddress: string | null;
   readonly subject: string;
   readonly textBody: string;
   readonly htmlBody: string | null;
@@ -186,6 +187,7 @@ async function claimNext(ctx: OutreachContext, id: string, mailbox: Mailbox): Pr
         scope: outreachMessages.scope,
         recipientKey: outreachMessages.recipientKey,
         toAddress: outreachMessages.toAddress,
+        fromAddress: outreachMessages.fromAddress,
         subject: outreachMessages.subject,
         textBody: outreachMessages.textBody,
         htmlBody: outreachMessages.htmlBody,
@@ -251,6 +253,20 @@ async function readLedgerMessageId(ctx: OutreachContext, message: ClaimedMessage
 /** Stands for the provider's id of a mail the ledger has as sent without one (an imported delivery). */
 const IMPORTED_MESSAGE_ID = "imported";
 
+/**
+ * The configuration with mailbox `id` sending from `from`, for the one send of a message with its own sender
+ * (`queueOutreach({ from })`): the route stays the mailbox's provider, and `OutgoingMail` never carries an address.
+ */
+function withMailboxFrom(config: OutreachContext["config"], id: string, from: string): OutreachContext["config"] {
+  const module = getMailingModule(config);
+  const options = getMailingOptions(config);
+  const mailboxes = options.mailboxes ?? {};
+  const mailbox = mailboxes[id];
+  if (mailbox === undefined) return config;
+  const routed = { ...module, options: { ...options, mailboxes: { ...mailboxes, [id]: { ...mailbox, from } } } };
+  return { ...config, modules: config.modules.map((candidate) => (candidate === module ? routed : candidate)) };
+}
+
 /** Sends a claimed message through the ledger and records the outcome, fenced by its attempt. */
 async function sendClaimed(ctx: OutreachContext, id: string, mailbox: Mailbox, message: ClaimedMessage): Promise<SendResult> {
   const fence = and(eq(outreachMessages.id, message.id), eq(outreachMessages.status, "claimed"), eq(outreachMessages.attempts, message.attempts));
@@ -262,7 +278,8 @@ async function sendClaimed(ctx: OutreachContext, id: string, mailbox: Mailbox, m
   if (await isSuppressed(ctx, message.toAddress)) return reject("mailing.suppressed");
 
   const thread = await readThreadContext(ctx, message.followsId);
-  const outcome = await deliverOnce(ctx, { scope: `${OUTREACH_SCOPE_PREFIX}${message.scope}`, mail: buildMail(id, message, thread) });
+  const sendCtx = message.fromAddress === null ? ctx : { ...ctx, config: withMailboxFrom(ctx.config, id, message.fromAddress) };
+  const outcome = await deliverOnce(sendCtx, { scope: `${OUTREACH_SCOPE_PREFIX}${message.scope}`, mail: buildMail(id, message, thread) });
   const now = ctx.clock.now();
   const markSent = async (sent: { readonly id: string; readonly threadId?: string; readonly messageId?: string }): Promise<"sent"> => {
     await ctx.db

@@ -664,20 +664,31 @@ mailing({
   local window (default 09:00 to 16:00, Monday to Friday), mails a day once warm (1 to 2,000, first mails and follow-ups
   together), the warm-up by days since the mailbox's first one-to-one send (`DEFAULT_WARMUP`: 5 a day for 3 days,
   10 until day 7, 20 until day 14; `[]` for a warm account) and the minimum gap (default 3 minutes). The day's sends
-  fall on seeded, irregular slots across the window, the same for every run of that day. `holidays` (default `[]`)
+  fall on seeded, irregular slots across the window, the same for every run of that day; `minGapMinutes` also holds
+  between two real sends, so a backlog of passed slots (messages queued late, a worker that was down) leaves at that
+  pace, not one per run. `holidays` (default `[]`)
   lists `YYYY-MM-DD` days local to `timeZone` with no one-to-one mail at all, public holidays and one-off days off
   alike; it takes the same list as `@softure-ai/drafts` `workingDays.holidays`, so an app keeps one calendar. The
   warm-up's day count goes on through them.
-- **Queue.** `queueOutreach(ctx, { mailbox, scope, to, subject, text, html?, ownerId?, notBefore? })` stores the
-  message (the content stays in `mailing.outreach_messages` until it is sent) and answers its id. `scope` says what
+- **Pacing at run time.** When the owner edits a mailbox's hours, weekdays or limit at run time (one per campaign,
+  say), `outreach.resolvePacing(mailbox, ctx)` answers the pacing of each run (the same shape, parsed the same way;
+  `null` keeps the static one), and `dispatchOutreach(ctx, { mailbox, pacing })` and
+  `getOutreachBudget(ctx, mailbox, { pacing })` take one for a single call. The cap and the warm-up stay counted per
+  mailbox id, since the account's reputation is shared. A mailbox still needs a static `pacing` to take one-to-one
+  mail; an invalid run-time pacing throws, naming the mailbox.
+- **Queue.** `queueOutreach(ctx, { mailbox, scope, to, subject, text, html?, ownerId?, notBefore?, from? })` stores
+  the message (the content stays in `mailing.outreach_messages` until it is sent) and answers its id. `scope` says what
   it is about, unique per recipient (`mailing.duplicate` otherwise). A suppressed recipient is refused
   (`mailing.suppressed`), and so is a first message to someone who got one within `outreach.cooldownDays`
   (`mailing.recently_contacted`; 0 turns it off). A follow-up names the message it continues: `{ follows: id, scope,
   text }` goes to the same recipient from the same mailbox, with `Re: ` and the first subject unless given, after
   that message was sent, and is skipped (`skipIfReplied`, default true) once its conversation got a reply, an opt-out
   or a bounce (an auto-reply does not count). `cancelOutreach(ctx, id)` cancels a queued message; the next dispatch
-  cancels its queued follow-ups. One-to-one mail carries no list footer: the
-  app writes its own line on how to opt out.
+  cancels its queued follow-ups. `from` sends the message as another sender of the same account, e.g. a campaign's
+  alias `Ann at Acme <ann.acme@example.com>`: it must sit on the domain of the mailbox's `from` (else
+  `mailing.invalid_input`), the account must be allowed to send as it (a Gmail "Send mail as" alias), and a follow-up
+  keeps its first message's sender. One-to-one mail carries no list footer: the app writes its own line on how to opt
+  out.
 - **Dispatch.** `dispatchOutreach(ctx, { mailbox? })` sends at most one due message per mailbox and run, under a lock
   per mailbox, through `deliverOnce` (scope `outreach:<scope>`), so a run that dies mid-send never sends twice. A
   follow-up goes into the first message's thread with `In-Reply-To` and `References` on its stored `Message-ID`.
