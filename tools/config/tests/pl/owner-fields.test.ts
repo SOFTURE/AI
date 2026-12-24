@@ -185,6 +185,31 @@ describe("findPolishText on owner fields in JSON", () => {
     ]);
   });
 
+  it("skips the owner fields of entries waiting for a release under owner_queue_pending (issue #2027)", () => {
+    const pending = { ...ENTRY, text: "**SR-6**: sprawdź ranking po wydaniu", after: ["SR-6"] };
+    const state = { chat_language: "pl", owner_queue: [ENTRY], owner_queue_pending: [pending] };
+    expect(findPolishText("context/state.json", `${JSON.stringify(state, null, 2)}\n`)).toEqual([]);
+  });
+
+  it("skips the owner fields of any later owner_queue* array", () => {
+    const state = { owner_queue_later: [ENTRY] };
+    expect(findPolishText("context/state.json", JSON.stringify(state, null, 2))).toEqual([]);
+  });
+
+  it("keeps checking unknown keys of a pending entry and owner-like fields under other top-level keys", () => {
+    const state = {
+      owner_queue_pending: [{ ...ENTRY, note: "uwaga dla zespołu" }],
+      queued: [{ title: "Wyszukiwanie według trafności" }],
+    };
+    const text = JSON.stringify(state, null, 2);
+    const lines = text.split("\n");
+    const lineOf = (needle: string): number => lines.findIndex((line) => line.includes(needle)) + 1;
+    expect(findPolishText("context/state.json", text).map((hit) => hit.line)).toEqual([
+      lineOf('"note"'),
+      lineOf('"Wyszukiwanie według'),
+    ]);
+  });
+
   it("skips the owner fields of package-update entries in context/workflow.json and checks their step", () => {
     const workflow = {
       routines: {

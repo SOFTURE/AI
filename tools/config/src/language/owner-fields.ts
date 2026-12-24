@@ -5,7 +5,7 @@
 // an item head (a checkbox, or a `- **Owner step:**` / `- **Owner check:**` line) is the entry's title and carries
 // indented `- <key>:` sub-items; a field goes on in the lines indented deeper than its bullet. The rules follow `context_state.py`
 // (`list_blocks`), which reads the same entries into `context/state.json`.
-// JSON: the copies of those fields in `context/state.json` (`owner_queue[]`) and the package-update entries of
+// JSON: the copies of those fields in `context/state.json` (`owner_queue[]`, `owner_queue_pending[]`) and the package-update entries of
 // `context/workflow.json` (`routines.packageUpdates.hold[]`, `ownerSteps[]`).
 // Alert texts: `ops/grafana/rules.json`, the one place `@softure-ai/observability` reads an app's alert rules from, holds
 // the folder title, rule titles and annotations Grafana puts into the alert mail the owner reads (issue #1595).
@@ -117,6 +117,16 @@ function collectOwnerFields(entries: unknown, into: Set<string>): void {
   }
 }
 
+// `context_state.py` writes its owner queues as top-level `owner_queue*` arrays of the same entry shape: `owner_queue`,
+// `owner_queue_pending` (entries waiting for a release, issue #2027) and any later one.
+const OWNER_QUEUE_PREFIX = "owner_queue";
+
+function collectOwnerQueues(state: Record<string, unknown>, into: Set<string>): void {
+  for (const [key, entries] of Object.entries(state)) {
+    if (key.startsWith(OWNER_QUEUE_PREFIX)) collectOwnerFields(entries, into);
+  }
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown;
@@ -157,7 +167,7 @@ export function readOwnerFieldValues(path: string, text: string): ReadonlySet<st
   if (!isRecord(data)) return null;
   const values = new Set<string>();
   if (isAlertRules) collectAlertTexts(data, values);
-  if (isState) collectOwnerFields(data.owner_queue, values);
+  if (isState) collectOwnerQueues(data, values);
   const routines = isWorkflow && isRecord(data.routines) ? data.routines.packageUpdates : undefined;
   if (isRecord(routines)) {
     collectOwnerFields(routines.hold, values);
