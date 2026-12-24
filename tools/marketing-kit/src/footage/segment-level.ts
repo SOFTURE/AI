@@ -214,15 +214,68 @@ export function readSoundLoudness(stderr: string): SoundLoudness | null {
   return { shortTermMax: Number.isFinite(shortTermMax) && shortTermMax > SILENCE_LUFS ? shortTermMax : integrated, integrated, truePeak: Number.isFinite(truePeak) ? truePeak : 0 };
 }
 
-/** A measuring pass (`ebur128` with true peak, nothing written) over `file`, or only over `span` of it. */
-export function buildSoundLoudnessArgs(file: string, span?: { start: number; end: number }): string[] {
-  const trim = span === undefined ? "" : `atrim=start=${String(span.start)}:end=${String(span.end)},asetpts=PTS-STARTPTS,`;
-  return ["-hide_banner", "-nostats", "-v", "verbose", "-i", file, "-map", "0:a:0", "-vn", "-af", `${trim}aformat=sample_rates=${String(FOOTAGE_SAMPLE_RATE)}:channel_layouts=stereo,ebur128=peak=true:framelog=verbose`, "-f", "null", "-"];
+/** A stretch of a sound, in seconds from its start. */
+export interface SoundSpan {
+  start: number;
+  end: number;
 }
 
-/** Measures `file` (or `span` of it); null for silence. Throws naming `step` when ffmpeg fails. */
-export async function measureSoundLoudness(step: string, file: string, options: { span?: { start: number; end: number }; signal?: AbortSignal } = {}): Promise<SoundLoudness | null> {
-  const outcome = await runProcess({ command: "ffmpeg", args: buildSoundLoudnessArgs(file, options.span), ...(options.signal === undefined ? {} : { signal: options.signal }) });
+/** What a loudness pass reads besides the file: one span or several, and the audio stream. */
+export interface SoundLoudnessArgsOptions {
+  /**
+   * The audio stream to read (`FootageProbe.audioStream`, an index among the file's audio streams), the first by
+   * default: a clip whose first stream ffmpeg cannot decode (an iPhone's spatial audio) is measured on the one it can.
+   */
+  audioStream?: number;
+}
+
+/** Options of `measureSoundLoudness`: one `span`, or several `spans` measured as one sound, and the audio stream. */
+export interface SoundLoudnessOptions extends SoundLoudnessArgsOptions {
+  span?: SoundSpan;
+  /**
+   * Several stretches measured together, as if played one after another with nothing between them (the speech spans
+   * of a clip, without the silence between the words). An empty list measures nothing and answers null. Not with `span`.
+   */
+  spans?: readonly SoundSpan[];
+  signal?: AbortSignal;
+}
+
+function checkSpan(span: SoundSpan): void {
+  if (!Number.isFinite(span.start) || !Number.isFinite(span.end) || span.start < 0 || span.end <= span.start) {
+    throw new Error(`A loudness span must start at 0 s or later and end after its start: ${String(span.start)} to ${String(span.end)} s.`);
+  }
+}
+
+/** The filter that keeps only `spans` of a sound, joined end to end: a trim for one, a select for several. */
+function getSpanFilter(spans: readonly SoundSpan[]): string {
+  for (const span of spans) checkSpan(span);
+  const [only] = spans;
+  if (spans.length === 1 && only !== undefined) return `atrim=start=${String(only.start)}:end=${String(only.end)},asetpts=PTS-STARTPTS,`;
+  const kept = spans.map((span) => `between(t,${String(span.start)},${String(span.end)})`).join("+");
+  return `aselect='${kept}',asetpts=N/SR/TB,`;
+}
+
+/**
+ * A measuring pass (`ebur128` with true peak, nothing written) over `file`, or only over `span` of it, or over several
+ * spans joined end to end (one pass, gated as one sound).
+ */
+export function buildSoundLoudnessArgs(file: string, span?: SoundSpan | readonly SoundSpan[], options: SoundLoudnessArgsOptions = {}): string[] {
+  const spans = span === undefined ? [] : "start" in span ? [span] : span;
+  const trim = spans.length === 0 ? "" : getSpanFilter(spans);
+  const map = `0:a:${String(options.audioStream ?? 0)}`;
+  return ["-hide_banner", "-nostats", "-v", "verbose", "-i", file, "-map", map, "-vn", "-af", `${trim}aformat=sample_rates=${String(FOOTAGE_SAMPLE_RATE)}:channel_layouts=stereo,ebur128=peak=true:framelog=verbose`, "-f", "null", "-"];
+}
+
+/**
+ * Measures `file` (or `span` of it, or its `spans` as one sound); null for silence and for an empty `spans`. Throws
+ * naming `step` when ffmpeg fails, and for a span that ends before it starts or both `span` and `spans`.
+ */
+export async function measureSoundLoudness(step: string, file: string, options: SoundLoudnessOptions = {}): Promise<SoundLoudness | null> {
+  if (options.span !== undefined && options.spans !== undefined) throw new Error(`${step}: measure either one span or several spans of ${file}, not both.`);
+  if (options.spans?.length === 0) return null;
+  const spans = options.spans ?? options.span;
+  const args = buildSoundLoudnessArgs(file, spans, options.audioStream === undefined ? {} : { audioStream: options.audioStream });
+  const outcome = await runProcess({ command: "ffmpeg", args, ...(options.signal === undefined ? {} : { signal: options.signal }) });
   if (outcome.kind === "not-started") throw new Error(`${step}: ffmpeg could not start (${outcome.error}).`);
   if (outcome.code !== 0) throw new Error(`${step}: ffmpeg failed measuring ${file}: ${outcome.stderr.split("\n").slice(-3).join(" ").trim()}`);
   return readSoundLoudness(outcome.stderr);
