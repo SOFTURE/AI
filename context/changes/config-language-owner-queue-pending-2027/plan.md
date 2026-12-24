@@ -1,6 +1,6 @@
 ---
 change_id: config-language-owner-queue-pending-2027
-status: in_progress
+status: archived
 ---
 
 # Plan: owner fields under owner_queue_pending pass the language gate (issue #2027)
@@ -27,6 +27,6 @@ Files: `tools/config/src/language/owner-fields.ts`, `tools/config/tests/pl/owner
 
 ## Progress
 
-- [ ] Phase 1: read every owner queue
-- [ ] Phase 2: README and CHANGELOG
-- [ ] Implementation review
+- [x] Phase 1: read every owner queue, afb110e
+- [x] Phase 2: README and CHANGELOG, afb110e (same commit)
+- [x] Implementation review: approved
