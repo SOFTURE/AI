@@ -23,4 +23,9 @@ test; then `state`, `doctor`, the sweep and the audit.
   the sweep lists nothing incomplete; `doctor --audit` is clean; typecheck, lint and tests/repo pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (431db34): skills 0.52.0 installed (manifest, lockfile and node_modules agree); the installer changed one
+  line of the managed block of AGENTS.md (`context-doctor` command with `--ignore-scripts`); `state` left
+  context/state.json unchanged; doctor --json: no failures, no notes; sweep: 0 incomplete; doctor --audit: no high
+  or critical advisory; roadmap-sync.yml runs `npx --yes --ignore-scripts --package` without
+  `npm_config_ignore_scripts`, the new test failed before the edit and passes after; typecheck, lint (language gate
+  included), tests/repo (1388 passed, after `apt-get install openssh-client` for the container) and build pass.
