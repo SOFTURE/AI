@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.82.0
+
+- **A loudness pass measures several spans as one sound, on any audio stream.** `measureSoundLoudness` takes
+  `spans` (stretches joined end to end in one `ebur128` pass, gated as one sound: a clip's speech without the room
+  between its words; an empty list answers null without running ffmpeg) and `audioStream` (the index among the file's
+  audio streams, `FootageProbe.audioStream`, so a clip whose first stream ffmpeg cannot decode is measured on the one it
+  can). `buildSoundLoudnessArgs(file, span | spans, { audioStream })` builds the same pass; a span that ends before it
+  starts, starts before 0 or is not a number is refused naming it, and `span` with `spans` is refused naming the step.
+  New exported types `SoundSpan`, `SoundLoudnessOptions`, `SoundLoudnessArgsOptions`. Calls without the new options
+  run exactly as in 0.81.0.
+
 ## 0.81.0
 
 - **Every sentence can start a new caption card.** A footage film's `captionBreakOnSentence: true` keeps the words of two

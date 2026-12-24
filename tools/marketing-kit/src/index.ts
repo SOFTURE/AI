@@ -1123,6 +1123,9 @@ export {
   type LevelMatchReport,
   type ResolveLevelsOptions,
   type SoundLoudness,
+  type SoundLoudnessArgsOptions,
+  type SoundLoudnessOptions,
+  type SoundSpan,
 } from "./footage/segment-level.js";
 export {
   FOOTAGE_DRAFT_CAPTION_COLORS,
