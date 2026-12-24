@@ -34,13 +34,12 @@ jobs:
       - id: sync
         env:
           GH_TOKEN: ${{ github.token }}
-          npm_config_ignore_scripts: "true"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           version=$(node -p "require('./package-lock.json').packages['node_modules/@softure-ai/skills'].version")
           before=$(git rev-parse HEAD)
-          npx --yes --package "@softure-ai/skills@${version}" softure-skills roadmap-sync
+          npx --yes --ignore-scripts --package "@softure-ai/skills@${version}" softure-skills roadmap-sync
           if [ "$(git rev-parse HEAD)" = "$before" ]; then
             echo "pushed=false" >> "$GITHUB_OUTPUT"
             exit 0

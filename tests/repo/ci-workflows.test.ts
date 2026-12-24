@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { findUnpinnedNpx } from "@softure-ai/deploy/testing";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { REPO_ROOT } from "./repo-files.js";
@@ -285,6 +286,13 @@ describe("roadmap-sync.yml", () => {
   it("settles the roadmap with the skills version of the lockfile", () => {
     expect(text).toMatch(/softure-skills roadmap-sync/);
     expect(text).toContain("node_modules/@softure-ai/skills");
+  });
+
+  // @softure-ai/skills 0.52.0 (issue #2026): the flag, not the npm_config_ignore_scripts variable, skips install scripts.
+  it("runs the skills CLI pinned and without install scripts", () => {
+    expect(text).toMatch(/npx --yes --ignore-scripts --package "@softure-ai\/skills@\$\{version\}" softure-skills roadmap-sync/u);
+    expect(text).not.toContain("npm_config_ignore_scripts");
+    expect(findUnpinnedNpx(text)).toEqual([]);
   });
 
   // master's ruleset requires a pull request, and GITHUB_TOKEN cannot bypass it: the sync lands as a bot pull request.
