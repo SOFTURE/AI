@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.3.1
 
 - The language gate skips the owner fields of `owner_queue_pending[]` in `context/state.json` too (#2027): the owner
   entries waiting for a release, which `@softure-ai/skills` writes there in `chatLanguage`, no longer fail the
