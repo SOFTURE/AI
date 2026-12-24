@@ -294,7 +294,9 @@ indented `- <key>:` sub-items (`title`, `kind`, `why`, `what`, `steps`, `done`, 
 `## Roadmap handoff`, with the lines indented deeper than their bullet, and the entry's own head line: its checkbox
 (a ticked one with its `— done/declined/later: …` tail) or `- **Owner step:**` / `- **Owner check:**` line, which is
 the entry's title. The same lines under any other heading and everything after a blank line stay checked.
-In `context/state.json` the owner-field values of `owner_queue[]` are skipped (`text`, the copied title, included), in
+In `context/state.json` the owner-field values of every owner queue are skipped (`owner_queue[]`, the entries waiting
+for a release under `owner_queue_pending[]` and any later top-level `owner_queue*` array; `text`, the copied title,
+included), in
 `context/workflow.json` those of `routines.packageUpdates.hold[]` and `ownerSteps[]`; a file that does not parse is
 checked in full.
 
