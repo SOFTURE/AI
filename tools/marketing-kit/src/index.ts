@@ -1093,6 +1093,15 @@ export {
   type FootageComposeInput,
   type FootageSfxCue,
 } from "./footage/compose.js";
+export {
+  AUDIO_FINGERPRINT_RECIPE,
+  buildAudioFingerprintArgs,
+  fingerprintAudio,
+  type AudioFingerprint,
+  type AudioFingerprintFailure,
+  type AudioFingerprintOptions,
+  type AudioFingerprintResult,
+} from "./footage/audio-fingerprint.js";
 export { buildFilmMixArgs, type FilmMixInput } from "./footage/film-mix.js";
 export { buildCutPreviewArgs, buildLastFrameArgs, buildMusicArgs, buildSpeechArgs, getSpeechCutOptions, type SpeechCutOptions } from "./footage/render.js";
 export {
