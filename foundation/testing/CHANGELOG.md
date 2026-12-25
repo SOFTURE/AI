@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- New `@softure-ai/testing/pg`: SQL statement counts of a node-postgres process (#2050). `installStatementCounter()`
+  counts every statement on `pg.Client.prototype.query` (pool queries, a transaction's statements, `begin` and
+  `commit`) and returns a reader of the cumulative total. The preload `@softure-ai/testing/pg/preload` (`node
+  --import`) does the same in a spawned server, answers `readProcessStatements(child)` over IPC and exits when its
+  parent disconnects. `pg` is resolved from the working directory unless passed.
+  - Migrate: an app's own `pg` statement counter and preload can go.
+
 ## 0.9.0
 
 - `test` makes `page.goto`, `reload`, `goBack` and `goForward` return only once a Next.js page is interactive (#1960):
