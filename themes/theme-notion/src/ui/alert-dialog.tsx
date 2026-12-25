@@ -1,15 +1,31 @@
 "use client"
 
 import * as React from "react"
+import { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from "../lib/back-layers.js"
 import { cn } from "../lib/utils.js"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "./button.js"
 
 function AlertDialog({
+  open,
+  defaultOpen,
+  onOpenChange,
+  closeOnBack = true,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+}: React.ComponentProps<typeof AlertDialogPrimitive.Root> & {
+  // The back gesture or button closes this window (the top one first) instead of leaving the page, and closing it
+  // another way leaves no extra back step. `false` for a window whose app keeps its own history entry.
+  closeOnBack?: boolean
+}) {
+  const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })
+  useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)
+  const depth = React.useContext(BackLayerDepthContext)
+  return (
+    <BackLayerDepthContext.Provider value={depth + 1}>
+      <AlertDialogPrimitive.Root data-slot="alert-dialog" open={isOpen} onOpenChange={setOpen} {...props} />
+    </BackLayerDepthContext.Provider>
+  )
 }
 
 function AlertDialogTrigger({

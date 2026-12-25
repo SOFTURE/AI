@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.65.0
+
+- **The back gesture closes the open window first, not the page (#2032).** `Dialog`, `Sheet` and `AlertDialog` give an
+  open window one history entry at the current URL: back (an installed PWA on iOS, Android's back button, the browser's
+  Back) closes the top window and leaves the page where it is, and the next back leaves the page. Nested windows close
+  one at a time. A window closed another way goes back over its entry, so no extra back step is left; a route change is
+  never undone. README "`dialog`, `alert-dialog`".
+  - Migrate: nothing for most apps. An app that keeps its own history entry for a window (a side panel whose URL
+    carries the open item) sets `closeOnBack={false}` on that root, or its own entry and the theme's add up. A test
+    that counts `history.length` or `pushState` calls while a window is open sees one more entry per open window.
+
 ## 0.64.2
 
 - **A long word no longer widens the page on a phone (#1998).** `PageLayout`'s column has a minimum of zero

@@ -2,13 +2,31 @@
 
 import * as React from "react"
 import { en as messages } from "../messages/en.js"
+import { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from "../lib/back-layers.js"
 import { withFirstFieldFocus } from "../lib/focus-first-field.js"
 import { cn } from "../lib/utils.js"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+function Sheet({
+  open,
+  defaultOpen,
+  onOpenChange,
+  closeOnBack = true,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root> & {
+  // The back gesture or button closes this window (the top one first) instead of leaving the page, and closing it
+  // another way leaves no extra back step. `false` for a window whose app keeps its own history entry.
+  closeOnBack?: boolean
+}) {
+  const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })
+  useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)
+  const depth = React.useContext(BackLayerDepthContext)
+  return (
+    <BackLayerDepthContext.Provider value={depth + 1}>
+      <SheetPrimitive.Root data-slot="sheet" open={isOpen} onOpenChange={setOpen} {...props} />
+    </BackLayerDepthContext.Provider>
+  )
 }
 
 function SheetTrigger({

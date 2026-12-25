@@ -32,7 +32,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
       upstream: "import { cn } from \"cn\"",
-      ours: "import { cn } from \"../lib/utils.js\"",
+      ours: "import { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from \"../lib/back-layers.js\"\nimport { cn } from \"../lib/utils.js\"",
     },
     {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
@@ -73,6 +73,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "alert-dialog: `AlertDialogBody` scrolls a long confirmation while the header and footer stay in view, the content capped at the viewport's gutter (#1628)",
       upstream: "  AlertDialogAction,\n  AlertDialogCancel,",
       ours: "  AlertDialogAction,\n  AlertDialogBody,\n  AlertDialogCancel,",
+    },
+    {
+      reason: "back: the root holds its open state and gives the window a history entry, so the back gesture closes it first (#2032)",
+      upstream: "function AlertDialog({\n  ...props\n}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {\n  return <AlertDialogPrimitive.Root data-slot=\"alert-dialog\" {...props} />\n}",
+      ours: "function AlertDialog({\n  open,\n  defaultOpen,\n  onOpenChange,\n  closeOnBack = true,\n  ...props\n}: React.ComponentProps<typeof AlertDialogPrimitive.Root> & {\n  // The back gesture or button closes this window (the top one first) instead of leaving the page, and closing it\n  // another way leaves no extra back step. `false` for a window whose app keeps its own history entry.\n  closeOnBack?: boolean\n}) {\n  const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })\n  useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)\n  const depth = React.useContext(BackLayerDepthContext)\n  return (\n    <BackLayerDepthContext.Provider value={depth + 1}>\n      <AlertDialogPrimitive.Root data-slot=\"alert-dialog\" open={isOpen} onOpenChange={setOpen} {...props} />\n    </BackLayerDepthContext.Provider>\n  )\n}",
     },
   ],
   "alert": [
@@ -329,7 +334,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
       upstream: "import { cn } from \"cn\"",
-      ours: "import { en as messages } from \"../messages/en.js\"\nimport { cn } from \"../lib/utils.js\"",
+      ours: "import { en as messages } from \"../messages/en.js\"\nimport { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from \"../lib/back-layers.js\"\nimport { cn } from \"../lib/utils.js\"",
     },
     {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
@@ -480,6 +485,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "dialog: the `inset` size, `full` below `lg` and a popup with a fifth of the window free on every side from `lg` (#1822)",
       upstream: "          size === \"full\" &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n",
       ours: "          (size === \"full\" || size === \"inset\") &&\n            \"top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-transparent border-t-[length:env(safe-area-inset-top)] border-r-[length:env(safe-area-inset-right)] border-b-[length:env(safe-area-inset-bottom)] border-l-[length:env(safe-area-inset-left)] sm:max-w-none [&>[data-slot=dialog-footer]]:mt-auto\",\n          size === \"inset\" && \"lg:inset-[20%] lg:h-auto lg:max-h-none lg:w-auto lg:rounded-xl\",\n",
+    },
+    {
+      reason: "back: the root holds its open state and gives the window a history entry, so the back gesture closes it first (#2032)",
+      upstream: "function Dialog({\n  ...props\n}: React.ComponentProps<typeof DialogPrimitive.Root>) {\n  return <DialogPrimitive.Root data-slot=\"dialog\" {...props} />\n}",
+      ours: "function Dialog({\n  open,\n  defaultOpen,\n  onOpenChange,\n  closeOnBack = true,\n  ...props\n}: React.ComponentProps<typeof DialogPrimitive.Root> & {\n  // The back gesture or button closes this window (the top one first) instead of leaving the page, and closing it\n  // another way leaves no extra back step. `false` for a window whose app keeps its own history entry.\n  closeOnBack?: boolean\n}) {\n  const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })\n  useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)\n  const depth = React.useContext(BackLayerDepthContext)\n  return (\n    <BackLayerDepthContext.Provider value={depth + 1}>\n      <DialogPrimitive.Root data-slot=\"dialog\" open={isOpen} onOpenChange={setOpen} {...props} />\n    </BackLayerDepthContext.Provider>\n  )\n}",
     },
   ],
   "dropdown-menu": [
@@ -874,7 +884,7 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
     {
       reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
       upstream: "import { cn } from \"cn\"",
-      ours: "import { en as messages } from \"../messages/en.js\"\nimport { cn } from \"../lib/utils.js\"",
+      ours: "import { en as messages } from \"../messages/en.js\"\nimport { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from \"../lib/back-layers.js\"\nimport { cn } from \"../lib/utils.js\"",
     },
     {
       reason: "overlay: the `overlay` token instead of `bg-black/50`; it leaves with its content (the content's exit duration), else a dialog reopened while its content fades out portals the overlay above it",
@@ -940,6 +950,11 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "focus: the content focuses its first form field on open, not a tooltip trigger before it, unless the app's `onOpenAutoFocus` prevents it (#1476)",
       upstream: "        data-slot=\"sheet-content\"\n",
       ours: "        data-slot=\"sheet-content\"\n        onOpenAutoFocus={withFirstFieldFocus(onOpenAutoFocus)}\n",
+    },
+    {
+      reason: "back: the root holds its open state and gives the window a history entry, so the back gesture closes it first (#2032)",
+      upstream: "function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {\n  return <SheetPrimitive.Root data-slot=\"sheet\" {...props} />\n}",
+      ours: "function Sheet({\n  open,\n  defaultOpen,\n  onOpenChange,\n  closeOnBack = true,\n  ...props\n}: React.ComponentProps<typeof SheetPrimitive.Root> & {\n  // The back gesture or button closes this window (the top one first) instead of leaving the page, and closing it\n  // another way leaves no extra back step. `false` for a window whose app keeps its own history entry.\n  closeOnBack?: boolean\n}) {\n  const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })\n  useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)\n  const depth = React.useContext(BackLayerDepthContext)\n  return (\n    <BackLayerDepthContext.Provider value={depth + 1}>\n      <SheetPrimitive.Root data-slot=\"sheet\" open={isOpen} onOpenChange={setOpen} {...props} />\n    </BackLayerDepthContext.Provider>\n  )\n}",
     },
   ],
   "sidebar": [
