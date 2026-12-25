@@ -33,6 +33,7 @@ export const en = {
   sidePanel: { close: "Close" },
   sidebar: { mobileTitle: "Sidebar", mobileDescription: "Displays the mobile sidebar.", toggle: "Toggle Sidebar", collapse: "Collapse menu", expand: "Expand menu" },
   spinner: { label: "Loading" },
+  starRating: { value: "{value} of {max} stars", none: "No stars yet", star: "{value} of {max} stars", clear: "Clear the stars" },
   tableViewSettings: {
     trigger: "View settings",
     title: "Properties",

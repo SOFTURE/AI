@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.67.0
+
+- **`StarRating`: 1 to 5 stars, shown or picked (#2038).** Read only, one image named by its value; with
+  `onValueChange`, a radio group of stars picked by click, tap or the arrow keys, with a hover preview, an optional
+  clear button and 44 px targets with `size="touch"`. The given stars fill in the palette's yellow. Texts through
+  `messages` (`notionMessages.en.starRating`). README "`StarRating`".
+  - Migrate: nothing.
+
 ## 0.66.0
 
 - **`VideoPlayer`: a video with the theme's own controls.** Inline playback, play and pause, a step back and forward,

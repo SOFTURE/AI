@@ -21,6 +21,7 @@ import {
   FileInput,
   FilterChipAdd,
   HelpTooltip,
+  StarRating,
   TableSortHead,
   type SortDirection,
   Dialog,
@@ -204,6 +205,14 @@ const CASES: Readonly<Record<string, MessageCase>> = {
       { render: (text) => <DateTimePicker defaultOpen defaultValue="2026-11-26T09:30" messages={text === undefined ? undefined : { [key]: text }} />, read },
     ]),
   ),
+  "starRating.none": {
+    render: (text) => <StarRating value={null} {...(text === undefined ? {} : { messages: { none: text } })} />,
+    read: attributeOf('[data-slot="star-rating"]', "aria-label"),
+  },
+  "starRating.clear": {
+    render: (text) => <StarRating value={2} label="Rating" isClearable onValueChange={() => undefined} {...(text === undefined ? {} : { messages: { clear: text } })} />,
+    read: attributeOf('[data-slot="star-rating-clear"]', "aria-label"),
+  },
   "helpTooltip.label": {
     render: (text) => <HelpTooltip {...(text === undefined ? {} : { label: text })}>Hint</HelpTooltip>,
     read: attributeOf('[data-slot="help-tooltip-trigger"]', "aria-label"),
@@ -544,6 +553,9 @@ const CHECKED_ELSEWHERE = new Set([
   "sortable.moved",
   "sortable.dropped",
   "sortable.cancelled",
+  // Texts with the stars filled in: tests/notion/StarRating.test.tsx checks them with the app's words.
+  "starRating.value",
+  "starRating.star",
   // Texts with a second, a time or a label filled in, and Pause, which needs a playing video:
   // tests/notion/VideoPlayer.test.tsx checks them with the app's words.
   "videoPlayer.pause",
