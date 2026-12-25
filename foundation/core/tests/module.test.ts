@@ -199,6 +199,11 @@ describe("toModuleJson", () => {
     const demo = defineDemo();
     expect(toModuleJson(demo())).toEqual(toModuleJson(demo));
   });
+
+  it("keeps the derived tables", () => {
+    const factory = defineModule({ manifest: { ...manifest, derivedTables: ["items"] }, messages: { en }, migrations, privacy });
+    expect(toModuleJson(factory).derivedTables).toEqual(["items"]);
+  });
 });
 
 describe("resolveMigrationsDir", () => {
