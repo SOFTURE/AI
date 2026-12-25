@@ -44,4 +44,4 @@ time, and closing a window any other way leaves no extra back step behind (#2032
 ## Done
 `Dialog`, `Sheet` and `AlertDialog` own one history entry per open window (`src/lib/back-layers.ts`): back closes the
 top window first, nested ones one at a time; a window closed another way goes back over its entry; a route change is
-never undone; `closeOnBack={false}` opts out. 0.65.0. Checked in Chromium under StrictMode.
+never undone; `closeOnBack={false}` opts out; `useAfterWindowClose()` runs a navigation after the window's own back. 0.65.0. Checked in Chromium under StrictMode.

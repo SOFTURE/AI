@@ -4,6 +4,7 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BACK_LAYER_KEY } from "../../src/lib/back-layers.js";
+import { useAfterWindowClose } from "../../src/lib/use-close-on-back.js";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -226,5 +227,60 @@ describe("windows close on the back gesture (#2032)", () => {
     await settle();
 
     expect(windowToken()).toBeNull();
+  });
+
+  it("a route change asked together with closing a window lands on the page's entry: one back returns to the page", async () => {
+    function MenuThatNavigates() {
+      const [isOpen, setIsOpen] = React.useState(true);
+      const afterWindowClose = useAfterWindowClose();
+      return (
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
+          <SheetContent>
+            <SheetTitle>Menu</SheetTitle>
+            <SheetDescription>Trip menu.</SheetDescription>
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                afterWindowClose(() => window.history.pushState({ route: "expenses" }, "", "/expenses"));
+              }}
+            >
+              Expenses
+            </button>
+          </SheetContent>
+        </Sheet>
+      );
+    }
+    window.history.replaceState({ route: "day" }, "", "/day");
+    render(<MenuThatNavigates />);
+    await settle();
+    expect(windowToken()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Expenses" }));
+    await settle();
+    expect(window.location.pathname).toBe("/expenses");
+
+    await goBack();
+    expect(window.location.pathname).toBe("/day");
+    expect(windowToken()).toBeNull();
+    expect(window.history.state).toEqual({ route: "day" });
+  });
+
+  it("a follow-up with no window closing runs right after the render", async () => {
+    const next = vi.fn();
+    function Plain() {
+      const afterWindowClose = useAfterWindowClose();
+      return (
+        <button type="button" onClick={() => afterWindowClose(next)}>
+          Go
+        </button>
+      );
+    }
+    render(<Plain />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    await settle();
+
+    expect(next).toHaveBeenCalledTimes(1);
   });
 });

@@ -41,6 +41,21 @@ export function useCloseOnBack(isOpen: boolean, onClose: () => void, isEnabled =
   }, [isOpen, isEnabled, depth])
 }
 
+// Returns `afterWindowClose(next)`: called together with closing a window, it runs `next` (a route change, a history
+// entry of the app's own) once the window has gone back over its entry, so `next` lands on the page's entry and no
+// extra back step is left. Without a window closing it runs right after the render.
+export function useAfterWindowClose(): (next: () => void) => void {
+  const [queued, setQueued] = React.useState<ReadonlyArray<() => void>>([])
+  React.useEffect(() => {
+    if (queued.length === 0) return
+    // Passive effects run after every cleanup of the commit, so the closing window's going back is already queued.
+    const layers = getPageLayers()
+    for (const next of queued) layers.afterHistory(next)
+    setQueued([])
+  }, [queued])
+  return React.useCallback((next: () => void) => setQueued((current) => [...current, next]), [])
+}
+
 // The open state of a window root, controlled (`open`) or not (`defaultOpen`), with the setter that reports it.
 export function useWindowOpenState(options: {
   open: boolean | undefined

@@ -1491,7 +1491,12 @@ Deltas from stock shadcn:
   `open` set to false, the window unmounting) goes back over its entry, so no extra back step is left; after a route
   change its entry is no longer the current one and nothing is undone. Controlled (`open`) and uncontrolled
   (`defaultOpen`, a trigger) roots both work. `closeOnBack={false}` turns it off for one window, for an app that keeps
-  its own history entry for it (a side panel whose URL carries the open item).
+  its own history entry for it (a side panel whose URL carries the open item). A choice that closes a window and
+  navigates (a menu row that opens another page, a saved form that opens the saved item) passes the navigation to
+  `useAfterWindowClose()`: `afterWindowClose(() => router.push(href))` next to `setOpen(false)` runs it once the window
+  has gone back over its entry, so the new page lands on top of the page's entry and one back returns to it. Called
+  without a window closing, it runs right after the render. `useCloseOnBack(isOpen, onClose)` gives the same behaviour
+  to a window the app builds itself.
 - `dialog`, `alert-dialog`: radius 10, `shadow-dialog`, no border. `DialogContent size="wide"` is half the
   viewport wide from `lg` (`lg:max-w-1/2`) and `max-w-lg` between `sm` and `lg`, for a form with a list above its
   fields; the default stays `max-w-lg`. `size="lg"` is the standard popup for a form or a list: centred with a

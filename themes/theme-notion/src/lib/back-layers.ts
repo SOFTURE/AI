@@ -20,12 +20,16 @@ interface Layer {
 type Operation =
   | { readonly kind: "push"; readonly token: string }
   | { readonly kind: "back"; readonly topToken: string; readonly count: number }
+  | { readonly kind: "run"; readonly next: () => void }
 
 export interface BackLayers {
   // Gives an open window a history entry, pushed once the opening commit is done; returns its token.
   readonly open: (close: () => void, depth?: number) => string
   // Forgets a window closed another way (and every window above it), going back over their entries.
   readonly release: (token: string) => void
+  // Runs `next` once every history operation queued so far is done: a navigation after a window closed lands on top of
+  // the page's entry, not on the window's.
+  readonly afterHistory: (next: () => void) => void
 }
 
 function readToken(state: unknown): string | null {
@@ -45,6 +49,10 @@ export function createBackLayers(environment: BackLayersEnvironment): BackLayers
 
   function run(operation: Operation): void {
     const { history } = environment
+    if (operation.kind === "run") {
+      operation.next()
+      return
+    }
     if (operation.kind === "push") {
       const state: unknown = history.state
       const base = state !== null && typeof state === "object" ? (state as Record<string, unknown>) : {}
@@ -121,6 +129,9 @@ export function createBackLayers(environment: BackLayersEnvironment): BackLayers
       const top = scheduled[scheduled.length - 1]
       if (top === undefined) return
       schedule({ kind: "back", topToken: top.token, count: scheduled.length })
+    },
+    afterHistory(next) {
+      schedule({ kind: "run", next })
     },
   }
 }

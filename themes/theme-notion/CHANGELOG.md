@@ -11,7 +11,12 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   Back) closes the top window and leaves the page where it is, and the next back leaves the page. Nested windows close
   one at a time. A window closed another way goes back over its entry, so no extra back step is left; a route change is
   never undone. README "`dialog`, `alert-dialog`".
-  - Migrate: nothing for most apps. An app that keeps its own history entry for a window (a side panel whose URL
+- **`useAfterWindowClose()`** runs a navigation asked together with closing a window after the window's own back, so
+  the new page lands on the page's entry and no extra back step is left. `useCloseOnBack(isOpen, onClose)` for a window
+  the app builds itself.
+  - Migrate: nothing for most apps. A handler that closes a window and calls `router.push` (or writes its own history
+    entry) in the same step wraps the navigation in `afterWindowClose(...)`.
+  - An app that keeps its own history entry for a window (a side panel whose URL
     carries the open item) sets `closeOnBack={false}` on that root, or its own entry and the theme's add up. A test
     that counts `history.length` or `pushState` calls while a window is open sees one more entry per open window.
 

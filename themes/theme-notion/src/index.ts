@@ -2,6 +2,7 @@
 // The stylesheets are separate entries: `@softure-ai/theme-notion/theme.css` and `/sft-bridge.css`.
 export { NOTION_THEME, theme } from "./tokens.js";
 export { cn } from "./lib/utils.js";
+export { useAfterWindowClose, useCloseOnBack } from "./lib/use-close-on-back.js";
 export { notionMessages, type NotionMessages } from "./messages/index.js";
 
 export * from "./ui/accordion.js";

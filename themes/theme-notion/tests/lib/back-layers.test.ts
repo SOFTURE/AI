@@ -191,6 +191,29 @@ describe("back layers (#2032)", () => {
     expect(fake.goCalls).toEqual([]);
   });
 
+  it("runs a follow-up after the going back of a window closed in the same step, so it lands on the page's entry", async () => {
+    const { fake, layers } = setUp();
+    const token = layers.open(() => undefined);
+    await settleHistory();
+
+    layers.release(token);
+    layers.afterHistory(() => fake.navigate({ router: "next page" }));
+    expect(fake.entries).toHaveLength(2);
+    await settleHistory();
+
+    expect(fake.entries).toEqual([{ router: "page" }, { router: "next page" }]);
+    expect(fake.index()).toBe(1);
+  });
+
+  it("runs a follow-up at once when no history operation waits", () => {
+    const { layers } = setUp();
+    const next = vi.fn();
+
+    layers.afterHistory(next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores the release of a token it does not hold", async () => {
     const { fake, layers } = setUp();
 
