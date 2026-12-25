@@ -31,4 +31,7 @@ wrap utilities), `sft-icon-button sft-icon-button-<size> sft-icon-button-<tone>`
 - A cascade difference in some state: covered by the computed-style comparison. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (921ecd8): red first (`tests/component-classes.test.tsx` failed: no component classes), then green.
+  ui suite 714 passed; dependents 3877 passed; typecheck, ESLint, language gate clean; styles.css 8.2 kB gzip.
+  Look: Chromium comparison of the 0.3.14 build and this build, 474 case-states, 0 differences, screenshots
+  byte-identical (light and dark).

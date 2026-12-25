@@ -1,12 +1,13 @@
 ---
 change_id: ui-component-classes
 title: "ui: buttons render one component class instead of their whole utility list (issue #2044)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2044
 branch: claude/project-thread-ps3egy
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
