@@ -27,6 +27,7 @@ export {
 export type { JobsContext } from "./context.js";
 export { isDatabaseUnavailableError } from "./database-unavailable.js";
 export { getJobsChange } from "./jobs-change.js";
+export { buildDedupKey, hashDedupValue, MAX_DEDUP_KEY_LENGTH, type DedupKeyPart } from "./dedup-key.js";
 export { enqueueJob, type EnqueuedJob, type EnqueueJobInput } from "./enqueue.js";
 export { checkScheduleStates, getScheduleHealth, notifyJobAttempt, notifyJobFailed, type HookOptions } from "./hooks.js";
 export {

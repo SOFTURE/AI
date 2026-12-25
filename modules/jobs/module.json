@@ -1,6 +1,6 @@
 {
   "id": "jobs",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "runtimes": ["node", "workers"],
   "dependsOn": {},
   "dbSchema": "jobs",

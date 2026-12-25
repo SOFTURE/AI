@@ -3,9 +3,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { jobs } from "../schema.js";
 import type { JobsContext } from "./context.js";
+import { MAX_DEDUP_KEY_LENGTH } from "./dedup-key.js";
 import { getJobsOptions, getQueue } from "./options.js";
 
-const MAX_DEDUP_KEY_LENGTH = 200;
 const MAX_OWNER_ID_LENGTH = 200;
 const MAX_RATE_KEY_LENGTH = 200;
 /** The shape of a queue name: `app`, `schedule`, `manual`, `webhook.stripe`. */
@@ -29,7 +29,8 @@ export interface EnqueueJobInput {
   readonly delaySeconds?: number;
   /**
    * While a pending or running job of this queue has the same key, no second one is enqueued: the call returns the
-   * existing job's id with `isDuplicate: true`. A finished job frees its key.
+   * existing job's id with `isDuplicate: true`. A finished job frees its key. 1 to 200 characters; build a key made
+   * of a list with `buildDedupKey`, which hashes it when it would not fit.
    */
   readonly dedupKey?: string;
   /**
