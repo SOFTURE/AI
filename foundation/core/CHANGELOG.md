@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
+## Unreleased
+
+- `contentHash(value)`: the SHA-256 of the canonical form `memoizeByContent` keys by (one canonical form in the
+  package, used by both). Equal content built apart gives one hash; it equals `createHash("sha256")` over the
+  canonical string and needs no Node import.
+- `createStateCache({ maxStates, maxResultsPerState, store?, onStoreError? })`: a result cache addressed by a state
+  key (or `{ key, owner?, day? }`) with named parts computed on demand, shared while in flight, dropped on rejection,
+  least recently used first; an optional second-level store (`read`/`write`, one call per request each way),
+  installed per process with `setStateCacheStore` on `globalThis`. New types `StateAddress`, `StateCache`,
+  `StateCacheOptions`, `StateCacheStore`, `StatePartComputers`, `StatePartValues`, `StateStoreFailure`.
+  - Migrate: an app with its own `contentHash` and part cache can switch to these; its stored keys stay the same.
+
 ## 0.2.12
 
 - `requestBytes` and `requestText` take `readHeaders`, with `requestJson`'s rules: an allow-list of response header
