@@ -5,7 +5,7 @@
 // with or without JavaScript; the login and register pages' own redirect of a signed-in visitor
 // keeps it too, and so does the redirect to login of a page outside the guard (requireUser). No
 // cookie carries it.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { authMessages, users } from "@softure-ai/auth";
 import { clientAddressHeaders, uniqueEmail } from "@softure-ai/testing/playwright";
 import { inArray } from "drizzle-orm";
@@ -43,11 +43,54 @@ async function fillRegisterForm(page: Page, email: string): Promise<void> {
   await page.getByLabel(copy.fields.consent).check();
 }
 
+/**
+ * Submits the filled register form and waits for the sign-up action's whole answer: the action's POST (a server action
+ * call, or the form's own post without JavaScript) and, after its headers, the landing page's render streamed in its
+ * body. That wait counts against the test's timeout, so a server busy for a few seconds (a cold path, a loaded runner)
+ * does not use up the 5 s an `expect` on the landing page has for React to show it.
+ */
+async function submitRegisterForm(page: Page): Promise<void> {
+  const ends = watchRequestEnds(page);
+  try {
+    const answered = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/register");
+    await page.getByRole("button", { name: copy.register.submit }).click();
+    await ends.waitForEnd((await answered).request());
+  } finally {
+    ends.stop();
+  }
+}
+
+interface RequestEnds {
+  /** Resolves once the request has finished or failed (a page that leaves on the headers cuts its body off). */
+  waitForEnd(request: Request): Promise<void>;
+  /** Removes the page listeners. */
+  stop(): void;
+}
+
+/** Records every request of the page that ends from now on, so one that ends before the caller asks is not missed. */
+function watchRequestEnds(page: Page): RequestEnds {
+  const ended = new Set<Request>();
+  const waiters = new Map<Request, () => void>();
+  const onEnd = (request: Request): void => {
+    ended.add(request);
+    waiters.get(request)?.();
+  };
+  page.on("requestfinished", onEnd);
+  page.on("requestfailed", onEnd);
+  return {
+    waitForEnd: (request) => (ended.has(request) ? Promise.resolve() : new Promise((resolve) => waiters.set(request, resolve))),
+    stop: () => {
+      page.off("requestfinished", onEnd);
+      page.off("requestfailed", onEnd);
+    },
+  };
+}
+
 /** From the login page to the register page through its link, then the form. */
 async function registerFromLogin(page: Page, email: string): Promise<void> {
   await page.getByRole("link", { name: copy.login.registerLink }).click();
   await fillRegisterForm(page, email);
-  await page.getByRole("button", { name: copy.register.submit }).click();
+  await submitRegisterForm(page);
   await expect(page.getByTestId("account-email")).toHaveText(email);
 }
 
@@ -148,7 +191,7 @@ test.describe("a signed-in visitor", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/register");
     await fillRegisterForm(page, newEmail());
-    await page.getByRole("button", { name: copy.register.submit }).click();
+    await submitRegisterForm(page);
     await expect(page.getByTestId("account-email")).toBeVisible();
   });
 
@@ -183,7 +226,7 @@ test.describe("a signed-out visitor on a page that requires a session", () => {
     const email = newEmail();
     await page.goto("/register");
     await fillRegisterForm(page, email);
-    await page.getByRole("button", { name: copy.register.submit }).click();
+    await submitRegisterForm(page);
     await expect(page.getByTestId("account-email")).toBeVisible();
     await context.clearCookies();
 
