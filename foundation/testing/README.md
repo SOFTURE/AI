@@ -12,6 +12,8 @@ Test tools shared by SOFTURE apps and modules:
 - Playwright helpers for black-box tests of an app: a `test` with its own client address per test, a
   config preset, client addresses, the auth forms, unique test data, the product select, polling, links
   and assertions ([Playwright helpers](#playwright-helpers));
+- SQL statement counts of a node-postgres process, in the process and in a spawned server
+  ([Statement counts](#statement-counts));
 - a scripted fake `fetch` for code that takes an injected `fetch`, such as `requestJson` from
   `@softure-ai/core` or an API client ([Fake fetch](#fake-fetch));
 - source guards for architecture tests: raw colours, inline copy, forbidden phrases, import lists, comment
@@ -186,6 +188,55 @@ it("opens with Enter and gives focus back on Escape", async () => {
 fake timers pass `{ user: { advanceTimers: vi.advanceTimersByTime } }`. Everything else (`screen`, `within`, `act`)
 comes from `@testing-library/react`. `npx vitest --project dom` runs only the DOM tests. The four packages are
 optional peers: an app without `dom` installs none of them.
+
+## Statement counts
+
+`@softure-ai/testing/pg`, for a benchmark or a script that runs on node-postgres (`pg` is an optional peer, resolved
+when a counter is installed). The number of statements a request sends is the same on every machine, so it can be a
+budget where a duration cannot. The count is taken on `pg.Client.prototype.query`, which every statement passes
+through: a pool query checks a client out and calls it, and a transaction's statements, `begin` and `commit` included,
+go to its client directly. A counter on the pool misses a transaction's statements (an adopting app read 13 on the
+pool and 23 on the client for the same save). For the PGlite test database of a unit suite, use `recordStatements`
+from `@softure-ai/db/testing`.
+
+```ts
+import { installStatementCounter } from "@softure-ai/testing/pg";
+
+const read = installStatementCounter(); // pg resolved from process.cwd(), or { pg } / { from: dir }
+const before = read();
+await saveSomething();
+const statements = read() - before;
+```
+
+A spawned server: preload the counter and give the child an IPC channel; read before and after one request.
+
+```ts
+import { fork } from "node:child_process";
+import { readProcessStatements, STATEMENT_COUNTER_PRELOAD } from "@softure-ai/testing/pg";
+
+const server = fork("server.js", [], { cwd: appDir, execArgv: ["--import", STATEMENT_COUNTER_PRELOAD] });
+const before = await readProcessStatements(server);
+await fetch(url);
+const statements = (await readProcessStatements(server)) - before;
+```
+
+- The count is cumulative and never reset; installing twice on the same `pg` returns the same counter.
+- The preload resolves `pg` from the server's working directory: a standalone Next.js build keeps `pg` external, and
+  that is the instance the app uses.
+- The preload exits the server when its parent disconnects, so a killed benchmark does not leave a server on the port
+  answering the next run with an old build.
+- IPC: the question is `{ type: "softure:statements", id }`, the answer `{ type: "softure:statements", id, statements
+  }` (`STATEMENT_COUNT_MESSAGE`). `readProcessStatements` rejects when the child has no channel, exits or does not
+  answer within `timeoutMs` (default 5000).
+- Assert a floor next to the ceiling: a counter on the wrong `pg` instance counts 0 and passes every ceiling.
+
+| Export (`@softure-ai/testing/pg`) | What it does |
+| --- | --- |
+| `installStatementCounter({ pg?, from? })` | Counts every statement of the process through `pg`; returns a reader of the total. |
+| `readProcessStatements(child, { timeoutMs? })` | The cumulative count of a child started with the preload. |
+| `startStatementCountService(read, host)` | What the preload runs on `process`: answers questions, exits on disconnect. |
+| `STATEMENT_COUNTER_PRELOAD` | `"@softure-ai/testing/pg/preload"`, for `--import`. |
+| `STATEMENT_COUNT_MESSAGE` | `"softure:statements"`, the IPC message type. |
 
 ## Fake fetch
 
