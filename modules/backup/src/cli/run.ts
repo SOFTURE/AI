@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { parseDeployConfig, parseTableList } from "@softure-ai/deploy";
+import { listDerivedTables, mergeExcludedTables, parseDeployConfig, parseTableList, withPgClient } from "@softure-ai/deploy";
 import { createLogger } from "@softure-ai/observability";
 import {
   collectSecrets,
@@ -16,7 +16,7 @@ import {
   type StoreConfig,
 } from "../offsite/config.js";
 import { parseIdentities } from "../offsite/crypto.js";
-import { buildDumpFileName, runPgDump } from "../offsite/dump.js";
+import { buildDumpFileName, runPgDump, type PgDumpOptions, type PgDumpResult } from "../offsite/dump.js";
 import { recordRun } from "../offsite/record.js";
 import { buildLifecycleJson, buildLifecycleXml, parseLifecycleDays } from "../offsite/lifecycle.js";
 import { fetchBackup, restoreBackup } from "../offsite/restore.js";
@@ -35,6 +35,8 @@ export interface CliIo {
   readonly fetch?: typeof fetch;
   /** Writes a run's row in `backup.runs` (`run`); a connection to the URL by default. */
   readonly recordRun?: (url: string, record: RunRecord) => Promise<void>;
+  /** The tables the database marks as derived (`run`, issue #2053); a connection to the URL by default. */
+  readonly listDerivedTables?: (url: string) => Promise<string[]>;
 }
 
 const USAGE = `usage: softure-backup <command> [options]
@@ -174,6 +176,20 @@ function failedRecord(startedAt: Date, finishedAt: Date, code: "config_invalid" 
 }
 
 /**
+ * `runPgDump` with the rows of every table the database marks as derived (a module's `derivedTables`, issue #2053)
+ * left out next to `excludeTableData`; a failed lookup fails the dump.
+ */
+async function dumpWithoutDerivedRows(io: CliIo, options: PgDumpOptions): Promise<PgDumpResult> {
+  let derived: string[];
+  try {
+    derived = await (io.listDerivedTables ?? ((url: string) => withPgClient(url, listDerivedTables)))(options.url);
+  } catch (error) {
+    return { ok: false, problem: `cannot read the derived tables: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  return runPgDump({ ...options, excludeTableData: mergeExcludedTables(options.excludeTableData, derived) });
+}
+
+/**
  * The whole night's run for a host without a server: dump over BACKUP_DATABASE_URL into a private temporary
  * directory, upload with the same code as `upload`, and write the same row into `backup.runs` over the same URL.
  */
@@ -206,7 +222,7 @@ async function runNow(args: string[], io: CliIo): Promise<number> {
     const dir = mkdtempSync(join(tmpdir(), "softure-backup-run-"));
     try {
       const out = join(dir, buildDumpFileName(startedAt));
-      const dump = await runPgDump({
+      const dump = await dumpWithoutDerivedRows(io, {
         url: databaseUrl,
         out,
         excludeTableData,

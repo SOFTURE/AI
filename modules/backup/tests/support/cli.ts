@@ -14,6 +14,8 @@ export async function runBackupCli(args: string[], options: {
     stdin?: string;
     now?: Date;
     recordRun?: (url: string, record: RunRecord) => Promise<void>;
+    /** No test reaches a database: no derived tables unless a test names its own lookup. */
+    listDerivedTables?: (url: string) => Promise<string[]>;
   }): Promise<CliResult> {
   let stdout = "";
   let stderr = "";
@@ -29,6 +31,7 @@ export async function runBackupCli(args: string[], options: {
     readStdin: () => Promise.resolve(options.stdin ?? ""),
     ...(options.now === undefined ? {} : { now: () => options.now as Date }),
     ...(options.recordRun === undefined ? {} : { recordRun: options.recordRun }),
+    listDerivedTables: options.listDerivedTables ?? (() => Promise.resolve([])),
   };
   const status = await runCli(args, io);
   return { status, stdout, stderr };
