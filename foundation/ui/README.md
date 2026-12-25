@@ -121,7 +121,7 @@ or a comment throw.
 | --- | --- |
 | Actions | `Button` (`primary`, `secondary`, `ghost`, `danger`, `ink`, `ink-outline`; `sm`, `md`, `lg`; `pending`, `pendingLabel`), `ButtonLink`, `ButtonAnchor`, `IconButton` (a toggle with `aria-pressed="true"` shows the pressed look: accent fill and an inset ring), `getButtonClass` |
 | Icons | `ArrowLeftIcon` … `ChatIcon`, `ChildIcon`, `LoanIcon`, `EyeIcon` / `EyeOffIcon` for a show / hide toggle, `ShareIcon` and `SquarePlusIcon` for the iOS install steps (38, decorative, `size` and `className`; `IconProps` for an app's own icon) |
-| Surfaces | `Card` (`boxed`, `lead`, `flat`; `step`, `done`, `accent`, `headingLevel`, `headingSize`, `collapsible`), `CardDisclosure`, `CollapsibleSection`, `Stat`, `EmptyState`, `Hint`, `FormError`, `Checklist` (onboarding items), `DeferredRender` (stream a slow part) |
+| Surfaces | `Card` (`boxed`, `lead`, `flat`; `step`, `done`, `accent`, `headingLevel`, `headingSize`, `collapsible`), `CardDisclosure`, `CollapsibleSection`, `Stat`, `EmptyState`, `Hint`, `FormError`, `Checklist` (onboarding items), `DeferredRender` (stream a slow part), `RetainedSlot` + `useIsSlotActive` (keep what the server sent last) |
 | Fields | `Field`, `FieldGroup`, `TextField`, `TextAreaField` (`rows`, grows with its text), `PasswordField`, `MoneyField`, `SuggestedAmountField`, `ColorField` + `normalizeHexColor`, `SelectField`, `CheckboxField` (`required`, `requiredMessage`), `INPUT_CLASS`, `NUMBER_INPUT_CLASS`, `TEXTAREA_CLASS` |
 | Controls | `Select` (ARIA listbox), `Switch`, `SwitchControl`, `Checkbox`, `SegmentedControl`, `SEGMENTED_GROUP_CLASS` + `SEGMENT_ACTIVE_CLASS` / `SEGMENT_IDLE_CLASS` (an app's own segments), `CopyButton` |
 | Navigation | `AppHeaderBar`, `AccountMenu`, `MobileMenu` (the app shell), `Stepper` (multi-step forms), `Tabs` (ARIA tabs, roving focus), `TabPanels` (panels for a tab bar of links), `SegmentedNav` (links drawn as segments, `aria-current`), `getQueryHref`, `QuerySegmentedNav` (in `@softure-ai/ui/next`), `DisclosureMenu` + `useDisclosure` (a panel of links), `ExternalLink`, `ServerExternalLink` |
@@ -130,12 +130,13 @@ or a comment throw.
 | Chat | `ChatLog`, `ChatMessage`, `ChatComposer`, `ToolCallCard`, `ReasoningDisclosure`, `ChatEmptyState`, `ChatError` (plain props, no AI SDK dependency; see "Chat") |
 | Forms | `ActionForm` (server action, value replay, field errors, success toast), `ActionResult`, `MessageActionResult`, `useGuardedActionState` (`useActionState` whose rejected action becomes a form state; keeps the no-JavaScript post) |
 | Locale | `UiLocaleProvider`, `useUiLocale` |
+| Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec` |
 | Money and decimals | `parseAmount`, `formatAmountInput`, `normalizeAmountInput`, `getAmountErrorMessage`, `parseDecimal`, `formatDecimal`, `normalizeDecimalInput` |
 
 Server-safe (no `"use client"`): `Button`, `ButtonLink`, `ButtonAnchor`, `IconButton`, icons, `Card`, `Stat`,
 `ProgressBar`, `MiniProgress`, `LaunchScreen`, `TopLoadingBar`, `RouteLoading`, `UpdatePrompt`, `InstallBar`,
 `EmptyState`, `FormError`, `Field`, `FieldGroup`, `TabPanels`, `SegmentedNav`, `AppHeaderBar`, `DeferredRender`,
-`getQueryHref`, the class constants. The rest are client components
+`getQueryHref`, the pack functions, the class constants. The rest are client components
 (`Card` and `Field` render their hint and collapsing through small client components).
 
 ### Shared props
@@ -551,6 +552,38 @@ Slots: `root`, `progress`, `list`, `item`, `row` (the row link), `marker`, `body
 `DeferredRender` (server-safe) streams a slow part: the page starts the query without `await` and passes the
 promise as `data`; `fallback` is sent at once and `children(value)` follows in the same response. A rejection
 reaches the nearest error boundary. In a client component the promise must be stable (created outside render).
+
+### Client boundary: packed rows and retained slots
+
+A server component's output is in the page twice (its markup and the serialized tree); a client component's markup
+once, plus its props. So the weight is in lists: a list row should cross to the client as plain values, and the list
+component should describe its editor once in its own code instead of each row carrying it.
+
+`packRows` takes the repetition out of a list inside each row: each distinct identity of an item (everything but the
+keys that change from row to row) is sent once in a legend, and the items as flat tuples of `legend index, value…`.
+`unpackRows` rebuilds the rows in the client component; the result equals the rows without the `drop` keys, nothing
+rounded or renamed. Identities are compared by content. `packColumns` sends the keys of flat records once
+(a key a row lacks reads back as `null`). Both packed forms are plain JSON and carry the row type:
+
+```tsx
+// Server component
+<SpendingChart points={packRows(points, { lists: { series: ["amount"] }, drop: ["internalNote"] })} />
+
+// Client component
+export function SpendingChart({ points }: { points: PackedRows<Point> }) {
+  const rows = useMemo(() => unpackRows(points), [points]);
+  …
+}
+```
+
+`RetainedSlot` (client) keeps a part the server renders only on its own tab, instead of `TabPanels`'
+`isAlwaysMounted`, which sends its markup with every tab. Given `null`, `undefined` or a boolean it goes on rendering
+the last element it was given; a fresh element is reconciled with the kept one in place, so what was typed stays.
+`useIsSlotActive()` tells the kept element whether its slot is shown now (`null` outside a slot):
+
+```tsx
+<RetainedSlot isActive={tab === "review"}>{tab === "review" && <ReviewForm draft={draft} />}</RetainedSlot>
+```
 
 ### Chat
 
