@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.83.0
+
+- **A file's sound gets a fingerprint that survives its container.** `fingerprintAudio(file, { audioStream, signal })`
+  decodes one audio stream to 16-bit mono PCM at 16 kHz and answers the SHA-256 of the samples as
+  `pcm16k1-sha256:<hex>` (`AUDIO_FINGERPRINT_RECIPE`) with the decoded seconds, streaming without keeping the samples.
+  The same audio copied into another container (an m4a wrapped in a video with `-c:a copy`, a remux) gets the same
+  fingerprint, so an app can reuse what it bought for that sound; a re-encode gets another one. A file without that
+  audio stream answers `no-audio-stream`, an unreadable one `unreadable`; an abort rejects. `buildAudioFingerprintArgs`
+  builds the ffmpeg arguments. Nothing else changes.
+
 ## 0.82.0
 
 - **A loudness pass measures several spans as one sound, on any audio stream.** `measureSoundLoudness` takes
