@@ -57,6 +57,10 @@ describe("ci-usage.yml", () => {
     expect(getStep("Install the CLI")?.run).toContain('"@softure-ai/ci-usage@$CLI_VERSION"');
   });
 
+  it("installs the CLI without install scripts, since the job's token can write issues (issue #2041)", () => {
+    expect(getStep("Install the CLI")?.run).toContain("--ignore-scripts");
+  });
+
   it("never checks out the caller's code", () => {
     expect(steps.some((step) => step.uses?.startsWith("actions/checkout") === true)).toBe(false);
   });

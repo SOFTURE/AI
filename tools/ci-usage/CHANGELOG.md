@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 `ci-usage.yml` workflow. When an app has run a version in production, the version gets a line
 `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md), "Definition of done").
 
+## 0.1.4
+
+- The `softure-ci-usage` bin is a self-contained bundle (#2041): it runs exactly the code of its version, built from
+  this repository's lockfile, and loads none of the dependencies npm resolves at install time.
+- `ci-usage.yml` installs the CLI with `--ignore-scripts`, since the `report` job's token can write issues. A caller
+  needs no change; a caller that pins an older `cli-version` gets the flag too, and the bundle with 0.1.4.
+
 ## 0.1.3
 
 - `publish --close` (the workflow input `close-issue`, default `false`) keeps the report's issue closed: the issue is

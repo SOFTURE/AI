@@ -13,7 +13,8 @@
 #   (`issues: write`). Agents read that issue with the GitHub tools they already have.
 #
 # The report also goes to the job summary and the artifact `ci-usage-report`. The CLI comes from npm at the exact
-# version of `cli-version`.
+# version of `cli-version`, installed with `--ignore-scripts` (issue #2041): the job's token can write issues, so no
+# install script runs, and from 0.1.4 its bin is a self-contained bundle that loads no dependency resolved here.
 
 name: ci-usage
 
@@ -59,7 +60,7 @@ on:
       cli-version:
         description: Version of @softure-ai/ci-usage that writes the report
         type: string
-        default: 0.1.3
+        default: 0.1.4
       node-version:
         description: Node.js version that runs the CLI
         type: string
@@ -126,7 +127,7 @@ jobs:
           mkdir -p ci-usage
           cd ci-usage
           printf '{"private":true}\n' > package.json
-          npm install --no-audit --no-fund --save-exact "@softure-ai/ci-usage@$CLI_VERSION"
+          npm install --no-audit --no-fund --ignore-scripts --save-exact "@softure-ai/ci-usage@$CLI_VERSION"
       # Finished runs never change, so the cache of the last report saves their requests; a lost cache costs requests,
       # never a wrong number. A new key every run, restored from the newest earlier one.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

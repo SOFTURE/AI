@@ -1,7 +1,7 @@
-// The deploy and backup bins are self-contained bundles (issue #1971): `npx --package=<name>@<version>` then runs
+// The deploy, backup and ci-usage bins are self-contained bundles (issues #1971, #2041): `npx --package=<name>@<version>` then runs
 // exactly the code of that version, built from this repository's lockfile, whatever versions npx resolves for the
 // dependency ranges it still installs. The bundles are built here from the sources into a folder with no node_modules.
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,9 +14,11 @@ import {
 } from "../../scripts/bundle-cli.mjs";
 import { REPO_ROOT } from "./repo-files.js";
 
+// `args` prints the usage: `help` for deploy and backup, no command at all for ci-usage (usage on stderr, exit 1).
 const CLI_PACKAGES = [
-  { dir: "tools/deploy", bin: "softure-deploy", usage: "Usage: softure-deploy <command>" },
-  { dir: "modules/backup", bin: "softure-backup", usage: "usage: softure-backup <command>" },
+  { dir: "tools/deploy", bin: "softure-deploy", args: ["help"], usage: "Usage: softure-deploy <command>" },
+  { dir: "modules/backup", bin: "softure-backup", args: ["help"], usage: "usage: softure-backup <command>" },
+  { dir: "tools/ci-usage", bin: "softure-ci-usage", args: [], usage: "Usage:\n  softure-ci-usage report" },
 ];
 
 describe("bundle-cli helpers", () => {
@@ -53,11 +55,11 @@ describe("bundle-cli helpers", () => {
   });
 });
 
-describe("the deploy and backup bins", () => {
+describe("the deploy, backup and ci-usage bins", () => {
   const outDir = mkdtempSync(join(tmpdir(), "softure-bundle-cli-"));
   afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
-  for (const { dir, bin, usage } of CLI_PACKAGES) {
+  for (const { dir, bin, args, usage } of CLI_PACKAGES) {
     it(`${bin} bundles from its sources and runs without node_modules`, async () => {
       const manifest = JSON.parse(readFileSync(join(REPO_ROOT, dir, "package.json"), "utf8")) as {
         bin: Record<string, string>;
@@ -67,8 +69,9 @@ describe("the deploy and backup bins", () => {
       const binPath = manifest.bin[bin] ?? "";
       const outfile = join(outDir, bin, "main.js");
       await bundleCli({ entry: join(REPO_ROOT, dir, getBinSource(binPath)), outfile });
-      const output = execFileSync(process.execPath, [outfile, "help"], { cwd: outDir, encoding: "utf8" });
-      expect(output).toContain(usage);
+      const run = spawnSync(process.execPath, [outfile, ...args], { cwd: outDir, encoding: "utf8" });
+      expect(run.error).toBeUndefined();
+      expect(`${run.stdout}${run.stderr}`).toContain(usage);
     }, 60_000);
   }
 });
