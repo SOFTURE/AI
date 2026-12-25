@@ -1,12 +1,13 @@
 ---
 change_id: db-statement-counter
 title: "db/testing + testing: one SQL statement counter for the test database and for a pg process (issue #2050)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2050
 branch: claude/project-thread-5839b1
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent

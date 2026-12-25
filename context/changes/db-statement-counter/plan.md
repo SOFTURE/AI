@@ -34,3 +34,11 @@
 - PGlite or drizzle changing their call paths: the tests run against the installed versions. Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (9bb7760): db `tests/testing-statement-log.test.ts` 8 passed (transaction statements listed in both
+  lists, savepoints, `exec`, restore after a throw with the #785 guard intact, no-client handle throws, concurrent
+  recording refused, 1 statement for 3 and for 30 rows vs 3 and 30 in a loop). testing
+  `tests/pg-statement-counter.test.ts` 7 passed against real `pg` 8.23 and PGlite over the wire (pool query +
+  begin/select/select/commit = 5; preload bundled from source in a forked child answers 4 over IPC for one request;
+  child exits 0 on disconnect; a child without the preload times out). db + testing + tests/repo: 1514 passed
+  (deploy-workflows needed `openssh-client` in the container). Typecheck, ESLint, language gate, build green; dist
+  declarations do not name `pg`.
