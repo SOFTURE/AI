@@ -6,6 +6,13 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `readBatch(database, { key: batchPart(fields, query), … })` runs several independent drizzle selects as one
+  statement: one round trip and one snapshot, each part's rows decoded with drizzle's own decoders and typed by its
+  query (#2049). Works on node-postgres and PGlite, inside a transaction too; numeric, bigint and date/time columns
+  decode exactly as in a plain select. Exports `batchPart`, `readBatch` and the types `BatchField`, `BatchPart`,
+  `BatchResult`.
+- `@softure-ai/db/request-scope`: `findRequestScope()` returns one `Map` per React server render and `null` outside
+  a render (#2049). `react` (`^19.0.0`) is a new optional peer, needed only by this entry.
 - `recordStatements(database, run)` and `countStatements(database, run)` (`@softure-ai/db/testing`) record the SQL
   statements `run` sends through a test database: every statement in order, the ones on a transaction's own
   connection, and how many transactions were opened (#2050). The count is taken on the PGlite client, so a

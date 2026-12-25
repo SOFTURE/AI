@@ -228,6 +228,53 @@ try {
 
 `queryDatabase(handle, text, values)` does the same over a handle the script already has.
 
+### Several reads in one statement
+
+A page that needs twenty small lists pays twenty round trips, each waiting for a pooled connection, and reads them
+from twenty moments of the database. `readBatch` sends independent drizzle selects as one statement (each part a
+`json_agg` subquery): one round trip, one snapshot, rows decoded with drizzle's own decoders and typed by each query.
+
+```ts
+import { batchPart, readBatch } from "@softure-ai/db";
+import { asc, desc, getTableColumns } from "drizzle-orm";
+
+const noteFields = getTableColumns(notes);
+const tagFields = { id: tags.id, title: tags.title };
+const { recent, allTags } = await readBatch(db, {
+  recent: batchPart(noteFields, db.select(noteFields).from(notes).orderBy(desc(notes.createdAt)).limit(20)),
+  allTags: batchPart(tagFields, db.select(tagFields).from(tags).orderBy(asc(tags.title))),
+});
+```
+
+- Build each query from the **flat** field map it is paired with (`db.select(fields)`): columns are matched by
+  position, so two tables with a same-named column can meet in one part.
+- Each part keeps its own `order by`; an empty part is `[]`; `null` never reaches a decoder.
+- Numeric, bigint and date/time columns travel as text, so their decoders see what a plain select gives them. An SQL
+  expression travels as JSON and is decoded by its `mapWith`; cast it in SQL when its JSON form is not what you want.
+- `database` is a `Queryable`, so a batch runs inside a transaction too; a part also runs alone (`await part.query`).
+- Only for small reads that belong together: every part's rows come back in one value.
+
+### One store per server render
+
+`findRequestScope()` from `@softure-ai/db/request-scope` (needs `react` 19, an optional peer) returns one `Map` per
+React server render: a layout and its page share it, the next render gets a new one. Outside a render (a server
+action, a route handler, a script, a test) it returns `null`, so nothing read before a write is served to the render
+after it; a reader that shares work through the store does its own work there.
+
+```ts
+import { findRequestScope } from "@softure-ai/db/request-scope";
+
+export async function findProjects(db: Queryable): Promise<Project[]> {
+  const scope = findRequestScope();
+  const cached = scope?.get("projects") as Promise<Project[]> | undefined;
+  if (cached !== undefined) return cached;
+  // Promise.resolve runs the query once; every later caller in the render awaits the same promise.
+  const projects = Promise.resolve(db.select().from(projectsTable));
+  scope?.set("projects", projects);
+  return projects;
+}
+```
+
 ### Driver errors
 
 `findDriverError(error)` returns `{ code, constraint, message }` of the Postgres error behind a failed

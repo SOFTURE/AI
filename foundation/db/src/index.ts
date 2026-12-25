@@ -15,6 +15,7 @@ export {
   type QueryableResult,
   type QueryableResultHKT,
 } from "./client.js";
+export { batchPart, readBatch, type BatchField, type BatchPart, type BatchResult } from "./batch.js";
 export { closeSharedDatabase, closeSharedDatabases, getSharedDatabase } from "./shared.js";
 export { closeProcessDatabases, createProcessDatabase, type ProcessDatabase, type ProcessDatabaseOptions } from "./process.js";
 export { openRawDatabase, queryDatabase, type RawDatabase } from "./raw.js";
