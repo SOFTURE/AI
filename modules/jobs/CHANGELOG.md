@@ -4,12 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## 0.1.25
+## Unreleased
 
 - **Backups leave out the derived result rows by themselves** (#2053): the manifest declares
   `derivedTables: ["derived_results", "result_readers"]`, so `softure migrate` (`@softure-ai/db`) marks the two tables
   and the backups of `@softure-ai/deploy` and `@softure-ai/backup` leave their rows out. The deploy.json
-  `excludeTableData` line for them is no longer needed.
+  `excludeTableData` line for them is no longer needed. Needs `@softure-ai/core` 0.2.14 (`derivedTables`).
+
+## 0.1.25
+
 - **Derived results that survive restarts (`@softure-ai/jobs/results`, #2047):** `createDerivedResultStore({ db,
   build, onMiss? })` is a database-backed second level for core's keyed result cache (`createStateCache`,
   `setStateCacheStore`): one row per part of one state in `jobs.derived_results`, addressed by owner, build fingerprint
