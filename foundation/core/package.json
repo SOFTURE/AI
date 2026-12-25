@@ -44,6 +44,11 @@
       "@softure-ai/source": "./src/og/index.ts",
       "types": "./dist/og/index.d.ts",
       "default": "./dist/og/index.js"
+    },
+    "./tasks": {
+      "@softure-ai/source": "./src/tasks/index.ts",
+      "types": "./dist/tasks/index.d.ts",
+      "default": "./dist/tasks/index.js"
     }
   },
   "scripts": {
