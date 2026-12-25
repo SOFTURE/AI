@@ -147,4 +147,28 @@ describe("SidePanel", () => {
     expect(panel.dataset["sized"]).toBeUndefined();
     expect(panel.style.getPropertyValue("--side-panel-width")).toBe("");
   });
+
+  it.each(["list", "beside"] as const)("casts no shadow as a docked %s column, only its border", (layout) => {
+    render(
+      <SidePanel id="docked" heading="Docked" layout={layout} isOpen onClose={vi.fn()}>
+        content
+      </SidePanel>,
+    );
+    const panel = screen.getByTestId("docked");
+
+    expect(panel.className).toContain(`data-[layout=${layout}]:shadow-none`);
+    expect(panel.className).toContain("border-border");
+  });
+
+  it.each(["over", "left"] as const)("keeps the menu shadow while it floats %s the canvas", (layout) => {
+    render(
+      <SidePanel id="floating" heading="Floating" layout={layout} isOpen onClose={vi.fn()}>
+        content
+      </SidePanel>,
+    );
+    const panel = screen.getByTestId("floating");
+
+    expect(panel.className).toContain("shadow-menu");
+    expect(panel.className).not.toContain(`data-[layout=${layout}]:shadow-none`);
+  });
 });
