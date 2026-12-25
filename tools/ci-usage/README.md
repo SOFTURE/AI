@@ -53,6 +53,12 @@ The caller grants `contents: read`, `actions: read` and `issues: write`.
 Secret: `CI_USAGE_TOKEN` (optional). The report always reads with it when it is set and writes the issue with the
 job's own `GITHUB_TOKEN`.
 
+### What the job installs
+
+The `report` job's token can write issues, so it installs the CLI at the exact `cli-version` with `--ignore-scripts`:
+no install script of any package runs. From 0.1.4 the `softure-ci-usage` bin is one self-contained file, built from
+this repository's lockfile, so the dependency ranges npm still resolves for the package are never loaded by the job.
+
 ### Busy repositories
 
 `GITHUB_TOKEN` allows 1,000 API requests an hour per repository, and the report needs about one per run. A
