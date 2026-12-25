@@ -3,12 +3,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expandComponentClasses } from "../src/testing/index.js";
 import {
   type ActionResult,
   Button,
   Card,
   ChildIcon,
   DEFAULT_THEME,
+  getButtonClass,
   LoanIcon,
   Modal,
   NUMBER_INPUT_CLASS,
@@ -33,9 +35,10 @@ describe("Button ink variants", () => {
   it("fills with the text colour, or outlines in it", () => {
     const ink = renderToStaticMarkup(<Button variant="ink">Go</Button>);
     expect(ink).toContain('data-variant="ink"');
-    expect(ink).toContain("sft:bg-foreground");
-    expect(ink).toContain("sft:text-background");
-    const outline = renderToStaticMarkup(<Button variant="ink-outline">Go</Button>);
+    const inkLook = expandComponentClasses(getButtonClass({ variant: "ink" }));
+    expect(inkLook).toContain("sft:bg-foreground");
+    expect(inkLook).toContain("sft:text-background");
+    const outline = expandComponentClasses(getButtonClass({ variant: "ink-outline" }));
     expect(outline).toContain("sft:border-foreground/45");
     expect(outline).toContain("sft:bg-transparent");
   });

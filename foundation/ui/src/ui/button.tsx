@@ -1,44 +1,22 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
 import { type ClassNames, createSlotClassGetter } from "./class-names.js";
+import {
+  BUTTON_CLASS,
+  BUTTON_WIDTH_FULL,
+  BUTTON_WRAP,
+  type ButtonSize,
+  type ButtonVariant,
+  ICON_BUTTON_CLASS,
+  type IconButtonSize,
+  type IconButtonTone,
+} from "./component-classes.js";
 
 // Server-safe: no hooks, no "use client".
-// Variants: `primary` is the one main action of a screen; `secondary` an equal but not main one
-// (Back, Cancel); `ghost` a side action in a row; `danger` delete and revoke; `ink` and
-// `ink-outline` a neutral solid and outline in the text colour, for a main and a side action on a
-// ground where the accent fill does not read (a light section, a print-like band).
+// The look lives in component classes (`component-classes.ts`, compiled into styles.css), so an instance renders
+// `sft-button sft-button-md sft-button-primary` rather than every utility of its look (issue 2044).
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ink" | "ink-outline";
-export type ButtonSize = "sm" | "md" | "lg";
+export type { ButtonSize, ButtonVariant, IconButtonSize, IconButtonTone } from "./component-classes.js";
 export type ButtonSlot = "root" | "spinner";
-
-// Height comes from one fixed `h-*` per size, never from vertical padding, so a button, a field and
-// a select in one row line up whatever the font. Icons are sized by the button (`[&>svg]`).
-// No preflight is assumed (the app may not use Tailwind): every button sets its own box, margin,
-// border and background, and links lose their underline.
-const BASE =
-  "sft:m-0 sft:box-border sft:inline-flex sft:shrink-0 sft:cursor-pointer sft:no-underline sft:select-none sft:items-center sft:justify-center sft:font-sans sft:transition sft:duration-(--sft-duration-fast) sft:ease-(--sft-ease-out) sft:active:scale-97 sft:focus-visible:outline-2 sft:focus-visible:outline-offset-2 sft:focus-visible:outline-focus sft:disabled:cursor-not-allowed sft:disabled:opacity-50 sft:disabled:active:scale-100 sft:aria-busy:cursor-progress sft:[&>svg]:shrink-0";
-
-const SIZE: Readonly<Record<ButtonSize, string>> = {
-  sm: "sft:h-8 sft:gap-1.5 sft:rounded-control sft:px-3 sft:text-xs sft:[&>svg]:size-3.5",
-  md: "sft:h-10 sft:gap-2 sft:rounded-control sft:px-4 sft:text-sm sft:[&>svg]:size-4",
-  lg: "sft:h-12 sft:gap-2.5 sft:rounded-card sft:px-6 sft:text-base sft:[&>svg]:size-4.5",
-};
-
-const VARIANT: Readonly<Record<ButtonVariant, string>> = {
-  primary: "sft:border sft:border-transparent sft:bg-accent-fill sft:font-semibold sft:text-on-accent sft:not-disabled:hover:bg-accent-fill-hover",
-  secondary:
-    "sft:border sft:border-border-strong sft:bg-transparent sft:font-medium sft:text-foreground sft:not-disabled:hover:border-foreground sft:not-disabled:hover:bg-foreground/5",
-  ghost:
-    "sft:border sft:border-transparent sft:bg-transparent sft:font-medium sft:text-muted sft:not-disabled:hover:bg-foreground/5 sft:not-disabled:hover:text-foreground",
-  danger:
-    "sft:border sft:border-danger/40 sft:bg-danger/10 sft:font-medium sft:text-danger sft:not-disabled:hover:border-danger sft:not-disabled:hover:bg-danger sft:not-disabled:hover:text-background",
-  ink: "sft:border sft:border-transparent sft:bg-foreground sft:font-semibold sft:text-background sft:not-disabled:hover:bg-foreground/85",
-  "ink-outline":
-    "sft:border sft:border-foreground/45 sft:bg-transparent sft:font-medium sft:text-foreground sft:not-disabled:hover:border-foreground sft:not-disabled:hover:bg-foreground/5",
-};
-
-const WIDTH = { full: "sft:w-full", auto: "" } as const;
-const WRAP = { wrap: "sft:max-w-full sft:whitespace-normal sft:text-center", nowrap: "sft:whitespace-nowrap" } as const;
 
 const SPINNER = "sft:animate-spin sft:motion-reduce:animate-none";
 
@@ -79,9 +57,10 @@ export function getButtonClass({
   fullWidth = false,
   wrap = false,
 }: Pick<ButtonLookProps, "variant" | "size" | "fullWidth" | "wrap">): string {
-  return [BASE, SIZE[size], VARIANT[variant], WIDTH[fullWidth ? "full" : "auto"], WRAP[wrap ? "wrap" : "nowrap"]]
-    .filter((part) => part !== "")
-    .join(" ");
+  const parts: string[] = [BUTTON_CLASS.root, BUTTON_CLASS.size[size], BUTTON_CLASS.variant[variant]];
+  if (fullWidth) parts.push(BUTTON_WIDTH_FULL);
+  if (wrap) parts.push(BUTTON_WRAP);
+  return parts.join(" ");
 }
 
 function getLookSlots(props: ButtonLookProps) {
@@ -249,34 +228,7 @@ export function ButtonAnchor(props: ButtonAnchorProps) {
   return <ButtonLink {...props} />;
 }
 
-export type IconButtonTone = "neutral" | "danger";
-export type IconButtonSize = "sm" | "md" | "lg";
 export type IconButtonSlot = "root";
-
-const ICON_BASE =
-  "sft:m-0 sft:box-border sft:inline-flex sft:shrink-0 sft:cursor-pointer sft:bg-transparent sft:p-0 sft:items-center sft:justify-center sft:transition sft:duration-(--sft-duration-fast) sft:ease-(--sft-ease-out) sft:active:scale-94 sft:focus-visible:outline-2 sft:focus-visible:outline-offset-2 sft:focus-visible:outline-focus sft:disabled:cursor-not-allowed sft:disabled:opacity-50";
-
-// sm and md share the 32 px target: sm is a row action with a smaller glyph, md stands alone.
-const ICON_SIZE: Readonly<Record<IconButtonSize, string>> = {
-  sm: "sft:size-8 sft:rounded-control sft:[&>svg]:size-3.5",
-  md: "sft:size-8 sft:rounded-control sft:[&>svg]:size-4",
-  lg: "sft:size-11 sft:rounded-control sft:[&>svg]:size-5",
-};
-
-const ICON_TONE: Readonly<Record<IconButtonTone, string>> = {
-  neutral: "sft:text-muted sft:not-disabled:hover:bg-surface-raised sft:not-disabled:hover:text-foreground",
-  danger: "sft:text-muted sft:not-disabled:hover:bg-danger/10 sft:not-disabled:hover:text-danger",
-};
-
-// A toggle (`aria-pressed="true"`) looks like a chosen segment: the accent fill plus an inset ring, a cue that does
-// not rely on colour. The hover classes repeat the fill, since `not-disabled:hover:` outranks a lone attribute.
-const ICON_PRESSED =
-  "sft:aria-pressed:bg-accent-fill sft:aria-pressed:text-on-accent sft:aria-pressed:ring-1 sft:aria-pressed:ring-inset sft:aria-pressed:ring-foreground sft:aria-pressed:not-disabled:hover:bg-accent-fill-hover sft:aria-pressed:not-disabled:hover:text-on-accent";
-
-const ICON_BORDER = {
-  bordered: "sft:border sft:border-border-strong sft:not-disabled:hover:border-foreground",
-  plain: "sft:border sft:border-transparent",
-} as const;
 
 export type IconButtonProps = Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -305,9 +257,9 @@ export function IconButton({
   children,
   ...rest
 }: IconButtonProps) {
-  const root = [ICON_BASE, ICON_SIZE[size], ICON_TONE[tone], ICON_PRESSED, ICON_BORDER[bordered ? "bordered" : "plain"]]
-    .filter((part) => part !== "")
-    .join(" ");
+  const parts: string[] = [ICON_BUTTON_CLASS.root, ICON_BUTTON_CLASS.size[size], ICON_BUTTON_CLASS.tone[tone]];
+  if (bordered) parts.push(ICON_BUTTON_CLASS.bordered);
+  const root = parts.join(" ");
   const slot = createSlotClassGetter<IconButtonSlot>({ defaults: { root }, classNames, unstyled });
   return (
     <button {...rest} type={type} aria-label={label} data-variant="icon" data-size={size} className={slot("root")}>

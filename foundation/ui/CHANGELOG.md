@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## Unreleased
+
+- `Button`, `ButtonLink`, `ButtonAnchor` and `IconButton` (so also the triggers of `ConfirmActionButton` and
+  `ModalTrigger`) render short component classes instead of their whole utility list: `sft-button sft-button-md
+  sft-button-primary` (43 characters), `sft-icon-button sft-icon-button-sm sft-icon-button-neutral
+  sft-icon-button-bordered` (82) instead of about 620 and 880. The rules ship in `styles.css`, compiled from the same
+  utilities, so the look does not change (every variant, size, tone and state compared in Chromium against 0.3.14:
+  same computed styles, identical screenshots). `getButtonClass` returns the component classes. A package utility
+  passed as a slot class now always wins over the component's default (before, Tailwind's order decided a tie);
+  an app class wins as before. New: `COMPONENT_RULES` (the rules, for build tooling) and
+  `expandComponentClasses` in `@softure-ai/ui/testing`.
+  - Migrate: a test that read a button's `sft:` utilities from its `class` reads
+    `expandComponentClasses(element.className)` instead. A build that calls `scripts/build-css.mjs` with the root
+    module as `theme` needs nothing; with only the theme module, pass `componentRules`.
+
 ## 0.3.14
 
 - `TextAreaField`: a labelled multi-line text field with `TextField`'s contract (`name`, `label`, `hint`,

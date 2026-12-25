@@ -731,6 +731,8 @@ it("our series colours stay apart for colour-blind readers", () => {
   it also takes an app's own token names and values. A missing token or a value that is not `#rrggbb`/`#rgb` (a
   `var()`) is reported, never guessed. `DEFAULT_CONTRAST_PAIRS` are the pairs this package's components paint; the
   package runs them on its own tokens, so a token change that breaks contrast fails its tests.
+- **Component classes:** `expandComponentClasses(classes)` replaces each component class (`sft-button-primary`) with
+  the `sft:` utilities of its rule, for a test that asserts a button's look by its utilities.
 - **Colour vision:** `simulateColorVision(color, "protan" | "deutan" | "tritan")` (Viénot 1999 for protan and
   deutan, Machado 2009 for tritan), `colorDistance(a, b, { metric })` in CIEDE2000 (default) or CIE76,
   `minVisionDistance`, `labHue`, `hueDistance`, and `findColorCollisions(colors, { minDistance, visions, metric })`,
@@ -813,6 +815,16 @@ fails above 20 kB (NFR-7).
   the app's resets and below the app's components and utilities, so an app class always wins.
   Imported after the app's Tailwind (for example from JavaScript after `globals.css`), softure would
   land above the app's utilities; keep the import order shown above.
+- **Component classes.** `Button`, `ButtonLink`, `ButtonAnchor`, `IconButton` (and so the triggers of
+  `ConfirmActionButton` and `ModalTrigger`) render a few short classes instead of every utility of their look:
+  `sft-button sft-button-md sft-button-primary`, `sft-icon-button sft-icon-button-sm sft-icon-button-neutral`
+  (+ `sft-icon-button-bordered`). `getButtonClass` returns the same classes. A list with hundreds of row actions
+  stays small: about 60 characters a button instead of 880. The rules live in `styles.css`, compiled from the
+  utilities in `src/ui/component-classes.ts` (`COMPONENT_RULES`, base first, then sizes, variants, tones), each as
+  `:where(.sft-…) { @apply …; }`. `:where()` keeps a rule one class below any utility, so a slot class still wins as
+  before, and an app class wins anyway (its layer). `fullWidth` and `wrap` stay utilities (`sft:w-full`…). A test
+  that asserts the look by its utilities reads them with `expandComponentClasses(className)` from
+  `@softure-ai/ui/testing`. Other components still render utilities.
 - Raw colours are allowed only in `src/theme/`; `tests/architecture.test.ts` keeps them out of `src/ui/`,
   together with inline copy (JSX text and literal `aria-*`, `title`, `placeholder`, `alt`, `label`).
 - A utility whose theme value is missing compiles to nothing, silently. `tests/styles.test.ts`

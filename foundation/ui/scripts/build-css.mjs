@@ -2,6 +2,7 @@
 // Compiles the package's CSS after `tsc` (docs/02-module-standard.md §5, NFR-7):
 // - `styles.css`: the default tokens and the utilities the components use, all inside
 //   `@layer softure`, compiled by the Tailwind 4 CLI from `src/ui/`;
+//   plus one rule per component class (`src/ui/component-classes.ts`, #2044), applied from the same utilities;
 // - `tailwind.css`: the `@theme inline` bridge for an app's own Tailwind 4.
 // Token CSS comes from the built theme module, so TypeScript stays the only source of the contract.
 //
@@ -91,14 +92,29 @@ const KEYFRAMES = `@keyframes sft-spin {
  * @property {(theme: object, options?: { fallback?: boolean }) => string} buildThemeCss
  * @property {(options?: { prefix?: string }) => string} buildTailwindTheme
  * @property {object} DEFAULT_THEME
+ * @property {ComponentRules} [COMPONENT_RULES] present on the package's root module
  */
+
+/** @typedef {readonly (readonly [className: string, utilities: string])[]} ComponentRules */
+
+/**
+ * The component classes as CSS: `:where(.<class>) { @apply <utilities>; }` in the given order, so a later rule wins a
+ * tie, and every rule stays one class below a utility, so a slot utility on the element still wins.
+ * @param {ComponentRules} rules
+ */
+export function buildComponentRules(rules) {
+  return rules.map(([className, utilities]) => `:where(.${className}) {\n  @apply ${utilities};\n}`).join("\n");
+}
 
 /**
  * The Tailwind input for styles.css.
  * @param {ThemeModule} theme
  * @param {string} sourceDir the components to scan
+ * @param {ComponentRules} [componentRules] default: the `COMPONENT_RULES` of `theme` when that is the root module
  */
-export function buildStylesInput(theme, sourceDir) {
+export function buildStylesInput(theme, sourceDir, componentRules = theme.COMPONENT_RULES) {
+  // Without them every button would render unstyled, silently.
+  if (componentRules === undefined) throw new Error("buildStylesInput: no componentRules, and the theme module has no COMPONENT_RULES");
   return [
     LAYER_ORDER,
     `@import "tailwindcss/utilities.css" layer(softure) source(none);`,
@@ -107,21 +123,23 @@ export function buildStylesInput(theme, sourceDir) {
     STATIC_THEME,
     `@layer softure {\n${theme.buildThemeCss(theme.DEFAULT_THEME, { fallback: true })}\n}`,
     `@layer softure {\n${KEYFRAMES}\n}`,
+    `@layer softure {\n${buildComponentRules(componentRules)}\n}`,
     "",
   ].join("\n");
 }
 
 /**
  * Builds styles.css and tailwind.css into `outDir`.
- * @param {{ outDir: string, theme: ThemeModule }} options `theme` is the built (or, in tests, source) theme module
+ * @param {{ outDir: string, theme: ThemeModule, componentRules?: ComponentRules }} options `theme` is the built (or, in
+ *   tests, source) theme module; `componentRules` default to the `COMPONENT_RULES` of `theme` when that is the root module
  * @returns {{ gzipBytes: number }}
  */
-export function buildCss({ outDir, theme }) {
+export function buildCss({ outDir, theme, componentRules }) {
   // The input lives inside the package so `@import "tailwindcss/…"` resolves from its node_modules.
   const workDir = mkdtempSync(join(PACKAGE_DIR, ".css-build-"));
   try {
     const input = join(workDir, "styles.input.css");
-    writeFileSync(input, buildStylesInput(theme, join(PACKAGE_DIR, "src/ui")));
+    writeFileSync(input, buildStylesInput(theme, join(PACKAGE_DIR, "src/ui"), componentRules));
     const cli = getTailwindCli();
     execFileSync(process.execPath, [cli, "-i", input, "-o", join(outDir, "styles.css"), "--minify"], {
       cwd: PACKAGE_DIR,
@@ -158,7 +176,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   /** @type {unknown} */
   const built = await import(pathToFileURL(join(distDir, "theme/index.js")).href);
   const theme = /** @type {ThemeModule} */ (built);
-  const { gzipBytes } = buildCss({ outDir: distDir, theme });
+  /** @type {unknown} */
+  const components = await import(pathToFileURL(join(distDir, "ui/component-classes.js")).href);
+  const { COMPONENT_RULES } = /** @type {{ COMPONENT_RULES: ComponentRules }} */ (components);
+  const { gzipBytes } = buildCss({ outDir: distDir, theme, componentRules: COMPONENT_RULES });
   const size = `${(gzipBytes / 1024).toFixed(1)} kB gzip (budget ${SIZE_BUDGET_BYTES / 1024} kB, NFR-7)`;
   if (gzipBytes > SIZE_BUDGET_BYTES) {
     console.error(`@softure-ai/ui styles.css is ${size}`);

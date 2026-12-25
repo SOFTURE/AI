@@ -12,6 +12,7 @@ import {
   IconButton,
   type LinkComponentProps,
 } from "../src/index.js";
+import { expandComponentClasses } from "../src/testing/index.js";
 
 /** How React escapes an attribute value (`&`, `<`, `>`, `"`). */
 function escapeHtml(text: string): string {
@@ -31,18 +32,18 @@ function getSizeClasses(classes: string): string[] {
 describe("Button sizes", () => {
   it("gives every variant of a size the same size classes", () => {
     for (const size of SIZES) {
-      const sets = VARIANTS.map((variant) => getSizeClasses(getButtonClass({ variant, size })).join(" "));
+      const sets = VARIANTS.map((variant) => getSizeClasses(expandComponentClasses(getButtonClass({ variant, size }))).join(" "));
       expect(new Set(sets).size, size).toBe(1);
     }
   });
 
   it("takes its height from one fixed h-* per size, without vertical padding", () => {
-    expect(SIZES.map((size) => getButtonClass({ variant: "primary", size }).match(/sft:h-\d+/g))).toEqual([
+    expect(SIZES.map((size) => expandComponentClasses(getButtonClass({ variant: "primary", size })).match(/sft:h-\d+/g))).toEqual([
       ["sft:h-8"],
       ["sft:h-10"],
       ["sft:h-12"],
     ]);
-    for (const variant of VARIANTS) expect(getButtonClass({ variant })).not.toMatch(/sft:py-/);
+    for (const variant of VARIANTS) expect(expandComponentClasses(getButtonClass({ variant }))).not.toMatch(/sft:py-/);
   });
 });
 
@@ -53,7 +54,7 @@ describe("Button markup", () => {
         Save
       </Button>,
     );
-    expect(html).toMatch(/^<button type="button" data-variant="secondary" data-size="sm" class="sft:[^"]*">Save<\/button>$/);
+    expect(html).toMatch(/^<button type="button" data-variant="secondary" data-size="sm" class="sft-button [^"]*">Save<\/button>$/);
   });
 
   it("does not submit a form unless asked to", () => {
@@ -97,7 +98,7 @@ describe("Button markup", () => {
 
   it("adds slot classes to the defaults, or renders only them when unstyled", () => {
     expect(renderToStaticMarkup(<Button variant="primary" classNames={{ root: "app-btn" }} />)).toMatch(
-      /class="sft:[^"]* app-btn"/,
+      /class="sft-button [^"]* app-btn"/,
     );
     expect(renderToStaticMarkup(<Button variant="primary" unstyled classNames={{ root: "app-btn" }} />)).toContain(
       'class="app-btn"',
@@ -106,8 +107,9 @@ describe("Button markup", () => {
   });
 
   it("wraps a long label only when asked", () => {
-    expect(getButtonClass({ variant: "primary" })).toContain("sft:whitespace-nowrap");
-    expect(getButtonClass({ variant: "primary", wrap: true })).toContain("sft:whitespace-normal");
+    expect(expandComponentClasses(getButtonClass({ variant: "primary" }))).toContain("sft:whitespace-nowrap");
+    // The wrap utilities follow the base, and a utility outranks a component rule.
+    expect(getButtonClass({ variant: "primary", wrap: true })).toMatch(/^sft-button .* sft:whitespace-normal/);
   });
 });
 
@@ -136,7 +138,7 @@ describe("ButtonLink", () => {
         Open
       </ButtonLink>,
     );
-    expect(html).toMatch(/^<a data-variant="primary" data-size="md" class="sft:[^"]*" href="\/a" data-app-link="">Open<\/a>$/);
+    expect(html).toMatch(/^<a data-variant="primary" data-size="md" class="sft-button [^"]*" href="\/a" data-app-link="">Open<\/a>$/);
   });
 });
 
@@ -154,11 +156,11 @@ describe("IconButton", () => {
 
   it("gives row (sm) and standalone (md) targets the same 32 px box", () => {
     const sizeOf = (size: "sm" | "md" | "lg") =>
-      renderToStaticMarkup(
+      expandComponentClasses(renderToStaticMarkup(
         <IconButton label="x" size={size}>
           <CheckIcon />
         </IconButton>,
-      ).match(/sft:size-\d+/)?.[0];
+      )).match(/sft:size-\d+/)?.[0];
     expect([sizeOf("sm"), sizeOf("md"), sizeOf("lg")]).toEqual(["sft:size-8", "sft:size-8", "sft:size-11"]);
   });
 
@@ -179,18 +181,20 @@ describe("IconButton", () => {
         </IconButton>,
       );
       expect(html).toContain('aria-pressed="true"');
-      const classes = html.match(/class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+      const classes = expandComponentClasses(html.match(/class="([^"]*)"/)?.[1] ?? "").split(" ");
       expect(classes.filter((name) => name.startsWith("sft:aria-pressed:"))).toEqual(pressed);
     }
   });
 
   it("differs between tones only in colour classes", () => {
     const classesOf = (tone: "neutral" | "danger") =>
-      (renderToStaticMarkup(
-        <IconButton label="x" tone={tone}>
-          <CheckIcon />
-        </IconButton>,
-      ).match(/class="([^"]*)"/)?.[1] ?? "")
+      expandComponentClasses(
+        renderToStaticMarkup(
+          <IconButton label="x" tone={tone}>
+            <CheckIcon />
+          </IconButton>,
+        ).match(/class="([^"]*)"/)?.[1] ?? "",
+      )
         .split(" ")
         .filter((name) => !/(text|bg)-/.test(name));
     expect(classesOf("danger")).toEqual(classesOf("neutral"));
