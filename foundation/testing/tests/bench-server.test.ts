@@ -1,0 +1,150 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { benchRoutes, benchWrites, runBench, startBenchServer } from "@softure-ai/testing/bench";
+import { installStatementCounter } from "@softure-ai/testing/pg";
+import { startWireDatabase, type WireDatabase } from "./wire-database.js";
+
+const PACKAGE_DIR = join(import.meta.dirname, "..");
+const REPOSITORY_DIR = join(PACKAGE_DIR, "../..");
+const SERVER_SCRIPT = join(import.meta.dirname, "fixtures/bench-server/server.mjs");
+const PORT = 3_731;
+
+let wire: WireDatabase;
+let preload: string;
+let bundleDir: string;
+
+beforeAll(async () => {
+  wire = await startWireDatabase();
+  bundleDir = mkdtempSync(join(tmpdir(), "softure-bench-server-"));
+  // The preload from source, as a file Node can --import: bundled with `pg` left external, as the package ships it.
+  await build({
+    entryPoints: [join(PACKAGE_DIR, "src/pg/preload.ts")],
+    outfile: join(bundleDir, "preload.mjs"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    external: ["pg"],
+    logLevel: "silent",
+  });
+  preload = pathToFileURL(join(bundleDir, "preload.mjs")).href;
+});
+
+afterAll(async () => {
+  await wire.close();
+  rmSync(bundleDir, { recursive: true, force: true });
+});
+
+function start(options: { preload?: string; timeout?: number } = {}) {
+  return startBenchServer({
+    script: SERVER_SCRIPT,
+    port: PORT,
+    cwd: REPOSITORY_DIR,
+    env: { WIRE_PORT: String(wire.port) },
+    preload: options.preload ?? preload,
+    timeout: options.timeout,
+  });
+}
+
+async function isListening(): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${String(PORT)}/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("startBenchServer (#2051)", () => {
+  it("returns the status, body bytes and the statements of each request, one at a time", async () => {
+    const server = await start();
+    try {
+      const [three, none, failed] = await Promise.all([
+        server.request("/page?queries=3&bytes=2048", { cookie: "session=a" }),
+        server.request("/page?queries=0&bytes=5"),
+        server.request("/fail"),
+      ]);
+      expect([three.status, three.bytes, three.statements]).toEqual([200, 2048, 3]);
+      expect([none.status, none.bytes, none.statements]).toEqual([200, 5, 0]);
+      expect([failed.status, failed.bytes, failed.statements]).toEqual([500, 6, 0]);
+      expect(three.ms).toBeGreaterThan(0);
+    } finally {
+      await server.stop();
+    }
+    expect(await isListening()).toBe(false);
+  });
+
+  it("fails to start when the server does not answer the count, and leaves nothing on the port", async () => {
+    const missing = pathToFileURL(join(PACKAGE_DIR, "tests/fixtures/bench-server/no-preload.mjs")).href;
+    await expect(start({ preload: missing, timeout: 3_000 })).rejects.toThrow(/exited/);
+    expect(await isListening()).toBe(false);
+  });
+
+  it("refuses a taken port", async () => {
+    const server = await start();
+    try {
+      await expect(start()).rejects.toThrow(`Port ${String(PORT)} is taken`);
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+describe("runBench with the benchmarked server (#2051)", () => {
+  it("measures pages and an in-process write with real statement counts", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const readStatements = installStatementCounter({ pg });
+    const pool = new pg.Pool({ host: "127.0.0.1", port: wire.port, user: "postgres", database: "postgres", max: 1 });
+    try {
+      const code = await runBench(
+        {
+          checkDatabase: false,
+          budgets: [{ id: "B5", title: "statements per page", section: "route", metric: "statements", limit: 2 }],
+          sections: [
+            benchRoutes({ routes: [{ name: "home", path: "/page?queries=2&bytes=100" }, { name: "heavy", path: "/page?queries=4" }], touch: () => undefined }),
+            benchWrites({
+              writes: [
+                {
+                  name: "save",
+                  run: async () => {
+                    const client = await pool.connect();
+                    try {
+                      await client.query("begin");
+                      await client.query("select 1");
+                      await client.query("commit");
+                    } finally {
+                      client.release();
+                    }
+                  },
+                },
+              ],
+            }),
+          ],
+          readStatements,
+          startServer: () => start(),
+          measureCpuReference: () => 1,
+          write: (text) => out.push(text),
+          writeError: (text) => err.push(text),
+        },
+        ["--runs", "1", "--json"],
+      );
+      expect(err).toEqual([]);
+      expect(code).toBe(1);
+      const report = JSON.parse(out.join("")) as { measurements: { name: string; statements?: number; bytes?: number }[]; violations: { name: string; value: number }[] };
+      expect(report.measurements.map(({ name, statements, bytes }) => ({ name, statements, bytes }))).toEqual([
+        { name: "home", statements: 2, bytes: 100 },
+        { name: "heavy", statements: 4, bytes: 10 },
+        { name: "save", statements: 3, bytes: undefined },
+      ]);
+      expect(report.violations.map(({ name, value }) => [name, value])).toEqual([["heavy", 4]]);
+    } finally {
+      await pool.end();
+    }
+    expect(await isListening()).toBe(false);
+  });
+});

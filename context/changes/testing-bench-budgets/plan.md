@@ -61,6 +61,6 @@ README "Benchmarks" section (setup, the app's script, budgets, what the app lear
 ## Progress
 
 - [x] Phase 1: budgets, stats, local database (`vitest run foundation/testing/tests/bench-budgets.test.ts`: 22 of 22 pass)
-- [ ] Phase 2: the benchmarked server
+- [x] Phase 2: the benchmarked server (shared child-server helpers; real preload + PGlite wire database: `vitest run foundation/testing/tests/bench-server.test.ts pg-statement-counter.test.ts`: 11 of 11 pass)
 - [x] Phase 3: sections, guards, command, report (against a fake server; `vitest run foundation/testing/tests/bench-run.test.ts`: 22 of 22 pass)
 - [ ] Phase 4: docs, changelog, gates

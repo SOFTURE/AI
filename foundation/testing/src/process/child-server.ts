@@ -95,3 +95,8 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
     // The group has no process left.
   }
 }
+
+/** Kills a process group at once, synchronously: for a parent that is exiting and cannot wait. */
+export function killProcessGroup(pid: number | undefined): void {
+  if (pid !== undefined) signalGroup(pid, "SIGKILL");
+}

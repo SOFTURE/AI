@@ -1,0 +1,31 @@
+// A stand-in for an app's production build: an HTTP server on PORT that runs the statements a page asks for through
+// the `pg` of the repository root (the instance the preload counts) on the database at WIRE_PORT.
+import { createServer } from "node:http";
+import pg from "pg";
+
+const pool = new pg.Pool({ host: "127.0.0.1", port: Number(process.env.WIRE_PORT), user: "postgres", database: "postgres", max: 1 });
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  if (url.pathname === "/fail") {
+    response.writeHead(500).end("failed");
+    return;
+  }
+  const queries = Number(url.searchParams.get("queries") ?? "0");
+  const size = Number(url.searchParams.get("bytes") ?? "10");
+  const run = async () => {
+    for (let index = 0; index < queries; index += 1) await pool.query("select $1::int as n", [index]);
+  };
+  run().then(
+    () => {
+      response.setHeader("x-cookie", request.headers.cookie ?? "");
+      response.writeHead(200, { "content-type": "text/html" }).end("x".repeat(size));
+    },
+    (error) => {
+      console.error(error);
+      response.writeHead(500).end();
+    },
+  );
+});
+
+server.listen(Number(process.env.PORT), "127.0.0.1");

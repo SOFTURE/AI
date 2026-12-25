@@ -30,4 +30,5 @@ export {
   type WriteScenario,
   type WriteSectionOptions,
 } from "./sections.js";
+export { BENCH_SERVER_START_TIMEOUT_MS, startBenchServer, type BenchServer, type BenchServerOptions } from "./server.js";
 export { measureCpuReferenceMs, summarize, timeMs, type CpuReferenceOptions, type Summary } from "./stats.js";
