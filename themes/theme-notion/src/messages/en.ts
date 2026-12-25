@@ -125,6 +125,17 @@ export const en = {
     unsupported: "This browser cannot record audio on this page.",
     empty: "The take is empty. Record it again.",
   },
+  videoPlayer: {
+    label: "Video player",
+    play: "Play",
+    pause: "Pause",
+    back: "Back {seconds} s",
+    forward: "Forward {seconds} s",
+    timeline: "Position",
+    time: "{time} of {length}",
+    marks: "Marks",
+    mark: "{label} at {time}",
+  },
   document: {
     close: "Close",
     zoomIn: "Zoom in",

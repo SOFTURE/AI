@@ -251,6 +251,8 @@ export {
   type UploadState,
   type UploadSummaryProps,
 } from "./notion/Upload.js";
+export { VideoPlayer, type VideoPlayerMark, type VideoPlayerMessages, type VideoPlayerMessagesOverride, type VideoPlayerProps } from "./notion/VideoPlayer.js";
+export { clampVideoSeconds, formatVideoTime, getTimelinePercent, getTimelineSeconds } from "./notion/video-time.js";
 export { createBrowserVoiceMedia, type VoiceLevelReader, type VoiceRecorderMedia, type VoiceTakeRecorder } from "./notion/voice-media.js";
 export {
   VoiceRecorder,
