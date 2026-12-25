@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
-## Unreleased
+## 0.2.13
 
 - `contentHash(value)`: the SHA-256 of the canonical form `memoizeByContent` keys by (one canonical form in the
   package, used by both). Equal content built apart gives one hash; it equals `createHash("sha256")` over the
