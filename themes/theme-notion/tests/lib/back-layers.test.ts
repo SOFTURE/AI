@@ -223,4 +223,128 @@ describe("back layers (#2032)", () => {
     expect(fake.goCalls).toEqual([]);
     expect(fake.entries).toHaveLength(1);
   });
+
+  describe("a link's navigation (#2035)", () => {
+    function setUpWithClock() {
+      const fake = createFakeHistory();
+      let time = 10_000;
+      const layers = createBackLayers({ ...fake, now: () => time });
+      return { fake, layers, advance: (ms: number) => (time += ms) };
+    }
+
+    it("a window closed by a link keeps its entry, so the router's later push is not undone", async () => {
+      const { fake, layers } = setUpWithClock();
+      const token = layers.open(() => undefined);
+      await settleHistory();
+
+      layers.noteLinkNavigation();
+      layers.release(token);
+      await settleHistory();
+      // The router pushes the new page once its data arrives, after the window closed.
+      fake.navigate({ router: "other page" });
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([]);
+      expect(fake.index()).toBe(2);
+      expect(fake.history.state).toEqual({ router: "other page" });
+    });
+
+    it("the back gesture steps over the entry a link's window left: one back returns to the page below", async () => {
+      const { fake, layers } = setUpWithClock();
+      const token = layers.open(() => undefined);
+      await settleHistory();
+      layers.noteLinkNavigation();
+      layers.release(token);
+      fake.navigate({ router: "other page" });
+
+      await fake.userBack();
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([-1]);
+      expect(fake.index()).toBe(0);
+      expect(fake.history.state).toEqual({ router: "page" });
+    });
+
+    it("a link inside nested windows closes both and keeps both entries; one back steps over each", async () => {
+      const { fake, layers } = setUpWithClock();
+      const closed: string[] = [];
+      const outer = layers.open(() => closed.push("outer"), 0);
+      await settleHistory();
+      layers.open(() => closed.push("inner"), 1);
+      await settleHistory();
+
+      layers.noteLinkNavigation();
+      layers.release(outer);
+      fake.navigate({ router: "other page" });
+      await settleHistory();
+      expect(closed).toEqual(["inner"]);
+      expect(fake.goCalls).toEqual([]);
+
+      await fake.userBack();
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([-1, -1]);
+      expect(fake.history.state).toEqual({ router: "page" });
+    });
+
+    it("a link's note expires: a window closed a second later goes back over its entry as before", async () => {
+      const { fake, layers, advance } = setUpWithClock();
+      const token = layers.open(() => undefined);
+      await settleHistory();
+
+      layers.noteLinkNavigation();
+      advance(1000);
+      layers.release(token);
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([-1]);
+      expect(fake.index()).toBe(0);
+    });
+
+    it("a link's click counts for the windows it closes only: a window closed after them goes back as before", async () => {
+      const { fake, layers } = setUpWithClock();
+      const menu = layers.open(() => undefined);
+      await settleHistory();
+      layers.noteLinkNavigation();
+      layers.release(menu);
+      fake.navigate({ router: "other page" });
+      const dialog = layers.open(() => undefined);
+      await settleHistory();
+
+      layers.release(dialog);
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([-1]);
+      expect(fake.history.state).toEqual({ router: "other page" });
+    });
+
+    it("an entry of a window open before a reload is stepped over, and windows open now stay", async () => {
+      const fake = createFakeHistory();
+      fake.navigate({ router: "page", [BACK_LAYER_KEY]: "before-reload" });
+      fake.navigate({ router: "page" });
+      const layers = createBackLayers(fake);
+
+      await fake.userBack();
+      await settleHistory();
+
+      expect(fake.goCalls).toEqual([-1]);
+      expect(fake.index()).toBe(0);
+      void layers;
+    });
+
+    it("the back gesture onto an open window's entry still closes only the windows above it", async () => {
+      const { fake, layers } = setUpWithClock();
+      const closed: string[] = [];
+      layers.open(() => closed.push("outer"), 0);
+      await settleHistory();
+      layers.open(() => closed.push("inner"), 1);
+      await settleHistory();
+
+      await fake.userBack();
+      await settleHistory();
+
+      expect(closed).toEqual(["inner"]);
+      expect(fake.goCalls).toEqual([]);
+    });
+  });
 });

@@ -1491,7 +1491,10 @@ Deltas from stock shadcn:
   one first, also when they open in one render. A window closed another way (its close button, Escape, a tap outside,
   `open` set to false, the window unmounting) goes back over its entry, so no extra back step is left; after a route
   change its entry is no longer the current one and nothing is undone. Controlled (`open`) and uncontrolled
-  (`defaultOpen`, a trigger) roots both work. `closeOnBack={false}` turns it off for one window, for an app that keeps
+  (`defaultOpen`, a trigger) roots both work. A link inside a window (a menu sheet's section links) needs nothing: a
+  window closed within a second of a click on a same-origin link keeps its entry, so the router's later push is not
+  undone, and the back gesture steps over any entry whose window is no longer open (also one left before a reload), so it
+  never costs an extra back (#2035). Going forward onto such an entry steps back over it as well. `closeOnBack={false}` turns it off for one window, for an app that keeps
   its own history entry for it (a side panel whose URL carries the open item). A choice that closes a window and
   navigates (a menu row that opens another page, a saved form that opens the saved item) passes the navigation to
   `useAfterWindowClose()`: `afterWindowClose(() => router.push(href))` next to `setOpen(false)` runs it once the window

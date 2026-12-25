@@ -284,3 +284,131 @@ describe("windows close on the back gesture (#2032)", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 });
+
+// A router's link: the click closes the menu, and the new page's entry arrives later, once its data does.
+function MenuWithLinks({ onNavigated, nested = false }: { onNavigated: (path: string) => void; nested?: boolean }) {
+  const [isOpen, setIsOpen] = React.useState(true);
+  const [isInnerOpen, setIsInnerOpen] = React.useState(nested);
+  const link = (
+    <a
+      href="/transport"
+      onClick={(event) => {
+        event.preventDefault();
+        setIsInnerOpen(false);
+        setIsOpen(false);
+        setTimeout(() => {
+          window.history.pushState({ router: "/transport" }, "", "/transport");
+          onNavigated("/transport");
+        }, 20);
+      }}
+    >
+      Transport
+    </a>
+  );
+  return (
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetContent>
+        <SheetTitle>Menu</SheetTitle>
+        <SheetDescription>Trip menu.</SheetDescription>
+        {nested ? (
+          <Dialog open={isInnerOpen} onOpenChange={setIsInnerOpen}>
+            <DialogContent>
+              <DialogTitle>More</DialogTitle>
+              <DialogDescription>More sections.</DialogDescription>
+              {link}
+            </DialogContent>
+          </Dialog>
+        ) : (
+          link
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+async function waitForTask(ms: number): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+  await settle();
+}
+
+describe("a link inside a window (#2035)", () => {
+  it("a link in a sheet lands on its page: the sheet's entry does not undo the router's later push", async () => {
+    window.history.replaceState({ router: "/stays" }, "", "/stays");
+    const onNavigated = vi.fn();
+    render(<MenuWithLinks onNavigated={onNavigated} />);
+    await settle();
+    expect(windowToken()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Transport" }));
+    await waitForTask(50);
+
+    expect(onNavigated).toHaveBeenCalledWith("/transport");
+    expect(window.location.pathname).toBe("/transport");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Back to the page below the sheet, so the next test starts on an entry of its own.
+    await goBack();
+  });
+
+  it("one back from the link's page returns to the page below the sheet, with no extra step", async () => {
+    window.history.replaceState({ router: "/stays" }, "", "/stays");
+    render(<MenuWithLinks onNavigated={() => undefined} />);
+    await settle();
+    fireEvent.click(screen.getByRole("link", { name: "Transport" }));
+    await waitForTask(50);
+
+    await goBack();
+
+    expect(window.location.pathname).toBe("/stays");
+    expect(windowToken()).toBeNull();
+  });
+
+  it("a link in a dialog opened inside the sheet closes both and lands on its page; one back returns", async () => {
+    window.history.replaceState({ router: "/stays" }, "", "/stays");
+    render(<MenuWithLinks onNavigated={() => undefined} nested />);
+    await settle();
+
+    fireEvent.click(screen.getByRole("link", { name: "Transport" }));
+    await waitForTask(50);
+    expect(window.location.pathname).toBe("/transport");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await goBack();
+
+    expect(window.location.pathname).toBe("/stays");
+    expect(windowToken()).toBeNull();
+  });
+
+  it("a click on a link to another site leaves the usual going back in place", async () => {
+    window.history.replaceState({ router: "/stays" }, "", "/stays");
+    function SheetWithOutsideLink() {
+      const [isOpen, setIsOpen] = React.useState(true);
+      return (
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
+          <SheetContent>
+            <SheetTitle>Menu</SheetTitle>
+            <SheetDescription>Trip menu.</SheetDescription>
+            <a
+              href="https://example.com/map"
+              onClick={(event) => {
+                event.preventDefault();
+                setIsOpen(false);
+              }}
+            >
+              Map site
+            </a>
+          </SheetContent>
+        </Sheet>
+      );
+    }
+    render(<SheetWithOutsideLink />);
+    await settle();
+
+    fireEvent.click(screen.getByRole("link", { name: "Map site" }));
+    await settle();
+
+    expect(windowToken()).toBeNull();
+    expect(window.location.pathname).toBe("/stays");
+  });
+});
