@@ -46,4 +46,25 @@ typecheck, lint (incl. language gate), tests of the touched packages and tests/r
 - A comment on a module table that an operator set by hand is replaced for derived tables only. Rollback: revert;
   the comments are harmless metadata.
 
+## Decisions (auto, during implementation)
+- D6 `softure-deploy backup` excludes the marked tables only with `--exclude-derived` (deploy.sh passes it): the
+  command's existing callers and tests keep their behaviour, and a manual run opts in.
+- D7 `softure-backup verify` is unchanged: it checks that the listed tables exist in the restored copy and reports
+  their counts; derived tables keep their definitions, so they still exist. The count comparison the issue names is
+  `deploy.sh`'s verify-backup, which now skips the marked tables.
+- D8 backup keeps its `@softure-ai/deploy` range: its CLI is a self-contained bundle (#1971), so the new
+  `listDerivedTables` ships inside it.
+
 ## Progress
+- [x] Phase 1 (a2586f9): core `derivedTables` (subset, no repeats), docs/02, CHANGELOG. Red first: 3 new tests failed.
+- [x] Phase 2 (f471a44): db `markDerivedTables` at the end of `migrate`, `db.derived_mark_failed`,
+  `DERIVED_TABLE_COMMENT`; tests on PGlite and Postgres 16 (red first: 2 failed). db suite 361 passed.
+- [x] Phase 3 (1181c19): deploy `derived-tables` command, `backup --exclude-derived`, deploy.sh (compose-exec
+  exclusions, host `--exclude-derived`, verify-backup compares the unmarked tables), e2e app regenerated, README,
+  CHANGELOG. The library helpers' tests were written with the code, not before it. deploy suite 1061 passed with
+  Postgres (db-cli 40 passed).
+- [x] Phase 4 (8a7750d, 09e9a2a): `softure-backup run` reads the marks over BACKUP_DATABASE_URL; repository test that
+  db and deploy hold the same comment string.
+- [x] Phase 5 (b51bd56, after #2047 merged as PR #2063): jobs declares `derivedTables`; module test ties it to
+  `DERIVED_RESULT_TABLES`; README and CHANGELOG drop the deploy.json advice.
+- Gates: `npm run typecheck` and `npm run lint` (ESLint + language gate) clean.

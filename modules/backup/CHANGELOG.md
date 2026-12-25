@@ -9,7 +9,7 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - **`run` leaves out the rows of derived tables** (#2053): the tables the database marks as derived (a module's
   `derivedTables`, marked by `softure migrate` of `@softure-ai/db`) are read over `BACKUP_DATABASE_URL` and added to
   deploy.json's `excludeTableData`, with no deploy.json line; their definitions stay in the dump. A failed lookup is a
-  `dump_failed` run. Needs `@softure-ai/deploy` 0.7.28 (`listDerivedTables`).
+  `dump_failed` run.
 
 ## 0.1.6
 
