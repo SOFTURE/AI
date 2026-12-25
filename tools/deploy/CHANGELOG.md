@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.28
 
 - **Backups leave out the rows of derived tables, with no deploy.json line** (#2053). A module declares them in its
   manifest's `derivedTables` (`@softure-ai/core`) and `softure migrate` (`@softure-ai/db`) marks them in the database.
