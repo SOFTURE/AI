@@ -62,6 +62,11 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./results": {
+      "@softure-ai/source": "./src/results/index.ts",
+      "types": "./dist/results/index.d.ts",
+      "default": "./dist/results/index.js"
+    },
     "./testing": {
       "@softure-ai/source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
