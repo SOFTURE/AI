@@ -191,7 +191,7 @@ exec_db psql -At -U postgres app -c "$(softure-deploy row-counts --print-query -
 
 ```bash
 softure-deploy backup [--dir=backups] [--prefix=db] [--keep=7] [--max-age-days=<n>] [--exclude-table-data=<a,b.c>]
-                      [--url-env=DATABASE_URL] [--pg-dump=pg_dump] | [--stdin]
+                      [--exclude-derived] [--url-env=DATABASE_URL] [--pg-dump=pg_dump] | [--stdin]
 ```
 
 - Runs `pg_dump --format=custom` (restore with `pg_restore`) into `<dir>/<prefix>-<UTC yyyymmddThhmmssZ>.dump`.
@@ -210,11 +210,31 @@ softure-deploy backup [--dir=backups] [--prefix=db] [--keep=7] [--max-age-days=<
   the backups within 30 days"). The newest dump is never removed. Other files in the folder are never touched.
 - **Excluded rows:** `--exclude-table-data=auth_attempts,audit.ip_log` keeps those tables' definitions and drops
   their rows from the dump, for data that must not outlive its own retention (IP addresses of login attempts).
+  `--exclude-derived` does the same for every table the database marks as derived (see `derived-tables` below);
+  `deploy.sh` passes it.
 - `pg_dump` must be at least the server's major version; `--pg-dump=<path>` picks another binary
   (`/usr/lib/postgresql/16/bin/pg_dump`).
 - **`--stdin`:** keeps a custom-format dump `pg_dump` wrote elsewhere (in the database's container) instead of running
   one: the same file name, mode, header check and retention. The dump's own flags belong to that `pg_dump`, so
-  `--url-env`, `--pg-dump` and `--exclude-table-data` with `--stdin` are a usage error.
+  `--url-env`, `--pg-dump`, `--exclude-table-data` and `--exclude-derived` with `--stdin` are a usage error.
+
+### `softure-deploy derived-tables`
+
+```bash
+softure-deploy derived-tables [--less=<a,b.c>] [--url-env=DATABASE_URL | --stdin]
+softure-deploy derived-tables --print-query
+```
+
+- A module lists the tables that hold derived rows only (rows any process can compute again: a result cache, a
+  projection) in its manifest's `derivedTables` (`@softure-ai/core`), and `softure migrate` (`@softure-ai/db`) marks
+  each with the table comment `softure:derived` (issue #2053). This command prints the marked tables of the database
+  as one comma list (`jobs.derived_results,jobs.result_readers`, an empty line when none); with `--less=<list>` it
+  prints that list without them instead.
+- **Every backup leaves their rows out, with no deploy.json line:** `deploy.sh` reads the marks before each dump
+  (`--exclude-derived`, or the list for `pg_dump` in the postgres service) and keeps the definitions, and
+  `verify-backup` compares only the tables the restored copy does not mark (a dump keeps the comment).
+- `--stdin` reads the snapshot of `psql -At -c "$(softure-deploy derived-tables --print-query)"` (compose-exec).
+- `excludeTableData` stays for tables that are not derived (data with its own retention).
 
 ### `softure-deploy schema-guard`
 
@@ -1368,7 +1388,8 @@ else, or more than one line, exits 2; `maintain` also takes a hook's name, below
      count before the switch runs against the old schema, so a table the release's own migration creates is
      counted as absent and may join the list in that release. With `database.appMigrations` it also copies the app's
      journal out of the new image and the schema step checks it against the app ledger (an image without that file
-     stops the release); `database.excludeTableData` goes to the backup;
+     stops the release); `database.excludeTableData` and the tables the database marks as derived
+     ([`derived-tables`](#softure-deploy-derived-tables)) go to the backup;
   4. runs the `pre-migrate` hooks (below), then keeps the replaced `.env.prod` as `.env.prod.prev` (0600) and switches: `docker compose up -d --wait` (the
      migrate service runs before the app); recreates Traefik when its rules changed (a running Traefik holds the
      rules it started with);
@@ -1382,7 +1403,7 @@ else, or more than one line, exits 2; `maintain` also takes a hook's name, below
   `deploy.json` does not schedule fails.
 - **`verify-backup`**, a step of `maintain` with a database (issue #561): on the Sunday run by default, maintain counts
   `database.rowCountTables` less `database.excludeTableData` (their rows are not in the dump, so they would restore
-  empty) right before the backup, restores the new dump with `pg_restore --exit-on-error` into the throwaway database
+  empty) right before the backup, and the tables the restored copy marks as derived are not compared either, restores the new dump with `pg_restore --exit-on-error` into the throwaway database
   `softure_verify_backup` of the same Postgres (in the `postgres` service, as `POSTGRES_USER`, else `postgres`, in
   both access modes, so the dump meets the server's roles and extensions), compares the restored counts with
   `row-counts --compare` (none may be lower) and drops the database again, also after a failure. A dump that does

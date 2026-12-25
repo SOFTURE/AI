@@ -41,3 +41,11 @@ export {
   type LedgerSnapshot,
   type SnapshotResult,
 } from "./snapshot-query.js";
+export {
+  buildDerivedTablesQuery,
+  DERIVED_TABLE_COMMENT,
+  listDerivedTables,
+  mergeExcludedTables,
+  omitDerivedTables,
+  parseDerivedTablesSnapshot,
+} from "./derived-tables.js";

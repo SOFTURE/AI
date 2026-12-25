@@ -1,5 +1,5 @@
 import { runChangelog } from "./changelog-command.js";
-import { runBackup, runRowCounts, runSchemaGuard } from "./db-commands.js";
+import { runBackup, runDerivedTables, runRowCounts, runSchemaGuard } from "./db-commands.js";
 import { runEnvRender } from "./env-command.js";
 import { CliFailure, USAGE_EXIT_CODE } from "./failure.js";
 import { runInit } from "./init-command.js";
@@ -28,9 +28,10 @@ export const USAGE = [
   "  release-report --body=<release body> --summary=<deploy-report.json> [--locale=en] [--out=<file>]",
   "      writes the deploy run's pipeline status and a deployment row (newest first) into their sections of the body",
   "  backup [--dir=backups] [--prefix=db] [--keep=7] [--max-age-days=<n>] [--exclude-table-data=<a,b.c>]",
-  "       [--url-env=DATABASE_URL] [--pg-dump=pg_dump] | [--stdin]",
+  "       [--exclude-derived] [--url-env=DATABASE_URL] [--pg-dump=pg_dump] | [--stdin]",
   "      a pg_dump of the database before a deploy; keeps the newest --keep dumps of --prefix, none older than",
-  "      --max-age-days; --exclude-table-data leaves those tables' rows out; --stdin keeps a finished dump from stdin",
+  "      --max-age-days; --exclude-table-data leaves those tables' rows out, --exclude-derived those of the",
+  "      derived tables (see derived-tables); --stdin keeps a finished dump from stdin",
   "  schema-guard --migrations-dir=<dir> [--app-journal=<file> [--app-ledger=drizzle.__drizzle_migrations]]",
   "       [--url-env=DATABASE_URL | --stdin]",
   "      refuses the deploy when the ledger cannot take the image's exported migrations (checksum, order, missing),",
@@ -41,6 +42,10 @@ export const USAGE = [
   "      counts the --tables, else database.rowCountTables of deploy.json (a missing table is absent); with --compare,",
   "      fails when a table has fewer rows than in the earlier file, was not in it, or is absent now; --stdin reads",
   "      the snapshot that `row-counts --print-query` prints the statement of",
+  "  derived-tables [--less=<a,b.c>] [--url-env=DATABASE_URL | --stdin]",
+  "      the tables the database marks as derived (manifest derivedTables, @softure-ai/db), as a comma list; with",
+  "      --less, that list without them; --stdin reads the snapshot that `derived-tables --print-query` prints the",
+  "      statement of",
   "  server-settings --config=<deploy.json> --out-dir=<dir>",
   "      validates deploy.json and writes the database access, app ledger, backup exclusions, hooks and cron lines",
   "      init's deploy.sh reads, one file each",
@@ -93,6 +98,7 @@ const COMMANDS: Record<string, Command> = {
   backup: runBackup,
   "schema-guard": runSchemaGuard,
   "row-counts": runRowCounts,
+  "derived-tables": runDerivedTables,
   "server-settings": runServerSettings,
   verify: runVerifyCommand,
   smoke: runSmokeCommand,
