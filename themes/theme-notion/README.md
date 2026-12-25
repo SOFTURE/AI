@@ -187,6 +187,8 @@ below),
 retry and remove, and the upload as a whole over the list, below),
 `VoiceRecorder` (record a voice reading a text: microphone picker, level meter, countdown, listen, retake, send;
 below),
+`VideoPlayer` (a video with the theme's own controls: play, pause, steps, a timeline to drag, marks at seconds and
+the app's actions; below),
 `FileInput` (a compact file picker for a form row: a button and the chosen file's name, below),
 `DocumentViewer`, `DocumentList` and `DocumentRow` (a PDF's pages or an image shown inside the page, with page count
 and zoom; one row per document with its type, size and an "available offline" mark, below),
@@ -1218,6 +1220,30 @@ browser's parts in tests (`VoiceRecorderMedia`; `createBrowserVoiceMedia()` by d
 
 ```tsx
 <VoiceRecorder prompt={sentence.text} onSend={(take, { signal, onProgress }) => uploads.send(new File([take.blob], `take.${take.extension}`, { type: take.fileType }), { signal, onProgress })} />
+```
+
+**`VideoPlayer`.** A video with the theme's own controls instead of the browser's, for a page that pins things to
+seconds of it (notes on a draft). It plays inline (`playsInline`: an iPhone keeps the page around it, never a fullscreen
+takeover). Under the video: marks (`marks`: `{ id, seconds, label }`) in a row above the timeline, each a button that
+moves the video to its second and calls `onMarkSelect(mark)`; the timeline, a `role="slider"` to tap or drag (pointer
+capture, `touch-action: none` on the track only, so the page still scrolls around it; Home and End jump to the ends);
+then back, play or pause, forward (`stepSeconds`, default 1), the time and the length in tenths (`formatVideoTime`:
+`0:03.4`) and the app's `actions` at the end of the row. A click on the video plays or pauses; space plays or pauses
+and the arrows step anywhere in the player except in a text field (a focused button keeps its own space). Below `md`
+every control is a 44 px target; the controls keep the screen's left, right and bottom safe areas. The player keeps no
+load rules of its own: `videoRef` hands the app the `<video>` element (to pause it, seek it or load it again),
+`onError` and `onLoadedData` are the element's, and `alert` shows the app's message under the video. `onTimeChange`
+follows the shown second. Copy is `notionMessages.en.videoPlayer`; `messages` replaces any of it. Helpers:
+`formatVideoTime`, `getTimelineSeconds`, `getTimelinePercent`, `clampVideoSeconds`.
+
+```tsx
+<VideoPlayer
+  src={draft.url}
+  label="Draft"
+  videoRef={video}
+  marks={notes.map((note) => ({ id: note.id, seconds: note.seconds, label: note.text }))}
+  actions={<Button size="icon-touch-compact" aria-label="Add a note" onClick={() => { video.current?.pause(); openNote(video.current?.currentTime ?? 0); }}><Plus /></Button>}
+/>
 ```
 
 **`DocumentViewer`, `DocumentList`, `DocumentRow`.** Documents shown inside the page, never in a new browser window

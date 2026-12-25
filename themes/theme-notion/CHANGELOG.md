@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.66.0
+
+- **`VideoPlayer`: a video with the theme's own controls.** Inline playback, play and pause, a step back and forward,
+  the time and the length in tenths, a timeline to tap or drag (touch-safe on iOS), marks at given seconds that jump
+  there, a slot for the app's actions and one for its load message; space and the arrows on a desk; 44 px targets
+  below `md` and the safe areas. The app keeps its load rules through `videoRef`, `onError` and `onLoadedData`.
+  Helpers `formatVideoTime`, `getTimelineSeconds`, `getTimelinePercent`, `clampVideoSeconds`. README "`VideoPlayer`".
+  A server-rendered video shows its length even when it loaded before hydration.
+  - Migrate: nothing.
+
 ## 0.65.2
 
 - **A link inside a window lands on its page (#2035).** Since 0.65.0 a link in a `Sheet` or `Dialog` (a phone menu's

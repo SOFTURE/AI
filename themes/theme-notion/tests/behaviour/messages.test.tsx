@@ -44,6 +44,7 @@ import {
   UploadField,
   UploadItem,
   UploadSummary,
+  VideoPlayer,
   VoiceRecorder,
   type UploadFileItem,
   type UploadState,
@@ -418,6 +419,22 @@ const CASES: Readonly<Record<string, MessageCase>> = {
     render: (text) => <UploadSummary items={[UPLOAD_ITEM]} messages={text === undefined ? undefined : { summaryLabel: text }} />,
     read: attributeOf('[data-slot="upload-summary"]', "aria-label"),
   },
+  "videoPlayer.label": {
+    render: (text) => <VideoPlayer src="draft.mp4" label="Draft" messages={text === undefined ? undefined : { label: text }} />,
+    read: attributeOf('[data-slot="video-player"]', "aria-label"),
+  },
+  "videoPlayer.play": {
+    render: (text) => <VideoPlayer src="draft.mp4" label="Draft" messages={text === undefined ? undefined : { play: text }} />,
+    read: attributeOf('[data-slot="video-player-play"]', "aria-label"),
+  },
+  "videoPlayer.timeline": {
+    render: (text) => <VideoPlayer src="draft.mp4" label="Draft" messages={text === undefined ? undefined : { timeline: text }} />,
+    read: attributeOf('[data-slot="video-player-timeline"]', "aria-label"),
+  },
+  "videoPlayer.marks": {
+    render: (text) => <VideoPlayer src="draft.mp4" label="Draft" marks={[{ id: "a", seconds: 1, label: "Note" }]} messages={text === undefined ? undefined : { marks: text }} />,
+    read: attributeOf('[data-slot="video-player-marks"]', "aria-label"),
+  },
   "voiceRecorder.label": {
     render: (text) => <VoiceRecorder onSend={() => Promise.resolve({ ok: true })} messages={text === undefined ? undefined : { label: text }} />,
     read: attributeOf('[data-slot="voice-recorder"]', "aria-label"),
@@ -527,6 +544,13 @@ const CHECKED_ELSEWHERE = new Set([
   "sortable.moved",
   "sortable.dropped",
   "sortable.cancelled",
+  // Texts with a second, a time or a label filled in, and Pause, which needs a playing video:
+  // tests/notion/VideoPlayer.test.tsx checks them with the app's words.
+  "videoPlayer.pause",
+  "videoPlayer.back",
+  "videoPlayer.forward",
+  "videoPlayer.time",
+  "videoPlayer.mark",
   // The recorder's later phases need a microphone: tests/notion/VoiceRecorder.test.tsx walks them with the app's words.
   ...Object.keys(notionMessages.en.voiceRecorder)
     .filter((key) => !["label", "ready", "record"].includes(key))

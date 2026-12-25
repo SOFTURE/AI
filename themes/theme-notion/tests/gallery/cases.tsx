@@ -242,6 +242,7 @@ import {
   UploadItem,
   UploadList,
   UploadSummary,
+  VideoPlayer,
   VoiceRecorder,
   DocumentList,
   DocumentRow,
@@ -2759,6 +2760,25 @@ const NOTION_CASES: readonly GalleryCase[] = [
           { id: "c", name: "interview.mov", size: 12_500_000, state: "queued" },
           { id: "d", name: "scan.jpg", size: 3_100_000, state: "failed", error: "The connection dropped." },
         ]}
+      />
+    ),
+  },
+  {
+    name: "VideoPlayer",
+    component: "VideoPlayer",
+    root: '[data-slot="video-player"]',
+    render: () => (
+      <VideoPlayer
+        src="fictional-draft.mp4"
+        label="Draft of a fictional reel"
+        className="w-64 max-w-full"
+        videoClassName="aspect-[9/16] w-full rounded-md"
+        marks={[{ id: "a", seconds: 0, label: "Too long a pause" }]}
+        actions={
+          <Button type="button" variant="outline" size="icon-touch-compact" aria-label="Add a note">
+            <Plus />
+          </Button>
+        }
       />
     ),
   },
