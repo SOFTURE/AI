@@ -39,3 +39,9 @@
 - A hash that differs from the reference: covered by the `node:crypto` comparison. Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (2950e93): red first (both test files failed: no `contentHash`, no `createStateCache`), then green.
+  core suite 629 passed (43 new); mailing, privacy and repository tests green (`deploy-workflows` after installing
+  `openssh-client` in the container); typecheck clean, ESLint on `foundation/core` clean, language gate clean,
+  `npm run build -w @softure-ai/core` clean. `contentHash` equals `node:crypto` SHA-256 of the reference canonical form
+  on 14 samples (block boundaries, multi-byte, lone surrogate). Cost on a 218 KB canonical form: canonical 4.4 ms +
+  SHA-256 1.4 ms (`node:crypto` 0.13 ms).
