@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.26
 
 - **Backups leave out the derived result rows by themselves** (#2053): the manifest declares
   `derivedTables: ["derived_results", "result_readers"]`, so `softure migrate` (`@softure-ai/db`) marks the two tables
