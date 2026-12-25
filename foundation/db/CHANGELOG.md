@@ -6,6 +6,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## 0.1.20
 
+- `migrate` marks the derived tables of the enabled modules (manifest `derivedTables`, `@softure-ai/core`) with the
+  table comment `softure:derived` (`DERIVED_TABLE_COMMENT`) at the end of every run, and clears it from a table no
+  longer derived, so backups leave their rows out with no deploy.json line (#2053). New problem
+  `db.derived_mark_failed`.
 - `readBatch(database, { key: batchPart(fields, query), … })` runs several independent drizzle selects as one
   statement: one round trip and one snapshot, each part's rows decoded with drizzle's own decoders and typed by its
   query (#2049). Works on node-postgres and PGlite, inside a transaction too; numeric, bigint and date/time columns

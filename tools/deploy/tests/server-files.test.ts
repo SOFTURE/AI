@@ -68,6 +68,22 @@ if [[ " $* " == *" --stdin "* ]]; then cat > /dev/null; fi
 case " $* " in
   *" server-settings "* | *" --print-query "*) exec "$REAL_NODE" --conditions=@softure-ai/source --import "$TSX_LOADER" "$REAL_CLI" "$@" ;;
 esac
+# derived-tables (issue #2053) answers from DERIVED_TABLES (a comma list, none by default): the list, or with --less
+# that list without them.
+if [[ " $* " == *" derived-tables "* ]]; then
+  derived="\${DERIVED_TABLES:-}" less="" has_less=""
+  for arg in "$@"; do
+    case "$arg" in --less=*) less="\${arg#--less=}"; has_less="yes" ;; esac
+  done
+  if [ -z "$has_less" ]; then echo "$derived"; exit 0; fi
+  kept=""
+  IFS=',' read -ra parts <<< "$less"
+  for table in "\${parts[@]}"; do
+    case ",$derived," in *",$table,"*) ;; *) kept="\${kept:+$kept,}$table" ;; esac
+  done
+  echo "$kept"
+  exit 0
+fi
 for arg in "$@"; do
   case "$arg" in
     --dir=*) echo "backup: wrote \${arg#--dir=}/db-20261006-120000.dump (2048 bytes)" ;;
@@ -1038,7 +1054,7 @@ describe("deploy.sh with database.access compose-exec", () => {
     expect(docker).toContain(
       `${compose} exec -T postgres pg_dump --format=custom --no-password -U appuser -d app_db --exclude-table-data=security.rate_limits`,
     );
-    expect(docker.filter((line) => line.startsWith(`${compose} exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -At -U appuser -d app_db -c SELECT `))).toHaveLength(3);
+    expect(docker.filter((line) => line.startsWith(`${compose} exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -At -U appuser -d app_db -c SELECT `))).toHaveLength(4);
     expect(docker.some((line) => /^cp c0ffee:\/app\/drizzle\/meta\/_journal\.json \S+\/app-journal\.json$/.test(line))).toBe(true);
 
     const calls = readNpxCalls();
@@ -1046,6 +1062,8 @@ describe("deploy.sh with database.access compose-exec", () => {
     const config = `${server}/releases/v2/deploy.json`;
     expect(calls).toEqual([
       `server-settings --config=${config} --out-dir=${work}/settings`,
+      "derived-tables --print-query",
+      "derived-tables --stdin",
       `backup --stdin --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30`,
       "schema-guard --print-query --app-ledger=drizzle.__drizzle_migrations",
       `schema-guard --stdin --migrations-dir=${work}/migrations --app-journal=${work}/app-journal.json --app-ledger=drizzle.__drizzle_migrations`,
@@ -1055,6 +1073,26 @@ describe("deploy.sh with database.access compose-exec", () => {
       `row-counts --stdin --config=${config} --compare=${work}/counts-before.json --out=${work}/counts-after.json`,
     ]);
     expect(readdirSync(join(server, "backups"))).toEqual([]);
+  });
+
+  it("leaves out the rows of the tables the database marks as derived, next to excludeTableData (issue #2053)", () => {
+    expect(deploy("v1", packArchive()).status).toBe(0);
+    rmSync(dockerLog);
+    const result = deploy("v2", packArchive(), { DERIVED_TABLES: "jobs.derived_results,jobs.result_readers" });
+    expect(result.status).toBe(0);
+    expect(readDockerLog()).toContain(
+      "compose --env-file .env.prod --file docker-compose.yml exec -T postgres pg_dump --format=custom --no-password -U appuser -d app_db " +
+        "--exclude-table-data=security.rate_limits --exclude-table-data=jobs.derived_results --exclude-table-data=jobs.result_readers",
+    );
+  });
+
+  it("stops at the backup when the derived tables cannot be read, before pg_dump runs", () => {
+    expect(deploy("v1", packArchive()).status).toBe(0);
+    rmSync(dockerLog);
+    const result = deploy("v2", packArchive(), { FAIL_NPX_ON: "derived-tables --stdin" });
+    expect(result.status).toBe(1);
+    expect(result.stdout.trimEnd().split("\n").at(-1)).toBe("result|failed|backup|the backup failed; nothing was restarted.");
+    expect(readDockerLog().filter((line) => line.includes(" pg_dump "))).toEqual([]);
   });
 
   it("stops at the backup when pg_dump fails, keeping no partial dump and calling no CLI to keep one", () => {
@@ -1521,7 +1559,7 @@ describe("deploy.sh maintain", () => {
       `step|settings|ok\nbackup: wrote ${server}/backups/db-20261006-120000.dump (2048 bytes)\nstep|backup|ok|db-20261006-120000.dump\nstep|offsite-backup|ok|not configured\nstep|verify-backup|ok|skipped\n${QUIET_CLEANUP_STEPS.join("\n")}\nresult|ok\n`,
     );
     expect(readFileSync(npxLog, "utf8")).toMatch(
-      new RegExp(`--yes --ignore-scripts @softure-ai/deploy@9\\.9\\.9 backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30\n$`),
+      new RegExp(`--yes --ignore-scripts @softure-ai/deploy@9\\.9\\.9 backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30 --exclude-derived\n$`),
     );
   });
 
@@ -1926,7 +1964,9 @@ describe("deploy.sh maintain test-restores its backup (issue #561)", () => {
     const work = /--out=(\S+)\/counts-at-dump\.json/.exec(calls[0] ?? "")?.[1] ?? "";
     expect(calls).toEqual([
       `row-counts --tables=${TABLES} --out=${work}/counts-at-dump.json`,
-      `backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30`,
+      `backup --dir=${server}/backups --prefix=db --keep=7 --max-age-days=30 --exclude-derived`,
+      "derived-tables --print-query",
+      `derived-tables --stdin --less=${TABLES}`,
       `row-counts --print-query --tables=${TABLES}`,
       `row-counts --stdin --tables=${TABLES} --compare=${work}/counts-at-dump.json`,
     ]);
@@ -1937,9 +1977,25 @@ describe("deploy.sh maintain test-restores its backup (issue #561)", () => {
       `${psql} -d postgres -c CREATE DATABASE softure_verify_backup TEMPLATE template0`,
       `${COMPOSE} exec -T postgres pg_restore --exit-on-error --no-password -U postgres -d softure_verify_backup`,
     ]);
-    expect(verify[3]).toMatch(new RegExp(`^${psql} -d softure_verify_backup -c SELECT `));
-    expect(verify.slice(4)).toEqual([`${psql} -d postgres -c DROP DATABASE IF EXISTS softure_verify_backup`]);
+    expect(verify[3]).toMatch(new RegExp(`^${psql} -d softure_verify_backup -c SELECT coalesce\\(json_agg`));
+    expect(verify[4]).toMatch(new RegExp(`^${psql} -d softure_verify_backup -c SELECT `));
+    expect(verify.slice(5)).toEqual([`${psql} -d postgres -c DROP DATABASE IF EXISTS softure_verify_backup`]);
     expect(readFileSync(join(root, "exec-stdin.restore"), "utf8")).toBe("PGDMP-backup");
+  });
+
+  it("compares only the tables the restored copy does not mark as derived (issue #2053)", () => {
+    deployWithDatabase();
+    const partly = runServer("maintain", "", { WEEKDAY: "7", DERIVED_TABLES: "billing.subscriptions" });
+    expect(partly.status).toBe(0);
+    expect(readNpxCalls().filter((call) => call.startsWith("row-counts --stdin"))).toEqual([
+      expect.stringMatching(/^row-counts --stdin --tables=users --compare=\S+\/counts-at-dump\.json$/) as unknown,
+    ]);
+
+    rmSync(npxLog, { force: true });
+    const none = runServer("maintain", "", { WEEKDAY: "7", DERIVED_TABLES: TABLES });
+    expect(none.status).toBe(0);
+    expect(readLines(none.stdout, "step")).toContain(`step|verify-backup|ok|${DUMP}`);
+    expect(readNpxCalls().filter((call) => call.startsWith("row-counts --stdin"))).toEqual([]);
   });
 
   it("skips the restore on other days and with never, and restores every day with daily", () => {
@@ -1956,7 +2012,7 @@ describe("deploy.sh maintain test-restores its backup (issue #561)", () => {
 
     deployWithDatabase({ database: { verifyBackup: "daily" } });
     expect(readLines(runServer("maintain", "").stdout, "step")).toContain(`step|verify-backup|ok|${DUMP}`);
-    expect(readVerifyCalls()).toHaveLength(5);
+    expect(readVerifyCalls()).toHaveLength(6);
   });
 
   it("fails maintain when the dump does not restore, and still drops the throwaway database", () => {

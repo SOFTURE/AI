@@ -58,6 +58,11 @@ test checks `module.json` against `toModuleJson(...)` (decided in FD-3, `core-co
 }
 ```
 
+An optional `"derivedTables": ["result_cache"]` (a subset of `tables`) names the tables that hold derived rows only:
+rows any process can compute again from other tables (a result cache, a projection). The migrator marks them in the
+database (the table comment `softure:derived`), and every backup (`@softure-ai/deploy`, `@softure-ai/backup`) leaves
+their rows out and keeps their definitions, with no deploy.json line.
+
 An optional `"runtimes": ["node", "workers"]` names the runtimes the module's server code runs on; without it the
 module runs on Node only, and an app configured for Workers refuses it
 ([07-runtime-providers.md](07-runtime-providers.md)).

@@ -798,19 +798,23 @@ run_on_snapshot() {
   done
   shift
   query="$(deploy_cli "$command" --print-query "$@")" || return 1
-  db_psql "$query" | deploy_cli_stdin "$command" --stdin "${flags[@]}"
+  db_psql "$query" | deploy_cli_stdin "$command" --stdin ${flags[@]+"${flags[@]}"}
 }
 
 # Leaves the dump's file name in backup_file for the step line (the release report shows it, DF-10). compose-exec
 # dumps into a hidden file first and hands it to the CLI only once pg_dump succeeded: a dump cut short must never
-# become the newest backup.
+# become the newest backup. The rows of database.excludeTableData and of every table the database marks as derived
+# (a module's derivedTables, issue #2053) stay out; their definitions stay in.
 back_up_database() {
-  local output status=0 incoming table
+  local output status=0 incoming table derived excluded
   local retention=(--dir="$BACKUP_DIR" --prefix="$BACKUP_PREFIX" --keep="$BACKUP_KEEP" --max-age-days="$BACKUP_MAX_AGE_DAYS")
   if [ "$access" = "compose-exec" ]; then
     local exclusions=()
-    if [ -n "$exclude_table_data" ]; then
-      while IFS= read -r -d ',' table; do exclusions+=("--exclude-table-data=$table"); done <<< "$exclude_table_data,"
+    derived="$(run_on_snapshot derived-tables --)" || return 1
+    excluded="$exclude_table_data"
+    if [ -n "$derived" ]; then excluded="${excluded:+$excluded,}$derived"; fi
+    if [ -n "$excluded" ]; then
+      while IFS= read -r -d ',' table; do exclusions+=("--exclude-table-data=$table"); done <<< "$excluded,"
     fi
     mkdir -p "$BACKUP_DIR"
     incoming="$BACKUP_DIR/.incoming-$$.dump"
@@ -822,7 +826,7 @@ back_up_database() {
     rm -f "$incoming"
   else
     if [ -n "$exclude_table_data" ]; then retention+=(--exclude-table-data="$exclude_table_data"); fi
-    output="$(deploy_cli backup "${retention[@]}")" || status=$?
+    output="$(deploy_cli backup "${retention[@]}" --exclude-derived)" || status=$?
   fi
   if [ -n "$output" ]; then printf '%s\n' "$output"; fi
   if [ "$status" -ne 0 ]; then return "$status"; fi
@@ -922,9 +926,10 @@ drop_verify_database() {
 }
 
 # Restores the dump this run took into $VERIFY_DATABASE (see the header) and compares the restored counts with
-# $work/counts-at-dump.json; the database is dropped after a success here, after a failure by the exit trap.
+# $work/counts-at-dump.json, less the tables the restored copy marks as derived (their rows were left out); the
+# database is dropped after a success here, after a failure by the exit trap.
 verify_backup() {
-  local dump="$BACKUP_DIR/$backup_file" query
+  local dump="$BACKUP_DIR/$backup_file" query tables
   if [ -z "$backup_file" ] || [ ! -f "$dump" ]; then fail "cannot find the new backup in $BACKUP_DIR."; fi
   drop_verify_database || fail "cannot drop the leftover database $VERIFY_DATABASE."
   verify_created="yes"
@@ -932,10 +937,16 @@ verify_backup() {
     || fail "cannot create the throwaway database $VERIFY_DATABASE."
   compose exec -T postgres pg_restore --exit-on-error --no-password -U "$verify_user" -d "$VERIFY_DATABASE" < "$dump" >&2 \
     || fail "$backup_file does not restore; check the backups in $BACKUP_DIR."
+  tables=""
   if [ -n "$verify_tables" ]; then
-    query="$(deploy_cli row-counts --print-query --tables="$verify_tables")" || fail "cannot build the row-count query."
+    query="$(deploy_cli derived-tables --print-query)" || fail "cannot build the derived-tables query."
+    tables="$(verify_psql "$VERIFY_DATABASE" "$query" < /dev/null | deploy_cli_stdin derived-tables --stdin --less="$verify_tables")" \
+      || fail "cannot read the derived tables of the restored $backup_file."
+  fi
+  if [ -n "$tables" ]; then
+    query="$(deploy_cli row-counts --print-query --tables="$tables")" || fail "cannot build the row-count query."
     verify_psql "$VERIFY_DATABASE" "$query" < /dev/null \
-      | deploy_cli_stdin row-counts --stdin --tables="$verify_tables" --compare="$work/counts-at-dump.json" >&2 \
+      | deploy_cli_stdin row-counts --stdin --tables="$tables" --compare="$work/counts-at-dump.json" >&2 \
       || fail "the restored $backup_file holds fewer rows than the live database had before the dump."
   fi
   drop_verify_database || fail "cannot drop the throwaway database $VERIFY_DATABASE."

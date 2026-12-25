@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **`run` leaves out the rows of derived tables** (#2053): the tables the database marks as derived (a module's
+  `derivedTables`, marked by `softure migrate` of `@softure-ai/db`) are read over `BACKUP_DATABASE_URL` and added to
+  deploy.json's `excludeTableData`, with no deploy.json line; their definitions stay in the dump. A failed lookup is a
+  `dump_failed` run.
+
 ## 0.1.6
 
 - **The `softure-backup` bin is a self-contained bundle** (#1971): every dependency is bundled when the version is

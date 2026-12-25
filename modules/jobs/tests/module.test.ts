@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { toModuleJson } from "@softure-ai/core";
 import { jobs, jobsMessages, type DayOfMonth } from "@softure-ai/jobs";
+import { DERIVED_RESULT_TABLES } from "@softure-ai/jobs/results";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTestJobs, NOW, type TestJobs } from "./support.js";
 
@@ -9,6 +10,10 @@ describe("the jobs module", () => {
   it("ships a module.json equal to its manifest", () => {
     const moduleJson: unknown = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
     expect(moduleJson).toEqual(toModuleJson(jobs));
+  });
+
+  it("declares the derived result tables as derived, so backups leave their rows out (#2053)", () => {
+    expect((jobs.manifest.derivedTables ?? []).map((table) => `jobs.${table}`)).toEqual([...DERIVED_RESULT_TABLES]);
   });
 
   it("keeps the package version and the manifest version in step", () => {

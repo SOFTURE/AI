@@ -154,7 +154,8 @@ BACKUP_DATABASE_URL=postgres://… npx @softure-ai/backup run --app=acme-app --c
 ```
 
 `run` dumps the database over `BACKUP_DATABASE_URL` (`pg_dump --format=custom`, the deploy config's
-`excludeTableData` honoured; `--pg-dump=<path>` names another binary, the action uses a `postgres:<major>` container),
+`excludeTableData` honoured, and the rows of every table the database marks as derived (a module's `derivedTables`,
+read over the same URL, issue #2053) left out with their definitions kept; `--pg-dump=<path>` names another binary, the action uses a `postgres:<major>` container),
 encrypts and uploads it exactly as `upload` does, and inserts the run's row with that same connection, so the URL's
 role must be able to write `backup.runs` (the migrator, `MIGRATE_DATABASE_URL`, does). Without `BACKUP_S3_*` it says
 `not configured` and exits 0; a failed dump, upload or row exits 1, and a copy whose row could not be written is

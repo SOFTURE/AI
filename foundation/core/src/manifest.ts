@@ -31,6 +31,12 @@ export const moduleManifestSchema = z
     ),
     dbSchema: z.string().regex(SQL_IDENTIFIER, "must be a lower_snake_case identifier").nullable(),
     tables: z.array(z.string().regex(SQL_IDENTIFIER, "must be a lower_snake_case identifier")),
+    /**
+     * The tables that hold derived rows only (a result cache, a projection), which any process can compute again
+     * from other tables: a subset of `tables`. The migrator marks them in the database and backups leave their rows
+     * out, keeping their definitions.
+     */
+    derivedTables: z.array(z.string().regex(SQL_IDENTIFIER, "must be a lower_snake_case identifier")).optional(),
     env: z.array(envVariableSchema),
     switches: z.array(z.string().min(1)),
     routes: z.record(z.string().min(1), z.string().startsWith("/", "must start with /")),
@@ -47,6 +53,15 @@ export const moduleManifestSchema = z
     if (new Set(manifest.tables).size !== manifest.tables.length) {
       context.addIssue({ code: "custom", path: ["tables"], message: "must not repeat a table" });
     }
+    const derivedTables = manifest.derivedTables ?? [];
+    if (new Set(derivedTables).size !== derivedTables.length) {
+      context.addIssue({ code: "custom", path: ["derivedTables"], message: "must not repeat a table" });
+    }
+    derivedTables.forEach((table, index) => {
+      if (!manifest.tables.includes(table)) {
+        context.addIssue({ code: "custom", path: ["derivedTables", index], message: "must be one of tables" });
+      }
+    });
     if (manifest.dbSchema === null && manifest.tables.length > 0) {
       context.addIssue({ code: "custom", path: ["tables"], message: "tables need a dbSchema" });
     }

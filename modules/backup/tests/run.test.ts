@@ -40,7 +40,12 @@ function writeFakePgDump(options: { exitCode?: number; output?: string } = {}): 
   return path;
 }
 
+let derivedTables: Promise<string[]>;
+let lookedUp: string[];
+
 beforeEach(async () => {
+  derivedTables = Promise.resolve([]);
+  lookedUp = [];
   s3 = await startFakeS3();
   dir = mkdtempSync(join(tmpdir(), "softure-backup-run-test-"));
   identity = await generateIdentity();
@@ -71,6 +76,10 @@ function run(args: string[]) {
     recordRun: (url, record) => {
       recorded.push({ url, record });
       return Promise.resolve();
+    },
+    listDerivedTables: (url) => {
+      lookedUp.push(url);
+      return derivedTables;
     },
   });
 }
@@ -122,6 +131,32 @@ describe("softure-backup run", () => {
     expect(recorded[0]?.record).toMatchObject({ result: "ok", error: null, startedAt: NOW, objects: [{ kind: "database", key }] });
     expect(readFileSync(join(dir, "summary.txt"), "utf8")).toMatch(/^ok\|1 object\(s\), \d+ bytes in 0\.0 s\n$/);
     expect(s3.requests.every((request) => request.startsWith("PUT ") && request.endsWith(WRITER.id))).toBe(true);
+  });
+
+  it("leaves out the rows of the tables the database marks as derived, next to excludeTableData (issue #2053)", async () => {
+    writeFileSync(join(dir, "deploy.json"), JSON.stringify({ database: { excludeTableData: ["security.rate_limits"] } }));
+    derivedTables = Promise.resolve(["jobs.derived_results", "security.rate_limits"]);
+
+    const result = await run(["--app=acme-app", "--config=deploy.json"]);
+
+    expect(result.status).toBe(0);
+    expect(lookedUp).toEqual([DATABASE_URL]);
+    expect(readFileSync(join(dir, "pg_dump.args"), "utf8")).toBe(
+      "--format=custom\n--no-password\n--exclude-table-data=security.rate_limits\n--exclude-table-data=jobs.derived_results\n",
+    );
+  });
+
+  it("records dump_failed and runs no pg_dump when the derived tables cannot be read", async () => {
+    derivedTables = Promise.reject(new Error("connect ECONNREFUSED 10.0.0.5:5432"));
+
+    const result = await run(["--app=acme-app"]);
+
+    expect(result.status).toBe(1);
+    expect(existsSync(join(dir, "pg_dump.args"))).toBe(false);
+    expect(recorded[0]?.record).toMatchObject({
+      result: "failed",
+      error: { code: "dump_failed", message: "cannot read the derived tables: connect ECONNREFUSED 10.0.0.5:5432" },
+    });
   });
 
   it("records not configured and exits 0 without dumping when no BACKUP_S3_* name is set", async () => {

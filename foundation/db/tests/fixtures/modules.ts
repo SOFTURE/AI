@@ -19,6 +19,8 @@ interface FixtureModuleSpec {
   readonly dependsOn?: Record<string, string>;
   readonly version?: string;
   readonly migrationsDir?: URL | null;
+  readonly tables?: readonly string[];
+  readonly derivedTables?: readonly string[];
 }
 
 export function createFixtureModule(spec: FixtureModuleSpec): AnySoftureModule {
@@ -28,7 +30,8 @@ export function createFixtureModule(spec: FixtureModuleSpec): AnySoftureModule {
     version: spec.version ?? "0.1.0",
     dependsOn: spec.dependsOn ?? {},
     dbSchema,
-    tables: [],
+    tables: [...(spec.tables ?? [])],
+    ...(spec.derivedTables === undefined ? {} : { derivedTables: [...spec.derivedTables] }),
     env: [],
     switches: [],
     routes: {},

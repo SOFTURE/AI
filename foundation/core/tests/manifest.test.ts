@@ -53,4 +53,16 @@ describe("moduleManifestSchema", () => {
   it("reports a dependency on the module itself", () => {
     expect(getIssuePaths({ ...valid, dependsOn: { auth: "^0.1.0" } })).toEqual(["dependsOn.auth"]);
   });
+
+  it("accepts derived tables that are a subset of tables", () => {
+    expect(getIssuePaths({ ...valid, derivedTables: ["sessions"] })).toEqual([]);
+  });
+
+  it("reports a derived table that is not one of the module's tables", () => {
+    expect(getIssuePaths({ ...valid, derivedTables: ["sessions", "cache"] })).toEqual(["derivedTables.1"]);
+  });
+
+  it("reports a derived table named twice", () => {
+    expect(getIssuePaths({ ...valid, derivedTables: ["sessions", "sessions"] })).toEqual(["derivedTables"]);
+  });
 });

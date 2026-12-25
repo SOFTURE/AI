@@ -162,6 +162,23 @@ describe.runIf(ADMIN_URL !== undefined)("softure-deploy database commands on Pos
       expect(listing).toMatch(/TABLE DATA public users/);
     });
 
+    it("with --exclude-derived keeps the definition but not the rows of a table the database marks as derived", async () => {
+      const url = await createTestDatabase();
+      await runSql(
+        url,
+        "CREATE SCHEMA jobs; CREATE TABLE jobs.runs (id int); CREATE TABLE jobs.derived_results (v text); " +
+          "INSERT INTO jobs.runs VALUES (1); INSERT INTO jobs.derived_results VALUES ('x'); " +
+          "COMMENT ON TABLE jobs.derived_results IS 'softure:derived';",
+      );
+      expect(await runCli(["backup", "--dir=backups", "--exclude-derived"], makeIo({ DATABASE_URL: url }))).toBe(0);
+      const [file] = readdirSync(join(dir, "backups"));
+      const listing = execFileSync("pg_restore", ["--list", join(dir, "backups", file ?? "")], { encoding: "utf8" });
+      expect(listing).toMatch(/TABLE jobs derived_results/);
+      expect(listing).toMatch(/COMMENT jobs TABLE derived_results/);
+      expect(listing).not.toMatch(/TABLE DATA jobs derived_results/);
+      expect(listing).toMatch(/TABLE DATA jobs runs/);
+    });
+
     it("keeps the newest --keep dumps of the prefix and never touches other files", async () => {
       const url = await createTestDatabase();
       const backups = join(dir, "backups");
@@ -189,6 +206,34 @@ describe.runIf(ADMIN_URL !== undefined)("softure-deploy database commands on Pos
       expect(readdirSync(backups)).toEqual(["db-20200101T000000Z.dump"]);
       expect(err.join("")).toMatch(/^backup: no backup written; pg_dump failed \(exit code 1\): .*softure_deploy_missing_database.*\.\n$/);
       expect(err.join("")).not.toContain(url.password === "" ? "\u0000" : `:${url.password}@`);
+    });
+  });
+
+  describe("derived-tables", () => {
+    async function createMarkedDatabase(): Promise<string> {
+      const url = await createTestDatabase();
+      await runSql(
+        url,
+        "CREATE SCHEMA jobs; CREATE TABLE jobs.runs (id int); CREATE TABLE jobs.derived_results (v text); " +
+          "CREATE TABLE jobs.result_readers (v text); COMMENT ON TABLE jobs.derived_results IS 'softure:derived'; " +
+          "COMMENT ON TABLE jobs.result_readers IS 'softure:derived';",
+      );
+      return url;
+    }
+
+    it("prints the marked tables, and with --less the list without them", async () => {
+      const url = await createMarkedDatabase();
+      expect(await runCli(["derived-tables"], makeIo({ DATABASE_URL: url }))).toBe(0);
+      expect(await runCli(["derived-tables", "--less=users,jobs.derived_results,jobs.runs"], makeIo({ DATABASE_URL: url }))).toBe(0);
+      expect(out.join("")).toBe("jobs.derived_results,jobs.result_readers\nusers,jobs.runs\n");
+    });
+
+    it("reads the same from the snapshot psql prints", async () => {
+      const url = await createMarkedDatabase();
+      const snapshot = await runPrintedQuery(url, ["derived-tables"]);
+      expect(await runCli(["derived-tables", "--stdin"], makeIo({}, snapshot))).toBe(0);
+      expect(await runCli(["derived-tables", "--stdin", "--less=jobs.result_readers"], makeIo({}, snapshot))).toBe(0);
+      expect(out.join("")).toBe("jobs.derived_results,jobs.result_readers\n\n");
     });
   });
 
@@ -395,6 +440,20 @@ describe("softure-deploy database commands without a database", () => {
   it("refuses a URL that is not a Postgres server, without echoing it", async () => {
     expect(await runCli(["row-counts", "--tables=users"], makeIo({ DATABASE_URL: "pglite://./data-sentinel" }))).toBe(1);
     expect(err.join("")).toBe("row-counts: DATABASE_URL must be a postgres:// or postgresql:// URL.\n");
+  });
+
+  it("refuses --exclude-derived with --stdin, and a bad --less", async () => {
+    expect(await runCli(["backup", "--stdin", "--exclude-derived"], makeIo({}))).toBe(2);
+    expect(await runCli(["derived-tables", "--stdin", "--less=Users"], makeIo({}, "[]"))).toBe(2);
+    expect(await runCli(["derived-tables", "--print-query", "--stdin"], makeIo({}))).toBe(2);
+    expect(err.join("")).toBe(
+      [
+        "backup: --stdin takes a finished dump; --exclude-derived belong to the pg_dump that made it.",
+        "derived-tables: --less: not a table name (table or schema.table, lower snake case): Users.",
+        "derived-tables: --print-query takes no other flag.",
+        "",
+      ].join("\n"),
+    );
   });
 
   it("treats a bad flag value as a usage error", async () => {

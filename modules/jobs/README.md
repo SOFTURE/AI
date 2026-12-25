@@ -933,8 +933,9 @@ through the same cache, and awaits `store.flush()`. A nightly schedule runs `pru
 `warmRecentResultOwners`, and the app calls `warmRecentResultOwners` once at start. Which parts exist, which of them the
 job computes ahead and how the fingerprint is built stay in the app.
 
-The tables hold derived data only: list `DERIVED_RESULT_TABLES` (`jobs.derived_results`, `jobs.result_readers`) in
-deploy.json `database.excludeTableData`, so backups keep their definitions and leave their rows out.
+The tables hold derived data only (`DERIVED_RESULT_TABLES`: `jobs.derived_results`, `jobs.result_readers`), and the
+manifest says so (`derivedTables`): `softure migrate` marks them in the database and every backup of `@softure-ai/deploy`
+and `@softure-ai/backup` leaves their rows out and keeps their definitions, with no deploy.json line (issue #2053).
 
 ## 4. Mounting
 

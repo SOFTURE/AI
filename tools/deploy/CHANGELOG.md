@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## Unreleased
+
+- **Backups leave out the rows of derived tables, with no deploy.json line** (#2053). A module declares them in its
+  manifest's `derivedTables` (`@softure-ai/core`) and `softure migrate` (`@softure-ai/db`) marks them in the database.
+  New `softure-deploy derived-tables` prints the marked tables (`--less`, `--print-query`, `--stdin`);
+  `softure-deploy backup --exclude-derived` adds them to `--exclude-table-data`. `deploy.sh` (regenerate it with
+  `init --force`) leaves their rows out of every dump in both access modes, and `verify-backup` does not compare them.
+  The first backup after upgrading still holds their rows when the database has no marks yet: the marks come with the
+  first migrate of a release on the new `@softure-ai/db`.
+
 ## 0.7.27
 
 - **A release keeps only the live and the previous image of the app** (#2022). Once a release is live and healthy,

@@ -8,6 +8,7 @@ import { ok, sortModulesByDependencies, type AnySoftureModule } from "@softure-a
 import type { DatabaseHandle } from "../client.js";
 import { getDrizzleLedger } from "./drizzle.js";
 import { applyFile, describeError, recordAdoption, withMigrationLock, type MigrationUnit } from "./apply.js";
+import { markDerivedTables } from "./derived.js";
 import { readMigrationFiles } from "./files.js";
 import { describeSchema, diffSchemas } from "./introspect.js";
 import { LEDGER_FILES, LEDGER_MODULE_ID, LEDGER_SCHEMA, LEDGER_VERSION, readJournal, type JournalRow } from "./ledger.js";
@@ -114,7 +115,8 @@ export async function planMigrations(handle: DatabaseHandle, options: MigrateOpt
 
 /**
  * Applies every pending migration under the advisory lock: the ledger, `app.before`, the module
- * files (adopting a baseline where it applies), then `app.after`. Nothing runs when a check fails.
+ * files (adopting a baseline where it applies), then `app.after`; last it marks the modules' derived
+ * tables (`derived.ts`), also when nothing was pending. Nothing runs when a check fails.
  */
 export async function migrate(handle: DatabaseHandle, options: MigrateOptions): Promise<MigrationResult<MigrationReport>> {
   const units = await prepareUnits(options.modules, options.migrationsDir);
@@ -184,7 +186,8 @@ export async function migrate(handle: DatabaseHandle, options: MigrateOptions): 
 
       // The ledger first, so it exists whatever a hook does; then before, the modules, after.
       const ledgerSteps = comparison.pending.filter((step) => step.module === LEDGER_MODULE_ID);
-      const failure = (await applySteps(ledgerSteps)) ?? (await runHook("before")) ?? (await migrateModules()) ?? (await runHook("after"));
+      const failure = (await applySteps(ledgerSteps)) ?? (await runHook("before")) ?? (await migrateModules()) ?? (await runHook("after")) ??
+        (await markDerivedTables(session, options.modules));
       if (failure !== null) {
         return failWith([failure]);
       }
