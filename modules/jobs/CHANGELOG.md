@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.1.25
 
 - **Derived results that survive restarts (`@softure-ai/jobs/results`, #2047):** `createDerivedResultStore({ db,
   build, onMiss? })` is a database-backed second level for core's keyed result cache (`createStateCache`,
