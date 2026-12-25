@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-download-part-race
 title: "marketing-kit: a refused download leaves no .part file behind (issue #2061)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2061
 branch: claude/project-thread-82d8a1
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
@@ -24,3 +25,7 @@ file stream has closed, so no `.part` file is left behind. The master test that 
 
 ## Notes
 - `frame` skipped: the cause is measured (research) and the fix is one wait.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** marketing-kit 0.83.1: a refused or failed `downloadClip` leaves no `.part` file (issue #2061).

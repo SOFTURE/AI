@@ -16,3 +16,6 @@ and then rethrows, so the caller's cleanup runs after the file exists.
 - Done when: footage tests, typecheck, ESLint, language gate green.
 
 ## Progress
+- [x] Phase 1 (9a6c078): red first (the new test failed: `expected [ 'clip.mp4.part' ] to deeply equal []`), then
+  green with the wait in `writeCapped`. footage tests 1692 passed; ESLint clean; pre-commit typecheck and language
+  gate green. Version 0.83.1 with its CHANGELOG entry.
