@@ -315,7 +315,7 @@ export function VideoPlayer({
           >
             <RotateCw strokeWidth={ICON_STROKE_WIDTH} />
           </Button>
-          <span data-slot="video-player-time" className="text-small text-muted-foreground tabular-nums">
+          <span data-slot="video-player-time" className="text-small whitespace-nowrap text-muted-foreground tabular-nums">
             {time} / {length}
           </span>
           {actions === undefined ? null : (
