@@ -618,6 +618,30 @@ afterAll(() => closeReusedTestDatabases());
   counts on an exact id after inserts should read it, not assume it: PGlite's sequences resume past
   their logged values in every copy, with or without reuse.
 
+**Statement counts.** The number of statements a page or a write sends is a property of the code, the same on every
+machine, so a unit test can assert it where it cannot assert a duration. `recordStatements(database, run)` (a
+`TestDatabase` or its drizzle `db`) records what `run` sends through the PGlite client, the one object every
+statement passes through:
+
+```ts
+import { countStatements, recordStatements } from "@softure-ai/db/testing";
+
+const log = await recordStatements(database, () => saveNote(database.db, input));
+log.statements;    // every statement in order, the ones inside transactions included
+log.inTransaction; // the statements sent on a transaction's own connection (savepoints included)
+log.transactions;  // how many transactions were opened
+expect(await countStatements(database, () => saveNote(database.db, input))).toBe(3);
+```
+
+- PGlite sends a transaction's `BEGIN` and `COMMIT` itself, so they are not in the log; a multi-statement `exec`
+  counts as one. node-postgres counts them (`installStatementCounter` in `@softure-ai/testing/pg`), so a budget
+  written with one counter is checked with the same one.
+- A handle without a PGlite client throws instead of counting zero. Assert a floor next to the ceiling anyway: a
+  count of 0 passes every ceiling.
+- Assert that the count does not grow with the data (the same number for 3 and for 30 rows): it catches a loop that a
+  fixed ceiling on a small fixture lets through.
+- The client is put back when `run` settles, also when it throws. One recording per database at a time.
+
 ## 6. Environment variables
 
 None read by the package. The app passes `DATABASE_URL` (or any variable) through

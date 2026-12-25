@@ -13,6 +13,11 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   `BatchResult`.
 - `@softure-ai/db/request-scope`: `findRequestScope()` returns one `Map` per React server render and `null` outside
   a render (#2049). `react` (`^19.0.0`) is a new optional peer, needed only by this entry.
+- `recordStatements(database, run)` and `countStatements(database, run)` (`@softure-ai/db/testing`) record the SQL
+  statements `run` sends through a test database: every statement in order, the ones on a transaction's own
+  connection, and how many transactions were opened (#2050). The count is taken on the PGlite client, so a
+  transaction's statements are not missed; a handle without a client throws instead of counting zero.
+  - Migrate: an app's own statement counter for the test database can go.
 
 ## 0.1.19
 
