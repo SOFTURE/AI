@@ -23,6 +23,7 @@ export type MigrationProblem =
   | { readonly code: "db.adopt_through_out_of_range"; readonly module: string; readonly through: number; readonly files: number }
   | { readonly code: "db.adopt_reference_failed"; readonly module: string; readonly reason: string }
   | { readonly code: "db.export_target_not_empty"; readonly module: string; readonly dir: string; readonly entries: readonly string[] }
+  | { readonly code: "db.derived_mark_failed"; readonly module: string; readonly schema: string; readonly reason: string }
   | { readonly code: "db.schema_mismatch"; readonly module: string; readonly schema: string; readonly differences: readonly string[] };
 
 export type MigrationErrorCode = MigrationProblem["code"];
@@ -89,6 +90,8 @@ export function describeProblem(problem: MigrationProblem): string {
       return `${problem.module}: could not build the reference schema: ${problem.reason}`;
     case "db.export_target_not_empty":
       return `${problem.module}: ${problem.dir} holds other files (${problem.entries.join(", ")}); export into an empty folder`;
+    case "db.derived_mark_failed":
+      return `${problem.module}: cannot mark the derived tables of schema "${problem.schema}": ${problem.reason}; the migrations stay applied`;
     case "db.schema_mismatch":
       return [
         `${problem.module}: schema "${problem.schema}" differs from what its migrations create:`,

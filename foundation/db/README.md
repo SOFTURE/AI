@@ -457,6 +457,13 @@ applied one (`db.migration_out_of_order`) refuses the whole run. The run holds a
 back completely and stops the run; the files before it stay applied. The migration connection is
 closed after the run, never returned to the pool. The app's `after` hook runs last (section 4).
 
+**Derived tables** (issue #2053): after `after`, every run (also one with nothing pending) gives each existing table a
+module lists in its manifest's `derivedTables` the comment `softure:derived` (`DERIVED_TABLE_COMMENT`) and clears it
+from a module table no longer listed; a listed table the schema lacks is skipped. Backups read the mark
+(`@softure-ai/deploy`, `@softure-ai/backup`) and leave those rows out; `pg_dump` keeps the comment, so a restored copy
+is marked too. A failed `COMMENT` (the runner does not own the table) is `db.derived_mark_failed`, with the migrations
+applied.
+
 **Refused modules:** the id `softure`; the schemas `softure`, `public`, `information_schema`,
 `drizzle` (drizzle's ledger in every app), `pg_*` and names over 63 bytes; migrations without a `dbSchema`.
 

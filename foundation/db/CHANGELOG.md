@@ -6,6 +6,10 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `migrate` marks the derived tables of the enabled modules (manifest `derivedTables`, `@softure-ai/core`) with the
+  table comment `softure:derived` (`DERIVED_TABLE_COMMENT`) at the end of every run, and clears it from a table no
+  longer derived, so backups leave their rows out with no deploy.json line (#2053). New problem
+  `db.derived_mark_failed`.
 - `recordStatements(database, run)` and `countStatements(database, run)` (`@softure-ai/db/testing`) record the SQL
   statements `run` sends through a test database: every statement in order, the ones on a transaction's own
   connection, and how many transactions were opened (#2050). The count is taken on the PGlite client, so a
