@@ -1,5 +1,6 @@
 // A cache for pure functions of plain data: the arguments' content is the key, so two equal objects built apart hit
 // the same entry. Least recently used entries go beyond `max`; nothing expires by time.
+import { toContentKey } from "./content-key.js";
 
 export interface MemoizeByContentOptions {
   /** The most entries kept; the least recently used one goes first. */
@@ -24,7 +25,7 @@ export function memoizeByContent<Args extends readonly unknown[], Value>(
   const cache = new Map<string, Value>();
 
   const memoized = (...args: Args): Value => {
-    const key = toContentKey(args, new Set());
+    const key = toContentKey(args, "memoizeByContent: an argument");
     if (cache.has(key)) {
       // Not `?? fn(...)`: a cached `undefined` is a hit too.
       const hit = cache.get(key) as Value;
@@ -46,44 +47,4 @@ export function memoizeByContent<Args extends readonly unknown[], Value>(
     return value;
   };
   return Object.assign(memoized, { clear: () => cache.clear() });
-}
-
-function toContentKey(value: unknown, path: Set<object>): string {
-  switch (typeof value) {
-    case "undefined":
-      return "u";
-    case "boolean":
-      return value ? "t" : "f";
-    case "number":
-      return `n${Object.is(value, -0) ? "-0" : String(value)}`;
-    case "bigint":
-      return `b${String(value)}`;
-    case "string":
-      return JSON.stringify(value);
-    case "object":
-      return value === null ? "null" : toObjectKey(value, path);
-    default:
-      throw new TypeError(`memoizeByContent: an argument holds a ${typeof value}, which has no content key`);
-  }
-}
-
-function toObjectKey(value: object, path: Set<object>): string {
-  if (value instanceof Date) return `d${String(value.getTime())}`;
-  if (path.has(value)) throw new TypeError("memoizeByContent: an argument holds a cycle");
-  path.add(value);
-  let key: string;
-  if (Array.isArray(value)) {
-    key = `[${value.map((item: unknown) => toContentKey(item, path)).join(",")}]`;
-  } else {
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      throw new TypeError(`memoizeByContent: an argument holds a ${value.constructor.name}, which has no content key`);
-    }
-    const entries = Object.keys(value)
-      .sort()
-      .map((name) => `${JSON.stringify(name)}:${toContentKey((value as Record<string, unknown>)[name], path)}`);
-    key = `{${entries.join(",")}}`;
-  }
-  path.delete(value);
-  return key;
 }
