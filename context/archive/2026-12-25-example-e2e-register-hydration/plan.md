@@ -24,3 +24,7 @@ the file goes through it; the assertions on the landing page stay as they are.
 - Test code only; no package, no release. Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (33eaec1): red first, the failing test with the sign-up answer held for 6 s failed as in CI
+  (`toBeVisible` timeout 5000 ms, element not found, 5.5 s); with `submitRegisterForm` the same held answer passed
+  (7.9 s). Without the hold: the file passed 65 times (`--repeat-each 5 --workers 3`), including the no-JavaScript
+  sign-up. `npx eslint` on the spec, the example's `tsc --noEmit`, root typecheck and the language gate clean.

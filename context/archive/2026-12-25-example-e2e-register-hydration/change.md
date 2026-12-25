@@ -1,12 +1,13 @@
 ---
 change_id: example-e2e-register-hydration
 title: "example e2e: the analytics-channel sign-up steps wait for an interactive page (issue #2066)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2066
 branch: claude/project-thread-sjl5al
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
@@ -24,3 +25,10 @@ after a navigation, wait for the settled state it depends on, so the test passes
 ## Constraints
 - No retries, no longer timeouts as the fix, no test skipped or loosened (AGENTS.md, Merging).
 - The no-JavaScript sign-up test keeps posting the server's HTML form (it must not wait for hydration).
+
+## Notes
+- `frame` skipped: the issue names the failing test, the run and the expected kind of fix.
+
+## Done
+- The analytics-channel spec waits for the sign-up's whole answer (`submitRegisterForm`) before it checks the landing
+  page. Test code only, no release. The `NEXT_REDIRECT` finding in `useGuardedActionState` is filed separately.
