@@ -23,3 +23,10 @@
 - Guard, bundle and ci-usage workflow tests green, ci-usage suite green, typecheck, lint, build green, CI green.
 
 ## Progress
+- [x] Phase 1: guard `tests/repo/npm-install-scripts.test.ts` (red first: `ci-usage.yml report` and
+  `release.yml publish-npm`), `--ignore-scripts` on both installs, ci-usage workflow test asserts the flag (a36528d).
+- [x] Phase 2: bundle test lists ci-usage (red first on the build script), `build` bundles the bin; built bin and the
+  packed tarball (`release:pack --package ci-usage --dry-run`) run with no node_modules; README, CHANGELOG (157bddd).
+- Gates: `npm run typecheck` exit 0; `npm run lint` exit 0 (ESLint + language gate); `npx vitest run tests/repo
+  tools/ci-usage`: 49 files green (1156 tests; deploy-workflows needed `openssh-client` in the container, then 319/319);
+  `npm run build -w @softure-ai/ci-usage` bundles `./dist/cli/main.js`.
