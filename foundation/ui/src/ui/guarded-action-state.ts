@@ -10,6 +10,10 @@ import { useActionState } from "react";
 // On the server the action is handed to React as it is: a server action reference keeps its no-JavaScript form
 // post (React renders the form's `action` only from a server reference). In the browser the wrapper runs instead;
 // the form's markup is the same either way, so hydration matches.
+//
+// Next.js rejects a server action's promise on purpose after `redirect()`, `notFound()`, `forbidden()` or
+// `unauthorized()`: its boundaries handle the error. The guard rethrows those (`isNextControlFlowError`) instead of
+// turning a successful sign-in's redirect into the form's error state.
 
 /** The action `useActionState` takes: the previous state and the submitted payload, to the next state. */
 export type FormStateAction<State, Payload> = (previous: Awaited<State>, payload: Payload) => State | Promise<State>;
@@ -24,7 +28,22 @@ export interface ActionRejection<State, Payload> {
 /** Builds the error state after a rejection: the module's "unexpected" error and, where the form has any, the typed non-secret values. */
 export type RejectedStateBuilder<State, Payload> = (rejection: ActionRejection<State, Payload>) => Awaited<State>;
 
-/** Wraps an action so that a rejection resolves to the state `onRejected` builds, reporting the cause. */
+/** The `digest` prefixes of the errors Next.js uses for control flow in the browser: redirects and HTTP fallbacks. */
+const NEXT_CONTROL_FLOW_DIGEST_PREFIXES: readonly string[] = ["NEXT_REDIRECT;", "NEXT_HTTP_ERROR_FALLBACK;"];
+
+/**
+ * Whether an error is Next.js control flow (`redirect()`, `permanentRedirect()`, `notFound()`, `forbidden()`,
+ * `unauthorized()`) that must reach Next's own boundaries. Reads the error's `digest`, so `next` stays optional.
+ */
+export function isNextControlFlowError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("digest" in error)) {
+    return false;
+  }
+  const { digest } = error;
+  return typeof digest === "string" && NEXT_CONTROL_FLOW_DIGEST_PREFIXES.some((prefix) => digest.startsWith(prefix));
+}
+
+/** Wraps an action so that a rejection resolves to the state `onRejected` builds, reporting the cause; Next.js control flow is rethrown. */
 export function guardFormAction<State, Payload>(
   action: FormStateAction<State, Payload>,
   onRejected: RejectedStateBuilder<State, Payload>,
@@ -34,6 +53,9 @@ export function guardFormAction<State, Payload>(
       const next: Awaited<State> = await action(previous, payload);
       return next;
     } catch (error: unknown) {
+      if (isNextControlFlowError(error)) {
+        throw error;
+      }
       console.error("A form's server action rejected", error);
       return onRejected({ error, previous, payload });
     }
