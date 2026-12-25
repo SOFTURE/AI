@@ -33,7 +33,7 @@ export {
 } from "./store.js";
 
 /**
- * The tables that hold derived data only: list them in deploy.json `database.excludeTableData`, so backups keep their
- * definitions and leave their rows out.
+ * The tables that hold derived data only. The module's manifest declares them (`derivedTables`), so `softure migrate`
+ * marks them and every backup leaves their rows out with their definitions kept (issue #2053); no deploy.json line.
  */
 export const DERIVED_RESULT_TABLES = ["jobs.derived_results", "jobs.result_readers"] as const;

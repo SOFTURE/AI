@@ -20,6 +20,7 @@ export const jobs = defineModule({
     dependsOn: {},
     dbSchema: "jobs",
     tables: ["derived_results", "jobs", "queue_state", "rate_claims", "rate_gates", "result_readers", "runs", "schedules", "sync_cursors", "sync_items", "worker_heartbeats"],
+    derivedTables: ["derived_results", "result_readers"],
     env: [],
     switches: [],
     routes: { panel: "/admin/jobs" },
