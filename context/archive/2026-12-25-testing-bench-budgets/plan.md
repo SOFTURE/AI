@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-budgets
-status: planned
+status: archived
 ---
 
 # Plan: `@softure-ai/testing/bench`

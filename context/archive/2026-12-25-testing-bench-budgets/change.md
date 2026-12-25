@@ -1,7 +1,8 @@
 ---
 change_id: testing-bench-budgets
 title: "testing: a benchmark runner with budgets as data and a coverage guard (issue #2051)"
-status: planned
+status: archived
+archived_at: 2026-12-25
 roadmap_item: null
 issue: 2051
 branch: claude/project-thread-gyoumb
@@ -46,3 +47,10 @@ in the app (#2051, labels `enhancement`, `pkg: testing`).
 - Process helpers of `isolated-server.ts` (port check, output tail, health wait, process-group stop) move to a shared
   module used by both servers, instead of a copy.
 - Version: minor (0.10.0); no workspace package depends on `@softure-ai/testing` by a caret range that a minor breaks.
+
+## Done
+
+- `@softure-ai/testing/bench` (next testing release, 0.10.0 with #2050's `./pg`): budgets as data and
+  `findViolations`, `summarize` / `timeMs` / `measureCpuReferenceMs`, `startBenchServer` with the statement counter
+  preloaded, `benchRoutes` / `benchWrites` / `benchCalls`, `runBench` (`--only`, `--runs`, `--report-only`, `--json`,
+  `--build`, `--port`; exit 0 / 1 / 2), `assertLocalPostgres`, `assertBenchCoverage`. Closes #2051.

@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-budgets
-status: researched
+status: archived
 ---
 
 # Research: a benchmark runner with budgets
