@@ -5,6 +5,7 @@
 // Redirects are followed here, never by the transport. One time limit covers the whole download; the body streams
 // to a `.part` file and stops at a byte cap.
 import { lookup } from "node:dns/promises";
+import { once } from "node:events";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { request as requestHttp, type IncomingMessage, type RequestOptions } from "node:http";
 import { request as requestHttps } from "node:https";
@@ -140,19 +141,27 @@ async function checkHop(target: string, resolveHost: ResolveHost): Promise<URL> 
 /** Streams the body to `part`, failing with `RefusedDownload` once it passes `maxBytes`. */
 async function writeCapped(response: Response, part: string, maxBytes: number, signal: AbortSignal): Promise<void> {
   const body = response.body === null ? Readable.from([]) : Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>);
+  const output = createWriteStream(part);
   let length = 0;
-  await pipeline(
-    body,
-    async function* (chunks: AsyncIterable<Buffer>) {
-      for await (const chunk of chunks) {
-        length += chunk.length;
-        if (length > maxBytes) throw new RefusedDownload(`the file is larger than ${String(maxBytes)} bytes`);
-        yield chunk;
-      }
-    },
-    createWriteStream(part),
-    { signal },
-  );
+  try {
+    await pipeline(
+      body,
+      async function* (chunks: AsyncIterable<Buffer>) {
+        for await (const chunk of chunks) {
+          length += chunk.length;
+          if (length > maxBytes) throw new RefusedDownload(`the file is larger than ${String(maxBytes)} bytes`);
+          yield chunk;
+        }
+      },
+      output,
+      { signal },
+    );
+  } catch (error) {
+    // A failed pipeline rejects before the destroyed file stream has finished opening and closing its file; the
+    // caller's cleanup must run after that, or the part file appears once the cleanup is done.
+    if (!output.closed) await once(output, "close");
+    throw error;
+  }
 }
 
 /** Statuses whose response has no body by definition. */

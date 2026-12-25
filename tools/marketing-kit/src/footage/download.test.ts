@@ -3,7 +3,25 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// A test can hold back the open of every write stream, as a loaded machine does, to show that a refused download
+// waits for its part file before cleaning up.
+const slowOpen = vi.hoisted(() => ({ delayMs: 0 }));
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const open = (...args: Parameters<typeof fs.open>): void => {
+    setTimeout(() => {
+      fs.open(...args);
+    }, slowOpen.delayMs);
+  };
+  return {
+    ...fs,
+    createWriteStream: (path: Parameters<typeof fs.createWriteStream>[0]) =>
+      fs.createWriteStream(path, { fs: { open, write: fs.write, writev: fs.writev, close: fs.close } }),
+  };
+});
+
 import { createPinnedFetch, downloadClip, MAX_DOWNLOAD_REDIRECTS, type ClipDownloadOptions } from "./download.js";
 
 const PUBLIC_HOSTS: Record<string, string[]> = { "cdn.example.com": ["93.184.215.14"], "mirror.example.com": ["2606:4700::6810:84e5"] };
@@ -35,6 +53,7 @@ describe("downloadClip", () => {
   });
 
   afterEach(() => {
+    slowOpen.delayMs = 0;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -177,6 +196,23 @@ describe("downloadClip", () => {
     const result = await downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch, maxBytes: 10 }));
     expect(result).toEqual({ ok: false, error: "downloading https://cdn.example.com/talk.mp4: the file is larger than 10 bytes", failure: { kind: "input" } });
     expect(pulls).toBeLessThan(10);
+    expect(readdirSync(join(dir, "sources"))).toEqual([]);
+  });
+
+  it("leaves no part file when the first chunk already passes the cap", async () => {
+    // The write stream opens its file asynchronously; a refusal before that open finished used to reject at once, so
+    // the part file appeared after the cleanup (#2061).
+    slowOpen.delayMs = 30;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(11));
+        controller.close();
+      },
+    });
+    const { fetch } = createFetch(() => new Response(body));
+    const result = await downloadClip("https://cdn.example.com/talk.mp4", file, options({ fetch, maxBytes: 10 }));
+    expect(result).toEqual({ ok: false, error: "downloading https://cdn.example.com/talk.mp4: the file is larger than 10 bytes", failure: { kind: "input" } });
+    await new Promise((resolve) => setTimeout(resolve, 60));
     expect(readdirSync(join(dir, "sources"))).toEqual([]);
   });
 
