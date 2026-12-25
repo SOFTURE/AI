@@ -1,6 +1,6 @@
 // Drizzle view of the module's tables (migrations/). The migrations are the source of truth; this
 // file only types the queries.
-import { bigint, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, customType, date, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const jobsSchema = pgSchema("jobs");
 
@@ -122,3 +122,30 @@ export const rateClaims = jobsSchema.table("rate_claims", {
   rateKey: text("rate_key").notNull(),
   claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull(),
 });
+
+/** `bytea`: `pg` hands a `Buffer`, PGlite a `Uint8Array`; both are `Uint8Array`s. */
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
+
+export const derivedResults = jobsSchema.table(
+  "derived_results",
+  {
+    ownerId: text("owner_id").notNull(),
+    build: text("build").notNull(),
+    state: text("state").notNull(),
+    part: text("part").notNull(),
+    day: date("day", { mode: "string" }),
+    value: bytea("value").notNull(),
+    writtenAt: timestamp("written_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.build, table.state, table.part] })],
+);
+
+export const resultReaders = jobsSchema.table(
+  "result_readers",
+  {
+    ownerId: text("owner_id").notNull(),
+    reader: text("reader").notNull(),
+    lastReadOn: date("last_read_on", { mode: "string" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.ownerId, table.reader] })],
+);

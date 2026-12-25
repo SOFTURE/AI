@@ -16,7 +16,9 @@ ledger, so a second run never acts twice on the same item (§3, "Sync state for 
 page with the queues, schedule health, pauses, running jobs with their progress, recent failures and the sync ledger,
 with Run now, Pause, Resume, Retry and Cancel (§4). A running handler reports its progress, and an operator can stop a
 running job (§3, "Progress and cancelling"). For the user who started a job: an owner on the job, a status route and a
-polling hook for the waiting screen (§3, "A user follows their own job").
+polling hook for the waiting screen (§3, "A user follows their own job"). For results that are expensive to compute
+from stored data: a table that keeps them across restarts and deploys behind core's keyed result cache, and the jobs
+that refresh it (§3, "Derived results").
 
 ## 2. Installation
 
@@ -280,6 +282,7 @@ from `@softure-ai/jobs/workers` is the Worker's `scheduled` export:
 import { createScheduledHandler } from "@softure-ai/jobs/workers";
 import handler from "./.open-next/worker.js";
 import config from "./softure.config";
+import { readEngineFingerprint } from "./src/lib/engine-fingerprint"; // the app's own
 import { handlers } from "./src/jobs/handlers";
 
 export default {
@@ -871,6 +874,68 @@ From `@softure-ai/jobs/server`, each on `ctx = { db, clock, config }`:
 oldest due job of a queue waited more than ten minutes (no worker is running). An ops script (`@softure-ai/ops/scripts`)
 can wrap `retryJob` and `requestJobCancel` for the operator.
 
+### Derived results
+
+A result that is expensive to compute from stored data (a projection, a report, a plan) is lost with the process
+memory on every restart and deploy. `@softure-ai/jobs/results` (Node only) keeps it in `jobs.derived_results`, as the
+second level of core's keyed result cache (`createStateCache` of `@softure-ai/core`): one row per part of one state,
+addressed by owner, build and state key.
+
+```ts
+// instrumentation.ts (Node runtime)
+import { setStateCacheStore, systemClock } from "@softure-ai/core";
+import { getConfiguredDatabase } from "@softure-ai/db";
+import { createDerivedResultStore, enqueueResultRefresh } from "@softure-ai/jobs/results";
+import config from "./softure.config";
+
+const store = createDerivedResultStore({
+  db: async () => (await getConfiguredDatabase(config.database)).db,
+  build: await readEngineFingerprint(), // a hash of the bundle that computes the results, or null
+  onMiss: async ({ ownerId }) => {
+    const db = (await getConfiguredDatabase(config.database)).db;
+    await enqueueResultRefresh({ db, clock: systemClock, config }, { queue: "results.refresh", ownerId });
+  },
+});
+setStateCacheStore(store);
+```
+
+The app reads with `cache.getParts({ key: contentHash([ownerId, day, input]), owner: ownerId, day }, { … })`.
+
+- **It never fails or delays a request.** A failed read is a miss; `write` resolves at once and stores after the
+  caller's turn; failures are `warn` lines (`derived results: read failed`, `write failed`, `a value cannot be stored`,
+  `onMiss failed`) with the error's kind. `store.flush()` waits for what is still running (jobs and tests use it).
+- One statement per `read` and per `write`. A part absent from the answer is a miss; a stored `null` is a hit.
+- Values are `v8.serialize` + raw deflate, the structured clone a worker boundary applies: a `Map`, a `Set`, a `Date`,
+  `NaN`, `-0`, `undefined` and a `bigint` come back as they went in. A value the clone cannot copy (a function) is
+  left out with a warning. A row that does not decode is a miss, and the recomputed part overwrites it.
+- `owner` is named in every read, so a row of another owner never answers whatever the key; no `owner` is the owner
+  `""` (app-wide results). `day` (`YYYY-MM-DD`) is kept for pruning; put the day in the key when a result depends on it.
+- `build` is the app's fingerprint of the code that computes the results; the store adds the V8 version. Rows of
+  another build never answer, so a deploy that changed the computation starts empty. `build: null` (`next dev`,
+  `npm test`, a CLI from source) returns no store: the cache runs on memory alone.
+- `onMiss({ ownerId, state })` runs once per state and process when a read misses a part, after the read returned.
+- Store only results whose arguments are the state itself: a result with free arguments has no bound, and no job can
+  compute it ahead.
+
+The refresh pattern, each on `ctx = { db, clock, config }`:
+
+| Function | Result |
+| --- | --- |
+| `enqueueResultRefresh(ctx, { queue, ownerId, delaySeconds? })` | a job with payload `{ ownerId }`, due in 20 s by default; while one is live on the queue, the call returns it (`isDuplicate: true`), so a burst of misses is one job |
+| `markResultReader(ctx, { ownerId, reader })` | records that the owner's results were read today through `reader` (`page`, `mcp.tool`); one upsert per owner, reader and day per process; never rejects, a failure is a `warn` line |
+| `listRecentResultOwners(ctx, { days?, limit? })` | owners read on one of the last `days` days (default 7), the most recent first, at most `limit` (default 200) |
+| `warmRecentResultOwners(ctx, { queue, days?, limit?, delaySeconds? })` | enqueues a refresh for each of those owners; returns how many jobs it added |
+| `pruneDerivedResults(ctx, { build, maxAgeDays?, readerDays? })` | deletes rows of another build, of a day before today and older than `maxAgeDays` (default 30), and reader marks older than `readerDays` (default 30); returns `{ results, readers }` |
+| `deleteDerivedResults(ctx, ownerId)` | deletes the owner's results and reader marks, for the app's account deletion |
+
+The refresh queue's handler is the app's: it computes the parts other readers will ask next for `payload.ownerId`,
+through the same cache, and awaits `store.flush()`. A nightly schedule runs `pruneDerivedResults` and
+`warmRecentResultOwners`, and the app calls `warmRecentResultOwners` once at start. Which parts exist, which of them the
+job computes ahead and how the fingerprint is built stay in the app.
+
+The tables hold derived data only: list `DERIVED_RESULT_TABLES` (`jobs.derived_results`, `jobs.result_readers`) in
+deploy.json `database.excludeTableData`, so backups keep their definitions and leave their rows out.
+
 ## 4. Mounting
 
 The worker is a process (§3, "Running the worker"). The admin page is one file:
@@ -909,7 +974,7 @@ show only when passed) from `/next`.
 
 ## 5. Migrations and tables
 
-Schema `jobs`, seven tables, `migrations/0001_create_jobs.sql`, `migrations/0002_create_schedules.sql`,
+Schema `jobs`, eleven tables, migrations `0001` to `0013` in `migrations/`, among them `migrations/0001_create_jobs.sql`, `migrations/0002_create_schedules.sql`,
 `migrations/0003_add_schedule_failures.sql`, `migrations/0004_create_sync_state.sql`,
 `migrations/0005_add_schedule_reported_state.sql`, `migrations/0006_create_runs.sql`,
 `migrations/0007_add_progress_and_cancel.sql`, `migrations/0008_create_queue_state.sql`,
@@ -950,6 +1015,10 @@ an error code on failed ones.
 
 `jobs.worker_heartbeats`: `worker_id` (primary key, the tick's `workerName`), `beat_at` (the last tick whose claims
 reached the database), `pruned_at` (the last hourly prune). Written only by `runJobsTick`.
+
+`jobs.derived_results` (`migrations/0013_create_derived_results.sql`): `owner_id`, `build`, `state`, `part` (primary
+key), `day` (null for a state without one), `value` (bytea), `written_at`. `jobs.result_readers`: `owner_id` and
+`reader` (primary key), `last_read_on`. Both hold derived data only (§3, "Derived results").
 
 The app role needs `SELECT, INSERT, UPDATE, DELETE` on the tables, which the `@softure-ai/ops` roles recipe grants on
 every schema the migrator creates.
@@ -1002,7 +1071,9 @@ payloads (ids only); then a deleted account leaves nothing personal in `jobs.job
 logger gets payload paths, never values, for a payload that does not match its schema. The sync ledger holds the
 source's item ids, not their content; if an id is personal (an e-mail address), the app hashes it before passing it.
 `owner_id` links a job to its user by the user's id, never a name or an e-mail address; an owned job is pruned like
-any other once `retention.ownedDays` has also passed.
+any other once `retention.ownedDays` has also passed. Derived results are computed from the app's data and are not
+exported; the owner id is the app's (an account, not always a user), so the app's own deletion calls
+`deleteDerivedResults(ctx, ownerId)`, and `pruneDerivedResults` bounds what stays to `maxAgeDays`.
 
 ## 12. Limitations
 
