@@ -371,8 +371,9 @@ phones use, `size="touch"` on both pills makes them at least the touch target (4
 ```
 
 **`SidePanel`.** A panel next to a canvas (a map) that leaves the canvas usable, so a switch inside shows its effect
-at once (`Sheet` is modal). It floats on `background` with `shadow-menu`, 24 rem wide, full width on a phone, with a
-heading and a ghost close button. Layouts: `over` (over the canvas's right side), `left` (over its left side),
+at once (`Sheet` is modal). It sits on `background`, 24 rem wide, full width on a phone, with a heading and a ghost
+close button. `over` and `left` float over the canvas with `shadow-menu`; `beside` and `list` are docked columns with
+only their border, no shadow, so they look like the page's other columns next to them. Layouts: `over` (over the canvas's right side), `left` (over its left side),
 `beside` (after the canvas, which shrinks to at least 24 rem or half) and `list` (a 24 rem column before the canvas);
 `beside` and `list` cover the whole canvas on a phone. While closed it is `hidden`. Focus moves into it when it opens;
 Escape inside or the close button calls `onClose`, and the caller moves focus back to its opener. An optional

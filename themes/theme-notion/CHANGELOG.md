@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.65.1
+
+- **A docked `SidePanel` casts no shadow.** `layout="list"` and `layout="beside"` sit next to the canvas as columns of
+  the page, so they keep only their border; the menu shadow fell over the column beside a `list` panel and read as a
+  darker box. `over` and `left`, which float over the canvas, keep `shadow-menu`.
+  - Migrate: nothing.
+
 ## 0.65.0
 
 - **The back gesture closes the open window first, not the page (#2032).** `Dialog`, `Sheet` and `AlertDialog` give an
