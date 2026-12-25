@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## Unreleased
+
+- `recordStatements(database, run)` and `countStatements(database, run)` (`@softure-ai/db/testing`) record the SQL
+  statements `run` sends through a test database: every statement in order, the ones on a transaction's own
+  connection, and how many transactions were opened (#2050). The count is taken on the PGlite client, so a
+  transaction's statements are not missed; a handle without a client throws instead of counting zero.
+  - Migrate: an app's own statement counter for the test database can go.
+
 ## 0.1.19
 
 - `createTemplateSetup(modules, options?)` (`@softure-ai/db/testing`) returns a Vitest `globalSetup` function that
