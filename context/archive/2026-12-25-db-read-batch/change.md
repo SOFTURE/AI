@@ -1,12 +1,13 @@
 ---
 change_id: db-read-batch
 title: "db: readBatch (several selects in one statement) and a per-render request scope (issue #2049)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2049
 branch: claude/project-thread-qy7q9f
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent

@@ -31,4 +31,9 @@
   place). Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 — 0d4b4fb: red first (`tests/batch.test.ts` 7 failed: no `readBatch`), then green. db suite 363 passed
+  with `SOFTURE_TEST_POSTGRES_URL` on a local Postgres 16 (batch cases on PGlite and Postgres); without the text cast
+  the plain-select comparison fails (numeric past 2^53, string-mode timestamp), with it it passes. Request scope:
+  real RSC render in a child process (`--conditions=react-server`), the test fails when the scope always answers
+  null. Repository tests 1196 passed (deploy-workflows after installing openssh-client in the container).
+  typecheck, ESLint on `foundation/db`, language gate, `npm run build -w @softure-ai/db` clean.
