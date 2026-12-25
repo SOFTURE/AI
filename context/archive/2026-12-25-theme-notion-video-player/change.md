@@ -1,12 +1,12 @@
 ---
 change_id: theme-notion-video-player
 title: "theme-notion: a VideoPlayer with its own controls and marks on the timeline"
-status: new
+status: archived
 roadmap_item: null
 branch: claude/theme-notion-video-player
 created: 2026-12-25
 updated: 2026-12-25
-archived_at: null
+archived_at: 2026-12-25
 ---
 
 ## Intent

@@ -31,4 +31,4 @@ documented in the README, shown in the gallery, minor version 0.66.0.
   revert (a new export, nothing else moves).
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1: 10 video-time and 19 VideoPlayer tests pass; theme tests, typecheck, lint, language gate, build and the visual job green on f64edac (PR #2037).
