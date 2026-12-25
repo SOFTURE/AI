@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.17
+
+- Fix: `useGuardedActionState` and `guardFormAction` let Next.js control flow through. A server action that ends with
+  `redirect()` (or `notFound()`, `forbidden()`, `unauthorized()`) is rejected by Next's client on purpose; the guard
+  used to catch it, log `A form's server action rejected Error: NEXT_REDIRECT` and show the form's error state until
+  the navigation committed (every successful sign-in or registration). It now rethrows it to Next's boundaries.
+- New: `isNextControlFlowError(error)`, the check the guard uses (reads the error's `digest`; no `next` import).
+
 ## 0.3.16
 
 - New: `packRows` / `unpackRows` and `packColumns` / `unpackColumns`, a wire form for rows a server component hands

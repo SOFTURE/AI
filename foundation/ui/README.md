@@ -128,7 +128,7 @@ or a comment throw.
 | Dialogs and feedback | `Modal` (`form`, `confirmation`, `panel`; `motion`), `useModalClose`, `StandingPanel`, `ModalBody`, `ModalFooter`, `ModalForm`, `ConfirmActionButton`, `ActionFormModal`, `ModalTrigger`, `ToastHost` + `announceToast`, `useDismissed` (dismiss a banner for N days) |
 | Progress and app states | `ProgressBar` (`track`, `hairline`; indeterminate without a value), `MiniProgress` (a share with its figure inside), `LaunchScreen`, `TopLoadingBar`, `RouteLoading`, `UpdatePrompt`, `InstallBar` (the screens `@softure-ai/pwa` names) |
 | Chat | `ChatLog`, `ChatMessage`, `ChatComposer`, `ToolCallCard`, `ReasoningDisclosure`, `ChatEmptyState`, `ChatError` (plain props, no AI SDK dependency; see "Chat") |
-| Forms | `ActionForm` (server action, value replay, field errors, success toast), `ActionResult`, `MessageActionResult`, `useGuardedActionState` (`useActionState` whose rejected action becomes a form state; keeps the no-JavaScript post) |
+| Forms | `ActionForm` (server action, value replay, field errors, success toast), `ActionResult`, `MessageActionResult`, `useGuardedActionState` (`useActionState` whose rejected action becomes a form state; keeps the no-JavaScript post; a Next.js `redirect()` or `notFound()` passes through), `isNextControlFlowError` |
 | Locale | `UiLocaleProvider`, `useUiLocale` |
 | Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec` |
 | Money and decimals | `parseAmount`, `formatAmountInput`, `normalizeAmountInput`, `getAmountErrorMessage`, `parseDecimal`, `formatDecimal`, `normalizeDecimalInput` |
