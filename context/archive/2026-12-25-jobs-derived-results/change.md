@@ -1,13 +1,13 @@
 ---
 change_id: jobs-derived-results
 title: "jobs: a persisted store for derived results, addressed by owner, build and state, refreshed by a job on a miss (issue #2047)"
-status: new
+status: archived
 roadmap_item: null
 issue: 2047
 branch: claude/project-thread-cm9aop
 created: 2026-12-25
 updated: 2026-12-25
-archived_at: null
+archived_at: 2026-12-25
 ---
 
 ## Intent

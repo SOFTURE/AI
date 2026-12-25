@@ -80,6 +80,8 @@ Unreleased. Done when: typecheck, lint (with the language gate), jobs tests, bui
 - D4 `day` is a column for pruning only; the state key already carries the day when a result depends on it.
 - D6 The store receives core's `StateAddress { key, owner?, day? }` (agreed with the #2046 thread): `owner` absent is
   the owner `""` (app-wide results), `day` fills the `day` column.
+- D7 The store's types are declared in jobs (`DerivedResultAddress`, structurally core's `StateAddress`), so jobs keeps
+  `@softure-ai/core` `^0.2.5` and does not wait for core 0.2.13; a test assigns the store to core's `StateCacheStore`.
 - D5 Release as a jobs minor (no dependent package pins a range that 0.2.0 would break: checked at release).
 
 ## Progress
@@ -89,16 +91,18 @@ Unreleased. Done when: typecheck, lint (with the language gate), jobs tests, bui
 ### Phase 1: Table, codec and store
 
 #### Automated
-- [ ] 1.1 Store tests (round trip, isolation, undecodable, failures, flush, onMiss, one statement) pass
-- [ ] 1.2 Jobs suite, typecheck, lint green
+- [x] 1.1 Store tests (round trip, isolation, undecodable, failures, flush, onMiss, one statement) pass — 6c5a399
+  (14 store tests plus a codec test; written with the code, phases 1 and 2 share one commit; the end-to-end test runs
+  `createStateCache` of core 8196617 over the store across two cache instances: 1 computation)
+- [x] 1.2 Jobs suite, typecheck, lint green — 6c5a399 (jobs + tests/repo: 1907 passed; tsc and ESLint clean)
 
 ### Phase 2: Readers, refresh, prune
 
 #### Automated
-- [ ] 2.1 Reader, refresh, warm, prune and delete tests pass
-- [ ] 2.2 Jobs suite, typecheck, lint green
+- [x] 2.1 Reader, refresh, warm, prune and delete tests pass — 6c5a399 (13 tests)
+- [x] 2.2 Jobs suite, typecheck, lint green — 6c5a399
 
 ### Phase 3: Docs and release notes
 
 #### Automated
-- [ ] 3.1 README section and CHANGELOG entry; typecheck, lint, jobs tests, build green
+- [x] 3.1 README section and CHANGELOG entry; typecheck, lint, jobs tests, build green — a4789dd (`npm run build` exit 0, language gate clean)
