@@ -6,6 +6,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
+- `contentHash(value)`: the SHA-256 of the canonical form `memoizeByContent` keys by (one canonical form in the
+  package, used by both). Equal content built apart gives one hash; it equals `createHash("sha256")` over the
+  canonical string and needs no Node import.
+- `createStateCache({ maxStates, maxResultsPerState, store?, onStoreError? })`: a result cache addressed by a state
+  key (or `{ key, owner?, day? }`) with named parts computed on demand, shared while in flight, dropped on rejection,
+  least recently used first; an optional second-level store (`read`/`write`, one call per request each way),
+  installed per process with `setStateCacheStore` on `globalThis`. New types `StateAddress`, `StateCache`,
+  `StateCacheOptions`, `StateCacheStore`, `StatePartComputers`, `StatePartValues`, `StateStoreFailure`.
+  - Migrate: an app with its own `contentHash` and part cache can switch to these; its stored keys stay the same.
 - New Node-only entry `@softure-ai/core/tasks`: `createTaskPool` runs CPU-heavy tasks on a small `worker_threads`
   pool (or in-process with `workerScript: null`), and `serveTasks` serves the same task registry in the worker script.
   The pool terminates a task past `timeoutMs` (`core.task_timeout`, the worker is replaced), keeps one owner off the

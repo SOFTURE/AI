@@ -88,6 +88,19 @@ export {
 } from "./http-text.js";
 export { foldText, foldWords } from "./fold-text.js";
 export { memoizeByContent, type MemoizeByContentOptions, type MemoizedFunction } from "./memoize.js";
+export { contentHash } from "./content-hash.js";
+export {
+  createStateCache,
+  getStateCacheStore,
+  setStateCacheStore,
+  type StateAddress,
+  type StateCache,
+  type StateCacheOptions,
+  type StateCacheStore,
+  type StatePartComputers,
+  type StatePartValues,
+  type StateStoreFailure,
+} from "./state-cache.js";
 export { createTestClock, systemClock, type Clock, type TestClock } from "./clock.js";
 export {
   formatMessage,

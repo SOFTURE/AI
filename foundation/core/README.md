@@ -620,6 +620,38 @@ is dropped, so the next call tries again.
 const getProjection = memoizeByContent((input: ProjectionInput) => simulate(input), { max: 100 });
 ```
 
+**Content hash.** `contentHash(value)` is the SHA-256 (64 hex digits) of the same canonical form: one name for one
+content, so the request process, a worker and a table can address the same state. It accepts what `memoizeByContent`
+accepts and throws the same `TypeError` on anything else. It runs everywhere the root entry runs (no Node import);
+the hash equals `createHash("sha256")` over the canonical string, so keys an app computed that way stay valid.
+
+**State cache.** `createStateCache({ maxStates, maxResultsPerState, store?, onStoreError? })` caches results by a
+*state* the app names (for example `contentHash([ownerId, day, input])`) and, within it, by *part*. The key is the whole
+invalidation: a write changes the input, so the old state is never asked for again and nothing is purged.
+
+- `cache.getParts(state, { ledger: () => buildLedger(input), forecast: () => buildForecast(input) })` returns
+  `{ ledger, forecast }`, computing only the parts the state lacks; `cache.getPart(state, name, compute)` takes one.
+- A part is a promise from the moment it is asked for: concurrent requests share one computation, and a rejection is
+  dropped, so the next request tries again.
+- The least recently used state goes beyond `maxStates`, the least recently used part of a state beyond
+  `maxResultsPerState` (one visitor trying variants cannot grow a state without bound). `clear()` empties memory.
+- `state` is a key or `{ key, owner?, day? }`: two owners never share an entry, and the store receives the address
+  to file and prune rows by.
+- A second level: `{ read(state, parts), write(state, entries) }`, one call per request each way. `read` answers a
+  map; a part absent from it is a miss, a present `null` is a hit. `write` gets the parts the request computed. Install
+  it once per process with `setStateCacheStore(store)` (in `instrumentation.ts` for a Next app): it is kept on
+  `globalThis`, so every route sees it even when the server hands routes their own copy of a module. The `store`
+  option overrides it, `store: null` turns it off. A failed store call never fails a request: a failed read counts
+  as misses, a failed write keeps the memory entries, and both go to `onStoreError` (default `console.error`).
+
+```ts
+const overview = createStateCache({ maxStates: 50, maxResultsPerState: 20 });
+const state = { key: contentHash([ownerId, day, input]), owner: ownerId, day };
+const { totals } = await overview.getParts(state, { totals: () => computeTotals(input) });
+```
+
+What stays in the app: the names of the parts, what a state's input is, and which readers exist.
+
 **Folding text for search.** `foldText(text)` lowers case and drops accents (NFKD, plus the letters it leaves whole:
 l, o and d with stroke, sharp s → `ss`, the ae and oe ligatures), keeping every other character; `foldWords(text)` also turns
 everything but letters and digits into single spaces and trims. Use them to match a typed query against written text
