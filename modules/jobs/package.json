@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/jobs",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "SOFTURE AI jobs module: background jobs in Postgres. Enqueue inside the caller's transaction with an optional dedup key, claim with FOR UPDATE SKIP LOCKED under a lease, fenced completion, retry with exponential backoff and a terminal failed state, a worker process with graceful shutdown, an in-process runner for tests, and an admin page for queues, schedules, failed jobs and the sync ledger.",
   "license": "MIT",
   "type": "module",
@@ -77,7 +77,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@softure-ai/core": "^0.2.5",
+    "@softure-ai/core": "^0.2.14",
     "@softure-ai/db": "^0.1.15",
     "zod": "^4.6.7"
   },
