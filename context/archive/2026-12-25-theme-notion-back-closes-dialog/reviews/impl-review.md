@@ -4,7 +4,7 @@ Verdict: approved with one fix applied during implementation.
 
 | # | Severity | Finding | Decision |
 |---|----------|---------|----------|
-| 1 | Critical | React runs a child's effects before its parent's, so a dialog and the confirmation inside it opened in one render pushed the confirmation's entry first; back then closed the dialog under it. | Applied: each root passes its depth down (`BackLayerDepthContext`), the model sorts by depth, and the pushes wait for the end of the commit (a microtask). Covered by a unit test and the nested happy-dom test. |
+| 1 | Critical | React runs a child's effects before its parent's, so a dialog and the confirmation inside it opened in one render pushed the confirmation's entry first; back then closed the dialog under it. | Applied: each root passes its depth down (`BackLayerScope`), the model sorts by depth, and the pushes wait for the end of the commit (a microtask). Covered by a unit test and the nested happy-dom test. |
 | 2 | Warning | A window opened and closed before its entry was pushed must neither push nor go back. | Applied: `isScheduled` per layer; a release counts only scheduled entries. Unit test. |
 | 3 | Suggestion | A controlled parent that ignores `onOpenChange(false)` after back keeps its window open with no entry left. | Accepted: the app chose to keep it open; the next close goes nowhere, which is safe. |
 

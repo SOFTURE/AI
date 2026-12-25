@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { en as messages } from "../messages/en.js"
-import { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from "../lib/back-layers.js"
+import { BackLayerScope, useCloseOnBack, useWindowOpenState } from "../lib/use-close-on-back.js"
 import { withFirstFieldFocus } from "../lib/focus-first-field.js"
 import { cn } from "../lib/utils.js"
 import { XIcon } from "lucide-react"
@@ -21,11 +21,10 @@ function Sheet({
 }) {
   const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })
   useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)
-  const depth = React.useContext(BackLayerDepthContext)
   return (
-    <BackLayerDepthContext.Provider value={depth + 1}>
+    <BackLayerScope>
       <SheetPrimitive.Root data-slot="sheet" open={isOpen} onOpenChange={setOpen} {...props} />
-    </BackLayerDepthContext.Provider>
+    </BackLayerScope>
   )
 }
 

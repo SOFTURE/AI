@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { BackLayerDepthContext, useCloseOnBack, useWindowOpenState } from "../lib/back-layers.js"
+import { BackLayerScope, useCloseOnBack, useWindowOpenState } from "../lib/use-close-on-back.js"
 import { cn } from "../lib/utils.js"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
@@ -20,11 +20,10 @@ function AlertDialog({
 }) {
   const [isOpen, setOpen] = useWindowOpenState({ open, defaultOpen, onOpenChange })
   useCloseOnBack(isOpen, () => setOpen(false), closeOnBack)
-  const depth = React.useContext(BackLayerDepthContext)
   return (
-    <BackLayerDepthContext.Provider value={depth + 1}>
+    <BackLayerScope>
       <AlertDialogPrimitive.Root data-slot="alert-dialog" open={isOpen} onOpenChange={setOpen} {...props} />
-    </BackLayerDepthContext.Provider>
+    </BackLayerScope>
   )
 }
 
