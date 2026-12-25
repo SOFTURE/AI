@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## Unreleased
+
+- New: `packRows` / `unpackRows` and `packColumns` / `unpackColumns`, a wire form for rows a server component hands
+  a client component. `packRows` sends each distinct identity of a repeated list item once in a legend and the items
+  as flat tuples; `packColumns` sends the keys of flat records once. `unpack*(pack*(rows))` equals the rows (without
+  the dropped keys); the packed forms are plain JSON and keep the row type.
+- New: `RetainedSlot` + `useIsSlotActive`, a client slot that keeps the last element the server sent while it sends
+  none, so a form rendered only on its own tab keeps its draft across a tab change.
+
 ## 0.3.15
 
 - `Button`, `ButtonLink`, `ButtonAnchor` and `IconButton` (so also the triggers of `ConfirmActionButton` and
