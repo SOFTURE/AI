@@ -32,4 +32,5 @@ index; README section on the client boundary (with the rule from the issue); CHA
 - New exports only; nothing existing changes. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (6e2aac5): red first (16 new tests failed: no exports), then green. ui suite 730 passed;
+  typecheck, ESLint, language gate clean; ui build 8.2 kB gzip; dist `retained-slot.js` keeps `"use client"`.

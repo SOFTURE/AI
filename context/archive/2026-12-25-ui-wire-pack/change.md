@@ -1,12 +1,13 @@
 ---
 change_id: ui-wire-pack
 title: "ui: wire packing of repeated rows for client components and a slot that retains its last children (issue #2052)"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 2052
 branch: claude/project-thread-cfmjb6
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
