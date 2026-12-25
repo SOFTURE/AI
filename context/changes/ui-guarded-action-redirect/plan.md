@@ -24,4 +24,6 @@ the root index for apps that write their own guards. README and CHANGELOG (`## 0
 - Behaviour changes only for errors carrying Next's digests. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (3d237c5): red first (6 new tests failed: no export, the redirect reached the form's error state), then green.
+  ui guard suite 12 passed; ui + repository tests 1934 (deploy-workflows after installing openssh-client); typecheck,
+  ESLint, language gate clean; ui build 8.2 kB gzip. Version 0.3.17 in this PR.

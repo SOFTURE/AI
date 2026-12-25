@@ -1,12 +1,13 @@
 ---
 change_id: ui-guarded-action-redirect
 title: "ui: useGuardedActionState lets a Next.js redirect or HTTP fallback through (issue #2069)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2069
 branch: claude/project-thread-2t6vkr
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
