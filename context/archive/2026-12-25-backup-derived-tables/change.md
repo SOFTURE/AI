@@ -1,12 +1,13 @@
 ---
 change_id: backup-derived-tables
 title: "core + db + deploy + backup + jobs: modules declare derived tables, and backups leave their rows out (issue #2053)"
-status: planned
+status: archived
 roadmap_item: null
 issue: 2053
 branch: claude/project-thread-gh90n1
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
