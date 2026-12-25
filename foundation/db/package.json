@@ -38,6 +38,11 @@
       "types": "./dist/request-entry.d.ts",
       "default": "./dist/request-entry.js"
     },
+    "./request-scope": {
+      "@softure-ai/source": "./src/request-scope.ts",
+      "types": "./dist/request-scope.d.ts",
+      "default": "./dist/request-scope.js"
+    },
     "./next-config": {
       "@softure-ai/source": "./src/next-config/index.ts",
       "types": "./dist/next-config/index.d.ts",
@@ -70,7 +75,8 @@
     "@types/pg": "^8.11.0",
     "drizzle-orm": "^0.45.2",
     "esbuild": ">=0.25.0",
-    "pg": "^8.11.0"
+    "pg": "^8.11.0",
+    "react": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@electric-sql/pglite": {
@@ -83,6 +89,9 @@
       "optional": true
     },
     "pg": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

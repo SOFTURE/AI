@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## Unreleased
+
+- `readBatch(database, { key: batchPart(fields, query), … })` runs several independent drizzle selects as one
+  statement: one round trip and one snapshot, each part's rows decoded with drizzle's own decoders and typed by its
+  query (#2049). Works on node-postgres and PGlite, inside a transaction too; numeric, bigint and date/time columns
+  decode exactly as in a plain select. Exports `batchPart`, `readBatch` and the types `BatchField`, `BatchPart`,
+  `BatchResult`.
+- `@softure-ai/db/request-scope`: `findRequestScope()` returns one `Map` per React server render and `null` outside
+  a render (#2049). `react` (`^19.0.0`) is a new optional peer, needed only by this entry.
+
 ## 0.1.19
 
 - `createTemplateSetup(modules, options?)` (`@softure-ai/db/testing`) returns a Vitest `globalSetup` function that
