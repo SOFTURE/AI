@@ -93,6 +93,7 @@ export {
   type ExternalLinkProviderProps,
 } from "./notion/ExternalLinkProvider.js";
 export { HelpTooltip, type HelpTooltipProps } from "./notion/HelpTooltip.js";
+export { StarRating, type StarRatingMessages, type StarRatingProps } from "./notion/StarRating.js";
 export { applyColumnVisibility } from "./notion/apply-column-visibility.js";
 export {
   TableViewSettings,

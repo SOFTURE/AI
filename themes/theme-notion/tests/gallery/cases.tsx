@@ -260,6 +260,7 @@ import {
   ExternalTextLink,
   GitHubIcon,
   HelpTooltip,
+  StarRating,
   Prose,
   TableSortHead,
   TableViewSettings,
@@ -1727,6 +1728,19 @@ const NOTION_CASES: readonly GalleryCase[] = [
           </HelpTooltip>
         </div>
         <Input id="gallery-help-email" type="email" aria-describedby="gallery-help-email-hint" defaultValue="ada@example.test" />
+      </div>
+    ),
+  },
+  {
+    name: "StarRating",
+    component: "StarRating",
+    root: '[data-slot="star-rating"]',
+    render: () => (
+      <div className="flex flex-col gap-2">
+        <StarRating value={4} />
+        <StarRating value={null} />
+        <StarRating value={3} label="Your rating" onValueChange={() => undefined} isClearable />
+        <StarRating value={5} label="Your rating" size="touch" onValueChange={() => undefined} />
       </div>
     ),
   },

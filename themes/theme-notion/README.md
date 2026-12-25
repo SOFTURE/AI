@@ -82,7 +82,7 @@ by the theme) shows a toast in it from client code.
 **Copy.** The components' built-in texts are accessible names in English (`notionMessages.en`). Pass the app's own
 wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHeader crumbsLabel`,
 `DialogContent closeLabel`, `DialogFooter closeLabel` (the `showCloseButton` button's text), `SheetContent closeLabel`, `SidePanel closeLabel`, `AsidePanelToggle showLabel hideLabel`,
-`AsidePanel widenLabel narrowLabel closeLabel`, `AsidePanelSidebarOpener label`, `Steps stateLabels`, `CopyButton label copiedLabel failedLabel`, `HelpTooltip label`, `TableSortHead label`,
+`AsidePanel widenLabel narrowLabel closeLabel`, `AsidePanelSidebarOpener label`, `Steps stateLabels`, `CopyButton label copiedLabel failedLabel`, `HelpTooltip label`, `StarRating label messages`, `TableSortHead label`,
 `TableViewSettings label messages`, `DatePicker messages`, `DateTimePicker messages`,
 `Sidebar mobileTitle mobileDescription`, `SidebarTrigger label`, `SidebarCollapseToggle collapseLabel expandLabel`, `SidebarRail label`, `Spinner aria-label`,
 `CommandDialog title description` (`title` also names its search field), `Command label` (the search field's
@@ -161,6 +161,7 @@ list of what it counts, below), `FilterChip` and `FilterChipAdd` (a list's filte
 stages with a state, below), `Timeline` (dated entries on a vertical rail, below), `Code` (inline code) and `CodeBlock` (a mono block for logs and paths, below),
 `CopyButton` (one value to the clipboard, with a moment of "Copied", below),
 `HelpTooltip` (a field's "?" hint that opens on hover, focus, click and tap, below),
+`StarRating` (1 to 5 stars, shown read only or picked by tap, click or the arrow keys, below),
 `TableSortHead` with `sortRows` and `nextSortDirection` (a table column header that sorts its column, with
 `aria-sort` and a direction chevron, below),
 `TableViewSettings` (a table's columns shown, hidden and reordered from a Notion-style "Properties" menu, with
@@ -934,6 +935,21 @@ client component. `data-slot="help-tooltip-trigger"` on the button, `data-slot="
   <HelpTooltip label="Help for Email" hintId="email-hint">The address we send receipts to.</HelpTooltip>
 </div>
 <Input id="email" type="email" aria-describedby="email-hint" />
+```
+
+**`StarRating`.** Stars from 1 to `max` (5 by default), the given ones filled in the palette's yellow and the others in
+the muted text colour, in both themes (#2038). Without `onValueChange` it is shown read only: one image a screen reader
+names by its value ("4 of 5 stars", "No stars yet" for `null`), sized for a line of text. With `onValueChange` it is a
+radio group of stars named by `label`: a click or tap picks one, the arrow keys move the choice and Home and End go to
+the ends (one star in the tab order), and the stars up to the hovered one preview the choice. `isClearable` adds a
+button after the stars that sets `null`; `size="touch"` gives 44 px targets for a phone; `disabled` freezes it. A value
+out of range or not whole is drawn rounded into it. `messages` replaces the texts (`value`, `none`, `star`, `clear`;
+`{value}` and `{max}` stand for the numbers). A client component. `data-slot="star-rating"` on the image or the group
+(with `data-value`), `star-rating-star` on each star of the picker, `star-rating-clear` on the clear button.
+
+```tsx
+<StarRating value={4} />
+<StarRating value={rating} label="Your rating" onValueChange={setRating} isClearable size="touch" />
 ```
 
 **`TableSortHead`.** A sortable column's header for `Table`: a `TableHead` whose content is a ghost button with the
