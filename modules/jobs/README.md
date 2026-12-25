@@ -152,12 +152,28 @@ await db.transaction(async (tx) => {
 | `payload` | JSON for the handler, `{}` when there is none; stored as `jsonb`, so a `Date` comes back as a string. Ids, not personal data |
 | `runAt` / `delaySeconds` | when the job is due; default now; one or the other |
 | `rateKey` | on a queue whose `rateLimit` has `perKey: true`, the key the job is paced under (a mailbox, a host); 1 to 200 characters; stored and ignored on other queues (§3, "Pacing and the circuit breaker") |
-| `dedupKey` | while a pending or running job of the queue has this key, the call returns that job (`isDuplicate: true`) instead of writing a second one; a finished job frees the key |
+| `dedupKey` | while a pending or running job of the queue has this key, the call returns that job (`isDuplicate: true`) instead of writing a second one; a finished job frees the key; 1 to 200 characters, a longer one throws (build a key made of a list with `buildDedupKey`, below) |
 | `maxAttempts` | this job's own limit instead of the queue's |
 | `origin` | what started the job, kept with it and its runs: default `app`; the schedule's runs are `schedule`, `runScheduleNow`'s `manual`; an app names its own (`webhook.stripe`), lowercase like a queue name |
 
 Inside the caller's transaction the job exists exactly when the caller's change commits; a rolled-back transaction
 leaves no job behind.
+
+A key made of a list (the ids a call takes, an ordered list with its options) can pass 200 characters. Build it with
+`buildDedupKey(prefix, parts)` from `@softure-ai/jobs/server`: it answers `<prefix>:<parts joined by ":">` while that
+fits, so a short key keeps its value, and `<prefix>:<sha256 of the parts as JSON>` once it would not, so any number
+of parts fits. The same parts give the same key and another order another key. `hashDedupValue(value)` is the sha256
+(hex) of a JSON value, for one part that stands for a whole input. A prefix has 1 to 135 characters; an empty part or a
+number that is not finite throws. When the caller puts its own prefix before the key (an MCP operation's owner
+prefix leaves 150 characters), pass `{ maxLength }`.
+
+```ts
+import { buildDedupKey, enqueueJob, hashDedupValue } from "@softure-ai/jobs/server";
+
+const dedupKey = buildDedupKey("add-clips", [reelId, clipIds.join(",")]); // readable for a few clips, hashed for many
+await enqueueJob(ctx, { queue: "reel.add-clips", payload, dedupKey });
+const joinKey = buildDedupKey("voiceover-join", [reelId, hashDedupValue({ assetIds, gapSeconds })]);
+```
 
 ### Running the worker
 
