@@ -64,6 +64,11 @@
       "@softure-ai/source": "./src/guards/next/index.ts",
       "types": "./dist/guards/next/index.d.ts",
       "default": "./dist/guards/next/index.js"
+    },
+    "./bench": {
+      "@softure-ai/source": "./src/bench/index.ts",
+      "types": "./dist/bench/index.d.ts",
+      "default": "./dist/bench/index.js"
     }
   },
   "peerDependencies": {
