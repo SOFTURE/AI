@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 `ci-usage.yml` workflow. When an app has run a version in production, the version gets a line
 `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md), "Definition of done").
 
-## Unreleased
+## 0.1.4
 
 - The `softure-ci-usage` bin is a self-contained bundle (#2041): it runs exactly the code of its version, built from
   this repository's lockfile, and loads none of the dependencies npm resolves at install time.
