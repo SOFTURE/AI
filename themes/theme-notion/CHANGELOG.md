@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.65.2
+
+- **A link inside a window lands on its page (#2035).** Since 0.65.0 a link in a `Sheet` or `Dialog` (a phone menu's
+  section links) closed the window, and the window's going back over its entry arrived after the router's push and
+  undid the navigation. A window closed within a second of a click on a same-origin link now keeps its entry, and the
+  back gesture steps over every entry whose window is no longer open (also one left before a reload), so no extra back
+  step is left. README "`dialog`, `alert-dialog`".
+  - Migrate: nothing.
+
 ## 0.65.1
 
 - **A docked `SidePanel` casts no shadow.** `layout="list"` and `layout="beside"` sit next to the canvas as columns of

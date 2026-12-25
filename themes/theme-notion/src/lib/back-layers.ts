@@ -5,7 +5,14 @@ export const BACK_LAYER_KEY = "__sftBackLayer"
 export interface BackLayersEnvironment {
   readonly history: Pick<History, "state" | "pushState" | "go">
   readonly onPopState: (listener: (event: { readonly state: unknown }) => void) => void
+  // The clock that times a link's navigation; `Date.now` by default.
+  readonly now?: () => number
 }
+
+// A window closed this soon after a click on a link is closed by that navigation: the router pushes the new page's entry
+// later, after its data arrives, so going back over the window's entry would undo the navigation. The click counts for the
+// windows closed in one step only.
+export const LINK_NAVIGATION_MS = 1000
 
 interface Layer {
   readonly token: string
@@ -30,6 +37,8 @@ export interface BackLayers {
   // Runs `next` once every history operation queued so far is done: a navigation after a window closed lands on top of
   // the page's entry, not on the window's.
   readonly afterHistory: (next: () => void) => void
+  // Records a click on a link: a window closed by it keeps its entry, which the back gesture later steps over.
+  readonly noteLinkNavigation: () => void
 }
 
 function readToken(state: unknown): string | null {
@@ -46,6 +55,12 @@ export function createBackLayers(environment: BackLayersEnvironment): BackLayers
   let pendingPops = 0
   let nextToken = 0
   let isPushPlanned = false
+  let linkNavigationAt = Number.NEGATIVE_INFINITY
+  const now = environment.now ?? (() => Date.now())
+
+  function isLinkNavigating(): boolean {
+    return now() - linkNavigationAt < LINK_NAVIGATION_MS
+  }
 
   function run(operation: Operation): void {
     const { history } = environment
@@ -82,16 +97,26 @@ export function createBackLayers(environment: BackLayersEnvironment): BackLayers
     for (const layer of closed.reverse()) layer.close()
   }
 
+  // An entry left by a window that is no longer open (closed by a link's navigation, or open before a reload) shows the
+  // page below it: whoever lands on it, it is stepped over, so it never costs the user an extra back.
+  function stepOverStale(token: string | null): boolean {
+    if (token === null || layers.some((layer) => layer.token === token)) return false
+    pendingPops += 1
+    environment.history.go(-1)
+    return true
+  }
+
   environment.onPopState((event) => {
+    const token = readToken(event.state)
     if (pendingPops > 0) {
       pendingPops -= 1
-      flush()
+      if (!stepOverStale(token)) flush()
       return
     }
     // The user went back (or forward) by themselves: every window above the entry they landed on closes, top first.
-    const token = readToken(event.state)
     const kept = token === null ? 0 : layers.findIndex((layer) => layer.token === token) + 1
     closeAbove(kept)
+    stepOverStale(token)
   })
 
   // React runs a child's effects before its parent's, so a dialog and the confirmation inside it, opened in one commit,
@@ -128,10 +153,20 @@ export function createBackLayers(environment: BackLayersEnvironment): BackLayers
       const scheduled = removed.filter((layer) => layer.isScheduled)
       const top = scheduled[scheduled.length - 1]
       if (top === undefined) return
+      if (isLinkNavigating()) {
+        // Every window the link closes goes in this step; a window closed later is not the link's.
+        queueMicrotask(() => {
+          linkNavigationAt = Number.NEGATIVE_INFINITY
+        })
+        return
+      }
       schedule({ kind: "back", topToken: top.token, count: scheduled.length })
     },
     afterHistory(next) {
       schedule({ kind: "run", next })
+    },
+    noteLinkNavigation() {
+      linkNavigationAt = now()
     },
   }
 }
