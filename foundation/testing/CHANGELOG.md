@@ -12,6 +12,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   --import`) does the same in a spawned server, answers `readProcessStatements(child)` over IPC and exits when its
   parent disconnects. `pg` is resolved from the working directory unless passed.
   - Migrate: an app's own `pg` statement counter and preload can go.
+- New `@softure-ai/testing/bench`: a benchmark runner with budgets as data (#2051). `runBench(config, argv)` checks
+  the database is a local Postgres, optionally builds, starts the production build with the statement counter
+  preloaded (`startBenchServer`), runs route, write and call sections (cold and warm through the app's `touch()`), restores
+  the account and compares row counts, prints one table with the CPU reference (or `--json`) and returns 0 (budgets
+  hold), 1 (exceeded) or 2 (could not measure). Options: `--only`, `--runs 1-4`, `--report-only`, `--json`, `--build`,
+  `--port`. A sample under 1 ms fails its section. `assertBenchCoverage` is a guard for the unit suite: every write
+  handler, tool or route has a scenario or a named reason for none.
+  - Migrate: an app's own generic `scripts/perf/` files (budgets, stats, report, server, local database, options, run)
+    can go; its seed, routes, scenarios and budget values stay.
 
 ## 0.9.0
 

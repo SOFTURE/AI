@@ -14,6 +14,8 @@ Test tools shared by SOFTURE apps and modules:
   and assertions ([Playwright helpers](#playwright-helpers));
 - SQL statement counts of a node-postgres process, in the process and in a spawned server
   ([Statement counts](#statement-counts));
+- a benchmark runner with budgets as data: cold and warm page times, write and call times, SQL statements and bytes,
+  one command with exit codes, and a coverage guard for the unit suite ([Benchmarks](#benchmarks));
 - a scripted fake `fetch` for code that takes an injected `fetch`, such as `requestJson` from
   `@softure-ai/core` or an API client ([Fake fetch](#fake-fetch));
 - source guards for architecture tests: raw colours, inline copy, forbidden phrases, import lists, comment
@@ -237,6 +239,103 @@ const statements = (await readProcessStatements(server)) - before;
 | `startStatementCountService(read, host)` | What the preload runs on `process`: answers questions, exits on disconnect. |
 | `STATEMENT_COUNTER_PRELOAD` | `"@softure-ai/testing/pg/preload"`, for `--import`. |
 | `STATEMENT_COUNT_MESSAGE` | `"softure:statements"`, the IPC message type. |
+
+## Benchmarks
+
+`@softure-ai/testing/bench` runs an app's performance benchmark against its production build and judges it by budgets
+written as data. The runner is generic; the seed, the routes, the write scenarios and the budget values stay in the
+app. A benchmark is a script of the app (`scripts/perf/run.ts`), not a test: it needs a built app and a local Postgres.
+
+```ts
+// scripts/perf/run.ts
+import pg from "pg";
+import { benchCalls, benchRoutes, benchWrites, runBench, startBenchServer, type Budget } from "@softure-ai/testing/bench";
+import { installStatementCounter } from "@softure-ai/testing/pg";
+
+type Section = "route" | "save" | "write" | "mcp";
+
+const BUDGETS: readonly Budget<Section>[] = [
+  { id: "B1", title: "cold page", section: "route", metric: "coldMs", limit: 400 },
+  { id: "B2", title: "warm page", section: "route", metric: "warmMs", limit: 60 },
+  { id: "B4", title: "HTML size", section: "route", metric: "bytes", limit: 350_000, overrides: { "/setup": 450_000 } },
+  { id: "B5", title: "SQL statements per page", section: "route", metric: "statements", limit: 12 },
+  { id: "B6", title: "write handler statements", section: "write", metric: "statements", limit: 25 },
+];
+
+process.exitCode = await runBench(
+  {
+    budgets: BUDGETS,
+    sections: [
+      benchRoutes({ routes: ROUTES, cookie: SESSION_COOKIE, touch: touchAccount }),
+      benchWrites({ writes: WRITES, cookie: SESSION_COOKIE }), // `page` on a write adds a "save" measurement
+      benchCalls({ section: "mcp", calls: TOOL_CALLS, touch: touchAccount }),
+    ],
+    build: () => run("npm", ["run", "build"]),
+    startServer: (port) =>
+      startBenchServer({ script: ".next/standalone/server.js", port, env: { DATABASE_URL }, nodeOptions: ["--max-old-space-size=512"] }),
+    readStatements: installStatementCounter({ pg }),
+    snapshot: countAccountRows,
+    restore: rebuildAccount,
+  },
+  process.argv.slice(2),
+);
+```
+
+- **Command**: `--only <section|scenario>[,...]`, `--runs 1-4` (default 3), `--report-only`, `--json`, `--build`,
+  `--port` (default 3100). Exit 0: the budgets hold (always with `--report-only`); 1: a budget is exceeded; 2: the run
+  could not measure (a usage error, a refused database, a failed section, or row counts that differ after `restore`).
+- **Budgets** `{ id, title, section, metric, limit, overrides? }` with `metric` one of `coldMs`, `warmMs`, `ms`,
+  `statements`, `bytes`; a duration is judged by its median. `findViolations(measurements, budgets)` is the check.
+- **Cold and warm**: `touch()` changes the account's data by one unit; cold is the first request after it, warm the
+  same request again. Statements and bytes of a page are those of its cold request.
+- **Sections**: `benchRoutes` (pages of the server), `benchWrites` (a handler called in this process: time and
+  statements of one call, optionally followed by its page as "save to refreshed page"), `benchCalls` (any other call,
+  such as a tool endpoint).
+- **The server**: `startBenchServer` runs the build with Node, the [statement counter](#statement-counts) preloaded and
+  an IPC channel, sends one request at a time and returns time, status, bytes and the statements of that request. It
+  stops with the run, is killed when the run's process exits, and exits itself when the run disconnects.
+- **Database**: `runBench` first calls `assertLocalPostgres()`: `DATABASE_URL` must be `postgres://` on `localhost`,
+  `127.0.0.1` or `::1`, and `NODE_ENV` must not be `production`. Call it in the seed script too.
+- **Report**: one table (medians with their range, statements, bytes, the exceeded budgets) and the CPU reference: the
+  time of a fixed loop on this machine, printed so two runs on different machines can be told apart.
+
+The coverage guard goes in the unit suite, so a new handler without a scenario fails the tests:
+
+```ts
+import { assertBenchCoverage } from "@softure-ai/testing/bench";
+
+it("benchmarks every write handler", () => {
+  assertBenchCoverage({
+    entries: Object.keys(writeHandlers), // what the code has
+    scenarios: WRITES.map((write) => write.name), // what the benchmark measures
+    exemptions: { exportCsv: "streams a file; measured by its e2e" }, // none on purpose, with the reason
+  });
+});
+```
+
+What an adopting app learned building it:
+
+- Durations belong to the machine: two runs of the same code in one container differ by about 20%. Counts
+  (statements, bytes, units of work) do not. The report shows both; only counts go into the unit suite.
+- The benchmark measures the build, not the working tree: pass `--build` after a change.
+- A seed must exercise the expensive path and fail when it does not: a data set that let the app's solver stop at its
+  first step measured nothing.
+- A benchmark needs guards of its own: a sample under 1 ms (`MIN_SAMPLE_MS`) fails its section, since a cache that
+  made a reused input free once reported 0 ms for every sample.
+- A killed run leaves the account changed: `restore` runs at the end, after a failure and on SIGINT or SIGTERM, and
+  `snapshot` row counts before and after must match.
+- Measure under the production limits too: pass production's Node options to the server (`nodeOptions`).
+
+| Export (`@softure-ai/testing/bench`) | What it does |
+| --- | --- |
+| `runBench(config, argv)` | Runs the benchmark and returns the exit code (`BENCH_EXIT`: `ok` 0, `exceeded` 1, `failed` 2). |
+| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout? })` | The benchmarked server: `{ baseURL, request(path, { cookie?, method?, body?, headers? }), stop() }`. |
+| `benchRoutes`, `benchWrites`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
+| `findViolations(measurements, budgets)`, `readMetric` | The budget check. |
+| `summarize(samples)`, `timeMs(run)`, `measureCpuReferenceMs()` | Median and range, a timed run, the CPU reference. |
+| `checkLocalPostgres(url, nodeEnv)`, `assertLocalPostgres()` | The local-Postgres check, as a result or a throw. |
+| `parseBenchArgs(argv)`, `formatReport(result)`, `formatJsonReport(result)` | The command's options and reports. |
+| `findBenchCoverageGaps(input)`, `assertBenchCoverage(input)` | The coverage guard: missing scenarios, unknown scenarios, stale exemptions. |
 
 ## Fake fetch
 

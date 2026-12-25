@@ -45,7 +45,7 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
   const execArgv = [...(options.nodeOptions ?? []), "--import", options.preload ?? STATEMENT_COUNTER_PRELOAD];
   const child = spawn(process.execPath, [...execArgv, options.script, ...(options.args ?? [])], {
     cwd: options.cwd,
-    env: { ...process.env, ...options.env, PORT: String(options.port), HOSTNAME: "127.0.0.1" },
+    env: { ...process.env, HOSTNAME: "127.0.0.1", ...options.env, PORT: String(options.port) },
     detached: true,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
