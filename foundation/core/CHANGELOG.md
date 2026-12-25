@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
-## Unreleased
+## 0.2.13
 
 - `contentHash(value)`: the SHA-256 of the canonical form `memoizeByContent` keys by (one canonical form in the
   package, used by both). Equal content built apart gives one hash; it equals `createHash("sha256")` over the
@@ -15,6 +15,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   installed per process with `setStateCacheStore` on `globalThis`. New types `StateAddress`, `StateCache`,
   `StateCacheOptions`, `StateCacheStore`, `StatePartComputers`, `StatePartValues`, `StateStoreFailure`.
   - Migrate: an app with its own `contentHash` and part cache can switch to these; its stored keys stay the same.
+- New Node-only entry `@softure-ai/core/tasks`: `createTaskPool` runs CPU-heavy tasks on a small `worker_threads`
+  pool (or in-process with `workerScript: null`), and `serveTasks` serves the same task registry in the worker script.
+  The pool terminates a task past `timeoutMs` (`core.task_timeout`, the worker is replaced), keeps one owner off the
+  last worker and caps its queue (`core.task_queue_full`, nothing computed), gives a `runForState` task to the worker
+  that served its state and never runs one state on two workers at once, stops idle workers after `idleMs`, and
+  reports each task through a `traceTask` hook (`<prefix>.<task>`, queue time, warm, outcome). `readTaskPoolSettings`
+  reads `TASK_POOL_*` settings, clamped, with defaults.
+  - Migrate: an app with its own worker pool can keep its task registry and worker script and replace the pool with
+    `createTaskPool`; its fairness test can run the in-process pool.
 
 ## 0.2.12
 

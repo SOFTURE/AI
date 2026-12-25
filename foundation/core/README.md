@@ -10,6 +10,7 @@ with namespaced error codes, an injectable `Clock`, English messages with partia
 and `safeError` with `PublicError`. `@softure-ai/core/cli` loads the app's config for the modules' command-line tools.
 `@softure-ai/core/og` (server only) is the OG card font loader the modules share (`createOgFontLoader`,
 `loadOgFonts`); an app takes it from `@softure-ai/seo/server`, where it is documented.
+`@softure-ai/core/tasks` (Node only) is a worker-thread pool for CPU-heavy tasks (`createTaskPool`, `serveTasks`).
 
 ## 2. Installation
 
@@ -206,7 +207,11 @@ None. Core owns no database schema. A module points at its SQL folder with
 
 ## 6. Environment variables
 
-None. Core reads no environment variables; the app passes values into `defineSoftureConfig`.
+None of its own; the app passes values into `defineSoftureConfig`. `readTaskPoolSettings()` of
+`@softure-ai/core/tasks` reads `TASK_POOL_WORKERS` (1-4, default the cores but one), `TASK_POOL_TIMEOUT_MS` (1 s to
+10 min, default 60 s), `TASK_POOL_IDLE_MS` (1 s to 1 h, default 60 s) and `TASK_POOL_MAX_QUEUED_PER_OWNER` (1-100,
+default 10) when the app calls it; another prefix is its second argument. A value out of range is clamped, a malformed
+one takes the default.
 
 ## 7. Switches
 
@@ -656,6 +661,55 @@ every runtime, unlike Postgres `unaccent`.
 ```ts
 const matches = foldWords(title).includes(foldWords(query));
 ```
+
+**Task pool** (`@softure-ai/core/tasks`, Node only). A CPU-heavy computation on the request thread stops every page,
+static file and health check behind it. `createTaskPool` runs such tasks on a few `worker_threads`, so the request
+thread only waits for a message. The app owns the task registry; the worker script serves it, and `workerScript: null`
+runs the same functions in-process (development, unit tests, CLIs):
+
+```ts
+// src/lib/engine-tasks.ts: plain data in, plain data out; no database client in its import graph.
+export const engineTasks = { "plan.build": buildPlan, "plan.compare": comparePlans };
+
+// scripts/engine-worker.ts, bundled to dist/engine-worker.js
+import { serveTasks } from "@softure-ai/core/tasks";
+serveTasks(engineTasks);
+
+// src/lib/engine-pool.ts
+import { createTaskPool, readTaskPoolSettings } from "@softure-ai/core/tasks";
+const settings = readTaskPoolSettings();
+export const enginePool = process.env.NODE_ENV === "production"
+  ? createTaskPool<typeof engineTasks>({ workerScript: new URL("../../dist/engine-worker.js", import.meta.url), ...settings })
+  : createTaskPool({ workerScript: null, tasks: engineTasks, ...settings });
+
+// stateKey names what the task builds (for example a hash of its input); equal keys reuse a warm worker.
+const answer = await enginePool.runForState(accountId, stateKey, "plan.build", input);
+if (!answer.ok) return answer; // core.task_queue_full | core.task_timeout | core.task_worker_exited | core.task_pool_closed
+```
+
+The pool's rules:
+
+- **Fairness per owner.** Every task names its owner (an account). One owner runs on all workers but one (a pool of
+  one worker still serves it), and owners served longer ago go first. An owner queues at most `maxQueuedPerOwner`
+  tasks (default 10); past that the call answers `core.task_queue_full` and nothing is computed.
+- **State affinity.** `runForState` names the state a task builds or reads. A worker is taken to hold the last
+  `statesPerWorker` states it served (default 4); among the tasks fairness allows, a free worker takes one whose state
+  it holds. One state never runs on two workers at once: the second task waits, and other owners pass meanwhile.
+- **Timeout.** A task running past `timeoutMs` answers `core.task_timeout` and its worker is terminated; the next task
+  gets a new one. It never answers late. In-process a synchronous task cannot be stopped: the caller still gets the
+  timeout on time and the late result is dropped.
+- **Idle.** A worker idle for `idleMs` is stopped, so an idle app gives the memory back. Idle workers do not keep the
+  process alive.
+- **Errors.** A task that throws is a bug: the call rejects with a `TaskError` (`task`, `errorName`, the worker's stack)
+  and the worker stays; in-process the original error propagates. A worker that dies mid-task answers
+  `core.task_worker_exited` and is replaced. `close()` answers `core.task_pool_closed` to everything waiting.
+- **Observability.** `traceTask(spanName, run)` wraps each call in the caller's context; the span is
+  `<spanPrefix>.<task>` (prefix `task` by default) and `run(record)` records `task.queue_ms`, `task.warm` and
+  `task.outcome` (`ok`, `error`, `queue_full`, `timeout`, `worker_exited`, `pool_closed`). The owner is never recorded.
+  With `@softure-ai/observability`: `traceTask: (name, run) => traceStage(name, () => run((a) => trace.getActiveSpan()?.setAttributes(a)))`.
+
+Arguments and values cross the thread by structured clone: plain data, `Date`, `Map`, typed arrays; no functions or
+class instances. A fairness test needs no worker: the in-process pool runs the same scheduler.
 
 ## 10. Hooks
 
