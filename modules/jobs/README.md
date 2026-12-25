@@ -164,7 +164,8 @@ A key made of a list (the ids a call takes, an ordered list with its options) ca
 fits, so a short key keeps its value, and `<prefix>:<sha256 of the parts as JSON>` once it would not, so any number
 of parts fits. The same parts give the same key and another order another key. `hashDedupValue(value)` is the sha256
 (hex) of a JSON value, for one part that stands for a whole input. A prefix has 1 to 135 characters; an empty part or a
-number that is not finite throws.
+number that is not finite throws. When the caller puts its own prefix before the key (an MCP operation's owner
+prefix leaves 150 characters), pass `{ maxLength }`.
 
 ```ts
 import { buildDedupKey, enqueueJob, hashDedupValue } from "@softure-ai/jobs/server";

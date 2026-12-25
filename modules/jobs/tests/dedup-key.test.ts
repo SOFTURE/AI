@@ -60,6 +60,24 @@ describe("buildDedupKey", () => {
     expect(() => buildDedupKey("p".repeat(136), [UUID])).toThrow(RangeError);
   });
 
+  it("keeps a key within a smaller maxLength, readable while it fits", () => {
+    expect(buildDedupKey("add-clips", [UUID, "c2"], { maxLength: 150 })).toBe(`add-clips:${UUID}:c2`);
+    const parts = [UUID, "c".repeat(150 - `add-clips:${UUID}:`.length + 1)];
+    expect(buildDedupKey("add-clips", parts, { maxLength: 150 })).toBe(`add-clips:${sha256(JSON.stringify(parts))}`);
+    expect(buildDedupKey("add-clips", parts)).toBe(`add-clips:${parts.join(":")}`);
+  });
+
+  it("refuses a maxLength out of range or not whole", () => {
+    for (const maxLength of [0, 201, 150.5]) {
+      expect(() => buildDedupKey("p", [UUID], { maxLength })).toThrow(new RangeError("@softure-ai/jobs: a dedup key maxLength must be an integer from 1 to 200"));
+    }
+  });
+
+  it("refuses a prefix that leaves no room for the hash under maxLength", () => {
+    expect(() => buildDedupKey("p".repeat(86), [UUID], { maxLength: 150 })).toThrow(new RangeError("@softure-ai/jobs: a dedup key prefix must have 1 to 85 characters"));
+    expect(() => buildDedupKey("p", [UUID], { maxLength: 10 })).toThrow(new RangeError("@softure-ai/jobs: a dedup key prefix must have 1 to 0 characters"));
+  });
+
   it("refuses an empty part", () => {
     expect(() => buildDedupKey("p", [UUID, ""])).toThrow(new RangeError("@softure-ai/jobs: dedup key part 1 must not be empty"));
   });

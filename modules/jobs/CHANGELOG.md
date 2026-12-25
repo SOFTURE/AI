@@ -9,7 +9,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 - **Dedup keys made of a list fit (`buildDedupKey`):** `buildDedupKey(prefix, parts)` from `/server` answers
   `<prefix>:<parts joined by ":">` while it fits in 200 characters and `<prefix>:<sha256 of the parts as JSON>` once it
   would not, so a key made of many ids no longer throws in `enqueueJob`. `hashDedupValue(value)` is the sha256 of a JSON
-  value for one part; `MAX_DEDUP_KEY_LENGTH` (200) is exported. `enqueueJob` still refuses a raw key over 200
+  value for one part; `{ maxLength }` keeps a key shorter for a caller that adds its own prefix (an MCP operation's
+  owner prefix); `MAX_DEDUP_KEY_LENGTH` (200) is exported. `enqueueJob` still refuses a raw key over 200
   characters.
   - Migrate: nothing. A key built from parts that already fit keeps its value.
 

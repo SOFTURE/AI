@@ -10,6 +10,8 @@ CHANGELOG 0.1.24, version bump.
 - D2 The hashed form keeps the prefix (`<prefix>:<64 hex>`), so the admin page still shows what the job is.
 - D3 Parts are hashed as their JSON array, so a number and the same digits as text, and another order, give other keys.
 - D4 Prefix limited to 135 characters (room for `:` and 64 hex); empty parts and non-finite numbers throw (caller bugs).
+- D6 `{ maxLength }` (default 200): a caller that prefixes the key itself (an MCP operation adds the owner, leaving 150)
+  gets a key that still fits after its prefix; found while moving the adopting app's add-clips key onto the helper.
 - D5 No `{prefix, parts}` form inside `enqueueJob`: one helper the caller calls keeps `enqueueJob`'s input unchanged.
 
 ## Phase 1 (TDD)
@@ -22,6 +24,6 @@ CHANGELOG 0.1.24, version bump.
 - New exports only; `enqueueJob` behaviour unchanged. Rollback: revert.
 
 ## Progress
-- [x] Phase 1: 16 tests in `dedup-key.test.ts`; `npx vitest run modules/jobs` 32 files, 479 tests pass;
+- [x] Phase 1: 19 tests in `dedup-key.test.ts` (with `maxLength`); `npx vitest run modules/jobs` 32 files pass;
   `npm run typecheck` clean; ESLint on the changed files clean. `tests/repo` passes except
-  `deploy-workflows.test.ts`, which needs `ssh-keygen`, missing in this container (CI runs it).
+  `deploy-workflows.test.ts` until `ssh-keygen` was installed in this container.
