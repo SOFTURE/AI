@@ -83,6 +83,14 @@ describe("VideoPlayer", () => {
     expect(getTimeText()).toBe("0:00.0 / 0:17.0");
   });
 
+  it("shows the length a video already knew when it mounted, before any durationchange event (hydration)", () => {
+    const duration = vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(9);
+    render(<VideoPlayer src="/draft.mp4" label="Draft" />);
+
+    expect(getTimeText()).toBe("0:00.0 / 0:09.0");
+    duration.mockRestore();
+  });
+
   it("leaves the poster out when there is none and treats an unknown length as zero", () => {
     render(<VideoPlayer src="/draft.mp4" poster={null} label="Draft" />);
     const { element } = fakeVideo({ duration: Number.NaN });

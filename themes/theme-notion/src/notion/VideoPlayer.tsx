@@ -115,6 +115,8 @@ export function VideoPlayer({
     (element: HTMLVideoElement | null) => {
       video.current = element;
       assignRef(videoRef, element);
+      // A server-rendered video can load its metadata before hydration attaches the handlers: read what it knows now.
+      if (element !== null && Number.isFinite(element.duration)) setDuration(element.duration);
     },
     [videoRef],
   );

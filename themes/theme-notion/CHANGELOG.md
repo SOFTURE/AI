@@ -11,6 +11,7 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   there, a slot for the app's actions and one for its load message; space and the arrows on a desk; 44 px targets
   below `md` and the safe areas. The app keeps its load rules through `videoRef`, `onError` and `onLoadedData`.
   Helpers `formatVideoTime`, `getTimelineSeconds`, `getTimelinePercent`, `clampVideoSeconds`. README "`VideoPlayer`".
+  A server-rendered video shows its length even when it loaded before hydration.
   - Migrate: nothing.
 
 ## 0.65.2
