@@ -1,12 +1,13 @@
 ---
 change_id: core-content-hash-state-cache
 title: "core: contentHash and a keyed state cache with named parts and a second-level store (issue #2046)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2046
 branch: claude/project-thread-82d8a1
 created: 2026-12-25
 updated: 2026-12-25
+archived_at: 2026-12-25
 ---
 
 ## Intent
@@ -34,3 +35,7 @@ optional second-level store installed once per process on `globalThis`. Closes #
 
 ## Notes
 - `frame` skipped: the issue states the problem, the measurement, the API and the tests.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** core exports `contentHash` and `createStateCache` (named parts, in-flight sharing, LRU, second-level store on `globalThis`), issue #2046.
