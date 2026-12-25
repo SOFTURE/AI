@@ -62,5 +62,5 @@ README "Benchmarks" section (setup, the app's script, budgets, what the app lear
 
 - [x] Phase 1: budgets, stats, local database (`vitest run foundation/testing/tests/bench-budgets.test.ts`: 22 of 22 pass)
 - [ ] Phase 2: the benchmarked server
-- [ ] Phase 3: sections, guards, command, report
+- [x] Phase 3: sections, guards, command, report (against a fake server; `vitest run foundation/testing/tests/bench-run.test.ts`: 22 of 22 pass)
 - [ ] Phase 4: docs, changelog, gates
