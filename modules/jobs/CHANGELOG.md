@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- **Derived results that survive restarts (`@softure-ai/jobs/results`, #2047):** `createDerivedResultStore({ db,
+  build, onMiss? })` is a database-backed second level for core's keyed result cache (`createStateCache`,
+  `setStateCacheStore`): one row per part of one state in `jobs.derived_results`, addressed by owner, build fingerprint
+  and state key, values `v8.serialize`d and deflated. It never fails or delays a request (a failed read is a miss,
+  writes run after the caller returned, failures are `warn` lines; `flush()` waits for them). The refresh pattern:
+  `enqueueResultRefresh` on a miss (one live job per owner), `markResultReader` and `listRecentResultOwners` for the
+  owners read lately, `warmRecentResultOwners` for a nightly schedule and the start, `pruneDerivedResults` and
+  `deleteDerivedResults`. `DERIVED_RESULT_TABLES` names the tables to leave out of backups.
+  - Migrate: run the migrations (`0013_create_derived_results.sql` adds two tables to the `jobs` schema). Nothing else
+    changes for an app that does not use `/results`.
+
 ## 0.1.24
 
 - **Dedup keys made of a list fit (`buildDedupKey`):** `buildDedupKey(prefix, parts)` from `/server` answers
