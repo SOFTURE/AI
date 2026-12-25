@@ -30,5 +30,7 @@ A new Node-only entry `@softure-ai/core/tasks` in `foundation/core/src/tasks/`:
 - README section, CHANGELOG `## Unreleased` entry.
 
 ## Progress
-- [ ] Phase 1: pool, worker side, settings
-- [ ] Phase 2: docs
+- [x] Phase 1: pool, worker side, settings (cb64652; the tests import a module that did not exist; the idle-death test
+  failed 1 of 8 against the first draft (a worker that died between tasks was reused); after:
+  `npx vitest run foundation/core tests/repo` green, `npm run typecheck` and ESLint green)
+- [x] Phase 2: docs (cb64652, same commit: README "Task pool" and section 6, CHANGELOG `## Unreleased`)

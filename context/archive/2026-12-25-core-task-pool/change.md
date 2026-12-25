@@ -1,13 +1,13 @@
 ---
 change_id: core-task-pool
 title: "core: a worker-thread task pool with timeout, per-owner fairness and state affinity (issue #2048)"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: 2048
 branch: claude/project-thread-qh11ru
 created: 2026-12-25
 updated: 2026-12-25
-archived_at: null
+archived_at: 2026-12-25
 ---
 
 ## Intent
@@ -28,6 +28,17 @@ reports each task through a tracing hook. Pages and health checks keep answering
 - Owns `foundation/core/src/tasks/`, `foundation/core/tests/task-pool-2048*`, the `./tasks` export, README and
   CHANGELOG entries for the pool.
 - No new runtime dependency in core; no OpenTelemetry import (a hook the app wires to its tracer).
+
+## Decisions (auto)
+- Failures as `Result` codes (`core.task_queue_full`, `core.task_timeout`, `core.task_worker_exited`,
+  `core.task_pool_closed`); a throwing task rejects with `TaskError` (a bug, AGENTS.md "Errors").
+- Tracing through a `traceTask` hook instead of an OpenTelemetry dependency in core; owner ids are not recorded.
+- No `/testing` import-graph guard in this change: optional in the issue; the in-process pool is the fake worker.
+- Default `statesPerWorker` 4 ("the last few states"), `idleMs` default 60 s in `readTaskPoolSettings`.
+
+## Done
+`@softure-ai/core/tasks`: `createTaskPool`, `serveTasks`, `readTaskPoolSettings`, `TaskError`, with README and
+CHANGELOG under `## Unreleased`.
 
 ## Notes
 - frame skipped: the issue states the problem, the API and the rules to enforce.
