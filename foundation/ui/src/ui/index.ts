@@ -5,6 +5,7 @@ export * from "./app-prompts.js";
 export * from "./app-menus.js";
 export * from "./amount.js";
 export * from "./button.js";
+export { COMPONENT_RULES } from "./component-classes.js";
 export * from "./card.js";
 export * from "./chat.js";
 export * from "./checklist.js";

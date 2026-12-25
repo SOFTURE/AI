@@ -3,6 +3,7 @@
 // restricted elements). Plain functions with no test-runner import; failures come back as values for
 // `expect(...).toEqual([])`. The source guards read code with the TypeScript parser, so `typescript` must
 // be installed (an optional peer dependency). Never imported by the package's runtime code.
+export { expandComponentClasses } from "./component-classes.js";
 export {
   blendColors,
   type ContrastLevel,

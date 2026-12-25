@@ -20,7 +20,7 @@ describe("ActionForm submit slot", () => {
     );
     const submit = screen.getByRole("button", { name: "Save" });
     expect(submit.className).toContain("app-submit");
-    expect(submit.className).toContain("sft:");
+    expect(submit.className).toContain("sft-button ");
     expect(submit.parentElement?.className).not.toContain("app-submit");
   });
 

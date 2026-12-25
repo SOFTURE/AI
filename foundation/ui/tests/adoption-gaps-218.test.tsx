@@ -141,7 +141,7 @@ describe("Cancel slot", () => {
     );
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect(cancel.className).toContain("app-cancel");
-    expect(cancel.className).toContain("sft:");
+    expect(cancel.className).toContain("sft-button ");
     expect(screen.getByRole("button", { name: "Save" }).className).not.toContain("app-cancel");
   });
 

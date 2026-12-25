@@ -131,7 +131,7 @@ describe("Button className and ButtonAnchor", () => {
         Go
       </Button>,
     );
-    expect(html).toMatch(/^<button type="button" data-variant="ghost" data-size="md" class="sft:[^"]* app-a app-b">/);
+    expect(html).toMatch(/^<button type="button" data-variant="ghost" data-size="md" class="sft-button [^"]* app-a app-b">/);
   });
 
   it("with unstyled, className is the only class", () => {
@@ -152,6 +152,6 @@ describe("Button className and ButtonAnchor", () => {
       </ButtonLink>,
     );
     expect(anchor).toBe(link);
-    expect(anchor).toMatch(/^<a href="\/export\.csv" download="" data-variant="secondary" data-size="md" class="sft:[^"]* app-b">Export<\/a>$/);
+    expect(anchor).toMatch(/^<a href="\/export\.csv" download="" data-variant="secondary" data-size="md" class="sft-button [^"]* app-b">Export<\/a>$/);
   });
 });

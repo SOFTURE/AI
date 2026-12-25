@@ -225,7 +225,7 @@ describe("WaitlistForm in the app's look", () => {
     );
     const button = screen.getByRole("button", { name: en.form.submit });
     expect(button.className).not.toContain("sft:w-full");
-    expect(button.className).toContain("sft:bg-foreground");
+    expect(button.className).toContain("sft-button-ink");
     expect(button.className).toContain("app-button");
   });
 
