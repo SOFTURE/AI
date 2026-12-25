@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/core",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "description": "The SOFTURE AI module contract: app config, module definitions, Result, Clock and messages.",
   "license": "MIT",
   "type": "module",
@@ -44,6 +44,11 @@
       "@softure-ai/source": "./src/og/index.ts",
       "types": "./dist/og/index.d.ts",
       "default": "./dist/og/index.js"
+    },
+    "./tasks": {
+      "@softure-ai/source": "./src/tasks/index.ts",
+      "types": "./dist/tasks/index.d.ts",
+      "default": "./dist/tasks/index.js"
     }
   },
   "scripts": {
