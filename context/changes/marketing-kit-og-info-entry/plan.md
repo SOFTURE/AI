@@ -34,3 +34,11 @@ neither satori nor resvg, and a static walk keeps the graph clean.
   without satori (probe on the built file).
 
 ## Progress
+- [x] Phase 1 (6ff3720): `tests/og/info-entry.test.ts` red before the entry existed (`Cannot find module
+  '../../src/og/info.js'`); the run-time probe on `src/og/index.ts` sees satori and resvg. Committed with phase 2,
+  since the pre-commit typecheck refuses a test that imports a missing module.
+- [x] Phase 2 (6ff3720): `cover-geometry.ts` (moved, `photo-cover.ts` re-exports), `info.ts`, `./og/info` export,
+  static walk, README, CHANGELOG 0.83.3. Built entry, probed through the package name without the source
+  condition (Node 22.24, `module.registerHooks`): `/og/info` resolves 23 modules, none of satori, resvg, jpeg-js,
+  heap +0.8 MB; `/og` resolves 491 with all three, heap +19.6 MB. og tests and `satori-isolation` 280 passed; `tsc -p
+  tools/marketing-kit`, ESLint on the changed files, `lint:language` and the package build clean.
