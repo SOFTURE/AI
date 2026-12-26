@@ -16,6 +16,15 @@ export {
   type QueryableResultHKT,
 } from "./client.js";
 export { batchPart, readBatch, type BatchField, type BatchPart, type BatchResult } from "./batch.js";
+export {
+  createJoinedDatabase,
+  createJoinedPostgresDatabase,
+  createJoiningPool,
+  MAX_JOINED_READS,
+  MAX_JOINED_ROWS,
+  MAX_JOINED_VALUES,
+  type JoiningOptions,
+} from "./turn-join.js";
 export { closeSharedDatabase, closeSharedDatabases, getSharedDatabase } from "./shared.js";
 export { closeProcessDatabases, createProcessDatabase, type ProcessDatabase, type ProcessDatabaseOptions } from "./process.js";
 export { openRawDatabase, queryDatabase, type RawDatabase } from "./raw.js";

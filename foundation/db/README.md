@@ -254,6 +254,46 @@ const { recent, allTags } = await readBatch(db, {
 - `database` is a `Queryable`, so a batch runs inside a transaction too; a part also runs alone (`await part.query`).
 - Only for small reads that belong together: every part's rows come back in one value.
 
+### Joining the reads of one turn
+
+`readBatch` needs each reader rewritten as a part. A joined database needs no reader changed: the selects asked in the
+same turn of the event loop (drizzle reads side by side, `Promise.all`) travel as one statement, one subquery per read,
+and each caller still gets the rows, or the error, its own statement gives. Off by default.
+
+```ts
+// Workers or any handler wrapped in withRequestDatabase: the request's handle carries the joined database.
+await withRequestDatabase({ url, waitUntil, joinReads: true }, handler);
+
+// Node: one joined database per render, over the process's pool (lib/request-scope.ts as below).
+import { createJoinedDatabase, getConfiguredDatabase, type Database } from "@softure-ai/db";
+
+export async function getPageDatabase(): Promise<Database> {
+  const handle = await getConfiguredDatabase(config.database);
+  const scope = findRequestScope();
+  if (scope === null) return handle.db;
+  let joined = scope.get("joined-db") as Promise<Database> | undefined;
+  if (joined === undefined) scope.set("joined-db", (joined = createJoinedDatabase(handle)));
+  return joined;
+}
+```
+
+- `createJoiningPool(pool)` is the node-postgres pool it runs on: only its promise-form `query` changes; `connect`,
+  so transactions and dedicated clients, is the pool's own and never joined. A PGlite handle's database comes back
+  unchanged (one in-process connection, no round trip to save).
+- Each cell travels as `concat(column)`, the text the column's output function writes, which is what the wire carries,
+  and is parsed by the caller's own type parsers (drizzle's included) in the caller's row mode.
+- A statement text's first run in a process goes alone and teaches its columns (kept per pool, by text, for the last
+  1,000 texts). A read also goes alone when it is the only one of its turn, when its last answer had more than 400
+  rows, when its text is not a plain `select` (a `with`, a locking clause, `into`) or holds a comment, a `;`, a dollar
+  quote or an `E'…'` string, when it is named, asks another row mode or passes a callback.
+- At most 40 reads and 20,000 values per joined statement; rows wider than 100 columns nest.
+- A joined statement that fails runs each read alone and is reported (`onJoinFailure`, by default one
+  `console.warn` naming the error, never a value); a text that failed joined twice in a row while succeeding alone is
+  no longer joined.
+- The joined text holds no literal, so statement texts in traces stay free of values.
+- What it saves is statements and connections (a page's round holds one pooled client instead of several); a page
+  whose time is rendering will not get faster on a database one millisecond away.
+
 ### One store per server render
 
 `findRequestScope()` from `@softure-ai/db/request-scope` (needs `react` 19, an optional peer) returns one `Map` per
