@@ -60,6 +60,16 @@ export {
   type WriteScenario,
   type WriteSectionOptions,
 } from "./sections.js";
+export {
+  createMemoryGroup,
+  formatMemoryLimit,
+  isOverLimit,
+  joinGroupCommand,
+  type MemoryGroup,
+  type MemoryGroupOptions,
+  type MemoryLimitEnforcer,
+  type MemoryLimitReport,
+} from "./memory-limit.js";
 export { parseCpuList, readPeakMemoryMb } from "./process-info.js";
 export {
   readServerActionIds,

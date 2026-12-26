@@ -9,6 +9,7 @@ const SCRIPT = 'document.body.setAttribute("aria-busy", "true"); setTimeout(() =
 const STYLE = "body { font-family: sans-serif; margin: 0; }";
 const PAGES: Readonly<Record<string, string>> = {
   "/": '<!doctype html><title>Start</title><a href="/screen?tab=1">Screen</a><a href="/missing-link-target">Other</a>',
+  "/menu": '<!doctype html><title>Menu</title><details><summary id="menu">Menu</summary><nav><a href="/screen?tab=1">Screen</a></nav></details>',
   "/screen": '<!doctype html><title>Screen</title><link rel="stylesheet" href="/app.css"><body><h1>Screen</h1><script src="/app.js"></script></body>',
 };
 
@@ -71,6 +72,17 @@ describe.skipIf(!hasChromium)("benchBrowser (#2072)", () => {
     expect(screen?.warmMs?.min).toBeGreaterThanOrEqual(30);
     expect(touches).toBe(2);
     expect(cookies.at(-1)).toBe("session=a; theme=dark");
+  });
+
+  it("opens the phone's menu sheet before the tap on a link inside it (#2084)", async () => {
+    const [screen] = await section({ device: "phone", cpuSlowdown: 1, startPath: "/menu", menu: "#menu" }).run(context(1));
+    expect([screen?.name, screen?.warmMs?.samples]).toEqual(["screen", 1]);
+  });
+
+  it("fails naming a menu button the start screen does not have (#2084)", async () => {
+    await expect(
+      section({ startPath: "/menu", scenarios: [{ name: "screen", path: "/screen?tab=1", menu: "#missing" }] }).run(context(1)),
+    ).rejects.toThrow("browser screen: /menu has no menu button #missing.");
   });
 
   it("taps on a phone with the processor slowed", async () => {

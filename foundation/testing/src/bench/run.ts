@@ -1,5 +1,6 @@
 import { findViolations, type Budget, type Measurement } from "./budgets.js";
 import type { UndoDifference, UndoJournal } from "./journal.js";
+import { formatMemoryLimit, isOverLimit, type MemoryLimitReport } from "./memory-limit.js";
 import { assertLocalPostgres } from "./local-database.js";
 import { BENCH_USAGE, parseBenchArgs, type BenchOptions } from "./options.js";
 import { formatJsonReport, formatReport, type BenchResult } from "./report.js";
@@ -15,6 +16,8 @@ export interface BenchServerHandle extends BenchClient {
   stop(): Promise<void>;
   /** The server's peak resident memory in MB, read before it stops and printed in the report. */
   readPeakMemoryMb?(): number | undefined;
+  /** The server's memory limit and how it kept it (`startBenchServer({ memoryLimitMb })`), printed in the report. */
+  readMemoryLimit?(): Promise<MemoryLimitReport | undefined>;
 }
 
 /** Row counts by table, to tell whether the run left the data as it found it. */
@@ -66,6 +69,7 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
   }
   const { options } = args;
   let server: BenchServerHandle | undefined;
+  let limited: BenchServerHandle | undefined;
   let restored = false;
   let differences: readonly UndoDifference[] | undefined;
   const cleanUp = async (): Promise<void> => {
@@ -105,12 +109,14 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
     if (sections.some((section) => section.needsServer)) {
       if (config.startServer === undefined) throw new BenchFailure("A section needs the benchmarked server and the benchmark has no startServer.");
       server = await config.startServer(options.port);
+      limited = server;
     }
     const context = createContext(config, options, server);
     const measurements: Measurement<TSection>[] = [];
     for (const section of sections) measurements.push(...(await section.run(context)));
     const peakMemoryMb = server?.readPeakMemoryMb?.();
     await cleanUp();
+    const memoryLimit = await limited?.readMemoryLimit?.();
     if (differences !== undefined && differences.length > 0) {
       throw new BenchFailure(`the data was not restored: ${differences.map(({ table, reason }) => `${table} (${reason})`).join(", ")} differ from the start.`);
     }
@@ -119,13 +125,23 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
     const result: BenchResult<TSection> = {
       cpuReferenceMs: (config.measureCpuReference ?? (() => measureCpuReferenceMs()))(),
       ...(peakMemoryMb === undefined ? {} : { peakMemoryMb }),
+      ...(memoryLimit === undefined ? {} : { memoryLimit }),
       measurements,
       violations: findViolations(measurements, config.budgets),
     };
     write(options.json ? formatJsonReport(result) : formatReport(result));
-    return result.violations.length > 0 && !options.reportOnly ? BENCH_EXIT.exceeded : BENCH_EXIT.ok;
+    const exceeded = result.violations.length > 0 || (memoryLimit !== undefined && isOverLimit(memoryLimit));
+    return exceeded && !options.reportOnly ? BENCH_EXIT.exceeded : BENCH_EXIT.ok;
   } catch (error) {
     writeError(`Benchmark could not measure: ${error instanceof Error ? error.message : String(error)}`);
+    try {
+      await cleanUp();
+      const memoryLimit = await limited?.readMemoryLimit?.();
+      // A server the kernel killed for memory fails its requests: say why, beside the failure.
+      if (memoryLimit !== undefined && isOverLimit(memoryLimit)) writeError(formatMemoryLimit(memoryLimit));
+    } catch {
+      // The clean-up failure is reported by the finally block below.
+    }
     if (!(error instanceof BenchFailure) && error instanceof Error && error.stack !== undefined) writeError(error.stack);
     return BENCH_EXIT.failed;
   } finally {

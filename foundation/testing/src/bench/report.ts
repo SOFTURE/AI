@@ -1,4 +1,5 @@
 import type { Measurement, Violation } from "./budgets.js";
+import { formatMemoryLimit, isOverLimit, type MemoryLimitReport } from "./memory-limit.js";
 import type { Summary } from "./stats.js";
 
 export interface BenchResult<TSection extends string = string> {
@@ -6,6 +7,8 @@ export interface BenchResult<TSection extends string = string> {
   readonly cpuReferenceMs: number;
   /** The benchmarked server's peak resident memory in MB, when the server could report it. */
   readonly peakMemoryMb?: number;
+  /** The server's memory limit and how it kept it, when the server ran under one. */
+  readonly memoryLimit?: MemoryLimitReport;
   readonly measurements: readonly Measurement<TSection>[];
   readonly violations: readonly Violation<TSection>[];
 }
@@ -29,9 +32,18 @@ export function formatReport(result: BenchResult): string {
   const widths = HEADER.map((_, column) => Math.max(...table.map((row) => (row[column] ?? "").length)));
   const lines = table.map((row) => row.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join("  ").trimEnd());
   lines.splice(1, 0, widths.map((width) => "-".repeat(width)).join("  "));
+  const overLimit = result.memoryLimit !== undefined && isOverLimit(result.memoryLimit);
   const verdict =
-    result.violations.length === 0 ? "Budgets hold." : `${String(result.violations.length)} budget line(s) exceeded.`;
-  const memory = result.peakMemoryMb === undefined ? [] : [`Server peak memory: ${result.peakMemoryMb.toFixed(1)} MB`];
+    result.violations.length === 0 && !overLimit
+      ? "Budgets hold."
+      : [
+          ...(result.violations.length === 0 ? [] : [`${String(result.violations.length)} budget line(s) exceeded.`]),
+          ...(overLimit ? ["The server was killed for memory."] : []),
+        ].join(" ");
+  const memory = [
+    ...(result.peakMemoryMb === undefined ? [] : [`Server peak memory: ${result.peakMemoryMb.toFixed(1)} MB`]),
+    ...(result.memoryLimit === undefined ? [] : [formatMemoryLimit(result.memoryLimit)]),
+  ];
   return [`CPU reference: ${result.cpuReferenceMs.toFixed(1)} ms`, ...memory, "", ...lines, "", verdict].join("\n");
 }
 
@@ -41,6 +53,7 @@ export function formatJsonReport(result: BenchResult): string {
     {
       cpuReferenceMs: result.cpuReferenceMs,
       ...(result.peakMemoryMb === undefined ? {} : { peakMemoryMb: result.peakMemoryMb }),
+      ...(result.memoryLimit === undefined ? {} : { memoryLimit: result.memoryLimit }),
       measurements: result.measurements,
       violations: result.violations.map(({ budget, name, value, limit }) => ({
         id: budget.id,

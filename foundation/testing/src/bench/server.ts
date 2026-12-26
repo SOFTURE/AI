@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import { readProcessStatements, STATEMENT_COUNTER_PRELOAD } from "../pg/statement-counter.js";
 import { assertPortFree, collectOutput, killProcessGroup, stopProcessGroup, waitUntilHealthy } from "../process/child-server.js";
+import { createMemoryGroup, joinGroupCommand, type MemoryGroupOptions, type MemoryLimitReport } from "./memory-limit.js";
 import { parseCpuList, pinCommand, readPeakMemoryMb } from "./process-info.js";
 import type { BenchServerHandle } from "./run.js";
 import type { PageRequest, PageResponse } from "./sections.js";
@@ -35,6 +36,14 @@ export interface BenchServerOptions {
    * `cpus`), pinned to `cpus` where `taskset` is available, stopped with the server.
    */
   readonly neighbours?: { readonly cpus: string; readonly count?: number };
+  /**
+   * The container's memory limit, in MB: the server runs in a control group with this limit (cgroup v2, then v1) and
+   * the report gives the group's peak and out-of-memory kills. Where no group can be made, the server gets
+   * `--max-old-space-size` (unless `nodeOptions` sets one) and the report says the kernel enforced nothing.
+   */
+  readonly memoryLimitMb?: number;
+  /** Where the control group is looked up; for tests. */
+  readonly memoryGroup?: MemoryGroupOptions;
 }
 
 export interface BenchServer extends BenchServerHandle {
@@ -47,6 +56,8 @@ export interface BenchServer extends BenchServerHandle {
   readonly pinnedCpus: string | undefined;
   /** The peak resident memory of the server and its descendants, in MB; `undefined` without `/proc`. */
   readPeakMemoryMb(): number | undefined;
+  /** The memory limit and how the server kept it; `undefined` without `memoryLimitMb`. Final once `stop()` returned. */
+  readMemoryLimit(): Promise<MemoryLimitReport | undefined>;
 }
 
 /**
@@ -58,11 +69,24 @@ export interface BenchServer extends BenchServerHandle {
 export async function startBenchServer(options: BenchServerOptions): Promise<BenchServer> {
   const baseURL = `http://127.0.0.1:${String(options.port)}`;
   await assertPortFree(options.port);
-  const execArgv = [...(options.nodeOptions ?? []), "--import", options.preload ?? STATEMENT_COUNTER_PRELOAD];
   const neighbourCount = options.neighbours === undefined ? 0 : (options.neighbours.count ?? parseCpuList(options.neighbours.cpus).length);
   if (options.cpus !== undefined) parseCpuList(options.cpus);
+  const limitMb = options.memoryLimitMb;
+  const group = limitMb === undefined ? undefined : await createMemoryGroup(limitMb, options.memoryGroup);
+  const heapLimit =
+    limitMb !== undefined && group === undefined && !(options.nodeOptions ?? []).some((option) => option.startsWith("--max-old-space-size"))
+      ? [`--max-old-space-size=${String(Math.floor(limitMb))}`]
+      : [];
+  const execArgv = [...(options.nodeOptions ?? []), ...heapLimit, "--import", options.preload ?? STATEMENT_COUNTER_PRELOAD];
   const pinned = pinCommand(options.cpus, process.execPath, [...execArgv, options.script, ...(options.args ?? [])]);
-  const child = spawn(pinned.command, pinned.args, {
+  const joined = joinGroupCommand(group, pinned.command, pinned.args);
+  let finalLimit: MemoryLimitReport | undefined;
+  const readMemoryLimit = async (): Promise<MemoryLimitReport | undefined> => {
+    if (limitMb === undefined) return undefined;
+    if (finalLimit !== undefined) return finalLimit;
+    return group === undefined ? { limitMb, enforcedBy: "none" } : { limitMb, enforcedBy: group.enforcedBy, ...(await group.read()) };
+  };
+  const child = spawn(joined.command, joined.args, {
     cwd: options.cwd,
     env: { ...process.env, HOSTNAME: "127.0.0.1", ...options.env, PORT: String(options.port) },
     detached: true,
@@ -75,11 +99,17 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
     for (const neighbour of neighbours) killProcessGroup(neighbour.pid);
   };
   process.once("exit", killOnExit);
-  const stop = async (): Promise<void> => {
-    process.off("exit", killOnExit);
-    if (child.connected) child.disconnect();
-    await Promise.all([stopProcessGroup(child), ...neighbours.map((neighbour) => stopProcessGroup(neighbour))]);
-  };
+  let stopped: Promise<void> | undefined;
+  const stop = (): Promise<void> =>
+    (stopped ??= (async () => {
+      process.off("exit", killOnExit);
+      if (child.connected) child.disconnect();
+      await Promise.all([stopProcessGroup(child), ...neighbours.map((neighbour) => stopProcessGroup(neighbour))]);
+      if (group !== undefined) {
+        finalLimit = await readMemoryLimit();
+        await group.remove();
+      }
+    })());
   for (let index = 0; index < neighbourCount; index += 1) neighbours.push(startNeighbour(options.neighbours?.cpus));
   try {
     await waitUntilHealthy(child, output, {
@@ -121,6 +151,7 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
     neighbourPids: neighbours.flatMap((neighbour) => (neighbour.pid === undefined ? [] : [neighbour.pid])),
     pinnedCpus: pinned.pinned ? options.cpus : undefined,
     readPeakMemoryMb: () => readPeakMemoryMb(pid),
+    readMemoryLimit,
     request(path, init = {}) {
       const answer = queue.then(() => send(path, init));
       queue = answer.catch(() => undefined);
