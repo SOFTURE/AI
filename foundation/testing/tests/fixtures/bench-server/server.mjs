@@ -49,6 +49,18 @@ const server = createServer((request, response) => {
     response.writeHead(200, { etag, "content-type": "application/json" }).end(JSON.stringify({ version: copyVersion }));
     return;
   }
+  if (url.pathname === "/allocate") {
+    // Short-lived objects, so the server's young generation is collected (#2111).
+    const count = readCount(url.searchParams.get("objects"), 1_000, 5_000_000);
+    /** @type {object[]} */
+    let kept = [];
+    for (let index = 0; index < count; index += 1) {
+      kept.push({ index });
+      if (kept.length > 50_000) kept = [];
+    }
+    response.writeHead(200).end(String(kept.length));
+    return;
+  }
   if (url.pathname === "/exit") {
     // The process dies with the request unanswered, as a server that crashed.
     process.exit(3);

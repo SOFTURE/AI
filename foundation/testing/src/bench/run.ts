@@ -1,3 +1,4 @@
+import { formatCollections, type CollectionsReport } from "./collections.js";
 import { findViolations, type Budget, type Measurement } from "./budgets.js";
 import type { UndoDifference, UndoJournal } from "./journal.js";
 import { formatMemoryLimit, isOverLimit, type MemoryLimitReport } from "./memory-limit.js";
@@ -18,6 +19,8 @@ export interface BenchServerHandle extends BenchClient {
   readPeakMemoryMb?(): number | undefined;
   /** The server's memory limit and how it kept it (`startBenchServer({ memoryLimitMb })`), printed in the report. */
   readMemoryLimit?(): Promise<MemoryLimitReport | undefined>;
+  /** The server's garbage collections (`startBenchServer({ collections })`), printed beside the memory lines. */
+  readCollections?(): Promise<CollectionsReport | undefined>;
 }
 
 /** Row counts by table, to tell whether the run left the data as it found it. */
@@ -117,6 +120,7 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
     const peakMemoryMb = server?.readPeakMemoryMb?.();
     await cleanUp();
     const memoryLimit = await limited?.readMemoryLimit?.();
+    const collections = await limited?.readCollections?.();
     if (differences !== undefined && differences.length > 0) {
       throw new BenchFailure(`the data was not restored: ${differences.map(({ table, reason }) => `${table} (${reason})`).join(", ")} differ from the start.`);
     }
@@ -126,6 +130,7 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
       cpuReferenceMs: (config.measureCpuReference ?? (() => measureCpuReferenceMs()))(),
       ...(peakMemoryMb === undefined ? {} : { peakMemoryMb }),
       ...(memoryLimit === undefined ? {} : { memoryLimit }),
+      ...(collections === undefined ? {} : { collections }),
       measurements,
       violations: findViolations(measurements, config.budgets),
     };
@@ -138,7 +143,11 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
       await cleanUp();
       const memoryLimit = await limited?.readMemoryLimit?.();
       // A server the kernel killed for memory fails its requests: say why, beside the failure.
-      if (memoryLimit !== undefined && isOverLimit(memoryLimit)) writeError(formatMemoryLimit(memoryLimit));
+      if (memoryLimit !== undefined && isOverLimit(memoryLimit)) {
+        writeError(formatMemoryLimit(memoryLimit));
+        const collections = await limited?.readCollections?.();
+        if (collections !== undefined) writeError(formatCollections(collections));
+      }
     } catch {
       // The clean-up failure is reported by the finally block below.
     }

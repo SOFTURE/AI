@@ -1,4 +1,5 @@
 import type { Measurement, Violation } from "./budgets.js";
+import { formatCollections, type CollectionsReport } from "./collections.js";
 import { formatMemoryLimit, isOverLimit, type MemoryLimitReport } from "./memory-limit.js";
 import type { Summary } from "./stats.js";
 
@@ -9,6 +10,8 @@ export interface BenchResult<TSection extends string = string> {
   readonly peakMemoryMb?: number;
   /** The server's memory limit and how it kept it, when the server ran under one. */
   readonly memoryLimit?: MemoryLimitReport;
+  /** The server's garbage collections, when the server ran with the collection watch. */
+  readonly collections?: CollectionsReport;
   readonly measurements: readonly Measurement<TSection>[];
   readonly violations: readonly Violation<TSection>[];
 }
@@ -56,6 +59,7 @@ export function formatReport(result: BenchResult): string {
   const memory = [
     ...(result.peakMemoryMb === undefined ? [] : [`Server peak memory: ${result.peakMemoryMb.toFixed(1)} MB`]),
     ...(result.memoryLimit === undefined ? [] : [formatMemoryLimit(result.memoryLimit)]),
+    ...(result.collections === undefined ? [] : [formatCollections(result.collections)]),
   ];
   return [`CPU reference: ${result.cpuReferenceMs.toFixed(1)} ms`, ...memory, "", ...lines, "", verdict].join("\n");
 }
@@ -67,6 +71,7 @@ export function formatJsonReport(result: BenchResult): string {
       cpuReferenceMs: result.cpuReferenceMs,
       ...(result.peakMemoryMb === undefined ? {} : { peakMemoryMb: result.peakMemoryMb }),
       ...(result.memoryLimit === undefined ? {} : { memoryLimit: result.memoryLimit }),
+      ...(result.collections === undefined ? {} : { collections: result.collections }),
       measurements: result.measurements,
       violations: result.violations.map(({ budget, name, value, limit }) => ({
         id: budget.id,

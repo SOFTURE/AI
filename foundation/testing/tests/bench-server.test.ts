@@ -17,6 +17,7 @@ const PORT = 3_731;
 
 let wire: WireDatabase;
 let preload: string;
+let collectionsPreload: string;
 let bundleDir: string;
 
 beforeAll(async () => {
@@ -33,6 +34,15 @@ beforeAll(async () => {
     logLevel: "silent",
   });
   preload = pathToFileURL(join(bundleDir, "preload.mjs")).href;
+  await build({
+    entryPoints: [join(PACKAGE_DIR, "src/bench/collections-preload.ts")],
+    outfile: join(bundleDir, "collections-preload.mjs"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    logLevel: "silent",
+  });
+  collectionsPreload = pathToFileURL(join(bundleDir, "collections-preload.mjs")).href;
 });
 
 afterAll(async () => {
@@ -325,6 +335,52 @@ describe("startBenchServer: first byte, headers and a request without an answer 
     expect(code).toBe(2);
     expect(err[0]).toMatch(
       new RegExp(`^Benchmark could not measure: route crash: GET /exit got no answer: fetch failed \\((UND_ERR_SOCKET|ECONNRESET)[^)]*\\); the server's process ${String(pid)} exited with code 3\\.$`),
+    );
+  });
+});
+
+describe("startBenchServer: the server's garbage collections (#2111)", () => {
+  it("watches the server's collections when asked and answers the final totals after it stopped", async () => {
+    const server = await startBenchServer({
+      script: SERVER_SCRIPT,
+      port: PORT,
+      cwd: REPOSITORY_DIR,
+      env: { WIRE_PORT: String(wire.port) },
+      preload,
+      collections: { preload: collectionsPreload, pauseThresholdMs: 0 },
+    });
+    let running: Awaited<ReturnType<typeof server.readCollections>>;
+    try {
+      if (hasProc) {
+        const imports = readFileSync(`/proc/${String(server.pid)}/cmdline`, "utf8").split("\0").filter((arg) => arg === "--import");
+        expect(imports).toHaveLength(2);
+      }
+      for (let index = 0; index < 3; index += 1) expect((await server.request("/allocate?objects=2000000")).status).toBe(200);
+      running = await server.readCollections();
+      expect(running?.pauseThresholdMs).toBe(0);
+    } finally {
+      await server.stop();
+    }
+    const final = await server.readCollections();
+    expect(final?.short.count).toBeGreaterThan(0);
+    expect(final?.short.count).toBeGreaterThanOrEqual(running?.short.count ?? 0);
+    const pauses = (final?.short.count ?? 0) + (final?.full.count ?? 0) + (final?.incremental.count ?? 0);
+    expect(final?.pausesOverThreshold).toBeLessThanOrEqual(pauses);
+    expect(final?.longestPauseMs).toBeGreaterThan(0);
+    // Final: the same answer after the watch's folder is gone.
+    expect(await server.readCollections()).toEqual(final);
+  });
+
+  it("starts no watch unless asked", async () => {
+    const server = await start();
+    try {
+      if (hasProc) expect(readFileSync(`/proc/${String(server.pid)}/cmdline`, "utf8").split("\0").filter((arg) => arg === "--import")).toHaveLength(1);
+      expect(await server.readCollections()).toBeUndefined();
+    } finally {
+      await server.stop();
+    }
+    await expect(startBenchServer({ script: SERVER_SCRIPT, port: PORT, preload, collections: { pauseThresholdMs: Number.NaN } })).rejects.toThrow(
+      "pauseThresholdMs must be a number of 0 or more, got NaN.",
     );
   });
 });
