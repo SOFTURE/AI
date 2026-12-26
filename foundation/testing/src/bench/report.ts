@@ -4,6 +4,8 @@ import type { Summary } from "./stats.js";
 export interface BenchResult<TSection extends string = string> {
   /** The CPU reference of the run, in ms: tells a slow machine from slow code. */
   readonly cpuReferenceMs: number;
+  /** The benchmarked server's peak resident memory in MB, when the server could report it. */
+  readonly peakMemoryMb?: number;
   readonly measurements: readonly Measurement<TSection>[];
   readonly violations: readonly Violation<TSection>[];
 }
@@ -28,7 +30,8 @@ export function formatReport(result: BenchResult): string {
   lines.splice(1, 0, widths.map((width) => "-".repeat(width)).join("  "));
   const verdict =
     result.violations.length === 0 ? "Budgets hold." : `${String(result.violations.length)} budget line(s) exceeded.`;
-  return [`CPU reference: ${result.cpuReferenceMs.toFixed(1)} ms`, "", ...lines, "", verdict].join("\n");
+  const memory = result.peakMemoryMb === undefined ? [] : [`Server peak memory: ${result.peakMemoryMb.toFixed(1)} MB`];
+  return [`CPU reference: ${result.cpuReferenceMs.toFixed(1)} ms`, ...memory, "", ...lines, "", verdict].join("\n");
 }
 
 /** The result as JSON, for tools that compare runs. */
@@ -36,6 +39,7 @@ export function formatJsonReport(result: BenchResult): string {
   return JSON.stringify(
     {
       cpuReferenceMs: result.cpuReferenceMs,
+      ...(result.peakMemoryMb === undefined ? {} : { peakMemoryMb: result.peakMemoryMb }),
       measurements: result.measurements,
       violations: result.violations.map(({ budget, name, value, limit }) => ({
         id: budget.id,

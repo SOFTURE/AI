@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
 import { readProcessStatements, STATEMENT_COUNTER_PRELOAD } from "../pg/statement-counter.js";
 import { assertPortFree, collectOutput, killProcessGroup, stopProcessGroup, waitUntilHealthy } from "../process/child-server.js";
+import { parseCpuList, pinCommand, readPeakMemoryMb } from "./process-info.js";
 import type { BenchServerHandle } from "./run.js";
 import type { PageRequest, PageResponse } from "./sections.js";
 
@@ -27,10 +28,25 @@ export interface BenchServerOptions {
   readonly timeout?: number;
   /** The clock, in ms. Default: `performance.now`. */
   readonly now?: () => number;
+  /** Processors to pin the server to, as `taskset -c` takes them (`"0-1"`); ignored where `taskset` is missing. */
+  readonly cpus?: string;
+  /**
+   * Busy processes beside the server, as on a shared machine: `count` Node loops (default one per processor of
+   * `cpus`), pinned to `cpus` where `taskset` is available, stopped with the server.
+   */
+  readonly neighbours?: { readonly cpus: string; readonly count?: number };
 }
 
 export interface BenchServer extends BenchServerHandle {
   readonly baseURL: string;
+  /** The server's process id (the leader of its process group). */
+  readonly pid: number;
+  /** The process ids of the busy neighbours (`neighbours`), stopped with the server. */
+  readonly neighbourPids: readonly number[];
+  /** The processor list the server is pinned to; `undefined` when it runs unpinned. */
+  readonly pinnedCpus: string | undefined;
+  /** The peak resident memory of the server and its descendants, in MB; `undefined` without `/proc`. */
+  readPeakMemoryMb(): number | undefined;
 }
 
 /**
@@ -43,20 +59,28 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
   const baseURL = `http://127.0.0.1:${String(options.port)}`;
   await assertPortFree(options.port);
   const execArgv = [...(options.nodeOptions ?? []), "--import", options.preload ?? STATEMENT_COUNTER_PRELOAD];
-  const child = spawn(process.execPath, [...execArgv, options.script, ...(options.args ?? [])], {
+  const neighbourCount = options.neighbours === undefined ? 0 : (options.neighbours.count ?? parseCpuList(options.neighbours.cpus).length);
+  if (options.cpus !== undefined) parseCpuList(options.cpus);
+  const pinned = pinCommand(options.cpus, process.execPath, [...execArgv, options.script, ...(options.args ?? [])]);
+  const child = spawn(pinned.command, pinned.args, {
     cwd: options.cwd,
     env: { ...process.env, HOSTNAME: "127.0.0.1", ...options.env, PORT: String(options.port) },
     detached: true,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const output = collectOutput(child);
-  const killOnExit = (): void => killProcessGroup(child.pid);
+  const neighbours: ChildProcess[] = [];
+  const killOnExit = (): void => {
+    killProcessGroup(child.pid);
+    for (const neighbour of neighbours) killProcessGroup(neighbour.pid);
+  };
   process.once("exit", killOnExit);
   const stop = async (): Promise<void> => {
     process.off("exit", killOnExit);
     if (child.connected) child.disconnect();
-    await stopProcessGroup(child);
+    await Promise.all([stopProcessGroup(child), ...neighbours.map((neighbour) => stopProcessGroup(neighbour))]);
   };
+  for (let index = 0; index < neighbourCount; index += 1) neighbours.push(startNeighbour(options.neighbours?.cpus));
   try {
     await waitUntilHealthy(child, output, {
       url: new URL(options.healthPath ?? "/", baseURL).href,
@@ -83,10 +107,20 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
     const body = await response.arrayBuffer();
     const ms = now() - startedAt;
     const statements = (await readProcessStatements(child)) - before;
-    return { ms, status: response.status, bytes: body.byteLength, statements };
+    const text = init.readBody === true ? { body: new TextDecoder().decode(body) } : {};
+    return { ms, status: response.status, bytes: body.byteLength, statements, ...text };
   };
+  const pid = child.pid;
+  if (pid === undefined) {
+    await stop();
+    throw new Error(`${options.script} has no process id after it answered.`);
+  }
   return {
     baseURL,
+    pid,
+    neighbourPids: neighbours.flatMap((neighbour) => (neighbour.pid === undefined ? [] : [neighbour.pid])),
+    pinnedCpus: pinned.pinned ? options.cpus : undefined,
+    readPeakMemoryMb: () => readPeakMemoryMb(pid),
     request(path, init = {}) {
       const answer = queue.then(() => send(path, init));
       queue = answer.catch(() => undefined);
@@ -94,4 +128,10 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
     },
     stop,
   };
+}
+
+/** A busy Node loop as a neighbour process: its own group, no output, pinned when `taskset` is available. */
+function startNeighbour(cpus: string | undefined): ChildProcess {
+  const pinned = pinCommand(cpus, process.execPath, ["-e", "for (;;) {}"]);
+  return spawn(pinned.command, pinned.args, { detached: true, stdio: "ignore" });
 }
