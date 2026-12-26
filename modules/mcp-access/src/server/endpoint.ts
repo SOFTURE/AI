@@ -38,6 +38,15 @@ import {
   type McpRequestDiagnostics,
   type McpSessionState,
 } from "./request-diagnostics.js";
+import {
+  createRequestTelemetry,
+  createServedToolNameCache,
+  settleAnswer,
+  toolLabel,
+  type McpAnswerOutcome,
+  type ServedToolNamesReader,
+} from "./request-telemetry.js";
+import { listServedTools } from "./tool-list.js";
 
 export { MCP_READ_SCOPE, MCP_WRITE_SCOPE };
 
@@ -63,6 +72,12 @@ export type ToolListVersionReader = (identity: McpServerIdentity) => Promise<str
 /** A factory that can tell its tool list version without building a server; `createMcpServerFactory` returns one. */
 export interface VersionedMcpServerFactory extends McpServerFactory {
   readonly toolListVersion: ToolListVersionReader;
+  /**
+   * The tool names served to the identity's access level, for the bounded tool label of `telemetry` (#2102).
+   * `createMcpServerFactory` reads them from its measurement; without it the endpoint lists a server's tools once per
+   * access level.
+   */
+  readonly servedToolNames?: ServedToolNamesReader;
 }
 
 export interface McpEndpointOptions {
@@ -78,10 +93,20 @@ export interface McpEndpointOptions {
    * the status and the client's `clientInfo` on `initialize`; never a token, body, argument value or identity.
    */
   readonly diagnostics?: McpRequestDiagnostics;
+  /**
+   * Request telemetry (#2102), off by default: each request's JSON-RPC method, the tool of a `tools/call`, the protocol
+   * version and the error type go on the active span, and its duration goes to the `mcp.server.operation.duration`
+   * histogram (seconds) by `mcp.method.name`, `gen_ai.tool.name` and `error.type`, through the global OpenTelemetry
+   * meter (a no-op until the app registers one). A method outside the protocol and a tool the caller's access level
+   * does not serve are recorded as `_OTHER`; never an argument, the token, the session id or the identity.
+   */
+  readonly telemetry?: boolean;
 }
 
 /** What serving a request found out, for the diagnostics. */
 interface SessionTrace {
+  /** The verified identity, for the bounded tool label; never reported. */
+  identity: McpServerIdentity | null;
   session: McpSessionState;
   sessionVersion: string | null;
   toolListVersion: string | null;
@@ -97,9 +122,11 @@ export type McpEndpoint = (ctx: McpAccessContext, request: Request) => Promise<R
  * (`responseMode: "json"`): a stream would add proxy buffering and timeouts for no tool that needs
  * it, and mid-call notifications are dropped.
  */
-export function createMcpEndpoint({ createServer, toolListVersion, diagnostics }: McpEndpointOptions): McpEndpoint {
+export function createMcpEndpoint({ createServer, toolListVersion, diagnostics, telemetry }: McpEndpointOptions): McpEndpoint {
   const readToolListVersion = toolListVersion ?? getFactoryToolListVersion(createServer);
   const report = createDiagnosticsSink(diagnostics);
+  const record = telemetry === true ? createRequestTelemetry() : undefined;
+  const readServedToolNames = record === undefined ? undefined : createServedToolNameCache(getServedToolNamesReader(createServer));
   const handler = createMcpHandler(
     (requestContext) => createServer(readIdentity(requestContext.authInfo)),
     {
@@ -110,14 +137,27 @@ export function createMcpEndpoint({ createServer, toolListVersion, diagnostics }
   );
 
   return async (ctx, request) => {
-    if (report === undefined) return serve(ctx, request, null);
-    const trace: SessionTrace = { session: "unchecked", sessionVersion: null, toolListVersion: null, sessionIssued: false };
+    if (report === undefined && record === undefined) return serve(ctx, request, null);
+    const startedAt = performance.now();
+    const trace: SessionTrace = { identity: null, session: "unchecked", sessionVersion: null, toolListVersion: null, sessionIssued: false };
     // Read before serving: the SDK consumes the body. Only the method, tool name and clientInfo are kept.
     const summary = await readJsonRpcSummary(request, MAX_MCP_REQUEST_BYTES);
-    const response = await serve(ctx, request, trace);
-    report(createDiagnostic(request, summary, trace, response.status));
+    const { response, answer } = await settleAnswer(await serve(ctx, request, trace), summary.isStream);
+    // A stream's duration ends at its headers; any other answer's when it is whole.
+    const durationMs = performance.now() - startedAt;
+    if (record !== undefined) {
+      const tool = await readToolLabel(summary, trace.identity);
+      record({ method: summary.method, tool, protocolVersion: summary.protocolVersion, answer, durationMs });
+    }
+    report?.(createDiagnostic(request, summary, trace, response.status, { durationMs, answer }));
     return response;
   };
+
+  /** The bounded tool label of a `tools/call`; a refused request has no identity and records no tool. */
+  async function readToolLabel(summary: JsonRpcSummary, identity: McpServerIdentity | null): Promise<string | null> {
+    if (summary.method !== "tools/call" || summary.tool === null || identity === null || readServedToolNames === undefined) return null;
+    return toolLabel(summary.tool, await readServedToolNames(identity));
+  }
 
   async function serve(ctx: McpAccessContext, request: Request, trace: SessionTrace | null): Promise<Response> {
     if (trace !== null && !request.headers.has(MCP_SESSION_ID_HEADER)) trace.session = "none";
@@ -146,6 +186,7 @@ export function createMcpEndpoint({ createServer, toolListVersion, diagnostics }
     }
 
     if (authInfo instanceof Response) return authInfo;
+    if (trace !== null) trace.identity = readIdentity(authInfo);
     return serveInSession(request, authInfo, trace);
   }
 
@@ -193,7 +234,13 @@ function recordRenewedSession(trace: SessionTrace, sessionId: string): void {
 }
 
 /** The diagnostics entry of one served request. */
-function createDiagnostic(request: Request, summary: JsonRpcSummary, trace: SessionTrace, status: number): McpRequestDiagnostic {
+function createDiagnostic(
+  request: Request,
+  summary: JsonRpcSummary,
+  trace: SessionTrace,
+  status: number,
+  timing: { readonly durationMs: number; readonly answer: McpAnswerOutcome },
+): McpRequestDiagnostic {
   return {
     httpMethod: request.method,
     method: summary.method,
@@ -205,7 +252,16 @@ function createDiagnostic(request: Request, summary: JsonRpcSummary, trace: Sess
     status,
     client: summary.client,
     protocolVersion: summary.protocolVersion,
+    outcome: timing.answer.outcome,
+    // Tenths of a millisecond: enough for a log line, and a stable width.
+    durationMs: Math.round(timing.durationMs * 10) / 10,
   };
+}
+
+/** The factory's own served tool names, else one listed server per access level. */
+function getServedToolNamesReader(factory: McpServerFactory | VersionedMcpServerFactory): ServedToolNamesReader {
+  if ("servedToolNames" in factory && typeof factory.servedToolNames === "function") return factory.servedToolNames;
+  return async (identity) => (await listServedTools(() => factory(identity))).map((tool) => tool.name);
 }
 
 /** The factory's own version reader, when it has one (`createMcpServerFactory`). */

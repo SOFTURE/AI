@@ -96,7 +96,8 @@ export function createMcpServerFactory(options: McpServerFactoryOptions): Versio
     await registerTools(server, identity, { version, measure: () => measure(identity) });
     return server;
   };
-  return Object.assign(factory, { toolListVersion });
+  const servedToolNames = async (identity: McpServerIdentity): Promise<readonly string[]> => (await measure(identity)).tools.map((tool) => tool.name);
+  return Object.assign(factory, { toolListVersion, servedToolNames });
 }
 
 /** The measured version with the tools it was computed from, as `tools/list` answers them. */

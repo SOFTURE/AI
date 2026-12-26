@@ -238,7 +238,9 @@ export const POST = createMcpRoute({ createServer, diagnostics: process.env.MCP_
 - An entry holds `httpMethod`, the JSON-RPC `method` (`"batch"` for an array), the `tool` of a `tools/call`,
   `session` (`none`, `current`, `stale`, `not_issued` for an id the endpoint never issued, `unchecked` when it was not
   checked), `sessionVersion` (the version a stale session carries), the served `toolListVersion`, `sessionIssued`,
-  the answer `status`, and on `initialize` the `client` (`clientInfo` name and version) and `protocolVersion`.
+  the answer `status`, and on `initialize` the `client` (`clientInfo` name and version) and `protocolVersion`; every
+  entry also has the `outcome` (as in [Request telemetry](#request-telemetry)) and `durationMs`, from the request's
+  arrival to its whole answer.
 - Never in an entry: the token, the body, argument values, the session id or the user's identity. Client text is
   cut to 128 characters and stripped of control characters.
 
@@ -246,6 +248,41 @@ Reading a test session: an `initialize` with `sessionIssued: true` followed by `
 is a client that follows the version. A `stale` 404 followed by no `initialize` is a client that ignores session
 renewal. Only `tools/call` lines after a release, with `session: "none"` and no `tools/list`, is a client that serves the
 model its own cached list.
+
+### Request telemetry
+
+The route's span and `http.server.request.duration` see one series, `POST /api/mcp`: a `subscriptions/listen` stream
+that stays open for a minute and a tool call that answers in 200 ms read as the same thing. Turn the telemetry on to
+see each request by its JSON-RPC method and tool:
+
+```ts
+// app/api/mcp/route.ts
+export const POST = createMcpRoute({ createServer, telemetry: true });
+```
+
+- **On the active span** (the one the app's tracing runs the route handler in): `mcp.method.name`, `gen_ai.tool.name`
+  for a `tools/call`, `mcp.protocol.version` when the client sends it, and `error.type` when the request failed.
+- **The metric** `mcp.server.operation.duration` (histogram, seconds, the buckets of OpenTelemetry's MCP conventions)
+  by `mcp.method.name`, `gen_ai.tool.name` and `error.type`, through the global meter `@softure-ai/mcp-access`.
+  `@softure-ai/observability` registers that meter and exports it with the app's other metrics; without a registered
+  meter and tracer both are no-ops. A PromQL view per tool:
+  `histogram_quantile(0.95, sum by (le, gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_bucket{mcp_method_name="tools/call"}[5m])))`.
+- **Outcome**: `ok` (no `error.type`); `tool_error` (the tool marked its result `isError`, `error.type` `tool_error`);
+  `protocol_error` (a JSON-RPC error answer, `error.type` its code, e.g. `-32602` for an unknown tool or invalid
+  arguments, `-32601` for an unknown method); `refused` (answered before the server: `error.type` the HTTP status,
+  `401` without a valid token, `429` over the rate limit, `404` for a session renewal). A batch counts as its worst answer.
+- **Duration**: from the request's arrival to its whole answer. The SDK returns the response at once and writes the
+  result into it when the tool finishes, so with the telemetry or the diagnostics on the endpoint reads the answer
+  whole before returning it (the same bytes, one message, as one piece). A stream that stays open by design
+  (`subscriptions/listen`) is never held: its duration ends when its headers are ready, under its own method value.
+- **Bounded series**: a tool label is a name the server serves for the caller's access level (from the measurement of
+  `createMcpServerFactory`, or one listed server per access level for a hand-written factory); any other name a client
+  sends is `_OTHER`, as is a method outside the protocol. A refused request has no identity and records no tool. Per
+  tool that is at most 4 to 6 series (ok, `tool_error`, the few JSON-RPC codes, `refused`), plus about 25 method values.
+- **Never** on a span or a label: arguments, the token, the session id or the user's identity.
+
+The per-request facts for the app's own use (a log line, a counter) are on the diagnostics entry: `outcome` and
+`durationMs` (see above), with the raw tool name.
 
 ### What hosted clients do with a changed tool list
 

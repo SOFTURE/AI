@@ -4,6 +4,22 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- **Request telemetry** (`createMcpEndpoint` / `createMcpRoute` option `telemetry`, off by default): each request's
+  `mcp.method.name`, `gen_ai.tool.name` (a `tools/call`), `mcp.protocol.version` and `error.type` on the active span,
+  and its duration in the `mcp.server.operation.duration` histogram (seconds) by method, tool and error type, through
+  the global OpenTelemetry meter. Labels are bounded: a tool the caller's access level does not serve and a method
+  outside the protocol are `_OTHER`. Never arguments, the token, the session id or the identity. README "Request telemetry".
+  - Migrate: nothing. To see per-tool series, pass `telemetry: true`; the app's `@softure-ai/observability` setup
+    exports the metric with its others.
+- **Diagnostics entries carry `outcome` and `durationMs`** (`ok`, `tool_error`, `protocol_error`, `refused`; milliseconds
+  to the whole answer). With diagnostics or telemetry on, the endpoint reads a non-stream answer whole before
+  returning it, so the duration covers the tool's work; `subscriptions/listen` streams are never held.
+  - Migrate: nothing. A sink that compares whole entries gains the two fields.
+- `createMcpServerFactory`'s factory gains `servedToolNames(identity)`, the tool names of the identity's access level;
+  `VersionedMcpServerFactory.servedToolNames` is optional. New dependency `@opentelemetry/api` (the API only).
+
 ## 0.7.15
 
 - **A malformed client id is an unknown client:** `findOAuthClient` answers `null` for a `client_id` that holds a
