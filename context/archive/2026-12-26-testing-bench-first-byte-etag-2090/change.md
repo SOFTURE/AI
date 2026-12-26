@@ -1,7 +1,8 @@
 ---
 change_id: testing-bench-first-byte-etag-2090
 title: "testing: bench time to first byte, conditional (ETag, 304) requests, and a named cause when a request gets no answer (issue #2090)"
-status: open
+status: archived
+archived_at: 2026-12-26
 roadmap_item: null
 issue: 2090
 branch: claude/project-thread-mozclf
@@ -31,3 +32,10 @@ labels `enhancement`, `pkg: testing`).
 ## Notes
 
 - Frame: skipped. The issue names the four gaps, the proposed API and that a working version exists in an adopting app.
+
+## Done
+
+- First byte (`firstByteColdMs` / `firstByteWarmMs` / `firstByteMs`, budgets, optional columns), response headers,
+  requests built per sample with `expectStatus` and `withCurrentCopy`, a named `BenchFailure` for a request without an
+  answer with the server's process state, and `prepare` / `setup` on `benchRequests` in `@softure-ai/testing/bench`
+  (#2090). Released with the next `@softure-ai/testing` version.

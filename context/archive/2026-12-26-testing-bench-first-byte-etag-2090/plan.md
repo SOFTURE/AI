@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-first-byte-etag-2090
-status: open
+status: archived
 ---
 
 # Plan: first byte, conditional requests, named causes, prepare on requests
@@ -54,10 +54,20 @@ README, CHANGELOG `## Unreleased`. Gates: typecheck, lint, `vitest run foundatio
 - First byte is recorded whenever the client reports it, not behind a section option: it costs nothing and the column
   only appears when present.
 - prepare / setup undo only for scenarios that declare them, so 0.12.0 runs with a journal keep their behaviour.
+- A scenario whose every request expects a status is exempt from `MIN_SAMPLE_MS`: a `304` on a local server took
+  0.9 ms in the server test, and the expected status proves the server ran its check.
+- A failed request waits up to 1 s for the server's exit to land before naming the process state: the crash closes
+  the socket before the parent sees the exit (seen as "is running" without the wait).
 
 ## Progress
 
-- [ ] Phase 1: first byte and headers
-- [ ] Phase 2: requests built per sample, `withCurrentCopy`
-- [ ] Phase 3: a request without an answer, prepare on requests
-- [ ] Phase 4: docs, changelog, gates
+- [x] Phase 1: first byte and headers (bb217c2; `vitest run foundation/testing/tests/bench-first-byte.test.ts`: exact
+  first-byte summaries, a `firstByteColdMs` budget exceeded, the table unchanged without a first byte;
+  `bench-server.test.ts`: a streamed page's first byte over 150 ms before its last byte on the real server)
+- [x] Phase 2: requests built per sample, `withCurrentCopy` (bb217c2; fake client follows a new ETag after every
+  `touch`; real server answers 304 after a POST that changes the ETag; no ETag and 200-for-304 fail with exact messages)
+- [x] Phase 3: a request without an answer, prepare on requests (bb217c2; coded and aggregated causes with running,
+  exited, killed and unknown process; real server that exits mid-request named with `UND_ERR_SOCKET` and exit code 3;
+  SQL prepare and setup on a PGlite journal undone after every sample, `rows` 1, the table back to its seed)
+- [x] Phase 4: docs, changelog, gates (bb217c2; `vitest run foundation/testing`: 262 passed, 61 skipped (browser);
+  `vitest run tests/repo`: 45 files passed; typecheck and lint clean in the pre-commit hook)

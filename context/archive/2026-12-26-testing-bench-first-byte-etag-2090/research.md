@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-first-byte-etag-2090
-status: open
+status: archived
 ---
 
 # Research: first byte, conditional requests, named causes, prepare on requests
