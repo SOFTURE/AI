@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-photo-cover-memory
 title: "marketing-kit: renderPhotoCover frees its drawings and draws less (issue #2099)"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 issue: 2099
 branch: claude/project-thread-3ra7qj
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
