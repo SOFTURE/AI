@@ -1,7 +1,7 @@
 // Reading, listing and deleting stored files. Only live files (neither deleted nor expired) are found; an owner
 // filter makes another owner's file read as missing.
 import { err, errorLogLabel, ok, type Err, type Ok } from "@softure-ai/core";
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import type { ByteRange, FilesLookupErrorCode, StoredFile } from "../contract.js";
 import { files, type FileRow } from "../schema.js";
 import { toStoredFile, type FilesContext } from "./context.js";
@@ -34,6 +34,31 @@ export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 export async function findFile(ctx: FilesContext, fileId: string, options: FileLookupOptions = {}): Promise<StoredFile | null> {
   const row = await findLiveRow(ctx, fileId, options);
   return row === undefined ? null : toStoredFile(row);
+}
+
+/** The most ids one `findFiles` call reads: the statement stays bounded. */
+export const MAX_FIND_FILES = 1000;
+
+/**
+ * The live files among `ids` in one statement, by id, with `findFile`'s rule: an id that is not live (unknown, another
+ * owner's with `ownerId`, deleted, expired, not a uuid) has no entry. Repeated ids are read once; no id sends nothing.
+ * More than `MAX_FIND_FILES` ids is a caller bug and throws.
+ */
+export async function findFiles(ctx: FilesContext, ids: readonly string[], options: FileLookupOptions = {}): Promise<Map<string, StoredFile>> {
+  if (ids.length > MAX_FIND_FILES) {
+    throw new RangeError(`@softure-ai/files: findFiles reads at most ${String(MAX_FIND_FILES)} ids, got ${String(ids.length)}`);
+  }
+  const wanted = [...new Set(ids.filter((id) => UUID_PATTERN.test(id)))];
+  const found = new Map<string, StoredFile>();
+  if (wanted.length === 0) return found;
+  const conditions: SQL[] = [inArray(files.id, wanted), isLive(ctx.clock.now())];
+  if (options.ownerId !== undefined) conditions.push(eq(files.ownerId, options.ownerId));
+  const rows = await ctx.db
+    .select()
+    .from(files)
+    .where(and(...conditions));
+  for (const row of rows) found.set(row.id, toStoredFile(row));
+  return found;
 }
 
 export interface OpenFileOptions extends FileLookupOptions {

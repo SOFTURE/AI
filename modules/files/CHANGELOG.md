@@ -4,6 +4,18 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 in production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.14.5
+
+- `findFiles(ctx, ids, { ownerId? })` reads the live files among `ids` in one statement, as a `Map` by id, with
+  `findFile`'s rule: a missing, deleted, expired, another owner's or non-uuid id has no entry, and no id sends no
+  statement. At most `MAX_FIND_FILES` (1,000) ids; more throw a `RangeError`.
+- `saveFiles(ctx, inputs)` saves several files of one owner, all or none, answered in the order given: each body
+  streams as in `saveFile`, then one transaction with one advisory lock, one dedupe read and one quota check for the
+  batch's total inserts every row. Every input is checked before a byte is written (files of several owners answer
+  `files.invalid_input`); any refusal or failure deletes every blob the batch wrote. With `dedupe` a copy of stored
+  content, or of an earlier file in the batch, answers that row. At most `MAX_SAVE_FILES` (100) files. Three saves of
+  one job go from 21 statements (on node-postgres) to at most 7, whatever the number of files.
+
 ## 0.14.4
 
 - `savePickedMediaItem` takes an optional `onProgress`, which hears every chunk of the item's body as it arrives
