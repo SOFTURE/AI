@@ -1,11 +1,12 @@
 ---
 change_id: testing-bench-collections-2111
 title: "testing: bench reports the server's garbage collections (count, time, longest pause) next to the memory verdict (issue #2111)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2111
 branch: claude/project-thread-dmwpfa
 created: 2026-12-26
+archived_at: 2026-12-26
 updated: 2026-12-26
 ---
 
@@ -31,3 +32,10 @@ them (#2111, labels `enhancement`, `pkg: testing`).
 ## Notes
 
 - Frame: skipped. The issue names the gap, the proposed API and a working version in an adopting app.
+
+## Done
+
+- The server's garbage collections (short, full and incremental counts and time, the longest pause, the pauses over a
+  threshold) beside the memory verdict: `startBenchServer({ collections })`, `readCollections()`, the watch preload
+  `@softure-ai/testing/bench/collections-preload`, the report line and the JSON report of `runBench` (#2111). Released
+  with the next `@softure-ai/testing` version.

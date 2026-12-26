@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-collections-2111
-status: in_progress
+status: archived
 ---
 
 # Plan: the server's collections next to the memory verdict
@@ -46,3 +46,13 @@ README, CHANGELOG `## Unreleased`. Gates: typecheck, lint, `vitest run foundatio
 - The watch preload is a package export resolved from the server's `cwd`, like the statement preload.
 
 ## Progress
+
+- [x] Phase 1: the watch and its report (c12864c; `vitest run foundation/testing/tests/bench-collections.test.ts`: exact
+  totals and lines on recorded pauses, the issue's line, an unknown kind counted as incremental, a refused threshold
+  and file; an in-process watch writes at once and on stop, file equal to `read()`, no `.next` file left)
+- [x] Phase 2: server and run (87914d9; `bench-server.test.ts`: the fixture server with the bundled watch preload has two
+  `--import`, short collections after `/allocate`, final totals after stop and the same after the folder is gone; no
+  watch unless asked; a NaN threshold refused before start; runBench prints the line third and beside a kill for memory)
+- [x] Phase 3: docs, changelog, gates (e98373d; `vitest run foundation/testing tests/repo`: 68 files passed, 4 skipped
+  (browser) after `apt-get install openssh-client` for the deploy-workflows test; typecheck, eslint, language gate
+  and `npm run build -w @softure-ai/testing` clean, `dist/bench/collections-preload.js` built)

@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-collections-2111
-status: in_progress
+status: archived
 ---
 
 # Research: the server's garbage collections in the benchmark
