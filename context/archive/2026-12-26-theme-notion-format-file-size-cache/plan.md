@@ -23,4 +23,6 @@ theme-notion tests, repository tests, typecheck, lint (incl. language gate), the
 - None for output (same options, same formatter class). Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (5892cd9): red first (1,000 constructions for 1,000 sizes, expected 10), then green. theme-notion +
+  repository tests 3,058 + 319 (deploy-workflows, after installing openssh-client) passed; typecheck, ESLint,
+  language gate clean; theme-notion build green. Version 0.68.1 in this change.

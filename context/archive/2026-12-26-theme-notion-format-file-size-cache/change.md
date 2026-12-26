@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-format-file-size-cache
 title: "theme-notion: formatFileSize reuses one Intl.NumberFormat per locale and unit (issue #2115)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2115
 branch: claude/project-thread-jjuw69
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
