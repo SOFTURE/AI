@@ -34,3 +34,8 @@ testing paragraph), CHANGELOG under `## Unreleased` (the version is set by which
   Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (0373389): red first (`serializeClientQueries` and `watchQueryOverlaps` did not exist; a transaction
+  with `Promise.all` overlapped), then green. `tests/serialized-queries.test.ts` 11 passed on a real Postgres 16
+  (`SOFTURE_TEST_POSTGRES_URL`): 0 overlaps in a transaction and on a `pool.connect()` client, a bare `pg.Pool` shows 2
+  overlaps and pg's deprecation, pool reads keep 3 backend pids. db suite 390 passed (1 skipped); typecheck, ESLint,
+  language gate clean; db build green. No version bump (D3).

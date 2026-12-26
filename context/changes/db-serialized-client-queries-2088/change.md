@@ -1,12 +1,13 @@
 ---
 change_id: db-serialized-client-queries-2088
 title: "db: a pooled connection runs one statement at a time (issue #2088)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2088
 branch: claude/project-thread-pxsdas
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
