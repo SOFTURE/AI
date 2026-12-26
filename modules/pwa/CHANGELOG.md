@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.11.4
 
 - `createFaviconRoute(options)` (`@softure-ai/pwa/next`) serves the tab icon (`icon-32.png`, the `PWA_TAB_ICON` entry
   of the registry) at `/favicon.ico` (`FAVICON_PATH`), drawn with the icon route's options. A browser asks for that

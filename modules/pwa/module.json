@@ -1,6 +1,6 @@
 {
   "id": "pwa",
-  "version": "0.11.3",
+  "version": "0.11.4",
   "runtimes": ["node", "workers"],
   "dependsOn": {},
   "dbSchema": null,
