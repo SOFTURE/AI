@@ -139,6 +139,14 @@ export const en = {
     toolsHint:
       "If your copy of a tool's schema or description differs from `tools` here, the server's is current: build calls from it.",
     unknownToolHint: "No served tool has that name; `toolNames` lists every tool this server serves to you.",
+    /** With `tools: "compact"` (#2101). */
+    descriptionCompact:
+      "Tells which build of this server answers (its name and version, the release, the commit, when it was built and started, the changelog when the app publishes one) and the name and description of every tool it serves you. Use it to check that a change is live. When a call is refused or your copy of a tool may be out of date, pass the tool's name in `name` (or several in `names`) to read its current description and input schema.",
+    namesInputDescription: "Optional: up to 20 tool names, to answer those tools' current description and input schema in one call.",
+    compactToolsHint:
+      "`tools` lists each tool's name and description only; input schemas are left out on purpose to keep this answer small. Call this tool again with `name` (or `names`) for a tool's current description and input schema; if your copy differs from it, the server's is current: build calls from it.",
+    unknownNamesHint:
+      "`unknownNames` matches no served tool; `tools` answers the other names and `toolNames` lists every tool this server serves to you.",
   },
   operations: {
     statusToolDescription:

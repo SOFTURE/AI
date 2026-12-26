@@ -6,7 +6,15 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
 
 ## Unreleased
 
-- **Request telemetry** (`createMcpEndpoint` / `createMcpRoute` option `telemetry`, off by default): each request's
+- **A compact contract in `get_server_info` (#2101):** `serverInfoTool: { tools: "compact" }` lists each served tool's
+  name and description without input schemas, and answers the full contract (description and input schema) only of
+  the tools named in `name` or the new `names` input (up to 20, `MAX_SERVER_INFO_NAMES`). The answer says its form
+  (`toolsForm: "compact" | "full"`) and how to read a schema (`toolsHint`); names no served tool has come back in
+  `unknownNames` with `toolNames`. New message keys `descriptionCompact`, `namesInputDescription`, `compactToolsHint`
+  and `unknownNamesHint` under `serverInfoTool`. README.
+  - Migrate: nothing; `tools: true` answers as before. An app whose full answer is large switches to `"compact"`
+    (its version changes once).
+- **Request telemetry (#2102)** (`createMcpEndpoint` / `createMcpRoute` option `telemetry`, off by default): each request's
   `mcp.method.name`, `gen_ai.tool.name` (a `tools/call`), `mcp.protocol.version` and `error.type` on the active span,
   and its duration in the `mcp.server.operation.duration` histogram (seconds) by method, tool and error type, through
   the global OpenTelemetry meter. Labels are bounded: a tool the caller's access level does not serve and a method

@@ -427,6 +427,30 @@ caller's `tools/list` answers right now, so the model reads the current schemas 
 - A hand-built server passes `tools: true` with `servedTools: () => listServedTools(createServer)` for the caller's
   access level.
 
+#### A compact contract: `tools: "compact"`
+
+The full answer grows with the tool list: every tool's input schema is in it, so a server with many tools answers
+hundreds of kilobytes per call (an adopting app measured about 270 KB for 71 tools), while a model on a stale list
+usually needs the schema of the one or two tools it is about to call. `serverInfoTool: { buildInfo, tools: "compact" }`
+answers the list without schemas and the full contract only of the tools named:
+
+```json
+{ "server": { "name": "acme", "version": "1.0.0-tools-7b21e9c04a5f" }, "release": "v1.4.0", "...": "...",
+  "toolsForm": "compact",
+  "toolsHint": "`tools` lists each tool's name and description only; input schemas are left out on purpose ...",
+  "tools": [{ "name": "search_notes", "description": "Finds notes." }] }
+```
+
+- With no input, `tools` lists each served tool's `name` and `description`, `toolsForm` is `"compact"` and
+  `toolsHint` tells the model to pass `name` or `names` for a tool's schema.
+- `name` (one tool) and `names` (up to 20, `MAX_SERVER_INFO_NAMES`) answer those tools' full contract, as
+  `tools: true` does, in served order and each once, with `toolsForm: "full"`. Names no served tool has are answered
+  in `unknownNames`, with `toolNames` listing every served tool; the known ones are still answered.
+- The texts (`descriptionCompact`, `namesInputDescription`, `compactToolsHint`, `unknownNamesHint`) come from
+  `serverInfoTool` of the messages; `description` in the options wins.
+- Choose it when the full answer is large (many tools or long schemas); `tools: true` stays as it was, and switching
+  to `"compact"` changes the tool's description and input schema, so the version changes once.
+
 ### Writing tools
 
 `/server` answers tools safely, so a failure never hands the assistant a query or an error's text:
