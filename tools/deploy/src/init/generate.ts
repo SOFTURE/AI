@@ -19,8 +19,11 @@ export const DEFAULT_APP_ROLE = "softure_app";
 /** The role `deploy.sh`'s report reads as unless `reportRole` names another: SELECT only (issue #1876). */
 export const DEFAULT_REPORT_ROLE = "softure_report";
 
-/** The ref of SOFTURE/AI's workflows the callers use without `--workflows-ref`. */
-const DEFAULT_WORKFLOWS_REF = "master";
+/**
+ * The moving ref of SOFTURE/AI's workflows: what the callers use when asked for by name, or when the CLI carries no
+ * release commit (a build that is no release; init passes a published release's own commit otherwise).
+ */
+export const MASTER_WORKFLOWS_REF = "master";
 
 /** Pinned versions written into the files; the app bumps them there. */
 export const TEMPLATE_VERSIONS = {
@@ -307,8 +310,8 @@ function buildValues(options: PlanInitFilesOptions): Record<string, string | boo
     nodeImage: IMAGE_PINS.node,
     nodeWorkerImage: IMAGE_PINS.nodeDebian,
     reportRole: getReportRole(answers),
-    workflowsRef: answers.workflowsRef ?? DEFAULT_WORKFLOWS_REF,
-    workflowsPinned: answers.workflowsRef !== undefined,
+    workflowsRef: answers.workflowsRef ?? MASTER_WORKFLOWS_REF,
+    workflowsPinned: (answers.workflowsRef ?? MASTER_WORKFLOWS_REF) !== MASTER_WORKFLOWS_REF,
     esbuildVersion: TEMPLATE_VERSIONS.esbuild,
     cloudflare: answers.cdn === "cloudflare",
     edge: answers.edge !== undefined,

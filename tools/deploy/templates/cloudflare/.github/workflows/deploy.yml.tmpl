@@ -5,7 +5,7 @@
 # on the default branch deploys. The action builds with OpenNext, migrates the database from the runner, deploys the
 # Worker with its secrets as one version, verifies deploy.json and rolls back to the previous version when verify fails.
 {{#workflowsPinned}}
-# SOFTURE/AI's action is pinned to commit {{workflowsRef}} (--workflows-ref); move it to the commit of the new release
+# SOFTURE/AI's action is pinned to commit {{workflowsRef}}; move it to the commit of the new release
 # tag when the app upgrades @softure-ai/deploy.
 {{/workflowsPinned}}
 {{^workflowsPinned}}

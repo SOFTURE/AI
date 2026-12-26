@@ -5,7 +5,7 @@
 # runner minutes, so they run on demand: "Run workflow" on a branch, or the label `run-tests` on the pull request.
 # Split a long suite with `shards`.
 {{#workflowsPinned}}
-# SOFTURE/AI's workflows are pinned to commit {{workflowsRef}} (--workflows-ref); move every
+# SOFTURE/AI's workflows are pinned to commit {{workflowsRef}}; move every
 # caller's `uses:` together to the commit of the new release tag when the app upgrades @softure-ai/deploy.
 {{/workflowsPinned}}
 {{^workflowsPinned}}
