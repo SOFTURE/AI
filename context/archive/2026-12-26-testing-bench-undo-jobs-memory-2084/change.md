@@ -1,7 +1,8 @@
 ---
 change_id: testing-bench-undo-jobs-memory-2084
 title: "testing: bench restore by undo journal, proven writes, a job section, rows written, the server under a memory limit (issue #2084)"
-status: open
+status: archived
+archived_at: 2026-12-26
 roadmap_item: null
 issue: 2084
 branch: claude/project-thread-f51ub6

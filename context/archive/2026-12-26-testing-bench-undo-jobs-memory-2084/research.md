@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-undo-jobs-memory-2084
-status: open
+status: archived
 ---
 
 # Research: undo journal, proven writes, jobs, rows, memory limit
