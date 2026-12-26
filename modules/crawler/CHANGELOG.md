@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.7
+
+- **The Playwright fetcher reaches public addresses only:** every connection of the browser (the page, each redirect
+  hop, subresources, WebSockets) goes through a local guarded proxy that refuses loopback, private and link-local
+  addresses and ports outside the new `allowedPorts` option (default 80 and 443), and connects only to the address
+  it checked. A refused page, also after a redirect, is `crawler.invalid_url` (not retried); WebRTC stays on the
+  proxy. Before, a `fetcher: "browser"` source could load any http(s) URL. Tests that drive a fixture server on
+  loopback pass a seam: `createPlaywrightFetcher(options, loopbackHttpSeam)`.
+
 ## 0.1.6
 
 - **An unreachable robots.txt is read again on every retry (#1876):** 0.1.5 kept the `unreachable` verdict for up to

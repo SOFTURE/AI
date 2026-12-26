@@ -109,7 +109,12 @@ export function createRobotsChecker(options: RobotsCheckerOptions, seam: Crawler
       { timeoutMs: ROBOTS_TIMEOUT_MS, maxBytes: ROBOTS_MAX_BYTES, userAgent, allowedPorts: options.http.allowedPorts, accept: "text/plain,*/*;q=0.5" },
       seam,
     );
-    if (!result.ok) return result.error === "security.outbound_timeout" || result.error === "security.outbound_failed" ? null : ALLOW_ALL;
+    if (!result.ok) {
+      if (result.error === "security.outbound_timeout" || result.error === "security.outbound_failed") return null;
+      // A host the guard refuses (a private address, a port not allowed) has no robots.txt to honour. Both fetchers
+      // refuse it too (the browser's through its guarded proxy) and the task fails with `crawler.invalid_url`.
+      return ALLOW_ALL;
+    }
     const { status } = result.value;
     if (status >= 500) return null;
     if (status === 401 || status === 403) return DISALLOW_ALL;
