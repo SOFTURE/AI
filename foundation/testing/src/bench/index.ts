@@ -14,6 +14,24 @@ export {
   type JobScenario,
   type JobSectionOptions,
 } from "./jobs.js";
+export {
+  COLLECTION_WATCH_PRELOAD,
+  COLLECTIONS_FILE_ENV,
+  COLLECTIONS_PAUSE_ENV,
+  COLLECTIONS_WRITE_INTERVAL_MS,
+  DEFAULT_PAUSE_THRESHOLD_MS,
+  emptyCollections,
+  formatCollections,
+  readCollectionKind,
+  readCollectionsFile,
+  recordCollection,
+  startCollectionWatch,
+  type CollectionKind,
+  type CollectionsReport,
+  type CollectionTotals,
+  type CollectionWatch,
+  type CollectionWatchOptions,
+} from "./collections.js";
 export { findViolations, readMetric, type Budget, type Measurement, type Metric, type Violation } from "./budgets.js";
 export { assertBenchCoverage, findBenchCoverageGaps, type BenchCoverage, type BenchCoverageInput } from "./coverage.js";
 export {
@@ -83,5 +101,5 @@ export {
   serverActionRequest,
   type ServerActionRequestOptions,
 } from "./server-actions.js";
-export { BENCH_SERVER_START_TIMEOUT_MS, startBenchServer, type BenchServer, type BenchServerOptions } from "./server.js";
+export { BENCH_SERVER_START_TIMEOUT_MS, startBenchServer, type BenchServer, type BenchServerOptions, type CollectionWatchServerOptions } from "./server.js";
 export { measureCpuReferenceMs, summarize, timeMs, type CpuReferenceOptions, type Summary } from "./stats.js";

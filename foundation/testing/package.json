@@ -10,7 +10,9 @@
     "./dist/vitest/setup.js",
     "./dist/vitest/dom-setup.js",
     "./src/pg/preload.ts",
-    "./dist/pg/preload.js"
+    "./dist/pg/preload.js",
+    "./src/bench/collections-preload.ts",
+    "./dist/bench/collections-preload.js"
   ],
   "engines": {
     "node": ">=22"
@@ -81,6 +83,11 @@
       "@softure-ai/source": "./src/bench/index.ts",
       "types": "./dist/bench/index.d.ts",
       "default": "./dist/bench/index.js"
+    },
+    "./bench/collections-preload": {
+      "@softure-ai/source": "./src/bench/collections-preload.ts",
+      "types": "./dist/bench/collections-preload.d.ts",
+      "default": "./dist/bench/collections-preload.js"
     }
   },
   "peerDependencies": {
