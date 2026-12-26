@@ -4,6 +4,21 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.30
+
+- **init pins SOFTURE/AI's workflows to the release's own commit.** Without `--workflows-ref`, init wrote every caller
+  (`deploy.yml`, `release.yml`, `release-notes.yml`, `checks.yml`, the Cloudflare `backup.yml`) with `uses:` at
+  `master`, so whatever reached SOFTURE/AI's master next ran in the app's deploy job with its SSH key and production
+  secrets. A published CLI now carries the commit of its release tag `deploy@<version>` (stamped by the release build
+  into `dist/release-commit.json`) and pins every caller to it, so the app runs exactly the workflows of the version it
+  installed. `--workflows-ref=<sha>` still pins another commit; `--workflows-ref=master` is accepted, by name only, and
+  keeps the warning. An existing app whose callers call `master` pins them as
+  [Which ref callers pin](README.md#deploy-workflow) says, or regenerates them with a fresh `init --force` into a
+  scratch folder and copies the `uses:` lines.
+- **README: the app's `--start-period` covers the ops warm-up.** An app that warms its pages with `runWarmUp` from
+  `@softure-ai/ops/server` (ops 0.2.8) answers "starting" until they are warm: raise `HEALTHCHECK --start-period` in
+  the `Dockerfile` above the warm-up's total limit (60 s by default).
+
 ## 0.7.29
 
 - **Health checks probe fast only while a container starts** (#2073). init's compose file and `Dockerfile` probed the

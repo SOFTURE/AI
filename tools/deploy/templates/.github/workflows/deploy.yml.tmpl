@@ -5,7 +5,7 @@
 # redeploy of an older tag). Only a tag whose commit is on the default branch deploys (`release-branch` names
 # another).
 {{#workflowsPinned}}
-# SOFTURE/AI's workflows are pinned to commit {{workflowsRef}} (--workflows-ref); move every
+# SOFTURE/AI's workflows are pinned to commit {{workflowsRef}}; move every
 # caller's `uses:` together to the commit of the new release tag when the app upgrades @softure-ai/deploy.
 {{/workflowsPinned}}
 {{^workflowsPinned}}

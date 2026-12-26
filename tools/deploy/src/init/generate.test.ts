@@ -827,6 +827,12 @@ describe("the generated caller workflow (issue #486)", () => {
     expect(pinned.deploy?.steps?.[0]?.uses).toBe(`SOFTURE/AI/.github/actions/deploy@${sha}`);
   });
 
+  it("calls master, unpinned, when master is asked for by name", () => {
+    const named = readCaller({ workflowsRef: "master" });
+    expect(named.build?.uses).toBe("SOFTURE/AI/.github/workflows/deploy-app.yml@master");
+    expect(textOf(plan({ workflowsRef: "master" }), ".github/workflows/deploy.yml")).toContain("called at `master`");
+  });
+
   it("writes the deploy's report into the release with the example's report job (issue #1569)", () => {
     const example = parse(readFileSync(join(REPO_ROOT, "tools/deploy/examples/deploy.yml"), "utf8")) as { jobs: Record<string, Job> };
     expect(caller.jobs.report).toEqual(example.jobs.report);

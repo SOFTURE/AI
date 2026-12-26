@@ -16,6 +16,8 @@ function readCount(value, fallback, max) {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? Math.min(parsed, max) : fallback;
 }
 
+let copyVersion = 1;
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
   if (url.pathname === "/echo" && request.method === "POST") {
@@ -27,6 +29,29 @@ const server = createServer((request, response) => {
       response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ action: request.headers["next-action"] ?? null, body }));
     });
     return;
+  }
+  if (url.pathname === "/stream") {
+    // A streamed page: the head and a frame at once, the content after a delay.
+    const delay = readCount(url.searchParams.get("delay"), 50, 2_000);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.write("<frame>");
+    setTimeout(() => response.end("<content>"), delay);
+    return;
+  }
+  if (url.pathname === "/copy") {
+    // A copy with an ETag that changes with every POST; a client holding the current one gets 304.
+    if (request.method === "POST") copyVersion += 1;
+    const etag = `"v${String(copyVersion)}"`;
+    if (request.method === "GET" && request.headers["if-none-match"] === etag) {
+      response.writeHead(304, { etag }).end();
+      return;
+    }
+    response.writeHead(200, { etag, "content-type": "application/json" }).end(JSON.stringify({ version: copyVersion }));
+    return;
+  }
+  if (url.pathname === "/exit") {
+    // The process dies with the request unanswered, as a server that crashed.
+    process.exit(3);
   }
   if (url.pathname === "/fail") {
     response.writeHead(500).end("failed");

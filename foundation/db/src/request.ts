@@ -5,6 +5,7 @@
 // handler settles, through `waitUntil` when the platform gives one. On Node nothing changes outside a scope.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createDatabase, type DatabaseHandle } from "./client.js";
+import { createJoinedPostgresDatabase } from "./turn-join.js";
 
 const PGLITE_PREFIX = "pglite://";
 
@@ -15,6 +16,11 @@ export interface RequestDatabaseOptions {
   readonly waitUntil?: (promise: Promise<unknown>) => void;
   /** Connections in the request's pool. Default 1: Hyperdrive pools on its side. */
   readonly max?: number;
+  /**
+   * Sends the selects the request asks in the same turn of the event loop as one statement (`createJoiningPool`).
+   * Default false. Transactions and dedicated clients are never joined.
+   */
+  readonly joinReads?: boolean;
 }
 
 interface RequestScope {
@@ -135,7 +141,11 @@ function openRequestHandle(options: RequestDatabaseOptions): Promise<DatabaseHan
   if (options.url.startsWith(PGLITE_PREFIX)) {
     return Promise.reject(new Error("withRequestDatabase: PGlite is Node-only; use a postgres:// URL (on Workers, a Hyperdrive binding)"));
   }
-  return createDatabase(options.url, { max: options.max ?? 1 });
+  const opened = createDatabase(options.url, { max: options.max ?? 1 });
+  if (options.joinReads !== true) return opened;
+  return opened.then(async (handle) =>
+    handle.kind === "postgres" ? { ...handle, db: await createJoinedPostgresDatabase(handle.pool) } : handle,
+  );
 }
 
 /** Hands the close to `waitUntil` when given (resolves at once), otherwise resolves when the handle is closed. */

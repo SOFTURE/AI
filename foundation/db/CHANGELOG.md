@@ -12,6 +12,13 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   which pg 8 deprecates and pg 9 refuses. Statements on the wire are unchanged; reads on the pool stay parallel.
   New exports `serializeClientQueries` and `serializePoolQueries` for a client or pool the app builds itself, and
   `watchQueryOverlaps(pg.Client)` with `QUERY_OVERLAP_WARNING` in `@softure-ai/db/testing`.
+- A joined database sends the selects asked in the same turn of the event loop as one statement, with no reader
+  rewritten (#2093): `withRequestDatabase({ joinReads: true })`, or `createJoinedDatabase(handle)` per render on Node,
+  over `createJoiningPool(pool)`. Each read gets the rows, or the error, its own statement gives, through the caller's
+  own type parsers; transactions and dedicated clients are never joined. Off by default. Exports `createJoinedDatabase`,
+  `createJoinedPostgresDatabase`, `createJoiningPool`, `MAX_JOINED_READS`, `MAX_JOINED_ROWS`, `MAX_JOINED_VALUES` and
+  the type `JoiningOptions`, also from `@softure-ai/db/request`.
+  - Migrate: an app's own copy of such a wrapper can go.
 
 ## 0.1.22
 

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { benchRoutes, benchWrites, runBench, startBenchServer } from "@softure-ai/testing/bench";
+import { benchRequests, benchRoutes, benchWrites, runBench, startBenchServer, withCurrentCopy } from "@softure-ai/testing/bench";
 import { hasTaskset } from "../src/bench/process-info.js";
 import { installStatementCounter } from "@softure-ai/testing/pg";
 import { startWireDatabase, type WireDatabase } from "./wire-database.js";
@@ -247,5 +247,84 @@ describe("startBenchServer: bodies and the server's process (#2072)", () => {
   it("refuses a malformed processor list before it starts anything", async () => {
     await expect(startBenchServer({ script: SERVER_SCRIPT, port: PORT, preload, cpus: "0-" })).rejects.toThrow('Processor list "0-" is not like "0-1,3".');
     expect(await isListening()).toBe(false);
+  });
+});
+
+describe("startBenchServer: first byte, headers and a request without an answer (#2090)", () => {
+  it("measures the first byte of a streamed page before its last byte and returns the headers", async () => {
+    const server = await start();
+    try {
+      const page = await server.request("/stream?delay=200");
+      expect([page.status, page.bytes, page.headers?.["content-type"]]).toEqual([200, "<frame><content>".length, "text/html"]);
+      expect(page.firstByteMs).toBeGreaterThan(0);
+      expect(page.ms - (page.firstByteMs ?? 0)).toBeGreaterThan(150);
+      expect(server.readProcess()).toEqual({ pid: server.pid, running: true });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("benchmarks a conditional request that follows the ETag after a write, and its first byte", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    let prepared = 0;
+    const code = await runBench(
+      {
+        checkDatabase: false,
+        budgets: [],
+        sections: [
+          benchRequests({
+            section: "copy",
+            requests: [
+              {
+                name: "current",
+                prepare: async () => {
+                  prepared += 1;
+                  const response = await fetch(`http://127.0.0.1:${String(PORT)}/copy`, { method: "POST" });
+                  await response.arrayBuffer();
+                },
+                request: withCurrentCopy({ path: "/copy" }),
+              },
+            ],
+          }),
+        ],
+        startServer: () => start(),
+        measureCpuReference: () => 1,
+        write: (text) => out.push(text),
+        writeError: (text) => err.push(text),
+      },
+      ["--runs", "2", "--json"],
+    );
+    expect(err).toEqual([]);
+    expect(code).toBe(0);
+    expect(prepared).toBe(2);
+    const report = JSON.parse(out.join("")) as { measurements: { name: string; bytes?: number; firstByteMs?: { samples: number } }[] };
+    expect(report.measurements.map(({ name, bytes, firstByteMs }) => [name, bytes, firstByteMs?.samples])).toEqual([["current", 0, 2]]);
+  });
+
+  it("fails naming the request, the cause and the server's exit when the server dies mid-request", async () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    let pid = 0;
+    const code = await runBench(
+      {
+        checkDatabase: false,
+        budgets: [],
+        sections: [benchRoutes({ routes: [{ name: "crash", path: "/exit" }], touch: () => undefined })],
+        startServer: async () => {
+          const server = await start();
+          pid = server.pid;
+          return server;
+        },
+        measureCpuReference: () => 1,
+        write: (text) => out.push(text),
+        writeError: (text) => err.push(text),
+      },
+      ["--runs", "1"],
+    );
+    expect(code).toBe(2);
+    expect(err[0]).toMatch(
+      new RegExp(`^Benchmark could not measure: route crash: GET /exit got no answer: fetch failed \\((UND_ERR_SOCKET|ECONNRESET)[^)]*\\); the server's process ${String(pid)} exited with code 3\\.$`),
+    );
   });
 });

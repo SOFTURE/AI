@@ -19,7 +19,7 @@ const PATH_PREFIX = /^\/(?:[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*\/?)?$/;
 const EMAIL = /^[A-Za-z0-9._%+-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 /** A commit of SOFTURE/AI, the immutable ref the caller workflows pin. */
-const COMMIT_SHA = /^[0-9a-f]{40}$/;
+const MASTER_OR_COMMIT_SHA = /^(?:[0-9a-f]{40}|master)$/;
 
 /** Where the app runs (`init --host`): a server of its own, or Cloudflare Workers (docs/07-runtime-providers.md). */
 const HOSTS = ["vps", "cloudflare"] as const;
@@ -95,7 +95,11 @@ const initAnswersSchema = z
       const parsed = parseTableList(tables.join(","));
       if (!parsed.ok) context.addIssue({ code: "custom", message: parsed.problem });
     }),
-    workflowsRef: z.string().regex(COMMIT_SHA, "a full commit SHA of SOFTURE/AI (40 hex characters)").optional(),
+    /** A commit of SOFTURE/AI, or `master` only when asked for by name (the default is the release's own commit). */
+    workflowsRef: z
+      .string()
+      .regex(MASTER_OR_COMMIT_SHA, "a full commit SHA of SOFTURE/AI (40 hex characters) or master")
+      .optional(),
     cdn: z.enum(CDNS, { error: "cloudflare, the only CDN init knows" }).optional(),
     /** The read-only role `deploy.sh`'s report creates and reads as (default `softure_report`); never a role that writes. */
     reportRole: z
