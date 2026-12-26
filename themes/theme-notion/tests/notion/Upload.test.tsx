@@ -50,6 +50,23 @@ describe("formatFileSize", () => {
   it("reads a negative or non-finite size as 0", () => {
     expect([formatFileSize(-5), formatFileSize(Number.NaN), formatFileSize(Number.POSITIVE_INFINITY)]).toEqual(["0 bytes", "0 bytes", "0 bytes"]);
   });
+
+  it("builds one Intl.NumberFormat per locale and unit, however many sizes it formats (#2115)", async () => {
+    // Sizes from bytes to terabytes, so every unit is used in both locales.
+    const sizes = Array.from({ length: 500 }, (_, index) => Math.round(10 ** ((index % 25) * 0.5) * (1 + index / 500)));
+    const expected = ["en", "de"].flatMap((locale) => sizes.map((bytes) => formatFileSize(bytes, locale)));
+    vi.resetModules();
+    const construct = vi.spyOn(Intl, "NumberFormat");
+    try {
+      const fresh = await import("../../src/notion/format-file-size.js");
+      const texts = ["en", "de"].flatMap((locale) => sizes.map((bytes) => fresh.formatFileSize(bytes, locale)));
+      expect(texts).toEqual(expected);
+      // 2 locales x 5 units (byte, kilobyte, megabyte, gigabyte, terabyte).
+      expect(construct).toHaveBeenCalledTimes(10);
+    } finally {
+      construct.mockRestore();
+    }
+  });
 });
 
 describe("UploadField", () => {
