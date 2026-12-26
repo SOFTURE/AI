@@ -1,4 +1,5 @@
 import { findViolations, type Budget, type Measurement } from "./budgets.js";
+import type { UndoDifference, UndoJournal } from "./journal.js";
 import { assertLocalPostgres } from "./local-database.js";
 import { BENCH_USAGE, parseBenchArgs, type BenchOptions } from "./options.js";
 import { formatJsonReport, formatReport, type BenchResult } from "./report.js";
@@ -32,6 +33,12 @@ export interface BenchConfig<TSection extends string = string> {
   readonly snapshot?: () => Promise<RowCounts>;
   /** Puts the account back as the seed left it; runs at the end, also after a failure or a signal. */
   readonly restore?: () => Promise<void> | void;
+  /**
+   * The undo journal (`openUndoJournal`): write and job sections undo each sample with it and count the rows written.
+   * The run finishes it at the end (after `restore`), also after a failure or a signal, and exits 2 naming every
+   * table whose content differs from the start.
+   */
+  readonly journal?: UndoJournal;
   /** Checks `DATABASE_URL` and `NODE_ENV` before anything runs (`assertLocalPostgres`). Default: true. */
   readonly checkDatabase?: boolean;
   /** Where the report goes. Default: stdout. */
@@ -60,14 +67,22 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
   const { options } = args;
   let server: BenchServerHandle | undefined;
   let restored = false;
+  let differences: readonly UndoDifference[] | undefined;
   const cleanUp = async (): Promise<void> => {
     const stopping = server?.stop();
     server = undefined;
-    if (!restored) {
-      restored = true;
-      await config.restore?.();
+    try {
+      if (!restored) {
+        restored = true;
+        await config.restore?.();
+      }
+    } finally {
+      try {
+        if (config.journal !== undefined && differences === undefined) differences = await config.journal.finish();
+      } finally {
+        await stopping;
+      }
     }
-    await stopping;
   };
   const onSignal = (signal: NodeJS.Signals): void => {
     removeSignalHandlers();
@@ -96,6 +111,9 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
     for (const section of sections) measurements.push(...(await section.run(context)));
     const peakMemoryMb = server?.readPeakMemoryMb?.();
     await cleanUp();
+    if (differences !== undefined && differences.length > 0) {
+      throw new BenchFailure(`the data was not restored: ${differences.map(({ table, reason }) => `${table} (${reason})`).join(", ")} differ from the start.`);
+    }
     if (before !== undefined && config.snapshot !== undefined) assertSameRowCounts(before, await config.snapshot());
     if (options.only.length > 0 && measurements.length === 0) throw new BenchFailure(`--only ${options.only.join(",")} matched no scenario.`);
     const result: BenchResult<TSection> = {
@@ -127,6 +145,7 @@ function createContext(config: BenchConfig<string>, options: BenchOptions, clien
     options,
     client,
     readStatements: config.readStatements,
+    journal: config.journal,
     now: config.now ?? (() => performance.now()),
     includes: (section, name) => options.only.length === 0 || options.only.includes(section) || options.only.includes(name),
   };

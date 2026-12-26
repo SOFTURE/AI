@@ -1,7 +1,7 @@
 import type { Summary } from "./stats.js";
 
-/** What a budget limits: a duration (cold, warm or one-sided), SQL statements, or response bytes. */
-export type Metric = "coldMs" | "warmMs" | "ms" | "statements" | "bytes";
+/** What a budget limits: a duration (cold, warm or one-sided), SQL statements, response bytes, or rows written. */
+export type Metric = "coldMs" | "warmMs" | "ms" | "statements" | "bytes" | "rows";
 
 /** One measured thing of a section: a page, a save followed by its page, a write handler, a tool call. */
 export interface Measurement<TSection extends string = string> {
@@ -17,6 +17,8 @@ export interface Measurement<TSection extends string = string> {
   readonly statements?: number;
   /** Size of the response body. */
   readonly bytes?: number;
+  /** Rows written (inserted, updated or deleted) by one call, as the undo journal counted them. */
+  readonly rows?: number;
 }
 
 /** A limit on one metric of one section, as data. */

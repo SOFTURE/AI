@@ -10,7 +10,7 @@ export interface BenchResult<TSection extends string = string> {
   readonly violations: readonly Violation<TSection>[];
 }
 
-const HEADER = ["section", "name", "cold ms", "warm ms", "ms", "statements", "bytes", "budgets"] as const;
+const HEADER = ["section", "name", "cold ms", "warm ms", "ms", "statements", "rows", "bytes", "budgets"] as const;
 
 /** The result as one table (durations as median with the range) plus the CPU reference and a verdict line. */
 export function formatReport(result: BenchResult): string {
@@ -21,6 +21,7 @@ export function formatReport(result: BenchResult): string {
     formatSummary(measurement.warmMs),
     formatSummary(measurement.ms),
     measurement.statements === undefined ? "" : String(measurement.statements),
+    measurement.rows === undefined ? "" : String(measurement.rows),
     measurement.bytes === undefined ? "" : String(measurement.bytes),
     formatVerdict(result.violations, measurement),
   ]);

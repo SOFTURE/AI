@@ -320,9 +320,9 @@ describe("formatReport", () => {
     expect(text.split("\n")).toEqual([
       "CPU reference: 41.3 ms",
       "",
-      "section  name   cold ms        warm ms  ms  statements  bytes  budgets",
-      "-------  -----  -------------  -------  --  ----------  -----  -------",
-      "route    /home  312 (300-340)  4.3          6           2048   ok",
+      "section  name   cold ms        warm ms  ms  statements  rows  bytes  budgets",
+      "-------  -----  -------------  -------  --  ----------  ----  -----  -------",
+      "route    /home  312 (300-340)  4.3          6                 2048   ok",
       "",
       "Budgets hold.",
     ]);
