@@ -16,3 +16,12 @@ export { getConfiguredDatabase } from "./configured.js";
 export { findDriverError, isConstraintViolation, type ConstraintViolation, type DriverError } from "./driver-errors.js";
 export { getRequestDatabase, isWorkersRuntime, withRequestDatabase, type RequestDatabaseOptions, type RequestDatabaseScope } from "./request.js";
 export { registerCloudflareSockets, type CloudflareConnect } from "./sockets-bridge.js";
+export {
+  createJoinedDatabase,
+  createJoinedPostgresDatabase,
+  createJoiningPool,
+  MAX_JOINED_READS,
+  MAX_JOINED_ROWS,
+  MAX_JOINED_VALUES,
+  type JoiningOptions,
+} from "./turn-join.js";
