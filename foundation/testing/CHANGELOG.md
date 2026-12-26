@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
-## Unreleased
+## 0.14.0
 
 - `@softure-ai/testing/bench` reports how the server stayed inside its memory (#2111):
   `startBenchServer({ collections: true | { pauseThresholdMs?, preload? } })` loads the watch preload
