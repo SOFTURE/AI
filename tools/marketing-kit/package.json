@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/marketing-kit",
-  "version": "0.83.2",
+  "version": "0.83.3",
   "description": "SOFTURE AI marketing kit: a CLI that turns a project's real app into a vertical film (cached voiceover, frame-by-frame recording, HTML composition, hyperframes render) plus per-platform post copy and OG images.",
   "license": "MIT",
   "type": "module",
@@ -42,6 +42,11 @@
       "@softure-ai/source": "./src/og/index.ts",
       "types": "./dist/og/index.d.ts",
       "default": "./dist/og/index.js"
+    },
+    "./og/info": {
+      "@softure-ai/source": "./src/og/info.ts",
+      "types": "./dist/og/info.d.ts",
+      "default": "./dist/og/info.js"
     },
     "./marketing.schema.json": "./schema/marketing.schema.json"
   },

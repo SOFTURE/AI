@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.83.3
+
+- **A light `/og/info` entry for a server that only reads.** `@softure-ai/marketing-kit/og/info` exports what reads
+  without drawing: `readPhotoInfo` and the photo's orientation and crop, `readFontFileInfo` and
+  `findMissingCharacters`, `loadOgFonts` and the glyph checks, the photo cover's limits and geometry
+  (`PHOTO_COVER_*`, `MAX_COVER_*`, `COVER_SAFE_*`, `getCoverBand`, `getCoverTextArea`, `getCoverCaptionSize`,
+  `isPointUnderCoverText`) and the cover's types. It loads neither `satori` (3.7 MB of source a bundled server keeps
+  once per bundle) nor `@resvg/resvg-js`. `/og` still exports every name, with the same values. The README's bundling
+  note lists `satori` next to `@resvg/resvg-js` in `serverExternalPackages` for a server that draws.
+
 ## 0.83.2
 
 - **`renderPhotoCover` frees its memory and takes half the time** (issue #2099). Each drawing runs on a libuv thread

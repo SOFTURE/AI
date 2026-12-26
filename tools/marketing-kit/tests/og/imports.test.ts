@@ -35,3 +35,12 @@ describe("@softure-ai/marketing-kit/og", () => {
     expect(packages).toContain("satori");
   });
 });
+
+describe("@softure-ai/marketing-kit/og/info", () => {
+  // A server that only reads photos and fonts imports this entry; satori alone is 3.7 MB of source (#2110).
+  it("reaches neither satori nor resvg, jpeg-js, the drawing modules or the film pipeline", () => {
+    const { files, packages } = collectImports(join(SRC, "og", "info.ts"));
+    expect(files.filter((file) => /^og\/(?:render|photo-cover|people|draw-svg|cover-people)\.ts$|^(?:record|render|cli|screenshot|footage)\//.test(file))).toEqual([]);
+    expect(packages.filter((name) => ["satori", "@resvg/resvg-js", "jpeg-js", "playwright", "hyperframes", "gsap"].includes(name))).toEqual([]);
+  });
+});
