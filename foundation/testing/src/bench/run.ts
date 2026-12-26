@@ -12,6 +12,8 @@ export type BenchExitCode = (typeof BENCH_EXIT)[keyof typeof BENCH_EXIT];
 /** A running benchmarked server. */
 export interface BenchServerHandle extends BenchClient {
   stop(): Promise<void>;
+  /** The server's peak resident memory in MB, read before it stops and printed in the report. */
+  readPeakMemoryMb?(): number | undefined;
 }
 
 /** Row counts by table, to tell whether the run left the data as it found it. */
@@ -92,11 +94,13 @@ export async function runBench<TSection extends string>(config: BenchConfig<TSec
     const context = createContext(config, options, server);
     const measurements: Measurement<TSection>[] = [];
     for (const section of sections) measurements.push(...(await section.run(context)));
+    const peakMemoryMb = server?.readPeakMemoryMb?.();
     await cleanUp();
     if (before !== undefined && config.snapshot !== undefined) assertSameRowCounts(before, await config.snapshot());
     if (options.only.length > 0 && measurements.length === 0) throw new BenchFailure(`--only ${options.only.join(",")} matched no scenario.`);
     const result: BenchResult<TSection> = {
       cpuReferenceMs: (config.measureCpuReference ?? (() => measureCpuReferenceMs()))(),
+      ...(peakMemoryMb === undefined ? {} : { peakMemoryMb }),
       measurements,
       violations: findViolations(measurements, config.budgets),
     };

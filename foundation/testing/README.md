@@ -14,8 +14,9 @@ Test tools shared by SOFTURE apps and modules:
   and assertions ([Playwright helpers](#playwright-helpers));
 - SQL statement counts of a node-postgres process, in the process and in a spawned server
   ([Statement counts](#statement-counts));
-- a benchmark runner with budgets as data: cold and warm page times, write and call times, SQL statements and bytes,
-  one command with exit codes, and a coverage guard for the unit suite ([Benchmarks](#benchmarks));
+- a benchmark runner with budgets as data: cold and warm page and request times, write and call times, what a desktop
+  and a slowed phone browser draw, SQL statements, bytes and the server's peak memory, one command with exit codes, and
+  a coverage guard for the unit suite ([Benchmarks](#benchmarks));
 - a scripted fake `fetch` for code that takes an injected `fetch`, such as `requestJson` from
   `@softure-ai/core` or an API client ([Fake fetch](#fake-fetch));
 - source guards for architecture tests: raw colours, inline copy, forbidden phrases, import lists, comment
@@ -289,15 +290,78 @@ process.exitCode = await runBench(
 - **Cold and warm**: `touch()` changes the account's data by one unit; cold is the first request after it, warm the
   same request again. Statements and bytes of a page are those of its cold request.
 - **Sections**: `benchRoutes` (pages of the server), `benchWrites` (a handler called in this process: time and
-  statements of one call, optionally followed by its page as "save to refreshed page"), `benchCalls` (any other call,
-  such as a tool endpoint).
+  statements of one call, optionally followed by its page as "save to refreshed page"), `benchRequests` (any request
+  over HTTP, such as a tool endpoint's `POST` or a server action, with statements and bytes), `benchBrowser` (what the
+  person sees) and `benchCalls` (any other call, timed in this process).
 - **The server**: `startBenchServer` runs the build with Node, the [statement counter](#statement-counts) preloaded and
-  an IPC channel, sends one request at a time and returns time, status, bytes and the statements of that request. It
-  stops with the run, is killed when the run's process exits, and exits itself when the run disconnects.
+  an IPC channel, sends one request at a time and returns time, status, bytes and the statements of that request
+  (`readBody: true` adds the body). It stops with the run, is killed when the run's process exits, and exits itself
+  when the run disconnects. It returns the server's `pid` and `readPeakMemoryMb()` (the `VmHWM` of the server and its
+  descendants, found by parent pid since Next.js renames its process); the report prints the peak.
 - **Database**: `runBench` first calls `assertLocalPostgres()`: `DATABASE_URL` must be `postgres://` on `localhost`,
   `127.0.0.1` or `::1`, and `NODE_ENV` must not be `production`. Call it in the seed script too.
 - **Report**: one table (medians with their range, statements, bytes, the exceeded budgets) and the CPU reference: the
   time of a fixed loop on this machine, printed so two runs on different machines can be told apart.
+
+Requests and server actions, with a check of one answer before the measurement (`client.request` measures without
+reading the body, so an error answer would pass unseen):
+
+```ts
+const actions = await readServerActionIds(".next"); // "<file>#<export>" -> the action id
+const save = actions.get("app/settings/actions.ts#saveSettings") ?? "";
+
+benchRequests({
+  section: "mcp",
+  cookie: SESSION_COOKIE,
+  touch: touchAccount,
+  requests: [
+    {
+      name: "list_tasks",
+      path: "/api/mcp",
+      init: { method: "POST", headers: { "content-type": "application/json" }, body: LIST_TASKS_JSON_RPC },
+      check: (body) => (body.includes('"isError":true') ? "the tool answered an error" : undefined),
+    },
+    { name: "saveSettings", ...serverActionRequest({ id: save, page: "/settings", args: [SETTINGS] }) },
+  ],
+});
+```
+
+What the person sees: per run a new browser context with an empty cache, a full load of the screen to drawn
+(`coldMs`, and the script and style it transferred as `bytes`), then a tap on the screen's link from `startPath` to
+drawn (`warmMs`). Playwright is an optional peer, loaded only when a browser section runs.
+
+```ts
+benchBrowser({
+  section: "phone",
+  device: "phone", // 390 x 844, touch; "desktop" is 1280 x 800
+  cpuSlowdown: 4, // CDP Emulation.setCPUThrottlingRate (the phone default)
+  cookie: SESSION_COOKIE,
+  startPath: "/",
+  scenarios: [{ name: "tasks", path: "/tasks" }], // the link is a[href="/tasks"] unless `link` names one
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH, // a project that pins its own Playwright
+});
+```
+
+- **Drawn** means the address matches and nothing is `aria-busy="true"` for two frames in a row. Mark a screen busy
+  while it loads its data, or pass `isDrawn`, a page function called each frame with the expected path. Predicates
+  are functions: a strict Content-Security-Policy refuses an evaluated string.
+
+**A shared server, emulated.** Production may be a small share of a busy machine. Pin the server to the processors it
+gets there, keep its neighbours busy and give it production's memory limit:
+
+```ts
+startBenchServer({
+  script: ".next/standalone/server.js",
+  port,
+  cpus: "0", // taskset -c 0; ignored where taskset is missing (macOS)
+  neighbours: { cpus: "0-1" }, // one busy process per listed processor, stopped with the server
+  nodeOptions: ["--max-old-space-size=512"],
+});
+```
+
+Read the production numbers beside the local ones: a local run tells a change apart from the code before it, on the
+same machine, and production tells what people wait for. Compare counts (statements, bytes, peak memory) between the
+two directly; compare durations only as ratios to a run of the same code on the same machine.
 
 The coverage guard goes in the unit suite, so a new handler without a scenario fails the tests:
 
@@ -329,8 +393,10 @@ What an adopting app learned building it:
 | Export (`@softure-ai/testing/bench`) | What it does |
 | --- | --- |
 | `runBench(config, argv)` | Runs the benchmark and returns the exit code (`BENCH_EXIT`: `ok` 0, `exceeded` 1, `failed` 2). |
-| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout? })` | The benchmarked server: `{ baseURL, request(path, { cookie?, method?, body?, headers? }), stop() }`. |
-| `benchRoutes`, `benchWrites`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
+| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }), readPeakMemoryMb(), stop() }`. |
+| `benchRoutes`, `benchWrites`, `benchRequests`, `benchBrowser`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
+| `readServerActionIds(buildDir)`, `serverActionRequest({ id, page, args?, cookie? })` | Server action ids from a Next.js build, and the `{ path, init }` that calls one. |
+| `parseCpuList(list)`, `readPeakMemoryMb(pid)` | A `taskset -c` list's processors; the peak resident memory of a process tree in MB (`undefined` without `/proc`). |
 | `findViolations(measurements, budgets)`, `readMetric` | The budget check. |
 | `summarize(samples)`, `timeMs(run)`, `measureCpuReferenceMs()` | Median and range, a timed run, the CPU reference. |
 | `checkLocalPostgres(url, nodeEnv)`, `assertLocalPostgres()` | The local-Postgres check, as a result or a throw. |

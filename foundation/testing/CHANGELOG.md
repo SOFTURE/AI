@@ -4,6 +4,27 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `@softure-ai/testing/bench` measures the rest of an app's surface (#2072):
+  - `benchRequests({ section, requests: [{ name, path, init?, check? }], cookie?, touch? })`: any request the client
+    can send (a tool endpoint's `POST`, a server action) with cold and warm times, statements and bytes. `check(body)`
+    reads one call made before the measurement and fails the section when it returns a message or throws (a tool's
+    `isError`, an action's refusal). `client.request(path, { readBody: true })` returns the body as `body`.
+  - `benchBrowser({ section, device: "desktop" | "phone", cpuSlowdown?, scenarios, cookie?, startPath?, isDrawn?,
+    executablePath?, touch? })`: what the person sees, in Chromium through Playwright (an optional peer, loaded only
+    when the section runs). Per run a new context with an empty cache and the processor slowed (default 4x on a
+    phone): `coldMs` is a full load to the drawn screen, `bytes` the script and style it transferred, `warmMs` a tap
+    on the screen's link from `startPath` to the drawn screen. Drawn by default: the address matches and nothing is
+    `aria-busy` for two frames, checked by a function, which a strict Content-Security-Policy does not refuse.
+  - `startBenchServer` returns `pid`, `readPeakMemoryMb()` (peak resident memory of the server and its descendants,
+    found by parent pid) and `pinnedCpus`, and takes `cpus` (pinned with `taskset` where available) and
+    `neighbours: { cpus, count? }` (busy processes stopped with the server). The report prints `Server peak memory`
+    and `--json` carries `peakMemoryMb`.
+  - `readServerActionIds(buildDir)` maps `<file>#<export>` to a server action's id from the build's
+    `server-reference-manifest.json`; `serverActionRequest({ id, page, args?, cookie? })` builds its request.
+  - Migrate: an app's own POST section, browser section, server pid lookup and action id reader can go.
+
 ## 0.10.0
 
 - New `@softure-ai/testing/pg`: SQL statement counts of a node-postgres process (#2050). `installStatementCounter()`

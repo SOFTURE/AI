@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { benchRoutes, benchWrites, runBench, startBenchServer } from "@softure-ai/testing/bench";
+import { hasTaskset } from "../src/bench/process-info.js";
 import { installStatementCounter } from "@softure-ai/testing/pg";
 import { startWireDatabase, type WireDatabase } from "./wire-database.js";
 
@@ -145,6 +146,62 @@ describe("runBench with the benchmarked server (#2051)", () => {
     } finally {
       await pool.end();
     }
+    expect(await isListening()).toBe(false);
+  });
+});
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const hasProc = existsSync("/proc/self/status");
+
+describe("startBenchServer: bodies and the server's process (#2072)", () => {
+  it("returns the body of a POST only when the request asks for it", async () => {
+    const server = await start();
+    try {
+      const init = { method: "POST", body: '["a",1]', headers: { "next-action": "abc" } };
+      const read = await server.request("/echo", { ...init, readBody: true });
+      const unread = await server.request("/echo", init);
+      expect(JSON.parse(read.body ?? "")).toEqual({ action: "abc", body: '["a",1]' });
+      expect([read.status, read.statements, read.bytes]).toEqual([200, 0, Buffer.byteLength(read.body ?? "")]);
+      expect(unread.body).toBeUndefined();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("returns the server's pid, pins it where taskset runs and stops its busy neighbours with it", async () => {
+    const server = await startBenchServer({
+      script: SERVER_SCRIPT,
+      port: PORT,
+      cwd: REPOSITORY_DIR,
+      env: { WIRE_PORT: String(wire.port) },
+      preload,
+      cpus: "0",
+      neighbours: { cpus: "0", count: 2 },
+    });
+    const pids = [server.pid, ...server.neighbourPids];
+    try {
+      expect(server.neighbourPids).toHaveLength(2);
+      expect(pids.map(isAlive)).toEqual([true, true, true]);
+      expect(server.pinnedCpus).toBe(hasTaskset() ? "0" : undefined);
+      const peak = server.readPeakMemoryMb();
+      if (hasProc) expect(peak).toBeGreaterThan(10);
+      else expect(peak).toBeUndefined();
+    } finally {
+      await server.stop();
+    }
+    expect(pids.map(isAlive)).toEqual([false, false, false]);
+  });
+
+  it("refuses a malformed processor list before it starts anything", async () => {
+    await expect(startBenchServer({ script: SERVER_SCRIPT, port: PORT, preload, cpus: "0-" })).rejects.toThrow('Processor list "0-" is not like "0-1,3".');
     expect(await isListening()).toBe(false);
   });
 });

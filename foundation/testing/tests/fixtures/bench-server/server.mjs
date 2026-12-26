@@ -18,6 +18,16 @@ function readCount(value, fallback, max) {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
+  if (url.pathname === "/echo" && request.method === "POST") {
+    /** @type {Buffer[]} */
+    const chunks = [];
+    request.on("data", (/** @type {Buffer} */ chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      const body = Buffer.concat(chunks).toString("utf8");
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ action: request.headers["next-action"] ?? null, body }));
+    });
+    return;
+  }
   if (url.pathname === "/fail") {
     response.writeHead(500).end("failed");
     return;
