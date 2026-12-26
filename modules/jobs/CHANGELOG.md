@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.27
+
+- **Many jobs queued in one statement (`enqueueJobs`, #2100):** `enqueueJobs(ctx, inputs)` from `/server` takes up to
+  `MAX_ENQUEUE_BATCH` (500) entries shaped like `enqueueJob`'s input and answers, in input order, what one
+  `enqueueJob` call per entry would answer, storing the same rows. One `INSERT ... VALUES` per batch, plus one read of
+  the live jobs when some dedup keys are taken; entries with the same queue and dedup key resolve to one job; every
+  entry is checked before anything is written. Runs on the given handle, so it joins the caller's transaction.
+
 ## 0.1.26
 
 - **Backups leave out the derived result rows by themselves** (#2053): the manifest declares
