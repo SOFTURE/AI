@@ -35,3 +35,9 @@ New `src/write-batch.ts`, exported from `@softure-ai/db`:
 - A JSON parameter of a very large batch is large; `batchSize` bounds it. Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (842da9e, review fix b9cdbe5): red first (`writeBatch` did not exist, 11 failed), then green.
+  `tests/write-batch.test.ts` 11 passed on PGlite and a real Postgres 16 (`SOFTURE_TEST_POSTGRES_URL`): uuid, enum
+  in another schema, text, jsonb, real[] (with NaN/Infinity), real, numeric(30,2), bigint past 2^53, timestamptz(6),
+  date, boolean and nulls equal the per-row `update` result; `where` skips rows; composite and serial keys; a
+  rolled-back transaction keeps no batch; `countStatements` 1/1/2/3 for 1/2/3/5 rows at `batchSize` 2, 0 for no
+  rows and for every refusal. db suite 429 passed (1 skipped); typecheck, ESLint, language gate clean; db build green.

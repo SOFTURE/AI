@@ -1,12 +1,13 @@
 ---
 change_id: db-write-batch-2098
 title: "db: writeBatch, many rows updated with a value each in one statement (issue #2098)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2098
 branch: claude/project-thread-ans4t5
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
