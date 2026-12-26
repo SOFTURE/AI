@@ -7,6 +7,12 @@ export type HealthCheckState = "ok" | "failed" | "timed_out";
 /** `ok` only when every check is `ok`. */
 export type HealthStatus = "ok" | "unavailable";
 
+/**
+ * The `status` of the health route's answer: a report's status, or `starting` (503) while a warm-up of the process
+ * runs (`runWarmUp` from `@softure-ai/ops/server`); a `starting` answer carries no checks.
+ */
+export type HealthAnswerStatus = HealthStatus | "starting";
+
 export interface HealthReport {
   readonly status: HealthStatus;
   /** Every check by name, in the order they ran: `database` first, then modules, then the app's. */

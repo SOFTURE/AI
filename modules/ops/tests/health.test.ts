@@ -48,6 +48,28 @@ describe("collectHealthChecks", () => {
     expect(() => collectHealthChecks(config, database.db)).toThrow('the check name "module-1" is used twice');
   });
 
+  it("marks the checks listed in steady, never the database", () => {
+    const config = createConfig({
+      modules: [passingCheck, passingCheck],
+      ops: { steady: ["module-1", "app.tables"], checks: { "app.tables": passingCheck } },
+    });
+    expect(collectHealthChecks(config, database.db).map(({ name, steady }) => [name, steady])).toEqual([
+      ["database", false],
+      ["module-1", true],
+      ["module-2", false],
+      ["app.tables", true],
+    ]);
+  });
+
+  it("refuses a steady name that is no check", () => {
+    const config = createConfig({ modules: [passingCheck], ops: { steady: ["module-9"] } });
+    expect(() => collectHealthChecks(config, database.db)).toThrow('ops({ steady }) names "module-9", which is no check');
+  });
+
+  it("refuses database as a steady check when the config is parsed", () => {
+    expect(() => createConfig({ ops: { steady: ["database"] } })).toThrow("database runs on every probe and cannot be steady");
+  });
+
   it("refuses an app check named database", () => {
     const config = createConfig({ ops: { checks: { database: passingCheck } } });
     expect(() => collectHealthChecks(config, database.db)).toThrow('the check name "database" is used twice');

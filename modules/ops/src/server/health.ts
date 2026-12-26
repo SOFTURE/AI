@@ -14,6 +14,8 @@ export const DATABASE_CHECK_NAME = "database";
 export interface NamedHealthCheck {
   readonly name: string;
   readonly check: HealthCheck;
+  /** Listed in `ops({ steady })`: run until the first passing answer of the process, then skipped. Default: false. */
+  readonly steady?: boolean;
 }
 
 export interface RunHealthChecksOptions {
@@ -45,24 +47,25 @@ export function createMissingDatabaseCheck(): HealthCheck {
  * The checks to run for this config, in order: `database`, each enabled module's check under the
  * module id, then the app's checks from `ops({ checks })`. Without `db` the `database` check fails,
  * unless the app set `ops({ requireDatabase: false })`. Throws when two checks share a name: that
- * is a configuration bug.
+ * is a configuration bug, and so is a name in `ops({ steady })` that is no check.
  */
 export function collectHealthChecks(config: SoftureConfig, db: Queryable | null): NamedHealthCheck[] {
   const options = getModule(config, "ops")?.options as OpsOptions | undefined;
+  const steady = new Set(options?.steady ?? []);
   const checks: NamedHealthCheck[] = [];
   if (db !== null) {
-    checks.push({ name: DATABASE_CHECK_NAME, check: createDatabaseCheck(db) });
+    checks.push({ name: DATABASE_CHECK_NAME, check: createDatabaseCheck(db), steady: false });
   } else if (options?.requireDatabase ?? true) {
-    checks.push({ name: DATABASE_CHECK_NAME, check: createMissingDatabaseCheck() });
+    checks.push({ name: DATABASE_CHECK_NAME, check: createMissingDatabaseCheck(), steady: false });
   }
   for (const module of config.modules) {
     if (module.health !== null) {
-      checks.push({ name: module.id, check: module.health });
+      checks.push({ name: module.id, check: module.health, steady: steady.has(module.id) });
     }
   }
   const appChecks = options?.checks ?? {};
   for (const [name, check] of Object.entries(appChecks)) {
-    checks.push({ name, check });
+    checks.push({ name, check, steady: steady.has(name) });
   }
 
   const names = checks.map((entry) => entry.name);
@@ -70,6 +73,12 @@ export function collectHealthChecks(config: SoftureConfig, db: Queryable | null)
   if (repeated.length > 0) {
     throw new Error(
       `collectHealthChecks: the check name "${repeated[0] ?? ""}" is used twice; rename the app check in ops({ checks })`,
+    );
+  }
+  const unknown = [...steady].find((name) => !names.includes(name));
+  if (unknown !== undefined) {
+    throw new Error(
+      `collectHealthChecks: ops({ steady }) names "${unknown}", which is no check; use a module id with a health check or a name from ops({ checks })`,
     );
   }
   return checks;

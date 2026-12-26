@@ -8,6 +8,17 @@ export {
 } from "./build-info.js";
 export { closeHealthDatabases } from "./health-database.js";
 export { createHealthResponse } from "./health-response.js";
+export { isWarmingUp, resetHealthState } from "./health-state.js";
+export {
+  consoleOpsLogger,
+  runWarmUp,
+  type OpsLogFields,
+  type OpsLogger,
+  type WarmUpOptions,
+  type WarmUpPlan,
+  type WarmUpRequest,
+  type WarmUpSummary,
+} from "./warm-up.js";
 export {
   collectHealthChecks,
   createDatabaseCheck,

@@ -1113,6 +1113,10 @@ starts (`start_interval` within a `start_period` of 30 s, 60 s for Postgres, who
 about half of an idle worker's CPU. `docker compose up --wait` returns as soon as the first fast probe passes; a
 service that never becomes healthy fails it after about two minutes. `start_interval` needs Docker Engine 25 or later;
 an older engine ignores it, so the first probe comes 30 s after the start and every deploy waits that long.
+An app that warms itself before it reports healthy (`runWarmUp` of `@softure-ai/ops`, README "Start gate") answers 503
+"starting" until its pages are warm: raise the app's `HEALTHCHECK --start-period` in the `Dockerfile` above the
+warm-up's `totalTimeoutMs` (60 s by default; `--start-period=90s`, say), or the failed probes after the start period
+count as failures and `up --wait` can fail a release that was only warming up.
 
 **Worker image, data volume and limits** (issue #948). Three opt-in parts for a worker that does heavy work; without
 the flags nothing changes.

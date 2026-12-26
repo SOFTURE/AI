@@ -15,7 +15,7 @@ export const MODULE_ID = "ops";
 export const ops = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.2.7",
+    version: "0.2.8",
     dependsOn: {},
     dbSchema: null,
     tables: [],
@@ -30,6 +30,6 @@ export const ops = defineModule({
   options: opsOptionsSchema,
 });
 
-export type { BuildInfo, HealthCheckState, HealthReport, HealthStatus } from "./contract.js";
+export type { BuildInfo, HealthAnswerStatus, HealthCheckState, HealthReport, HealthStatus } from "./contract.js";
 export { opsMessages, type OpsMessages } from "./messages/index.js";
 export type { OpsOptions, OpsOptionsInput } from "./options.js";
