@@ -56,11 +56,12 @@ CHANGELOG `## Unreleased`. Gates: typecheck, lint (incl. language), `vitest run 
 
 ## Progress
 
-- [ ] Phase 1: requests and server action ids
-- [ ] Phase 2: the server's process
-- [ ] Phase 3: the browser section
-- [ ] Phase 4: docs, changelog, gates
-- [ ] Implementation review
+- [x] Phase 1: requests and server action ids (572c3c6; `vitest run foundation/testing/tests/bench-requests.test.ts`: 15 of 15 pass)
+- [x] Phase 2: the server's process (bc33384; `vitest run foundation/testing/tests/bench-server.test.ts`: 7 of 7 pass, pinned with taskset in the container)
+- [x] Phase 3: the browser section (beb85a4; `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium vitest run foundation/testing/tests/bench-browser.test.ts`: 5 of 5 pass)
+- [x] Phase 4: docs, changelog, gates (README, CHANGELOG `## Unreleased`; `npm run typecheck` 0, `npm run lint` 0,
+  `vitest run foundation/testing tests/repo`: 1685 passed, 118 skipped; `npm run build` 0)
+- [x] Implementation review (reviews/impl-review.md, approved)
 
 ## Decisions (auto)
 
