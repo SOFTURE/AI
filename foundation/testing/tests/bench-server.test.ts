@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -198,6 +198,50 @@ describe("startBenchServer: bodies and the server's process (#2072)", () => {
       await server.stop();
     }
     expect(pids.map(isAlive)).toEqual([false, false, false]);
+  });
+
+  it("runs the server under a memory limit, in a control group where one can be made (#2084)", async () => {
+    const server = await startBenchServer({
+      script: SERVER_SCRIPT,
+      port: PORT,
+      cwd: REPOSITORY_DIR,
+      env: { WIRE_PORT: String(wire.port) },
+      preload,
+      memoryLimitMb: 512,
+    });
+    const pid = server.pid;
+    try {
+      expect((await server.request("/")).status).toBe(200);
+    } finally {
+      await server.stop();
+    }
+    expect(isAlive(pid)).toBe(false);
+    const limit = await server.readMemoryLimit();
+    expect(limit?.limitMb).toBe(512);
+    if (limit?.enforcedBy === "none") {
+      expect(limit).toEqual({ limitMb: 512, enforcedBy: "none" });
+    } else {
+      expect(["cgroup v1", "cgroup v2"]).toContain(limit?.enforcedBy);
+      expect(limit?.oomKills ?? 0).toBe(0);
+    }
+  });
+
+  it("falls back to Node's heap limit where no control group can be made (#2084)", async () => {
+    const server = await startBenchServer({
+      script: SERVER_SCRIPT,
+      port: PORT,
+      cwd: REPOSITORY_DIR,
+      env: { WIRE_PORT: String(wire.port) },
+      preload,
+      memoryLimitMb: 300,
+      memoryGroup: { procRoot: join(tmpdir(), "softure-bench-no-proc") },
+    });
+    try {
+      if (hasProc) expect(readFileSync(`/proc/${String(server.pid)}/cmdline`, "utf8").split("\0")).toContain("--max-old-space-size=300");
+      expect(await server.readMemoryLimit()).toEqual({ limitMb: 300, enforcedBy: "none" });
+    } finally {
+      await server.stop();
+    }
   });
 
   it("refuses a malformed processor list before it starts anything", async () => {

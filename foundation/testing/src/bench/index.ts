@@ -6,8 +6,26 @@ export {
   type BrowserSectionOptions,
   type DrawnPredicate,
 } from "./browser.js";
+export {
+  benchJobs,
+  JOBS_BOOKKEEPING_TABLES,
+  type BenchJobLogger,
+  type JobRunReport,
+  type JobScenario,
+  type JobSectionOptions,
+} from "./jobs.js";
 export { findViolations, readMetric, type Budget, type Measurement, type Metric, type Violation } from "./budgets.js";
 export { assertBenchCoverage, findBenchCoverageGaps, type BenchCoverage, type BenchCoverageInput } from "./coverage.js";
+export {
+  openUndoJournal,
+  recoverLeftJournal,
+  UNDO_JOURNAL_SCHEMA,
+  type QueryClient,
+  type SettleOptions,
+  type UndoDifference,
+  type UndoJournal,
+  type UndoJournalOptions,
+} from "./journal.js";
 export { assertLocalPostgres, checkLocalPostgres, type LocalPostgresCheck } from "./local-database.js";
 export {
   BENCH_USAGE,
@@ -34,6 +52,7 @@ export {
   type CallSectionOptions,
   type PageRequest,
   type PageResponse,
+  type PrepareStep,
   type RequestScenario,
   type RequestSectionOptions,
   type RouteScenario,
@@ -41,6 +60,16 @@ export {
   type WriteScenario,
   type WriteSectionOptions,
 } from "./sections.js";
+export {
+  createMemoryGroup,
+  formatMemoryLimit,
+  isOverLimit,
+  joinGroupCommand,
+  type MemoryGroup,
+  type MemoryGroupOptions,
+  type MemoryLimitEnforcer,
+  type MemoryLimitReport,
+} from "./memory-limit.js";
 export { parseCpuList, readPeakMemoryMb } from "./process-info.js";
 export {
   readServerActionIds,

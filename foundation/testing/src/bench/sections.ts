@@ -1,4 +1,5 @@
 import type { Measurement } from "./budgets.js";
+import type { UndoJournal } from "./journal.js";
 import type { BenchOptions } from "./options.js";
 import { summarize, type Summary } from "./stats.js";
 
@@ -39,6 +40,8 @@ export interface BenchContext {
   readonly client: BenchClient | undefined;
   /** The cumulative SQL statement count of this process (the `pg` counter), for in-process calls. */
   readonly readStatements: (() => number) | undefined;
+  /** The run's undo journal (`BenchConfig.journal`); `undefined` without one. */
+  readonly journal?: UndoJournal;
   /** The clock, in ms. */
   readonly now: () => number;
   /** Whether `--only` lets the scenario `name` of `section` run. */
@@ -115,12 +118,27 @@ export function benchRoutes<TSection extends string = "route">(options: RouteSec
   };
 }
 
+/** SQL run on the undo journal's client, or a function: puts the data where a write starts. */
+export type PrepareStep = string | (() => Promise<void> | void);
+
 export interface WriteScenario {
   readonly name: string;
-  /** Runs before each sample, untimed: puts the data where the write starts. */
-  readonly prepare?: () => Promise<void> | void;
-  /** The handler, called in this process. */
+  /** Runs before each sample, untimed: SQL (needs `BenchConfig.journal`) or a function. Undone with the write. */
+  readonly prepare?: PrepareStep;
+  /** Other calls before each sample, untimed, after `prepare` (e.g. creating what the write deletes). Undone with it. */
+  readonly setup?: () => Promise<unknown>;
+  /** The handler, called in this process. A `Response` it returns is read in full. */
   readonly run: () => Promise<unknown>;
+  /**
+   * Reads the answer of one call made before the measurement (a `Response` as its body text, anything else as it is)
+   * and refuses an error answer: return a message, or throw, to fail the scenario with it.
+   */
+  readonly check?: (answer: unknown) => string | undefined | void;
+  /**
+   * With a journal, a scenario whose call wrote no row fails (a refused call answers fast too). `false` for a call that
+   * only reads, such as one that needs a prepared account. Default: true.
+   */
+  readonly writes?: boolean;
   /** A page requested right after the write: the scenario is then also measured as "save to refreshed page". */
   readonly page?: string;
 }
@@ -137,6 +155,9 @@ export interface WriteSectionOptions<TSection extends string> {
 /**
  * Write handlers called in this process: the time and SQL statements of one call (statements of the last sample).
  * A scenario with `page` adds a measurement in the save section: the write and the page after it, timed together.
+ * With an undo journal (`BenchConfig.journal`), each scenario is first called once and checked outside the
+ * measurement and must write a row, every sample is undone after it, and `rows` holds the rows one call wrote. Every
+ * scenario runs; their failures are reported together.
  */
 export function benchWrites<TSection extends string = "write" | "save">(options: WriteSectionOptions<TSection>): BenchSection<TSection> {
   const section = options.section ?? ("write" as TSection);
@@ -147,33 +168,97 @@ export function benchWrites<TSection extends string = "write" | "save">(options:
     needsServer: options.writes.some((write) => write.page !== undefined),
     async run(context) {
       const readStatements = requireStatements(context, section);
+      const { journal } = context;
       const measurements: Measurement<TSection>[] = [];
+      const failures: string[] = [];
       for (const write of options.writes) {
         const timesWrite = context.includes(section, write.name);
         const timesSave = write.page !== undefined && context.includes(saveSection, write.name);
         if (!timesWrite && !timesSave) continue;
-        const writeSamples: number[] = [];
-        const saveSamples: number[] = [];
-        let statements = 0;
-        for (let run = 0; run < context.options.runs; run += 1) {
-          await write.prepare?.();
-          const before = readStatements();
-          const startedAt = context.now();
-          await write.run();
-          const writeMs = context.now() - startedAt;
-          statements = readStatements() - before;
-          writeSamples.push(writeMs);
-          if (write.page !== undefined) {
-            const page = expectPage(saveSection, write.name, await requireClient(context, saveSection).request(write.page, { cookie: options.cookie }));
-            saveSamples.push(writeMs + page.ms);
+        try {
+          if (journal !== undefined || write.check !== undefined) await checkWrite(context, section, write);
+          const writeSamples: number[] = [];
+          const saveSamples: number[] = [];
+          let statements = 0;
+          let rows: number | undefined;
+          for (let run = 0; run < context.options.runs; run += 1) {
+            const base = await prepareStep(context, section, write);
+            try {
+              const before = readStatements();
+              const startedAt = context.now();
+              await readAnswer(await write.run());
+              const writeMs = context.now() - startedAt;
+              statements = readStatements() - before;
+              writeSamples.push(writeMs);
+              if (journal !== undefined) rows = (await journal.settle()) - base;
+              if (write.page !== undefined) {
+                const page = expectPage(saveSection, write.name, await requireClient(context, saveSection).request(write.page, { cookie: options.cookie }));
+                saveSamples.push(writeMs + page.ms);
+              }
+            } finally {
+              await journal?.undo();
+            }
           }
+          const written = rows === undefined ? {} : { rows };
+          if (timesWrite) measurements.push({ section, name: write.name, ms: summarizeSamples(section, write.name, writeSamples), statements, ...written });
+          if (timesSave) measurements.push({ section: saveSection, name: write.name, ms: summarizeSamples(saveSection, write.name, saveSamples) });
+        } catch (error) {
+          if (!(error instanceof BenchFailure)) throw error;
+          failures.push(error.message);
         }
-        if (timesWrite) measurements.push({ section, name: write.name, ms: summarizeSamples(section, write.name, writeSamples), statements });
-        if (timesSave) measurements.push({ section: saveSection, name: write.name, ms: summarizeSamples(saveSection, write.name, saveSamples) });
       }
+      throwFailures(failures);
       return measurements;
     },
   };
+}
+
+/** One call outside the measurement: the answer read in full and checked, then (with a journal) rows proven and undone. */
+async function checkWrite(context: BenchContext, section: string, write: WriteScenario): Promise<void> {
+  const { journal } = context;
+  const base = await prepareStep(context, section, write);
+  try {
+    let answer: unknown;
+    try {
+      answer = await readAnswer(await write.run());
+    } catch (error) {
+      throw new BenchFailure(`${section} ${write.name}: the call threw: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+    if (write.check !== undefined) runCheck(section, write.name, write.check, answer);
+    if (journal !== undefined && write.writes !== false && (await journal.settle()) - base === 0) {
+      throw new BenchFailure(`${section} ${write.name}: the call wrote no row (a refused input, a missing seed row); pass writes: false for a read.`);
+    }
+  } finally {
+    await journal?.undo();
+  }
+}
+
+/** Runs `prepare` and `setup`; returns the journal's row count after them (0 without a journal). */
+export async function prepareStep(
+  context: BenchContext,
+  section: string,
+  scenario: { readonly name: string; readonly prepare?: PrepareStep; readonly setup?: () => Promise<unknown> },
+): Promise<number> {
+  const { journal } = context;
+  if (typeof scenario.prepare === "string") {
+    if (journal === undefined) throw new BenchFailure(`${section} ${scenario.name}: prepare is SQL and the run has no undo journal to run it on.`);
+    await journal.execute(scenario.prepare);
+  } else {
+    await scenario.prepare?.();
+  }
+  await scenario.setup?.();
+  return journal === undefined ? 0 : journal.settle();
+}
+
+/** A `Response` read to its last byte (as text); anything else as it is. */
+export function readAnswer(answer: unknown): Promise<unknown> {
+  return answer instanceof Response ? answer.text() : Promise.resolve(answer);
+}
+
+/** Throws one failure listing every scenario's failure, when there is any. */
+export function throwFailures(failures: readonly string[]): void {
+  if (failures.length === 1) throw new BenchFailure(failures[0]);
+  if (failures.length > 1) throw new BenchFailure(`${String(failures.length)} scenarios failed:\n${failures.map((failure) => `- ${failure}`).join("\n")}`);
 }
 
 export interface CallScenario {
@@ -293,7 +378,7 @@ export function benchRequests<TSection extends string>(options: RequestSectionOp
   };
 }
 
-function runCheck(section: string, name: string, check: (body: string) => string | undefined | void, body: string): void {
+export function runCheck<TAnswer>(section: string, name: string, check: (answer: TAnswer) => string | undefined | void, body: TAnswer): void {
   let refusal: string | undefined | void;
   try {
     refusal = check(body);

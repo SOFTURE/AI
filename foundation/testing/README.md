@@ -284,15 +284,17 @@ process.exitCode = await runBench(
 
 - **Command**: `--only <section|scenario>[,...]`, `--runs 1-4` (default 3), `--report-only`, `--json`, `--build`,
   `--port` (default 3100). Exit 0: the budgets hold (always with `--report-only`); 1: a budget is exceeded; 2: the run
-  could not measure (a usage error, a refused database, a failed section, or row counts that differ after `restore`).
+  could not measure (a usage error, a refused database, a failed section, row counts that differ after `restore`, or
+  tables the undo journal could not put back).
 - **Budgets** `{ id, title, section, metric, limit, overrides? }` with `metric` one of `coldMs`, `warmMs`, `ms`,
-  `statements`, `bytes`; a duration is judged by its median. `findViolations(measurements, budgets)` is the check.
+  `statements`, `bytes`, `rows` (rows written, counted by the undo journal); a duration is judged by its median. `findViolations(measurements, budgets)` is the check.
 - **Cold and warm**: `touch()` changes the account's data by one unit; cold is the first request after it, warm the
   same request again. Statements and bytes of a page are those of its cold request.
 - **Sections**: `benchRoutes` (pages of the server), `benchWrites` (a handler called in this process: time and
   statements of one call, optionally followed by its page as "save to refreshed page"), `benchRequests` (any request
   over HTTP, such as a tool endpoint's `POST` or a server action, with statements and bytes), `benchBrowser` (what the
-  person sees) and `benchCalls` (any other call, timed in this process).
+  person sees), `benchJobs` (worker jobs queued and run in this process) and `benchCalls` (any other call, timed in
+  this process).
 - **The server**: `startBenchServer` runs the build with Node, the [statement counter](#statement-counts) preloaded and
   an IPC channel, sends one request at a time and returns time, status, bytes and the statements of that request
   (`readBody: true` adds the body). It stops with the run, is killed when the run's process exits, and exits itself
@@ -355,13 +357,77 @@ startBenchServer({
   port,
   cpus: "0", // taskset -c 0; ignored where taskset is missing (macOS)
   neighbours: { cpus: "0-1" }, // one busy process per listed processor, stopped with the server
-  nodeOptions: ["--max-old-space-size=512"],
+  memoryLimitMb: 512, // the container's limit, enforced by a control group where one can be made
 });
 ```
+
+With `memoryLimitMb` the server joins a control group of its own with that limit (cgroup v2, then v1) before it
+starts, and the report prints the group's peak, its out-of-memory kills and whether the server stayed inside; a kill
+exits 1. Where no group can be made (no write access to the hierarchy, macOS), the server gets
+`--max-old-space-size=<limit>` (unless `nodeOptions` sets one) and the report says the kernel enforced nothing.
+
+On a phone the links often sit in a menu sheet: `menu` (on the section or a scenario) is the selector of the button
+that opens it, tapped untimed before the link.
 
 Read the production numbers beside the local ones: a local run tells a change apart from the code before it, on the
 same machine, and production tells what people wait for. Compare counts (statements, bytes, peak memory) between the
 two directly; compare durations only as ratios to a run of the same code on the same machine.
+
+**Writes and jobs, undone.** An undo journal puts a local Postgres back after every write, so a write that inserts,
+deletes or cascades is measured again from the same data, and proves that each write really wrote:
+
+```ts
+import pg from "pg";
+import { runDueJobs } from "@softure-ai/jobs/server";
+import { benchJobs, benchWrites, openUndoJournal, runBench } from "@softure-ai/testing/bench";
+
+const pool = new pg.Pool({ connectionString: assertLocalPostgres() });
+const journal = await openUndoJournal(pool, { schemas: ["public", "jobs"], folders: ["var/uploads"] });
+
+process.exitCode = await runBench(
+  {
+    journal, // finished at the end: exit 2 names every table whose content differs from the start
+    readStatements,
+    budgets: [{ id: "J1", title: "A job rewrites few rows", section: "job", metric: "rows", limit: 50 }],
+    sections: [
+      benchWrites({
+        writes: [
+          {
+            name: "deleteTask",
+            prepare: "INSERT INTO tasks (id, account_id, title) VALUES (900, 1, 'to delete')", // SQL, undone with the write
+            run: () => deleteTask({ id: 900 }),
+            check: (answer) => ((answer as { ok: boolean }).ok ? undefined : "deleteTask refused its input"),
+          },
+          { name: "openAccount", writes: false, run: () => openAccount() }, // a read: no row needs to be written
+        ],
+      }),
+      benchJobs({
+        run: ({ logger }) => runDueJobs(jobsCtx, { handlers, logger }),
+        jobs: [{ name: "rebuildSummary", queue: () => enqueueJob(jobsCtx, { queue: "summary", payload: { accountId: 1 } }) }],
+      }),
+    ],
+  },
+  process.argv.slice(2),
+);
+```
+
+- **The journal**: `openUndoJournal(client, { schemas?, exclude?, folders? })` installs a row trigger on every table
+  of `schemas` (default `public`) that copies the old and the new row as `jsonb` into the `softure_bench_undo` schema.
+  `undo()` replays it newest first with `session_replication_role = replica` (no trigger fires, no foreign key is
+  checked: the role must be a superuser or have the setting granted), puts sequences back and copies `folders` back.
+  `settle()` waits until no row has been written for 50 ms (a server that writes after its answer);
+  `countWrittenRows(except?)` counts row changes since the last undo; `finish()` undoes, removes the schema and its
+  triggers and names the tables whose content hash differs from the start. A journal a killed run left behind is
+  undone by the next `openUndoJournal` before anything writes. `TRUNCATE` is not journaled: `finish()` names the table.
+- **Proven writes**: with a journal, `benchWrites` calls each write once outside the measurement, reads its answer in
+  full (a `Response` as text) and passes it to `check`, and fails the scenario when no row was written (`writes: false`
+  for a read). `prepare` (SQL or a function) and `setup` (other calls) run before each sample and are undone with it;
+  `rows` is the rows one call wrote. Every scenario runs, and their failures are reported together.
+- **Jobs**: `benchJobs({ jobs: [{ name, queue, prepare?, setup?, check?, writes? }], run, bookkeepingTables?,
+  timeoutMs? })` calls `queue()` (which may stay open until the job is done), then `run` until it ran a job: `ms` and
+  the statements of that run, `rows` outside the queue's own tables (`JOBS_BOOKKEEPING_TABLES`). A job that fails, is
+  retried or cancelled, or never becomes due fails the scenario with the errors the run logged. `@softure-ai/jobs` is
+  not a dependency: the app passes its own `runDueJobs` and `enqueueJob` calls.
 
 The coverage guard goes in the unit suite, so a new handler without a scenario fails the tests:
 
@@ -393,8 +459,10 @@ What an adopting app learned building it:
 | Export (`@softure-ai/testing/bench`) | What it does |
 | --- | --- |
 | `runBench(config, argv)` | Runs the benchmark and returns the exit code (`BENCH_EXIT`: `ok` 0, `exceeded` 1, `failed` 2). |
-| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }), readPeakMemoryMb(), stop() }`. |
-| `benchRoutes`, `benchWrites`, `benchRequests`, `benchBrowser`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
+| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours?, memoryLimitMb? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }), readPeakMemoryMb(), readMemoryLimit(), stop() }`. |
+| `benchRoutes`, `benchWrites`, `benchRequests`, `benchBrowser`, `benchJobs`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
+| `openUndoJournal(client, options?)`, `recoverLeftJournal(client)` | The undo journal (`countWrittenRows`, `settle`, `undo`, `finish`, `execute`); undoing a journal a killed run left. |
+| `createMemoryGroup(limitMb)`, `joinGroupCommand(group, command, args)`, `formatMemoryLimit(report)` | The control group behind `memoryLimitMb`, the command that joins it, the report line. |
 | `readServerActionIds(buildDir)`, `serverActionRequest({ id, page, args?, cookie? })` | Server action ids from a Next.js build, and the `{ path, init }` that calls one. |
 | `parseCpuList(list)`, `readPeakMemoryMb(pid)` | A `taskset -c` list's processors; the peak resident memory of a process tree in MB (`undefined` without `/proc`). |
 | `findViolations(measurements, budgets)`, `readMetric` | The budget check. |

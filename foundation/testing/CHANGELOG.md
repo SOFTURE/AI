@@ -4,6 +4,26 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `@softure-ai/testing/bench` measures every write and every worker job (#2084):
+  - `openUndoJournal(client, { schemas?, exclude?, folders? })`: row triggers journal every changed row of a local
+    Postgres; `undo()` replays it backwards with `session_replication_role = replica`, puts sequences and folders
+    back; `settle()`, `countWrittenRows()`; `finish()` names the tables whose content differs from the start. A
+    journal a killed run left is undone on the next open. `runBench({ journal })` finishes it and exits 2 on a
+    difference.
+  - `benchWrites` with a journal: one checked call outside the measurement (`check(answer)`, a `Response` read in
+    full), a scenario that wrote no row fails (`writes: false` for a read), `prepare` as SQL, `setup`, every sample
+    undone, `rows` measured, every scenario's failure reported together.
+  - `benchJobs({ jobs, run, bookkeepingTables?, timeoutMs? })`: a job queued by the app's call and run with its
+    `runDueJobs`, with time, statements and rows; a job that does not succeed fails with the logged error.
+  - `Measurement.rows`, budget metric `rows`, a `rows` report column.
+  - `startBenchServer({ memoryLimitMb })`: the server in a control group with the limit (cgroup v2, then v1), the
+    peak and out-of-memory kills in the report (a kill exits 1); without a group `--max-old-space-size` and a line
+    that says the kernel enforced nothing.
+  - `benchBrowser` `menu`: the button that opens a phone's menu sheet, tapped before the link.
+  - Migrate: an app's own journal, file snapshot, restore, proven writes, job section and memory limit can go.
+
 ## 0.11.0
 
 - `@softure-ai/testing/bench` measures the rest of an app's surface (#2072):

@@ -24,6 +24,8 @@ export interface BrowserScenario {
   readonly path: string;
   /** The selector of the link on `startPath` that opens the screen. Default: `a[href="<path>"]`. */
   readonly link?: string;
+  /** The selector of the button that opens the menu sheet holding the link; overrides the section's `menu`. */
+  readonly menu?: string;
 }
 
 /**
@@ -42,6 +44,11 @@ export interface BrowserSectionOptions<TSection extends string> {
   readonly cookie?: string;
   /** The screen the tap starts from. Default: `/`. */
   readonly startPath?: string;
+  /**
+   * The selector of the button that opens a menu sheet (a phone's navigation): tapped, untimed, before the link inside
+   * the sheet. Default: none, the link is on the screen.
+   */
+  readonly menu?: string;
   /** When a screen counts as drawn. Default: the address matches and nothing is `aria-busy` for two frames. */
   readonly isDrawn?: DrawnPredicate;
   /** The Chromium to launch, for a project that pins its own Playwright. Default: Playwright's own. */
@@ -138,8 +145,22 @@ async function measureScenario<TSection extends string>(
     const startPath = options.startPath ?? "/";
     await page.goto(startPath, { waitUntil: "load" });
     await waitUntilDrawn(page, startPath, options.isDrawn, `${label} (start ${startPath})`);
+    const menu = scenario.menu ?? options.menu;
+    if (menu !== undefined) {
+      const button = page.locator(menu).first();
+      if ((await button.count()) === 0) throw new BenchFailure(`${label}: ${startPath} has no menu button ${menu}.`);
+      if (options.device === "phone") await button.tap();
+      else await button.click();
+    }
     const link = page.locator(scenario.link ?? `a[href="${scenario.path}"]`).first();
     if ((await link.count()) === 0) throw new BenchFailure(`${label}: ${startPath} has no link ${scenario.link ?? `to ${scenario.path}`}.`);
+    if (menu !== undefined) {
+      try {
+        await link.waitFor({ state: "visible", timeout: DRAW_TIMEOUT_MS });
+      } catch (error) {
+        throw new BenchFailure(`${label}: the link ${scenario.link ?? `to ${scenario.path}`} did not show after a tap on ${menu}.`, { cause: error });
+      }
+    }
     const tapStartedAt = now();
     if (options.device === "phone") await link.tap();
     else await link.click();
