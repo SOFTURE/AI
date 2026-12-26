@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-requests-browser
-status: open
+status: archived
 ---
 
 # Research: bench requests, browser, server process, server action ids

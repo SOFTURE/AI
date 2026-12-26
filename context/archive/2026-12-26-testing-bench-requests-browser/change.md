@@ -1,7 +1,8 @@
 ---
 change_id: testing-bench-requests-browser
 title: "testing: bench sections for HTTP requests and the browser, the server's process, server action ids (issue #2072)"
-status: open
+status: archived
+archived_at: 2026-12-26
 roadmap_item: null
 issue: 2072
 branch: claude/project-thread-0mv53f
@@ -34,3 +35,8 @@ Seeds, scenario lists and budget values stay in the app (#2072, labels `enhancem
 ## Notes
 
 - Frame: skipped. The issue states the problem, the measured gaps in an adopting app and the proposed API.
+
+## Done
+
+- `benchRequests`, `benchBrowser`, the benchmarked server's pid, pinning, neighbours and peak memory, server action
+  ids and requests in `@softure-ai/testing/bench` (#2072). Released with the next `@softure-ai/testing` version.
