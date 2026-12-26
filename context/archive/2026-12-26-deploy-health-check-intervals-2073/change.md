@@ -1,12 +1,13 @@
 ---
 change_id: deploy-health-check-intervals-2073
 title: "deploy: health checks probe fast only while a container starts, then every 30 s (issue #2073)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2073
 branch: claude/project-thread-g1lrth
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
@@ -28,3 +29,9 @@ before, and run rarely once the container is healthy.
 
 ## Notes
 - frame skipped: the issue names the problem, the measurement and the asks.
+- Archived 2026-12-26: init's health checks probe every 2 s while a container starts and every 30 s once healthy.
+
+## Done
+- init's compose file (worker, Postgres) and `Dockerfile` (app) set `start_interval: 2s` within a `start_period`
+  (30 s, Postgres 60 s) and `interval: 30s`; test on the generated files; e2e app and example Dockerfile follow; README
+  names Docker Engine 25; CHANGELOG 0.7.29 lists what an existing app copies; release `@softure-ai/deploy` 0.7.29.
