@@ -1,12 +1,13 @@
 ---
 change_id: jobs-enqueue-jobs-2100
 title: "jobs: enqueueJobs, many jobs queued in one statement (issue #2100)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2100
 branch: claude/project-thread-qg9xmw
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

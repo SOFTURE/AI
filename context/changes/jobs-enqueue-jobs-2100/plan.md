@@ -39,4 +39,9 @@ In `src/server/enqueue.ts`, exported from `@softure-ai/jobs/server`:
   both drivers covers it. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (2c3461d, bump c0ceb62): red first (`enqueueJobs` did not exist, 10 failed), then green.
+  `tests/enqueue-batch.test.ts` 11 passed on PGlite and a real Postgres 16 (`SOFTURE_TEST_POSTGRES_URL`): a mixed
+  batch stores the same `jobs.jobs` rows and answers as one call per entry (also inside a transaction with a live key
+  on Postgres); dedup inside the batch, against a live job, and a finished job freeing its key; commit and rollback;
+  `countStatements` 1 for 3 and 500 new jobs, 2 with taken keys (203 and 500 entries), 0 for empty input and every
+  refusal. jobs suite 522 passed on both drivers; typecheck, ESLint, language gate clean; jobs build green.
