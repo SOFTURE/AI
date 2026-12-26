@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.19
+
+- New: `packWireText` / `unpackWireText` (and `packWire` / `unpackWire` for the packed value), a lossless pack for
+  nested plain JSON data a server component or a server action hands a client component: equal parts written once,
+  keys once per shape, an object with a known `key` (option `identityKey`) by the fields that differ, all as one JSON
+  text so Flight copies one string. `JSON.stringify(unpackWireText(packWireText(v))) === JSON.stringify(v)`, key order
+  included; a value that is not plain JSON throws a `TypeError` naming the path, a text that is not a packed form an
+  `Error` naming `unpackWire`. The reader is a module of its own, without the packer. Types `PackedWire<Value>` and
+  `WireText<Value>` carry the value type.
+
 ## 0.3.18
 
 - New: `useFirstRows(total, { first = 20 })`, a client hook that draws a long list's first rows first: the first
