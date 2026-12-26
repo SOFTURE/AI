@@ -4,6 +4,32 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.29
+
+- **Health checks probe fast only while a container starts** (#2073). init's compose file and `Dockerfile` probed the
+  worker every 10 s, Postgres every 2 s and the app every 15 s for the whole life of the containers; each worker and
+  app check starts a Node process, and on a small shared server the worker's checks took about half of an idle worker's
+  CPU. Now every check runs every 2 s while the container starts (`start_interval` within a `start_period` of 30 s,
+  60 s for Postgres) and every 30 s once it is healthy, so `docker compose up --wait` is as fast as before. A service
+  that never becomes healthy now fails the wait after about two minutes instead of about 40 s. `start_interval` needs
+  Docker Engine 25 or later; an older engine ignores it and every deploy waits 30 s for the first probe. An existing
+  app copies from a fresh `init` (into a scratch folder) the `healthcheck` blocks of `worker` and `postgres` in
+  `docker/prod/docker-compose.yml` and the `HEALTHCHECK` line of its `Dockerfile`:
+
+  ```yaml
+  healthcheck:
+    test: ["CMD", "node", "worker.mjs", "--health"] # or the app's own test, unchanged
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 30s # 60s for postgres
+    start_interval: 2s
+  ```
+
+  ```dockerfile
+  HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
+  ```
+
 ## 0.7.28
 
 - **Backups leave out the rows of derived tables, with no deploy.json line** (#2053). A module declares them in its

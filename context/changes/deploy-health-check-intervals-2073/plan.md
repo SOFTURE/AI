@@ -28,5 +28,7 @@
   Docker Engine 25; deploy tests, repository tests, typecheck, lint, build and CI green; npm shows 0.7.29.
 
 ## Progress
-- [ ] Phase 1
-- [ ] Phase 2
+- [x] Phase 1: red test in `generate.test.ts` (2 failed), templates (compose worker/Postgres, Dockerfile), e2e app
+  regenerated, example app Dockerfile, ops README recipe, deploy README, CHANGELOG; deploy and repository tests green
+  (2141 + 319 passed), typecheck and lint green.
+- [x] Phase 2: `npm run image-pins -- --check` (every pin matches), version 0.7.29 and the deploy-cli-version defaults.

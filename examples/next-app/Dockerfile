@@ -56,10 +56,11 @@ COPY --from=builder /repo/examples/next-app/softure-migrations ./softure-migrati
 USER nextjs
 EXPOSE 3000
 
-# Health measured by the database and the module checks, not by a page render: FIRE_TRACKER's
+# Health measured by the database and the module checks, not by a page render: an adopting app's
 # `/login` answered 200 with Postgres stopped. In the image, not only in compose, so it travels to
-# production. `node -e` because alpine has no curl.
-HEALTHCHECK --interval=5s --timeout=5s --start-period=20s --retries=3 \
+# production. `node -e` because alpine has no curl. Every 2 s while the app starts, every 30 s once
+# healthy: each check starts a Node process (issue #2073). --start-interval needs Docker Engine 25.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
   CMD node -e "require('node:http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
 CMD ["node", "server.js"]
