@@ -386,6 +386,7 @@ startBenchServer({
   cpus: "0", // taskset -c 0; ignored where taskset is missing (macOS)
   neighbours: { cpus: "0-1" }, // one busy process per listed processor, stopped with the server
   memoryLimitMb: 512, // the container's limit, enforced by a control group where one can be made
+  collections: true, // or { pauseThresholdMs: 50 }: count the server's garbage collections
 });
 ```
 
@@ -393,6 +394,20 @@ With `memoryLimitMb` the server joins a control group of its own with that limit
 starts, and the report prints the group's peak, its out-of-memory kills and whether the server stayed inside; a kill
 exits 1. Where no group can be made (no write access to the hierarchy, macOS), the server gets
 `--max-old-space-size=<limit>` (unless `nodeOptions` sets one) and the report says the kernel enforced nothing.
+
+With `collections` the server also loads `@softure-ai/testing/bench/collections-preload` (resolved from `cwd`, like the
+statement counter), which observes its `gc` performance entries and writes their totals to a temporary file every
+second and on exit, so a server killed for memory still leaves its last second. The report prints, under the memory
+lines, how the server stayed inside:
+
+```
+Server collections: 3845 short (13965 ms in all), 52 full (1207 ms in all); the longest pause 69 ms, 2 over 50 ms.
+```
+
+Short collections are scavenges of the young generation, full ones mark-compact collections; incremental marking steps
+and weak callbacks are printed apart when there are some. `readCollections()` on the server and `collections` in the
+JSON report give the numbers, so a comparison (a larger `--max-semi-space-size` against the default, say) or a fixed
+ceiling reads counts rather than durations inside the run-to-run noise.
 
 On a phone the links often sit in a menu sheet: `menu` (on the section or a scenario) is the selector of the button
 that opens it, tapped untimed before the link.
@@ -487,12 +502,13 @@ What an adopting app learned building it:
 | Export (`@softure-ai/testing/bench`) | What it does |
 | --- | --- |
 | `runBench(config, argv)` | Runs the benchmark and returns the exit code (`BENCH_EXIT`: `ok` 0, `exceeded` 1, `failed` 2). |
-| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours?, memoryLimitMb? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }) -> { ms, firstByteMs, status, headers, bytes, statements, body? }, readProcess(), readPeakMemoryMb(), readMemoryLimit(), stop() }`. |
+| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours?, memoryLimitMb?, collections? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }) -> { ms, firstByteMs, status, headers, bytes, statements, body? }, readProcess(), readPeakMemoryMb(), readMemoryLimit(), readCollections(), stop() }`. |
 | `withCurrentCopy({ path, init? })` | A scenario's `request`: reads the `ETag` untimed, then sends `If-None-Match` and expects `304`. |
 | `sendRequest(client, section, name, path, init?)`, `describeCause(error)` | A request whose rejection becomes a named `BenchFailure`; the error with its cause's code and message. |
 | `benchRoutes`, `benchWrites`, `benchRequests`, `benchBrowser`, `benchJobs`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
 | `openUndoJournal(client, options?)`, `recoverLeftJournal(client)` | The undo journal (`countWrittenRows`, `settle`, `undo`, `finish`, `execute`); undoing a journal a killed run left. |
 | `createMemoryGroup(limitMb)`, `joinGroupCommand(group, command, args)`, `formatMemoryLimit(report)` | The control group behind `memoryLimitMb`, the command that joins it, the report line. |
+| `startCollectionWatch({ file, pauseThresholdMs?, intervalMs? })`, `readCollectionsFile(path)`, `formatCollections(report)`, `recordCollection(report, kind, ms)` | The watch behind `collections` (`CollectionsReport`: `short`, `full`, `incremental` as `{ count, ms }`, `longestPauseMs`, `pauseThresholdMs`, `pausesOverThreshold`), its file and the report line. |
 | `readServerActionIds(buildDir)`, `serverActionRequest({ id, page, args?, cookie? })` | Server action ids from a Next.js build, and the `{ path, init }` that calls one. |
 | `parseCpuList(list)`, `readPeakMemoryMb(pid)` | A `taskset -c` list's processors; the peak resident memory of a process tree in MB (`undefined` without `/proc`). |
 | `findViolations(measurements, budgets)`, `readMetric` | The budget check. |

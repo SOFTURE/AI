@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `@softure-ai/testing/bench` reports how the server stayed inside its memory (#2111):
+  `startBenchServer({ collections: true | { pauseThresholdMs?, preload? } })` loads the watch preload
+  `@softure-ai/testing/bench/collections-preload`, which counts the server's short and full garbage collections, their
+  time, the longest pause and the pauses over the threshold (default 50 ms) from its `gc` performance entries.
+  `readCollections()` answers the numbers (final once `stop()` returned); `runBench` prints
+  `Server collections: ...` under the memory lines, keeps `collections` in the JSON report and prints the line beside a
+  kill for memory. Without `collections` the server starts as before.
+  - Migrate: an app's own `gc` observer preload and its report line can go.
+
 ## 0.13.0
 
 - `@softure-ai/testing/bench` measures the first byte, conditional requests and HTTP writes, and names a request
