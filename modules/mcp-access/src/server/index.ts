@@ -153,6 +153,7 @@ export {
 export { createMcpServerFactory, type McpServerFactoryOptions, type McpServerOptionsReader } from "./server-factory.js";
 export {
   registerServerInfoTool,
+  MAX_SERVER_INFO_NAMES,
   SERVER_INFO_TOOL_NAME,
   type McpBuildInfo,
   type RegisterServerInfoToolOptions,
@@ -160,6 +161,7 @@ export {
   type ServerInfoAnswer,
   type ServerInfoToolsAnswer,
   type ServedToolContract,
+  type ServedToolSummary,
   type ServerInfoToolOptions,
 } from "./server-info.js";
 export { toStrictToolInput, withStrictToolInput, type RenamedFields, type StrictToolInputMessages, type StrictToolInputOptions } from "./strict-input.js";

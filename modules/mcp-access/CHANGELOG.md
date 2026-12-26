@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
+## Unreleased
+
+- **A compact contract in `get_server_info` (#2101):** `serverInfoTool: { tools: "compact" }` lists each served tool's
+  name and description without input schemas, and answers the full contract (description and input schema) only of
+  the tools named in `name` or the new `names` input (up to 20, `MAX_SERVER_INFO_NAMES`). The answer says its form
+  (`toolsForm: "compact" | "full"`) and how to read a schema (`toolsHint`); names no served tool has come back in
+  `unknownNames` with `toolNames`. New message keys `descriptionCompact`, `namesInputDescription`, `compactToolsHint`
+  and `unknownNamesHint` under `serverInfoTool`. README.
+  - Migrate: nothing; `tools: true` answers as before. An app whose full answer is large switches to `"compact"`
+    (its version changes once).
+
 ## 0.7.15
 
 - **A malformed client id is an unknown client:** `findOAuthClient` answers `null` for a `client_id` that holds a
