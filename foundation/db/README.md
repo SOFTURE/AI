@@ -286,6 +286,35 @@ const { recent, allTags } = await readBatch(db, {
 - `database` is a `Queryable`, so a batch runs inside a transaction too; a part also runs alone (`await part.query`).
 - Only for small reads that belong together: every part's rows come back in one value.
 
+### Many rows written in one statement
+
+A recomputation that changes many rows (relabel every row of an account, store a score per row) with one `update` per
+row pays one round trip per row. drizzle's `update().set()` takes one value for every matched row; `writeBatch` writes
+each row's own values in one `update ... from jsonb_to_recordset($1::jsonb)` statement per batch:
+
+```ts
+import { writeBatch } from "@softure-ai/db";
+import { isNotNull } from "drizzle-orm";
+
+const written = await writeBatch(db, things, {
+  key: "id",                      // a property name, or several for a composite key
+  set: ["payload", "score"],      // the property names each row writes
+  rows: changed.map((thing) => ({ id: thing.id, payload: thing.payload, score: thing.score })),
+  where: isNotNull(things.checkedAt), // optional: an extra condition on the target row
+});
+```
+
+- One JSON parameter per statement, so the statement is the same on node-postgres and PGlite. Each value passes
+  through its column's driver mapping and is cast to the column's SQL type (`jsonb`, arrays, timestamps, numerics,
+  bigints), so it lands as a per-row `update().set()` would store it.
+- `batchSize` (default 500) rows per statement: the count stays fixed up to a batch and grows by one per further
+  batch, never per row. An empty `rows` sends nothing. Answers the number of rows written.
+- `database` is a `Queryable`: pass a transaction when several batches must land together.
+- Refused before any statement: a row without its key, the same key twice, a column both in `key` and `set`.
+- `where` uses the table's own columns: the target is not aliased.
+- Not for a single row (a plain `update` reads better) or a write that needs `returning` per row. Inserts and deletes
+  already take lists in drizzle.
+
 ### Joining the reads of one turn
 
 `readBatch` needs each reader rewritten as a part. A joined database needs no reader changed: the selects asked in the

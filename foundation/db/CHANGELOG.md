@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## Unreleased
+
+- `writeBatch(database, table, { key, set, rows, where?, batchSize? })` updates many rows, each with its own values, in
+  one `update ... from jsonb_to_recordset($1::jsonb)` statement per batch of `batchSize` rows (default 500), the write
+  side of `readBatch` (#2098). Values are cast to each column's SQL type, so they land as a per-row `update().set()`
+  stores them; an empty `rows` sends nothing; answers the number of rows written. Exports `writeBatch`,
+  `DEFAULT_WRITE_BATCH_SIZE` and the type `WriteBatchOptions`.
+
 ## 0.1.23
 
 - Every client of a pool built by `createDatabase` or wrapped by `createPostgresHandle` runs one statement at a time:
