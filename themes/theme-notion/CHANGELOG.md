@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.68.1
+
+- **`formatFileSize` keeps one `Intl.NumberFormat` per locale and unit (#2115).** It built a new formatter on every
+  call, about 1 ms a call in a browser (a list of 50 `Upload` rows or a client-side size cell paid it per row). The
+  text is the same.
+
 ## 0.68.0
 
 - **The phone `Sidebar` closes on a page link, and a link to the current page leaves no extra back (#2075).** Below
