@@ -1107,6 +1107,13 @@ it. `scripts/worker.ts` imports `handlers` from `src/jobs/handlers`; point it at
 `init` before it depended on `@softure-ai/jobs` re-runs `init --force` or copies the three parts (the file, the
 `worker.mjs` bundle and `COPY` lines of the `Dockerfile`, the `worker` service) from a fresh `init` into a scratch folder.
 
+**Health checks.** The app's `HEALTHCHECK`, the worker's and Postgres's checks probe every 2 s while the container
+starts (`start_interval` within a `start_period` of 30 s, 60 s for Postgres, whose first boot runs initdb) and every
+30 s once it is healthy: each check of the app and the worker starts a Node process, and at 10 s the worker's took
+about half of an idle worker's CPU. `docker compose up --wait` returns as soon as the first fast probe passes; a
+service that never becomes healthy fails it after about two minutes. `start_interval` needs Docker Engine 25 or later;
+an older engine ignores it, so the first probe comes 30 s after the start and every deploy waits that long.
+
 **Worker image, data volume and limits** (issue #948). Three opt-in parts for a worker that does heavy work; without
 the flags nothing changes.
 

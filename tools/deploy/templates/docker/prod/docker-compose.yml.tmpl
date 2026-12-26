@@ -214,6 +214,8 @@ services:
     # Limits (init --worker-cpus, --worker-memory, --worker-tmpfs): a long job cannot starve the app or a neighbour.
 {{workerLimitLines}}
 {{/hasWorkerLimits}}
+    # Every 2 s while the worker starts, so `up --wait` is as fast as ever, then every 30 s: each check starts a Node
+    # process, which at 10 s took about half of an idle worker's CPU (issue #2073). start_interval needs Docker Engine 25.
     healthcheck:
 {{#workerHeartbeat}}
       test: ["CMD", "node", "worker.mjs", "--health"]
@@ -221,10 +223,11 @@ services:
 {{^workerHeartbeat}}
       test: ["CMD", "node", "-e", "process.kill(1, 0)"]
 {{/workerHeartbeat}}
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 30s
+      start_interval: 2s
     stop_grace_period: 30s
     depends_on:
       migrate:
@@ -276,11 +279,14 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # Over TCP: during initdb the image runs a temporary server on the socket only.
+      # Over TCP: during initdb the image runs a temporary server on the socket only. Every 2 s while it starts (the
+      # first boot runs initdb), every 30 s once healthy (issue #2073).
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d {{databaseName}}"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
-      retries: 30
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 {{/database}}
 {{#namedVolumes}}
 

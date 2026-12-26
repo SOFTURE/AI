@@ -234,7 +234,14 @@ describe("planInitFiles", () => {
       cap_drop: ["ALL"],
       security_opt: ["no-new-privileges:true"],
       // `docker compose up --wait` fails on a service whose health check is disabled (#609).
-      healthcheck: { test: ["CMD", "node", "-e", "process.kill(1, 0)"], interval: "10s", timeout: "5s", retries: 3, start_period: "10s" },
+      healthcheck: {
+        test: ["CMD", "node", "-e", "process.kill(1, 0)"],
+        interval: "30s",
+        timeout: "5s",
+        retries: 3,
+        start_period: "30s",
+        start_interval: "2s",
+      },
       stop_grace_period: "30s",
       depends_on: { migrate: { condition: "service_completed_successfully" } },
     });
@@ -260,6 +267,31 @@ describe("planInitFiles", () => {
     }
     expect(hasWorkerHeartbeat({ ...FACTS, hasJobs: true, jobsVersion: "0.1.3" })).toBe(true);
     expect(hasWorkerHeartbeat({ ...FACTS, hasDatabase: false, hasJobs: true, jobsVersion: "0.1.3" })).toBe(false);
+  });
+
+  it("probes the worker, Postgres and the app every 2 s while they start and every 30 s once healthy (#2073)", () => {
+    type Compose = { services: Record<string, { healthcheck?: Record<string, unknown> }> };
+    const files = plan({}, { hasJobs: true, jobsVersion: "0.1.10" });
+    const services = (parse(textOf(files, "docker/prod/docker-compose.yml")) as Compose).services;
+    expect(services.worker?.healthcheck).toEqual({
+      test: ["CMD", "node", "worker.mjs", "--health"],
+      interval: "30s",
+      timeout: "5s",
+      retries: 3,
+      start_period: "30s",
+      start_interval: "2s",
+    });
+    expect(services.postgres?.healthcheck).toEqual({
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d acme_app"],
+      interval: "30s",
+      timeout: "5s",
+      retries: 3,
+      start_period: "60s",
+      start_interval: "2s",
+    });
+    expect(textOf(files, "Dockerfile")).toContain(
+      "HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \\\n",
+    );
   });
 
   describe("a worker image, a data volume and worker limits (issue #948)", () => {
