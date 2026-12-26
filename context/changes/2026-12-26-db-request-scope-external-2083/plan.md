@@ -34,3 +34,6 @@ render"), auth README note on `serverExternalPackages`, CHANGELOG `## 0.1.22`, v
   revert the PR.
 
 ## Progress
+- [x] Phase 1 (f42fd27): red first (the warning was missing; `createRequestScope` did not exist), then green. db suite
+  289 passed (5 skipped); typecheck, ESLint, language gate clean; db build green (`dist/request-scope.js`). Example
+  e2e `request-scope.spec.ts` runs in CI on the vps production build. Version 0.1.22 in this change.

@@ -1,12 +1,13 @@
 ---
 change_id: db-request-scope-external-2083
 title: "db: a request scope that works when @softure-ai/db is a server external package (issue #2083)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2083
 branch: claude/project-thread-k2q23y
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
