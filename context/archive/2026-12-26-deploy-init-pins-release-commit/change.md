@@ -1,12 +1,13 @@
 ---
 change_id: deploy-init-pins-release-commit
 title: "deploy: init pins the callers to the release tag's commit by default, master only on request"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-4p1dga
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

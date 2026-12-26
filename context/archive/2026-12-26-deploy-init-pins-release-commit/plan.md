@@ -36,4 +36,4 @@
   `dist/release-commit.json`; the built CLI's init pinned all six `uses:` to that commit with no warning,
   `--workflows-ref=master` printed the warning, a plain build removed the stamp, and `release:pack` shipped the stamp.
   `tests/repo/bundle-cli.test.ts` now accepts a step after the bundle. Version 0.7.30 with `deploy-cli-version`
-  defaults in this change.
+  defaults in this change. Commit 6e08d5f.
