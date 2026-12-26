@@ -21,6 +21,7 @@ describe("the pwa module", () => {
     expect(module.routes).toEqual({
       manifest: "/pwa/manifest.webmanifest",
       icons: "/pwa/icons",
+      favicon: "/favicon.ico",
       version: "/pwa/version",
       serviceWorker: "/sw.js",
     });

@@ -2,12 +2,13 @@
 // - `app/pwa/manifest.webmanifest/route.ts`: `export const GET = createManifestRoute({ theme, copy, lang });`
 // - `app/pwa/icons/[name]/route.ts`: `export const { GET, generateStaticParams } = createIconRoute({ theme, icon });`
 //   plus `export const dynamicParams = false;` (segment config must be a literal in the route file)
+// - `app/favicon.ico/route.ts`: `export const GET = createFaviconRoute({ theme, icon });` (the same options as the icons)
 // - `app/pwa/version/route.ts`: `export const GET = createVersionRoute();`
 // - `app/sw.js/route.ts`: `export const GET = createServiceWorkerRoute({ app: "myapp", offlinePath: "/offline" });`
 import { drawAppIcon, type AppIconGlyph, type AppIconTone } from "@softure-ai/theme-kit/next";
 import type { ThemeDefinition } from "@softure-ai/theme-kit";
 
-import { findPwaIcon, PWA_ICONS, type PwaIconShape } from "../icons.js";
+import { findPwaIcon, PWA_ICONS, PWA_TAB_ICON, type PwaIconShape } from "../icons.js";
 import { buildManifest, type ManifestOptions } from "../manifest.js";
 import { buildServiceWorkerSource, resolveServiceWorkerConfig, type ServiceWorkerOptions } from "../worker/source.js";
 import { DEV_BUILD_VERSION, getBuildVersion } from "./build-version.js";
@@ -65,6 +66,17 @@ export function createIconRoute({ theme, icon, tone, strokeWidth, glyphScale }: 
     },
     generateStaticParams: () => PWA_ICONS.map((entry) => ({ name: entry.name })),
   };
+}
+
+/**
+ * `GET /favicon.ico`: the tab icon (`icon-32.png`) as a PNG, drawn with the icon route's options. A browser asks for
+ * this address on its own when a page names no icon at the moment it looks, which a streamed head can cause; without a
+ * route it gets 404 and logs a console error. Every browser reads a PNG served at this address.
+ */
+export function createFaviconRoute({ theme, icon, tone, strokeWidth, glyphScale }: IconRouteOptions): () => Response {
+  const { size, shape } = PWA_TAB_ICON;
+  return () =>
+    drawAppIcon({ theme, icon, tone, strokeWidth, size: { width: size, height: size }, shape, glyphScale: getGlyphScale(glyphScale, shape) });
 }
 
 /** `GET /pwa/version`: `{ "version": "<build id>" }`, never cached, so a page can ask whether a new build is out. */
