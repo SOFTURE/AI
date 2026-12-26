@@ -1766,8 +1766,17 @@ export default async function Image(): Promise<Response> {
 }
 ```
 
-`@resvg/resvg-js` is a native module: if the bundler tries to bundle it, list it in
-`serverExternalPackages` in `next.config.ts`. `renderOgImage({ template, data, size, brand, fonts })`
+`@resvg/resvg-js` is a native module and `satori` carries its layout engine as 3.7 MB of source, which a bundler
+writes into every server bundle that reaches it: list both in `serverExternalPackages` in `next.config.ts` when the
+server draws (`serverExternalPackages: ["@resvg/resvg-js", "satori"]`).
+
+A server that only reads, and draws elsewhere (a worker), imports `@softure-ai/marketing-kit/og/info` instead: a
+photo's size and orientation (`readPhotoInfo`, `getCoverCrop`), a font file's facts and missing characters
+(`readFontFileInfo`, `findMissingCharacters`), the brand's fonts (`loadOgFonts`, `findMissingGlyphs`), the photo
+cover's limits and geometry (`PHOTO_COVER_SIZE`, `MAX_COVER_*`, `getCoverTextArea`, `isPointUnderCoverText`) and the
+cover's types. It loads neither satori nor resvg; `/og` exports the same names with the same values.
+
+`renderOgImage({ template, data, size, brand, fonts })`
 renders without a `marketing.json` at all. For a carousel, pass `slide` (1-based) to either function;
 `countOgSlides(template, data)` says how many there are.
 

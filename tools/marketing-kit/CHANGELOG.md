@@ -35,6 +35,16 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
   audio stream answers `no-audio-stream`, an unreadable one `unreadable`; an abort rejects. `buildAudioFingerprintArgs`
   builds the ffmpeg arguments. Nothing else changes.
 
+## 0.83.3
+
+- **A light `/og/info` entry for a server that only reads.** `@softure-ai/marketing-kit/og/info` exports what reads
+  without drawing: `readPhotoInfo` and the photo's orientation and crop, `readFontFileInfo` and
+  `findMissingCharacters`, `loadOgFonts` and the glyph checks, the photo cover's limits and geometry
+  (`PHOTO_COVER_*`, `MAX_COVER_*`, `COVER_SAFE_*`, `getCoverBand`, `getCoverTextArea`, `getCoverCaptionSize`,
+  `isPointUnderCoverText`) and the cover's types. It loads neither `satori` (3.7 MB of source a bundled server keeps
+  once per bundle) nor `@resvg/resvg-js`. `/og` still exports every name, with the same values. The README's bundling
+  note lists `satori` next to `@resvg/resvg-js` in `serverExternalPackages` for a server that draws.
+
 ## 0.82.0
 
 - **A loudness pass measures several spans as one sound, on any audio stream.** `measureSoundLoudness` takes
