@@ -32,4 +32,7 @@
   Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (d9d85d3): red first (7 of 10 new tests failed: no compact form, no `names`, no new texts), then green.
+  mcp-access + repository tests 1,702 passed (the one failure, `tests/repo/deploy-workflows.test.ts`, was the
+  container's missing `ssh-keygen`; 319 passed after installing openssh-client). Typecheck, ESLint on mcp-access and
+  the language gate clean; `npm run build` green. No version bump (D6).

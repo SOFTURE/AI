@@ -1,12 +1,13 @@
 ---
 change_id: mcp-access-compact-server-info
 title: "mcp-access: get_server_info answers a compact contract, with the schemas of the named tools only (issue #2101)"
-status: implementing
+status: archived
 roadmap_item: null
 issue: 2101
 branch: claude/project-thread-jz2l47
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
