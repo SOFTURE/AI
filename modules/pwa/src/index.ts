@@ -6,7 +6,7 @@
 import { defineModule } from "@softure-ai/core";
 
 import { pwaMessages } from "./messages/index.js";
-import { ICONS_PATH, MANIFEST_PATH, SERVICE_WORKER_PATH, VERSION_PATH } from "./paths.js";
+import { FAVICON_PATH, ICONS_PATH, MANIFEST_PATH, SERVICE_WORKER_PATH, VERSION_PATH } from "./paths.js";
 
 export {
   clearDeviceData,
@@ -30,7 +30,7 @@ export {
   type KeptFilesUsage,
 } from "./kept-files.js";
 export { INSTALLED_APP_MESSAGE, KEPT_PAGE_TIMING } from "./kept-page.js";
-export { findPwaIcon, getIconMetadata, getIconPath, getIconSizes, PWA_ICONS, type IconLink, type PwaIcon, type PwaIconShape } from "./icons.js";
+export { findPwaIcon, getIconMetadata, getIconPath, getIconSizes, PWA_ICONS, PWA_TAB_ICON, type IconLink, type PwaIcon, type PwaIconShape } from "./icons.js";
 export {
   buildManifest,
   type ManifestCopy,
@@ -69,7 +69,7 @@ export {
   type ShareTargetParams,
 } from "./share/share-target.js";
 export { findSharedUrl } from "./share/shared-url.js";
-export { ICONS_PATH, MANIFEST_PATH, PWA_PREFIX, SERVICE_WORKER_PATH, VERSION_PATH } from "./paths.js";
+export { FAVICON_PATH, ICONS_PATH, MANIFEST_PATH, PWA_PREFIX, SERVICE_WORKER_PATH, VERSION_PATH } from "./paths.js";
 
 export const MODULE_ID = "pwa";
 
@@ -81,7 +81,7 @@ export const MODULE_ID = "pwa";
 export const pwa = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.11.3",
+    version: "0.11.4",
     runtimes: ["node", "workers"],
     dependsOn: {},
     dbSchema: null,
@@ -94,10 +94,11 @@ export const pwa = defineModule({
       },
     ],
     switches: [],
-    routes: { manifest: MANIFEST_PATH, icons: ICONS_PATH, version: VERSION_PATH, serviceWorker: SERVICE_WORKER_PATH },
+    routes: { manifest: MANIFEST_PATH, icons: ICONS_PATH, favicon: FAVICON_PATH, version: VERSION_PATH, serviceWorker: SERVICE_WORKER_PATH },
     mount: [
       { kind: "route-handler", path: "app/pwa/manifest.webmanifest/route.ts", export: "createManifestRoute" },
       { kind: "route-handler", path: "app/pwa/icons/[name]/route.ts", export: "createIconRoute" },
+      { kind: "route-handler", path: "app/favicon.ico/route.ts", export: "createFaviconRoute" },
       { kind: "route-handler", path: "app/pwa/version/route.ts", export: "createVersionRoute" },
       { kind: "route-handler", path: "app/sw.js/route.ts", export: "createServiceWorkerRoute" },
     ],

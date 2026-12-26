@@ -16,3 +16,10 @@ export const VERSION_PATH = `${PWA_PREFIX}/version`;
 
 /** The service worker's path: `app/sw.js/route.ts`. At the root, so its scope is the whole app. */
 export const SERVICE_WORKER_PATH = "/sw.js";
+
+/**
+ * The address a browser asks for on its own when a page names no icon at the moment it looks (Chromium does when the
+ * head's icon links arrive after the document's first bytes, as Next's streamed metadata does): `app/favicon.ico/route.ts`.
+ * Outside `/pwa`: a tab sends the page's cookies with it, so an access proxy needs no bypass for it.
+ */
+export const FAVICON_PATH = "/favicon.ico";

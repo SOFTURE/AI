@@ -1,6 +1,6 @@
 {
   "id": "pwa",
-  "version": "0.11.3",
+  "version": "0.11.4",
   "runtimes": ["node", "workers"],
   "dependsOn": {},
   "dbSchema": null,
@@ -13,10 +13,11 @@
     }
   ],
   "switches": [],
-  "routes": { "manifest": "/pwa/manifest.webmanifest", "icons": "/pwa/icons", "version": "/pwa/version", "serviceWorker": "/sw.js" },
+  "routes": { "manifest": "/pwa/manifest.webmanifest", "icons": "/pwa/icons", "favicon": "/favicon.ico", "version": "/pwa/version", "serviceWorker": "/sw.js" },
   "mount": [
     { "kind": "route-handler", "path": "app/pwa/manifest.webmanifest/route.ts", "export": "createManifestRoute" },
     { "kind": "route-handler", "path": "app/pwa/icons/[name]/route.ts", "export": "createIconRoute" },
+    { "kind": "route-handler", "path": "app/favicon.ico/route.ts", "export": "createFaviconRoute" },
     { "kind": "route-handler", "path": "app/pwa/version/route.ts", "export": "createVersionRoute" },
     { "kind": "route-handler", "path": "app/sw.js/route.ts", "export": "createServiceWorkerRoute" }
   ],

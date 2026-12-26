@@ -17,6 +17,11 @@ mark.
   shape), `icon-192.png`, `icon-512.png` and `icon-maskable-512.png` (manifest), drawn once at build by theme-kit's
   `drawAppIcon`. A name outside the registry is a 404. The head's `<link>`s come from the same registry
   (`getIconMetadata()`).
+- **`/favicon.ico`** (`createFaviconRoute`, `FAVICON_PATH`): the tab icon again, drawn with the icon route's options.
+  A browser asks for this address on its own when a page names no icon at the moment it looks; Next streams a dynamic
+  page's metadata after the document's first bytes, so Chromium sometimes asks before the icon links arrive. Without
+  the route that request is a 404 and a console error (which fails an end-to-end test that checks the console). It is
+  outside `/pwa`: a tab sends the page's cookies, so an access proxy needs no bypass for it.
 - **The service worker** at `/sw.js`, generated from one self-contained function (`serviceWorker` in
   `@softure-ai/pwa/worker`) and a JSON config, so it is unit-tested in Node and every build changes its bytes:
   - caches `<app>-shell-<build>` and `<app>-pages-<build>`; activate drops the app's caches of other builds and claims
@@ -289,6 +294,12 @@ import { theme } from "@softure-ai/theme-notion";
 import { Wallet } from "lucide";
 export const { GET, generateStaticParams } = createIconRoute({ theme, icon: Wallet });
 export const dynamicParams = false; // segment config must be a literal in the route file
+
+// app/favicon.ico/route.ts (the same options as the icons; no app/favicon.ico file next to it)
+import { createFaviconRoute } from "@softure-ai/pwa/next";
+import { theme } from "@softure-ai/theme-notion";
+import { Wallet } from "lucide";
+export const GET = createFaviconRoute({ theme, icon: Wallet });
 
 // app/pwa/version/route.ts
 import { createVersionRoute } from "@softure-ai/pwa/next";

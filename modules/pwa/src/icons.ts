@@ -15,9 +15,12 @@ export interface PwaIcon {
   readonly purpose: "any" | "maskable" | null;
 }
 
+/** The browser tab's icon, which `/favicon.ico` serves too. */
+export const PWA_TAB_ICON: PwaIcon = { name: "icon-32.png", size: 32, shape: "rounded", use: "tab", purpose: null };
+
 /** Every icon the package draws. A name outside this list is a 404. */
 export const PWA_ICONS: readonly PwaIcon[] = [
-  { name: "icon-32.png", size: 32, shape: "rounded", use: "tab", purpose: null },
+  PWA_TAB_ICON,
   { name: "apple-icon-180.png", size: 180, shape: "square", use: "apple", purpose: null },
   { name: "icon-192.png", size: 192, shape: "rounded", use: "manifest", purpose: "any" },
   { name: "icon-512.png", size: 512, shape: "rounded", use: "manifest", purpose: "any" },

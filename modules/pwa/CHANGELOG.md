@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.11.4
+
+- `createFaviconRoute(options)` (`@softure-ai/pwa/next`) serves the tab icon (`icon-32.png`, the `PWA_TAB_ICON` entry
+  of the registry) at `/favicon.ico` (`FAVICON_PATH`), drawn with the icon route's options. A browser asks for that
+  address on its own when a page names no icon at the moment it looks, which Next's streamed metadata causes now and
+  then on a dynamic page; until now the app answered 404 and the browser logged a console error, which failed a random
+  end-to-end test that checks the console. The module's `routes` name it as `favicon`.
+  - Migrate: mount `app/favicon.ico/route.ts` with `export const GET = createFaviconRoute({ theme, icon })`, the same
+    options as `app/pwa/icons/[name]/route.ts` (README §4). Not under `/pwa`, so no access proxy bypass is needed.
+
 ## 0.11.3
 
 - The share route's resume cookie is `__Host-softure-pwa-share` on https (`Path=/`, `Secure`), so a sibling subdomain

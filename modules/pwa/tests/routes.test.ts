@@ -1,5 +1,5 @@
-import { createIconRoute, createManifestRoute, createServiceWorkerRoute, createVersionRoute } from "@softure-ai/pwa/next";
-import { Wallet } from "lucide";
+import { createFaviconRoute, createIconRoute, createManifestRoute, createServiceWorkerRoute, createVersionRoute } from "@softure-ai/pwa/next";
+import { Folder, Wallet } from "lucide";
 import { describe, expect, it } from "vitest";
 
 import { THEME } from "./support/theme.js";
@@ -54,6 +54,30 @@ describe("the icon route", () => {
     });
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("the favicon route", () => {
+  it("serves the tab icon's PNG, byte for byte, with the icon route's options", async () => {
+    const options = { theme: THEME, icon: Wallet, glyphScale: 0.68, strokeWidth: 2.5 };
+    const favicon = createFaviconRoute(options)();
+    const tabIcon = await createIconRoute(options).GET(new Request("https://app.example.com/pwa/icons/icon-32.png"), {
+      params: Promise.resolve({ name: "icon-32.png" }),
+    });
+    const bytes = new Uint8Array(await favicon.arrayBuffer());
+
+    expect(favicon.status).toBe(200);
+    expect(favicon.headers.get("content-type")).toBe("image/png");
+    expect([...bytes.slice(0, 4)]).toEqual(PNG_SIGNATURE);
+    expect(readPngSize(bytes)).toEqual({ width: 32, height: 32 });
+    expect(bytes).toEqual(new Uint8Array(await tabIcon.arrayBuffer()));
+  });
+
+  it("draws the app's own mark, not a default one", async () => {
+    const wallet = new Uint8Array(await createFaviconRoute({ theme: THEME, icon: Wallet })().arrayBuffer());
+    const folder = new Uint8Array(await createFaviconRoute({ theme: THEME, icon: Folder })().arrayBuffer());
+
+    expect(wallet).not.toEqual(folder);
   });
 });
 
