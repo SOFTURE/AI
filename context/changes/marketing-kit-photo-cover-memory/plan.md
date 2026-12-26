@@ -36,3 +36,14 @@ the tone. `encodeJpeg` lets an app pass a faster encoder; `jpeg-js` stays the de
   covers; the bench is recorded on Progress.
 
 ## Progress
+- [x] Phase 1 (3e09a79): `tests/og/photo-cover-memory.test.ts` run against 0.83.1 (origin/master 792d7f4): 3 of 4
+  red (`expected [ { width: 1080, height: 1920 }, …(6) ] to have a length of 1 but got 7`; resident memory grown
+  `1107.4 MB` over eight covers, ceiling 300; `encodeJpeg` not called). Green after phase 2.
+- [x] Phase 2 (3e09a79): `draw-svg.ts`, windowed text, memo, parallel probes, shared sample, `encodeJpeg`; 0.83.2.
+  Byte comparison (script outside the repository, 0.83.1 worktree vs this branch): 513 covers (every layout, the five
+  positions, three offsets, three tones, the accent as text and box, 1080x1920, 540x960, 720x900, a 1 MP, a 12 MP and
+  the people fixture photo), 513 identical (JPEG SHA-256 and every result field). Bench (4 CPU, Node 22.24): cover
+  plus 540x960 preview, 12 MP: 2223 -> 1138 ms; 1 MP: 1344 -> 676 ms. Resident memory after the first cover and
+  3/6/9/12 more (12 MP): before 458, 844, 1276, 1584, 1958 MB; after 405, 462, 446, 439, 448 MB. Peak of one cover in
+  a fresh process (imports alone 145 MB): 1 MP 381 -> 349 MB, 12 MP 451 -> 467 MB, 48 MP 685 -> 683 MB (one decoded
+  photo, D3). og tests 273 passed; `tsc -p tools/marketing-kit` and ESLint on the changed files clean.

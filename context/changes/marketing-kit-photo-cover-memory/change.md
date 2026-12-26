@@ -1,7 +1,7 @@
 ---
 change_id: marketing-kit-photo-cover-memory
 title: "marketing-kit: renderPhotoCover frees its drawings and draws less (issue #2099)"
-status: open
+status: impl_reviewed
 roadmap_item: null
 issue: 2099
 branch: claude/project-thread-3ra7qj
@@ -26,3 +26,8 @@ encoder. Every cover keeps its bytes. Closes #2099.
 
 ## Notes
 - `frame` skipped: the problem and its measurements are in the issue and reproduced in research.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** marketing-kit 0.83.2: `renderPhotoCover` frees each drawing's native memory, draws the text in a window
+  and each layout once, and takes `encodeJpeg` (issue #2099).
