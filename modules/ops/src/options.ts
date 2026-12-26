@@ -6,6 +6,7 @@ import { z } from "zod";
 const CHECK_NAME = /^[a-z][a-z0-9_.-]{0,62}$/;
 const CHECK_NAME_HINT = "is not a check name: lowercase letters, digits, _ . and -, starting with a letter";
 const CHECK_HINT = "must be a function (context) => Promise<Result<undefined>>";
+const STEADY_DATABASE_HINT = "database runs on every probe and cannot be steady";
 const GET_DATABASE_HINT = "must be a function () => Promise<Queryable>, e.g. the app's own getDatabase";
 
 export const opsOptionsSchema = z.strictObject({
@@ -21,6 +22,15 @@ export const opsOptionsSchema = z.strictObject({
       }
     })
     .default({}),
+  /**
+   * Checks that cannot change while the process runs (a module proving its tables exist), by name: a module id or a
+   * name from `checks`. They run on every probe until the first answer of the process in which every check passed,
+   * and are skipped after it; `database` and every check not listed run on every probe. A name that is no check
+   * fails the request (a configuration bug).
+   */
+  steady: z
+    .array(z.string().regex(CHECK_NAME, CHECK_NAME_HINT).refine((name) => name !== "database", STEADY_DATABASE_HINT))
+    .default([]),
   /** How long one check may run before it counts as `timed_out`. */
   timeoutMs: z.number().int().min(100).max(30_000).default(3_000),
   /**

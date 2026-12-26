@@ -6,12 +6,16 @@
 // server log only. It takes no input and costs one cheap query per check, so
 // instead of a database-backed rate limit (which would make health depend on the database it
 // reports on) concurrent requests share one run.
+//
+// Two process states change the answer: while a warm-up runs (`runWarmUp`) it is 503 "starting" without touching the
+// database, and once one run passed every check the steady checks (`ops({ steady })`) are skipped.
 import { errorLogLabel, getModule, isWorkersRuntime, systemClock, type SoftureConfig, type SoftureDatabaseConfig } from "@softure-ai/core";
 import { getConfiguredDatabase, getRequestDatabase, type Queryable } from "@softure-ai/db/request";
 import type { HealthReport } from "../contract.js";
 import { MODULE_ID } from "../index.js";
 import type { OpsOptions } from "../options.js";
 import { getHealthDatabase } from "./health-database.js";
+import { hasHealthPassed, isWarmingUp, markHealthPassed } from "./health-state.js";
 import { collectHealthChecks, DATABASE_CHECK_NAME, runHealthChecks } from "./health.js";
 
 const PGLITE_PREFIX = "pglite://";
@@ -29,6 +33,9 @@ export async function createHealthResponse(config: SoftureConfig): Promise<Respo
     throw new Error("GET /api/health: the ops module is not enabled; add ops() to modules in softure.config.ts");
   }
   const options = module.options as OpsOptions;
+  if (isWarmingUp()) {
+    return Response.json({ status: "starting" }, { status: 503, headers: { "cache-control": "no-store" } });
+  }
 
   // On Cloudflare Workers (docs/07-runtime-providers.md) each request runs its own checks: workerd refuses to let
   // one request await I/O another request started.
@@ -60,8 +67,14 @@ async function checkHealth(config: SoftureConfig, options: OpsOptions): Promise<
       return { status: "unavailable", checks: { [DATABASE_CHECK_NAME]: "failed" } };
     }
   }
-  const checks = collectHealthChecks(config, db);
-  return runHealthChecks({ db, clock: systemClock, config }, { checks, timeoutMs: options.timeoutMs });
+  const collected = collectHealthChecks(config, db);
+  const skipsSteady = hasHealthPassed();
+  const checks = skipsSteady ? collected.filter((entry) => entry.steady !== true) : collected;
+  const report = await runHealthChecks({ db, clock: systemClock, config }, { checks, timeoutMs: options.timeoutMs });
+  if (!skipsSteady && report.status === "ok") {
+    markHealthPassed();
+  }
+  return report;
 }
 
 /**

@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ops@x.y.z`).
 
+## 0.2.8
+
+- **Steady checks** (#2082): `ops({ steady: ["auth", ...] })` names the checks that cannot change while the process
+  runs (a module proving its tables exist). They run until the first answer of the process in which every check
+  passed, then each probe runs only `select 1` and the checks not listed. With `detail: "checks"` the skipped checks
+  are left out of the answer. A name that is no check fails the request; `database` cannot be listed.
+- **Start gate** (#2082): `runWarmUp({ baseUrl, openPlan, ... })` from `@softure-ai/ops/server` waits until a fresh
+  server answers, requests each path of the app's plan once, never rejects and logs one line `server.warmed_up`. While
+  it runs `isWarmingUp()` is true and `GET /api/health` answers `503 { "status": "starting" }` without touching the
+  database. New type `HealthAnswerStatus`; `HealthStatus` is unchanged. `resetHealthState()` resets both for tests.
+  - Migrate: nothing; both are opt-in. With a warm-up, keep the image's `HEALTHCHECK --start-period` above its
+    `totalTimeoutMs` (default 60 s), and start it from `instrumentation.ts` without awaiting it (README, "Start gate").
+
 ## 0.2.7
 
 - **Security:** `recipes/existing-database.sql` leaves event trigger functions (such as

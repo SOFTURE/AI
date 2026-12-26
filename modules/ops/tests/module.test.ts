@@ -17,7 +17,7 @@ describe("the ops module", () => {
   });
 
   it("fills in the defaults", () => {
-    expect(ops().options).toEqual({ checks: {}, timeoutMs: 3000, detail: "status", requireDatabase: true });
+    expect(ops().options).toEqual({ checks: {}, steady: [], timeoutMs: 3000, detail: "status", requireDatabase: true });
     expect(ops().routes).toEqual({ health: "/api/health" });
   });
 

@@ -39,6 +39,7 @@ modules: [
 | `timeoutMs` | integer 100…30000 | `3000` | How long one check may run before it counts as `timed_out`. |
 | `detail` | `"status"` \| `"checks"` | `"status"` | `status`: the answer is `{ status }` only, so a stranger learns nothing. `checks`: it also lists every check by name and state. |
 | `requireDatabase` | boolean | `true` | A config with `database: null` fails the `database` check (`ops.database_missing`), so an app started without `DATABASE_URL` answers 503 instead of 200. Set `false` only in an app that has no database. |
+| `steady` | `string[]` | `[]` | Checks that cannot change while the process runs (a module proving its tables exist), by module id or `checks` name. They run until the first answer of the process in which every check passed, then are skipped; `database` and every check not listed run on every probe. A name that is no check fails the request; `database` cannot be listed. See "Steady checks" below. |
 | `getDatabase` | `() => Promise<Queryable>` | none | A database for the check other than the config's. Rarely needed: with `database.handle` in the config, or a `pglite://` URL, the route already checks the process's one handle. |
 
 **Module checks.** Any module contributes a check through the module contract, and it runs whenever
@@ -58,6 +59,56 @@ export const notes = defineModule({
 A `HealthCheck` is `(context: ModuleContext) => Promise<Result<undefined>>`. `ok()` is healthy; an
 `Err`, a throw or running past `timeoutMs` is not. Keep it to one cheap query: it runs on every probe.
 
+**Steady checks.** Most module checks only prove that the module's tables exist, which cannot change while a process
+runs, yet a container health check and an uptime probe call the route for the life of the container (with eight
+modules, 20 SQL statements per probe). List those checks in `steady`:
+
+```ts
+ops({ steady: ["auth", "connections", "feature-switches", "jobs", "mcp-access", "metering", "backup"] }),
+```
+
+Until the first `200` of the process every check runs, so a release with a missing table still fails its deploy;
+after it each probe runs `select 1` and the checks not listed (here `files`, whose storage's free space and
+writability can change at run time). The state is per process (per isolate on Cloudflare Workers), so a restart
+checks everything again. With `detail: "checks"` the skipped checks are left out of the answer.
+
+### Start gate (warm-up)
+
+In a standalone Next.js server the first request of each page loads its modules (0.6 to 1.5 s, against about 0.1 s
+afterwards). `docker compose up --wait` and the proxy send traffic as soon as `/api/health` answers 200, so after every
+release the first visit of every screen is slow once. `runWarmUp` from `@softure-ai/ops/server` holds "healthy" until
+the fresh server has served each page of the app's plan once: while it runs `isWarmingUp()` is true and the health
+route answers `503 { "status": "starting" }` (no database query, `cache-control: no-store`).
+
+```ts
+// instrumentation.ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { runWarmUp } = await import("@softure-ai/ops/server");
+  // Not awaited: register() runs before the server listens.
+  void runWarmUp({
+    baseUrl: `http://127.0.0.1:${process.env.PORT ?? "3000"}`,
+    openPlan: async () => ({
+      requests: [{ path: "/" }, { path: "/login" }, { path: "/dashboard", headers: { cookie: await signInWarmUpUser() } }],
+      close: () => signOutWarmUpUser(),
+    }),
+  });
+}
+```
+
+- It polls `readyPath` (default `/api/health`) until the server answers anything, then calls `openPlan(baseUrl)` and
+  requests each path once, one after another, with `redirect: "manual"` and the body read to the end (a streamed page
+  renders while it is read). A request counts as warmed when its status is in `expect` (default 200 to 399).
+- Never rejects. Every step is bounded: `requestTimeoutMs` (default 15 000) per request, `totalTimeoutMs` (default
+  60 000) for the whole warm-up, waiting included; requests left when the total runs out are skipped, and `close` still
+  runs. The health route then answers as usual, warm or not.
+- One log line at the end through `logger` (an `{ info, warn }` subset of `@softure-ai/observability`'s `Logger`;
+  default the console): `server.warmed_up durationMs=2300 warmed=12 failed=0 skipped=0`, as a warning with `problem`
+  (`server_not_answering`, `plan_not_opened`, `plan_not_closed`) and the error kind when something went wrong.
+- The image's `HEALTHCHECK --start-period` must be longer than `totalTimeoutMs`: Docker counts a failed probe inside
+  the start period as nothing, after it as a failure.
+- Which pages to warm, and how a session for them is opened and ended, stays in the app.
+
 ## 4. Mounting
 
 ```ts
@@ -68,6 +119,7 @@ export { GET } from "@softure-ai/ops/next";
 | Situation | Code | Body (`detail: "status"`) | Body (`detail: "checks"`) |
 | --- | --- | --- | --- |
 | every check passes | 200 | `{ "status": "ok" }` | `{ "status": "ok", "checks": { "database": "ok", "notes": "ok" } }` |
+| a warm-up runs (`runWarmUp`) | 503 | `{ "status": "starting" }` | `{ "status": "starting" }` |
 | any check fails or times out | 503 | `{ "status": "unavailable" }` | `{ "status": "unavailable", "checks": { "database": "failed", "notes": "timed_out" } }` |
 | the config has no database (`DATABASE_URL` unset), `requireDatabase` on | 503 | `{ "status": "unavailable" }` | `{ "status": "unavailable", "checks": { "database": "failed", "notes": "ok" } }` |
 | `ops()` not in the config | 500 | (Next's error page; the log names the fix) | |
@@ -95,7 +147,8 @@ export { GET } from "@softure-ai/ops/next";
   `@softure-ai/ops/next` closes that pool on shutdown. Ops scripts open the configured handle too.
 - Programmatic use (no Next): `createHealthResponse(config)` returns the route's `Response`;
   `collectHealthChecks(config, db)` and `runHealthChecks(context, { checks, timeoutMs })` run the checks
-  alone. All three come from `@softure-ai/ops/server`, together with `closeHealthDatabases()`.
+  alone. All three come from `@softure-ai/ops/server`, together with `closeHealthDatabases()`, `runWarmUp`,
+  `isWarmingUp()` and `resetHealthState()` (forgets the first pass and any warm-up, for tests).
 
 ### Testing the route
 
