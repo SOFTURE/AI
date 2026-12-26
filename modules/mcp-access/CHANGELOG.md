@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`mcp-access@x.y.z`).
 
-## Unreleased
+## 0.7.16
 
 - **A compact contract in `get_server_info` (#2101):** `serverInfoTool: { tools: "compact" }` lists each served tool's
   name and description without input schemas, and answers the full contract (description and input schema) only of
