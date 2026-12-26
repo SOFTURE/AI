@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## Unreleased
+
+- New: `useFirstRows(total, { first = 20 })`, a client hook that draws a long list's first rows first: the first
+  `first` on the server, while hydrating and on the first render of a screen opened by a tap, and every row right
+  after the first paint (in a transition). Back or forward to a screen whose list was whole draws every row from the
+  first render, so the browser restores the scroll position; the hook marks the history entry and keeps the router's
+  state in it. No hydration mismatch.
+- New: `PendingRows`, a hidden spacer holding the height of the rows still to come (`--sft-pending-rows` times the
+  caller's row height token).
+
 ## 0.3.17
 
 - Fix: `useGuardedActionState` and `guardFormAction` let Next.js control flow through. A server action that ends with

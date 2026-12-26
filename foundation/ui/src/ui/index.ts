@@ -26,6 +26,7 @@ export * from "./disclosure-menu.js";
 export * from "./external-link.js";
 export * from "./server-external-link.js";
 export * from "./feedback.js";
+export * from "./first-rows.js";
 export * from "./field.js";
 export {
   type FieldErrors,
@@ -44,6 +45,7 @@ export { UiLocaleProvider, type UiLocaleProviderProps, useUiLocale } from "./loc
 export * from "./modal.js";
 export * from "./segment-classes.js";
 export * from "./segmented-control.js";
+export * from "./pending-rows.js";
 export * from "./progress-bar.js";
 export * from "./query-href.js";
 export * from "./retained-slot.js";
