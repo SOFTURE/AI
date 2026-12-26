@@ -1,12 +1,13 @@
 ---
 change_id: files-find-save-files-2113
 title: "files: findFiles and saveFiles, several files per statement and per transaction (issue #2113)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2113
 branch: claude/project-thread-ie0s4p
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

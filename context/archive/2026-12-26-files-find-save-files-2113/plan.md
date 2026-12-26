@@ -39,4 +39,10 @@ In `src/server/files.ts` and `src/server/save.ts`, exported from `@softure-ai/fi
   Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (b507a04): red first (`findFiles`/`saveFiles` did not exist, 18 failed), then green.
+  `tests/batch.test.ts` 18 passed on PGlite: `findFiles` answers the live files by id like `findFile` (deleted,
+  expired, unknown, non-uuid and another owner's ids have no entry), `countStatements` 1 for 3 and 1,000 ids, 0 for
+  none; `saveFiles` keeps input order, refuses the whole batch (invalid input, mixed owners, too large, quota total,
+  storage floor) with no row and no blob left, cleans up after a failing body and a failing insert, dedupes stored and
+  in-batch copies, and sends 2 statements for 1, 3 and 20 files (5 with quota and dedupe for 1, 3 and 100).
+  files suite 390 passed; tests/repo green; typecheck, ESLint, language gate clean; `npm run build` green.
