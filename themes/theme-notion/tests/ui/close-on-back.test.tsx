@@ -412,3 +412,52 @@ describe("a link inside a window (#2035)", () => {
     expect(window.location.pathname).toBe("/stays");
   });
 });
+
+// The menu's link to the page already shown: the router replaces the current entry (or the app prevents the click).
+function MenuWithCurrentPageLink({ replaces }: { replaces: boolean }) {
+  const [isOpen, setIsOpen] = React.useState(true);
+  return (
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetContent>
+        <SheetTitle>Menu</SheetTitle>
+        <SheetDescription>Trip menu.</SheetDescription>
+        <a
+          href="/transport"
+          onClick={(event) => {
+            event.preventDefault();
+            setIsOpen(false);
+            if (!replaces) return;
+            setTimeout(() => {
+              window.history.replaceState({ router: "/transport" }, "", "/transport");
+            }, 20);
+          }}
+        >
+          Transport
+        </a>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+describe("a link to the page already shown (#2075)", () => {
+  it.each([
+    ["the click is prevented", false],
+    ["the router replaces the entry", true],
+  ])("one back after the menu closes returns to the page before when %s", async (_case, replaces) => {
+    window.history.replaceState({ router: "/stays" }, "", "/stays");
+    window.history.pushState({ router: "/transport" }, "", "/transport");
+    render(<MenuWithCurrentPageLink replaces={replaces} />);
+    await settle();
+    expect(windowToken()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("link", { name: "Transport" }));
+    await waitForTask(50);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(window.location.pathname).toBe("/transport");
+    expect(windowToken()).toBeNull();
+
+    await goBack();
+
+    expect(window.location.pathname).toBe("/stays");
+  });
+});

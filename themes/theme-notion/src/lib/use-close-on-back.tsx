@@ -3,21 +3,9 @@
 import * as React from "react"
 
 import { createBackLayers, type BackLayers } from "./back-layers.js"
+import { isLinkNavigation } from "./link-navigation.js"
 
 let pageLayers: BackLayers | null = null
-
-// A click that a router turns into a navigation: the main button, no modifier key, on a link to a page of this origin
-// that opens in this tab.
-function isLinkNavigation(event: MouseEvent): boolean {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false
-  const target = event.target
-  if (!(target instanceof Element)) return false
-  const link = target.closest("a[href]")
-  if (link === null || link.hasAttribute("download")) return false
-  const opensIn = link.getAttribute("target")
-  if (opensIn !== null && opensIn !== "" && opensIn !== "_self") return false
-  return new URL(link.getAttribute("href") ?? "", window.location.href).origin === window.location.origin
-}
 
 function getPageLayers(): BackLayers {
   if (pageLayers === null) {
@@ -29,7 +17,7 @@ function getPageLayers(): BackLayers {
     document.addEventListener(
       "click",
       (event) => {
-        if (isLinkNavigation(event)) layers.noteLinkNavigation()
+        if (isLinkNavigation(event, window.location.href)) layers.noteLinkNavigation()
       },
       true
     )

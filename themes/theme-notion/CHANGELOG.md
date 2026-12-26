@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.68.0
+
+- **The phone `Sidebar` closes on a page link, and a link to the current page leaves no extra back (#2075).** Below
+  `md` a plain press on a same-origin link inside the `Sidebar` sheet closes it, after the link's own handler started
+  the navigation; `closeOnNavigate={false}` turns it off. A window (`Sheet`, `Dialog`, `AlertDialog`) closed by a link
+  to the address already shown (hash included) now goes back over its history entry, as when it is closed any other
+  way: the router replaces that entry or nothing happens, so keeping it cost a second Back. README "Sidebar on a phone
+  closes on a page link".
+  - Migrate: drop an app's own `setOpenMobile(false)` on its sidebar links (harmless if kept). An app that wants its
+    menu to stay open after a link press passes `closeOnNavigate={false}`.
+
 ## 0.67.0
 
 - **`StarRating`: 1 to 5 stars, shown or picked (#2038).** Read only, one image named by its value; with

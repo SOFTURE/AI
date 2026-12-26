@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { en as messages } from "../messages/en.js"
+import { findPageLink } from "../lib/link-navigation.js"
 import { cn } from "../lib/utils.js"
 import { PanelLeftCloseIcon, PanelLeftIcon, PanelLeftOpenIcon } from "lucide-react"
 import { Slot } from "radix-ui"
@@ -158,6 +159,7 @@ function Sidebar({
   collapsible = "offcanvas",
   mobileTitle = messages.sidebar.mobileTitle,
   mobileDescription = messages.sidebar.mobileDescription,
+  closeOnNavigate = true,
   className,
   children,
   ...props
@@ -168,8 +170,16 @@ function Sidebar({
   // The phone sheet's accessible title and description, from the app's message layer.
   mobileTitle?: string
   mobileDescription?: string
+  // On a phone, a press on a link to a page of this site closes the sheet; false keeps it open.
+  closeOnNavigate?: boolean
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+
+  // Bubbles after the link's own handler, so a router has started the navigation and the press is already noted for
+  // the sheet's history entry (#2035).
+  function closeOnPageLink(event: React.MouseEvent<HTMLDivElement>): void {
+    if (closeOnNavigate && findPageLink(event, window.location.href) !== null) setOpenMobile(false)
+  }
 
   if (collapsible === "none") {
     return (
@@ -205,7 +215,9 @@ function Sidebar({
             <SheetTitle>{mobileTitle}</SheetTitle>
             <SheetDescription>{mobileDescription}</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          <div className="flex h-full w-full flex-col" onClick={closeOnPageLink}>
+            {children}
+          </div>
         </SheetContent>
       </Sheet>
     )

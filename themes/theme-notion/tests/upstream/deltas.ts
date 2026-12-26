@@ -1078,6 +1078,26 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "  SidebarTrigger,\n  useSidebar,",
       ours: "  SidebarTrigger,\n  SidebarCollapseToggle,\n  useSidebar,",
     },
+    {
+      reason: "sidebar: the phone sheet closes on a press on a page link, `closeOnNavigate` turns it off (#2075)",
+      upstream: "import { en as messages } from \"../messages/en.js\"\nimport { cn } from \"../lib/utils.js\"",
+      ours: "import { en as messages } from \"../messages/en.js\"\nimport { findPageLink } from \"../lib/link-navigation.js\"\nimport { cn } from \"../lib/utils.js\"",
+    },
+    {
+      reason: "sidebar: the phone sheet closes on a press on a page link, `closeOnNavigate` turns it off (#2075)",
+      upstream: "  mobileDescription = messages.sidebar.mobileDescription,\n",
+      ours: "  mobileDescription = messages.sidebar.mobileDescription,\n  closeOnNavigate = true,\n",
+    },
+    {
+      reason: "sidebar: the phone sheet closes on a press on a page link, `closeOnNavigate` turns it off (#2075)",
+      upstream: "  mobileDescription?: string\n}) {\n  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()\n",
+      ours: "  mobileDescription?: string\n  // On a phone, a press on a link to a page of this site closes the sheet; false keeps it open.\n  closeOnNavigate?: boolean\n}) {\n  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()\n\n  // Bubbles after the link's own handler, so a router has started the navigation and the press is already noted for\n  // the sheet's history entry (#2035).\n  function closeOnPageLink(event: React.MouseEvent<HTMLDivElement>): void {\n    if (closeOnNavigate && findPageLink(event, window.location.href) !== null) setOpenMobile(false)\n  }\n",
+    },
+    {
+      reason: "sidebar: the phone sheet closes on a press on a page link, `closeOnNavigate` turns it off (#2075)",
+      upstream: "          <div className=\"flex h-full w-full flex-col\">{children}</div>",
+      ours: "          <div className=\"flex h-full w-full flex-col\" onClick={closeOnPageLink}>\n            {children}\n          </div>",
+    },
   ],
   "skeleton": [
     {

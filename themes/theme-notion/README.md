@@ -427,6 +427,14 @@ missing `controls` element falls back to `onChange` per move. For a `SidePanel`:
   liveVariable={SIDE_PANEL_WIDTH_VARIABLE} onChange={setWidth} onCommit={keepWidth} />
 ```
 
+**Sidebar on a phone closes on a page link.** Below `md` the `Sidebar` is a sheet; a plain press on a link to a page
+of this site inside it (the main button, no modifier key, no `download`, opening in this tab) closes the sheet after
+the link's own handler has started the navigation, so a `SidebarMenuButton asChild` with a router's `Link` needs no
+`setOpenMobile(false)` of its own. A link to another site, a new tab or a button leaves it open;
+`closeOnNavigate={false}` keeps it open for every link. A link to the page already shown closes it too and leaves no
+extra back step: the sheet goes back over its own history entry, while a link to another page keeps the entry under
+the router's push (#2035).
+
 **Sidebar fold and kept state.** `SidebarCollapseToggle` folds the desktop menu (`Sidebar collapsible="icon"`) to a
 rail of icons and back; put it in `SidebarHeader`. It is named for what it does next (`collapseLabel` "Collapse menu",
 `expandLabel` "Expand menu"), carries `aria-expanded` and `aria-keyshortcuts="Control+B Meta+B"`, shows
