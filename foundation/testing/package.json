@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/testing",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "SOFTURE AI test tools: a Vitest preset and setup file that pins the test time zone and shifts the test clock to TEST_TODAY, an opt-in happy-dom project for component interaction tests, Playwright helpers, a per-test client address and installed-app and phone checks (standalone, safe-area insets, phone network, offline, touch targets, a share from the share sheet) for black-box tests of an app, SQL statement counts of a node-postgres process, a benchmark runner with budgets as data, a scripted fake fetch, and source guards for architecture tests.",
   "license": "MIT",
   "type": "module",
@@ -10,7 +10,9 @@
     "./dist/vitest/setup.js",
     "./dist/vitest/dom-setup.js",
     "./src/pg/preload.ts",
-    "./dist/pg/preload.js"
+    "./dist/pg/preload.js",
+    "./src/bench/collections-preload.ts",
+    "./dist/bench/collections-preload.js"
   ],
   "engines": {
     "node": ">=22"
@@ -81,6 +83,11 @@
       "@softure-ai/source": "./src/bench/index.ts",
       "types": "./dist/bench/index.d.ts",
       "default": "./dist/bench/index.js"
+    },
+    "./bench/collections-preload": {
+      "@softure-ai/source": "./src/bench/collections-preload.ts",
+      "types": "./dist/bench/collections-preload.d.ts",
+      "default": "./dist/bench/collections-preload.js"
     }
   },
   "peerDependencies": {
