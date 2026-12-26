@@ -1,12 +1,13 @@
 ---
 change_id: ui-first-rows
 title: "ui: draw a long list's first rows first (issue #2116)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2116
 branch: claude/project-thread-jbg9nx
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

@@ -38,3 +38,6 @@ nothing when `count <= 0`. Exports, README next to `packColumns`, CHANGELOG unde
   Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (01e5cd8): red first (11 new tests failed: no exports), then green. ui suite 748 passed (11 new);
+  repository tests green; typecheck, ESLint, language gate clean; ui build 8.2 kB gzip; dist `first-rows.js` keeps
+  `"use client"`.
