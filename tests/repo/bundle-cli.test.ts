@@ -65,7 +65,8 @@ describe("the deploy, backup and ci-usage bins", () => {
         bin: Record<string, string>;
         scripts: { build: string };
       };
-      expect(manifest.scripts.build).toBe("tsc -p tsconfig.build.json && node ../../scripts/bundle-cli.mjs");
+      // The bundle follows tsc; a package may run its own step after it (deploy stamps its release commit).
+      expect(manifest.scripts.build).toMatch(/^tsc -p tsconfig\.build\.json && node \.\.\/\.\.\/scripts\/bundle-cli\.mjs(?: && |$)/);
       const binPath = manifest.bin[bin] ?? "";
       const outfile = join(outDir, bin, "main.js");
       await bundleCli({ entry: join(REPO_ROOT, dir, getBinSource(binPath)), outfile });

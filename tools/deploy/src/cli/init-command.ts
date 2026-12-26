@@ -6,11 +6,13 @@ import {
   hasWorker,
   hasWorkerHeartbeat,
   JOBS_HEARTBEAT_VERSION,
+  MASTER_WORKFLOWS_REF,
   planInitFiles,
   TEMPLATE_FILES,
   TEMPLATE_VERSIONS,
   writeInitFiles,
 } from "../init/generate.js";
+import { readReleaseCommit } from "../init/release-commit.js";
 import { fail, USAGE_EXIT_CODE } from "./failure.js";
 import type { CliIo } from "./io.js";
 import { readFlags } from "./options.js";
@@ -96,9 +98,17 @@ function listComposeWarnings(facts: AppFacts, replacesCompose: boolean): string[
   return warnings;
 }
 
-/** Callers written without --workflows-ref call the moving master; the release tag's commit is the immutable pin. */
-function listWorkflowsRefWarnings(options: { written: string[]; workflowsRef: string | undefined; cliVersion: string }): string[] {
-  if (options.workflowsRef !== undefined) return [];
+/**
+ * The ref the callers' `uses:` name: --workflows-ref when given (`master` only when asked for by name), else the commit
+ * of this release's tag stamped into the build, else (a build that is no release) the moving master.
+ */
+export function resolveWorkflowsRef(options: { flag: string | undefined; releaseCommit: string | null }): string {
+  return options.flag ?? options.releaseCommit ?? MASTER_WORKFLOWS_REF;
+}
+
+/** Callers that call the moving master; the release tag's commit is the immutable pin. */
+function listWorkflowsRefWarnings(options: { written: string[]; workflowsRef: string; cliVersion: string }): string[] {
+  if (options.workflowsRef !== MASTER_WORKFLOWS_REF) return [];
   if (!options.written.some((path) => CALLER_WORKFLOWS.includes(path))) return [];
   const tag = `deploy@${options.cliVersion}`;
   return [
@@ -290,10 +300,14 @@ export function runInit(args: string[], io: CliIo): void {
   const workerProblems = listWorkerFlagProblems(facts, answersResult.answers);
   if (workerProblems.length > 0) fail(`init: nothing written; ${workerProblems.join("; ")}.`);
   const cliVersion = readCliVersion();
-  const answers = answersResult.answers;
+  const workflowsRef = resolveWorkflowsRef({
+    flag: answersResult.answers.workflowsRef,
+    releaseCommit: readReleaseCommit(cliVersion),
+  });
+  const answers = { ...answersResult.answers, workflowsRef };
   const isCloudflare = getHost(answers) === "cloudflare";
   const replacesCompose = !isCloudflare && flags.force && Boolean(facts.compose);
-  const files = planInitFiles({ answers: answersResult.answers, facts, cliVersion, replacesCompose });
+  const files = planInitFiles({ answers, facts, cliVersion, replacesCompose });
   const result = writeInitFiles({ dir, files, force: flags.force });
   const warnings = [
     ...listNextConfigWarnings(facts, answersResult.answers),
@@ -302,7 +316,7 @@ export function runInit(args: string[], io: CliIo): void {
     ...(isCloudflare ? [] : listWorkerHeartbeatWarnings(facts)),
     ...listComposeWarnings(facts, replacesCompose),
     ...listEdgeWarnings(facts, answersResult.answers),
-    ...listWorkflowsRefWarnings({ written: result.written, workflowsRef: answersResult.answers.workflowsRef, cliVersion }),
+    ...listWorkflowsRefWarnings({ written: result.written, workflowsRef, cliVersion }),
     ...listReportJobWarnings({ dir, skipped: result.skipped }),
   ];
   const lines = [

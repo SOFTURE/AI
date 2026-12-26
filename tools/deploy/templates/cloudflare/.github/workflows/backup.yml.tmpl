@@ -8,7 +8,7 @@
 #   variables: BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_BUCKET, BACKUP_S3_PREFIX, BACKUP_AGE_RECIPIENT
 #   secrets:   BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY (the write-only token), MIGRATE_DATABASE_URL
 {{#workflowsPinned}}
-# SOFTURE/AI's action is pinned to commit {{workflowsRef}} (--workflows-ref).
+# SOFTURE/AI's action is pinned to commit {{workflowsRef}}.
 {{/workflowsPinned}}
 {{^workflowsPinned}}
 # SOFTURE/AI's action is called at `master`; pin a commit SHA for an immutable reference (--workflows-ref).

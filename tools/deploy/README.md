@@ -671,8 +671,9 @@ it is refused. The workflow runs once this package is on npm.
 package's release tag `deploy@<version>`, the version the app's `deploy.sh` runs: the workflows at that commit default
 `deploy-cli-version` to the same version, and a SHA never moves. Print it with
 `git ls-remote https://github.com/SOFTURE/AI 'refs/tags/deploy@0.2.1^{}'` (the `^{}` peels the annotated tag to its
-commit) and write it in place of `master` in each `uses:` line, the deploy action's included; `init --workflows-ref=<sha>`
-writes it for you. `deploy-app.yml` checks out its own commit (`job.workflow_repository`, `job.workflow_sha`) to run the
+commit) and write it in place of `master` in each `uses:` line, the deploy action's included. `init` writes it for
+you: a published CLI carries the commit of its own release tag and pins every caller to it; `--workflows-ref=<sha>`
+pins another commit, and `--workflows-ref=master` (asked for by name only) calls the moving branch. `deploy-app.yml` checks out its own commit (`job.workflow_repository`, `job.workflow_sha`) to run the
 action, so a caller needs no extra checkout. The
 examples call `master`, which works but follows every merge. There is no moving `deploy-workflows-v1` tag.
 
@@ -1045,8 +1046,9 @@ softure-deploy init --domain=example.com --image=ghcr.io/acme/app [--dir=.] [--n
   the app service in the required form so `env render` renders them), `--tables` (what `row-counts` compares on
   the server, written into `deploy.json`; with a `deploy.json` that `init` keeps, add `database.rowCountTables` to it
   by hand), `--name` (compose project, server folder `/srv/<name>`, database name; default from `package.json`) and
-  `--workflows-ref` (the commit SHA every caller pins, see [Which ref callers pin](#deploy-workflow); without it they call
-  `master` and a warning prints the command that gives the release commit) and `--cdn=cloudflare` (the origin lock
+  `--workflows-ref` (the commit SHA every caller pins, see [Which ref callers pin](#deploy-workflow); without it they pin
+  the commit of the CLI's own release tag `deploy@<version>`; `master` only when given by name, or from a build that is
+  no release, each time with a warning that prints the command that gives the release commit) and `--cdn=cloudflare` (the origin lock
   below; `cloudflare` is the only value) and `--report-role` (with a database, the read-only Postgres role
   `deploy.sh`'s `report` creates and reads as, default `softure_report`; see below) and `--edge=<network>` (an app that
   joins another stack's Traefik, below; not with `--cdn` or `--acme-email`, which belong to that stack) and `--tunnel`

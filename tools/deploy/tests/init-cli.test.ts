@@ -440,6 +440,15 @@ describe("softure-deploy init", () => {
       expect(out.join("")).toContain(`${MASTER_REF_WARNING}\n`);
     });
 
+    it("calls master with the warning when asked for it by name", async () => {
+      writeApp({ name: "shop" });
+      expect(await runCli(["init", ...REQUIRED, "--workflows-ref=master"], makeIo())).toBe(0);
+      const deploy = readFileSync(join(dir, ".github/workflows/deploy.yml"), "utf8");
+      expect(deploy).toContain("uses: SOFTURE/AI/.github/workflows/deploy-app.yml@master\n");
+      expect(deploy).toContain("called at `master`; pin a commit SHA");
+      expect(out.join("")).toContain(`${MASTER_REF_WARNING}\n`);
+    });
+
     it("gives no ref warning when the app keeps every caller", async () => {
       writeApp({ name: "shop" });
       mkdirSync(join(dir, ".github/workflows"), { recursive: true });
@@ -453,7 +462,7 @@ describe("softure-deploy init", () => {
     it("refuses a ref that is not a full commit SHA", async () => {
       writeApp({ name: "shop" });
       expect(await runCli(["init", ...REQUIRED, "--workflows-ref=deploy-workflows-v1"], makeIo())).toBe(1);
-      expect(err.join("")).toBe("init: nothing written; workflowsRef: a full commit SHA of SOFTURE/AI (40 hex characters).\n");
+      expect(err.join("")).toBe("init: nothing written; workflowsRef: a full commit SHA of SOFTURE/AI (40 hex characters) or master.\n");
       expect(existsSync(join(dir, "Dockerfile"))).toBe(false);
     });
   });
