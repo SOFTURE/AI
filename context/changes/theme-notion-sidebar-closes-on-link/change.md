@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-sidebar-closes-on-link
 title: "theme-notion: the phone Sidebar closes on a page link, and a link to the current page leaves no extra back (issue #2075)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2075
 branch: claude/project-thread-25s2c1
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

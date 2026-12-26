@@ -31,4 +31,6 @@ section), CHANGELOG `## 0.68.0`, version 0.68.0 in this PR.
   so). Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (1db9f55): red first (2 sidebar tests: the sheet stayed open; 2 close-on-back tests: Back stayed on the
+  page), then green. theme-notion + repository tests 3,057 passed; typecheck, ESLint, language gate clean; theme-notion
+  build green. Upstream guard: 4 sidebar deltas. Version 0.68.0 in this change.
