@@ -1,12 +1,13 @@
 ---
 change_id: ui-wire-tree
 title: "ui: a lossless pack for nested data sent to client components (issue #2120)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2120
 branch: claude/project-thread-0uc5t2
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent

@@ -51,4 +51,5 @@ always reuses that node. Finally primitives are renumbered by how often the node
 - New exports only; nothing existing changes. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (d703fbc): `wire-tree-read.ts`, `wire-tree-pack.ts`, `wire-tree-kinds.ts`, 64 new tests, README,
+  CHANGELOG 0.3.19. ui suite 812 passed; typecheck, ESLint, language gate clean; ui build green.
