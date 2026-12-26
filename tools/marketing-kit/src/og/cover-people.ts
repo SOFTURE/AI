@@ -1,6 +1,6 @@
-import { Resvg } from "@resvg/resvg-js";
 import { z } from "zod";
 
+import { drawSvg } from "./draw-svg.js";
 import type { PhotoPeople } from "./people.js";
 import { err, ok, type OgResult } from "./result.js";
 
@@ -124,11 +124,16 @@ export function pickAutoPosition<P extends string>(checks: readonly CoverPositio
   return best?.position ?? null;
 }
 
-/** The scale the photo is drawn at to read its detail: the busy and the flat parts tell apart at a quarter size. */
-const DETAIL_SAMPLE_SCALE = 0.25;
+/**
+ * The scale the photo is drawn at to read its detail and its brightness: the busy and the flat parts, and the light
+ * and the dark ones, tell apart at a quarter size.
+ */
+export const PHOTO_SAMPLE_SCALE = 0.25;
 
-/** The cropped photo drawn alone at a quarter of the cover's size, as grey values, to read its detail under text boxes. */
+/** The cropped photo drawn alone at a quarter of the cover's size: its RGBA pixels and their grey values. */
 export interface PhotoSample {
+  /** The drawn pixels, RGBA, `width` × `height`: the brightness under the text is read from them. */
+  rgba: Buffer;
   grey: Uint8Array;
   width: number;
   height: number;
@@ -136,28 +141,20 @@ export interface PhotoSample {
   scale: number;
 }
 
-/** Draws the cover's photo layer (on black where the photo does not reach) at `DETAIL_SAMPLE_SCALE` as grey values. */
-export function samplePhoto(input: { size: readonly [number, number]; layer: string }): OgResult<PhotoSample> {
+/**
+ * Draws the cover's photo layer (on black where the photo does not reach) at `PHOTO_SAMPLE_SCALE`, once per cover:
+ * the text positions read its detail and `tone: "auto"` its brightness.
+ */
+export async function samplePhoto(input: { size: readonly [number, number]; layer: string }): Promise<OgResult<PhotoSample>> {
   const [width, height] = input.size;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}"><rect width="${String(width)}" height="${String(height)}" fill="#000"/>${input.layer}</svg>`;
   try {
-    const image = new Resvg(svg, {
-      fitTo: {
-        mode: "width",
-        value: Math.max(1, Math.round(width * DETAIL_SAMPLE_SCALE)),
-      },
-      font: { loadSystemFonts: false },
-    }).render();
-    const pixels = image.pixels;
+    const image = await drawSvg(svg, { mode: "width", value: Math.max(1, Math.round(width * PHOTO_SAMPLE_SCALE)) });
+    const { pixels } = image;
     const grey = new Uint8Array(image.width * image.height);
     for (let at = 0; at < grey.length; at++)
       grey[at] = Math.round(0.299 * (pixels[at * 4] ?? 0) + 0.587 * (pixels[at * 4 + 1] ?? 0) + 0.114 * (pixels[at * 4 + 2] ?? 0));
-    return ok({
-      grey,
-      width: image.width,
-      height: image.height,
-      scale: image.width / width,
-    });
+    return ok({ rgba: pixels, grey, width: image.width, height: image.height, scale: image.width / width });
   } catch (error) {
     return err(`reading the photo's detail failed: ${error instanceof Error ? error.message : String(error)}`);
   }

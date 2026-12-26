@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.83.2
+
+- **`renderPhotoCover` frees its memory and takes half the time** (issue #2099). Each drawing runs on a libuv thread
+  and frees its parsed SVG, the photo's bytes and its pixels when it is done, where a cover kept about 125 MB of native
+  memory until the next garbage collection (eight 1080×1920 covers in one process: about 1100 MB grown before, flat
+  now). The text is drawn in the rows around it instead of the whole frame, each layout once per cover, the four
+  `textPosition: "auto"` positions at the same time, and the photo's quarter-size sample once for the positions and
+  `tone: "auto"`: a kicker-title cover with both `auto` plus its 540×960 preview from a 12 MP photo, 2.0 s before,
+  1.1 s now (4 CPUs). Every cover keeps its bytes (513 covers compared: every layout, position, tone, offset and the
+  accent at three sizes and three photos).
+- New `encodeJpeg` option: the app's JPEG encoder (for example `sharp`) in place of `jpeg-js`; README, "Photo cover".
+  - Migrate: nothing. An app that collected after every cover, or drew covers in a child process to free memory, can
+  stop.
+
 ## 0.83.1
 
 - `downloadClip` no longer leaves a `.part` file behind when it refuses a body over its byte cap or the download

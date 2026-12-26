@@ -1870,6 +1870,26 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
 - The result is a baseline JPEG (`quality` 90 by default) of exactly the size, with its `width`, `height` and
   `bytes`. No network, no system fonts. An ICC profile in the photo (e.g. Display P3) is not converted: its values are
   taken as sRGB.
+- **Memory and time.** Every drawing runs on a libuv thread (resvg's `renderAsync`) and frees its parsed SVG, the
+  photo's bytes and its decoded pixels when it is done, so covers drawn one after another keep resident memory flat
+  instead of growing by about 125 MB each until a collection. The text is drawn in the rows around it (the same pixels
+  as the whole frame), each layout once per cover, the four `auto` positions at the same time, and the photo's quarter
+  size sample once for the positions and the tone. Measured on 4 CPUs (Node 22): a kicker-title cover with `tone` and
+  `textPosition` `auto` plus its 540×960 preview from a 12 MP photo takes about 1.1 s (2.0 s before 0.83.2). The peak
+  of a cover is about one decoded photo over the process: decoding a 48 MP photo needs about 550 MB.
+- `encodeJpeg: ({ data, width, height, quality }) => Buffer | Promise<Buffer>` replaces the kit's pure-JavaScript
+  `jpeg-js` (150 to 250 ms for a 1080×1920 cover) with the app's encoder, which answers a baseline JPEG without an ICC
+  profile; `data` is RGBA. With `sharp` installed:
+
+  ```ts
+  import sharp from "sharp";
+
+  const encodeJpeg = ({ data, width, height, quality }) =>
+    sharp(data, { raw: { width, height, channels: 4 } }).removeAlpha().jpeg({ quality, chromaSubsampling: "4:2:0" }).toBuffer();
+  const cover = await renderPhotoCover({ photo, colors, fonts, caption: "Lisbon in three days", encodeJpeg });
+  ```
+
+  An answer that is not a JPEG fails the cover with an error naming it.
 - The result also says where things landed, in pixels of the cover: `textBox` (`{ left, top, right, bottom }`, right
   and bottom excluded) is the drawn text with its shadow, the box the fit check measured (null for layout `photo`), and
   `focusPoint` (`{ x, y }`) is where the focus point landed after the crop, off-centre when the photo's edge stopped the
