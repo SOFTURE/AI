@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
-## Unreleased
+## 0.1.24
 
 - `writeBatch(database, table, { key, set, rows, where?, batchSize? })` updates many rows, each with its own values, in
   one `update ... from jsonb_to_recordset($1::jsonb)` statement per batch of `batchSize` rows (default 500), the write
