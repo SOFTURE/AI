@@ -1,12 +1,13 @@
 ---
 change_id: ops-steady-checks-warm-up-2082
 title: "ops: steady health checks run until the first pass, and a start gate warms a fresh server (issue #2082)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2082
 branch: claude/project-thread-k814ud
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
