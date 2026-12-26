@@ -1,6 +1,6 @@
 ---
 change_id: mcp-access-request-telemetry-2102
-status: in_progress
+status: archived
 ---
 
 # Plan: method, tool, outcome and duration of each MCP request

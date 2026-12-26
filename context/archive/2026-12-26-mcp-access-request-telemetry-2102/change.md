@@ -1,7 +1,8 @@
 ---
 change_id: mcp-access-request-telemetry-2102
 title: "mcp-access: the method, the tool and the duration of each MCP request in traces and metrics (issue #2102)"
-status: in_progress
+status: archived
+archived_at: 2026-12-26
 roadmap_item: null
 issue: 2102
 branch: claude/project-thread-1p5280
@@ -35,3 +36,10 @@ put on a dashboard or an alert; and its diagnostics entries carry the same durat
 - Frame: skipped. The issue names the gap, the measured need, the proposal and the accepted alternative split.
 - `@softure-ai/observability` is not changed: the issue allows the metric to live in `mcp-access`, and the endpoint
   records it itself through the global meter that observability registers.
+
+## Done
+
+- Request telemetry in `createMcpEndpoint` / `createMcpRoute` (`telemetry: true`): method, bounded tool, protocol
+  version and error type on the active span, `mcp.server.operation.duration` by method, tool and error type; the
+  diagnostics entry gains `outcome` and `durationMs`; `createMcpServerFactory` gains `servedToolNames` (#2102).
+  Released with the next `@softure-ai/mcp-access` version.
