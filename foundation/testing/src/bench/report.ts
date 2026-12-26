@@ -13,23 +13,36 @@ export interface BenchResult<TSection extends string = string> {
   readonly violations: readonly Violation<TSection>[];
 }
 
-const HEADER = ["section", "name", "cold ms", "warm ms", "ms", "statements", "rows", "bytes", "budgets"] as const;
+interface Column {
+  readonly title: string;
+  readonly read: (measurement: Measurement, violations: readonly Violation[]) => string;
+  /** Printed only when a measurement has a value in it. */
+  readonly optional?: boolean;
+}
+
+const COLUMNS: readonly Column[] = [
+  { title: "section", read: (measurement) => measurement.section },
+  { title: "name", read: (measurement) => measurement.name },
+  { title: "cold ms", read: (measurement) => formatSummary(measurement.coldMs) },
+  { title: "warm ms", read: (measurement) => formatSummary(measurement.warmMs) },
+  { title: "ms", read: (measurement) => formatSummary(measurement.ms) },
+  { title: "1st byte cold", read: (measurement) => formatSummary(measurement.firstByteColdMs), optional: true },
+  { title: "1st byte warm", read: (measurement) => formatSummary(measurement.firstByteWarmMs), optional: true },
+  { title: "1st byte ms", read: (measurement) => formatSummary(measurement.firstByteMs), optional: true },
+  { title: "statements", read: (measurement) => (measurement.statements === undefined ? "" : String(measurement.statements)) },
+  { title: "rows", read: (measurement) => (measurement.rows === undefined ? "" : String(measurement.rows)) },
+  { title: "bytes", read: (measurement) => (measurement.bytes === undefined ? "" : String(measurement.bytes)) },
+  { title: "budgets", read: (measurement, violations) => formatVerdict(violations, measurement) },
+];
 
 /** The result as one table (durations as median with the range) plus the CPU reference and a verdict line. */
 export function formatReport(result: BenchResult): string {
-  const rows = result.measurements.map((measurement) => [
-    measurement.section,
-    measurement.name,
-    formatSummary(measurement.coldMs),
-    formatSummary(measurement.warmMs),
-    formatSummary(measurement.ms),
-    measurement.statements === undefined ? "" : String(measurement.statements),
-    measurement.rows === undefined ? "" : String(measurement.rows),
-    measurement.bytes === undefined ? "" : String(measurement.bytes),
-    formatVerdict(result.violations, measurement),
-  ]);
-  const table = [[...HEADER], ...rows];
-  const widths = HEADER.map((_, column) => Math.max(...table.map((row) => (row[column] ?? "").length)));
+  const cells = (column: Column): string[] => result.measurements.map((measurement) => column.read(measurement, result.violations));
+  const columns = COLUMNS.filter((column) => column.optional !== true || cells(column).some((cell) => cell !== ""));
+  const header = columns.map((column) => column.title);
+  const rows = result.measurements.map((measurement) => columns.map((column) => column.read(measurement, result.violations)));
+  const table = [header, ...rows];
+  const widths = header.map((_, column) => Math.max(...table.map((row) => (row[column] ?? "").length)));
   const lines = table.map((row) => row.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join("  ").trimEnd());
   lines.splice(1, 0, widths.map((width) => "-".repeat(width)).join("  "));
   const overLimit = result.memoryLimit !== undefined && isOverLimit(result.memoryLimit);

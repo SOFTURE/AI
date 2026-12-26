@@ -4,6 +4,23 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `@softure-ai/testing/bench` measures the first byte, conditional requests and HTTP writes, and names a request
+  without an answer (#2090):
+  - `startBenchServer().request` answers `firstByteMs` (the time until the response's head) and `headers`;
+    `benchRoutes` and `benchRequests` record `firstByteColdMs` / `firstByteWarmMs` (or `firstByteMs`), budget metrics
+    of the same names, printed as columns only when measured.
+  - `benchRequests` scenario `request(client)`: the request built untimed before every request, with `expectStatus`;
+    `withCurrentCopy({ path, init? })` reads the `ETag` and sends `If-None-Match`, expecting `304`. A scenario whose
+    requests all expect a status is exempt from the 1 ms sample guard.
+  - A rejected request fails as a `BenchFailure`: section, scenario, method and path, the cause's code and message,
+    and whether the server's process runs (`readProcess()` on the server, `BenchClient.readProcess?`).
+  - `benchRequests` scenario `prepare` / `setup` before the checked call and each sample; with a journal every sample
+    is undone and `rows` measured.
+  - Migrate: an app's own `fetch` wrapper for the first byte, its untimed ETag request and its rejection handling can
+    go.
+
 ## 0.12.0
 
 - `@softure-ai/testing/bench` measures every write and every worker job (#2084):

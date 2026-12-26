@@ -287,6 +287,7 @@ process.exitCode = await runBench(
   could not measure (a usage error, a refused database, a failed section, row counts that differ after `restore`, or
   tables the undo journal could not put back).
 - **Budgets** `{ id, title, section, metric, limit, overrides? }` with `metric` one of `coldMs`, `warmMs`, `ms`,
+  `firstByteColdMs`, `firstByteWarmMs`, `firstByteMs` (the time to the response's head, of the same requests),
   `statements`, `bytes`, `rows` (rows written, counted by the undo journal); a duration is judged by its median. `findViolations(measurements, budgets)` is the check.
 - **Cold and warm**: `touch()` changes the account's data by one unit; cold is the first request after it, warm the
   same request again. Statements and bytes of a page are those of its cold request.
@@ -296,8 +297,12 @@ process.exitCode = await runBench(
   person sees), `benchJobs` (worker jobs queued and run in this process) and `benchCalls` (any other call, timed in
   this process).
 - **The server**: `startBenchServer` runs the build with Node, the [statement counter](#statement-counts) preloaded and
-  an IPC channel, sends one request at a time and returns time, status, bytes and the statements of that request
-  (`readBody: true` adds the body). It stops with the run, is killed when the run's process exits, and exits itself
+  an IPC channel, sends one request at a time and returns time, the time to the first byte (`fetch` resolved: the
+  response's head), status, headers, bytes and the statements of that request (`readBody: true` adds the body). A page
+  that streams a frame first is judged by its first byte: pages and requests record `firstByteColdMs` /
+  `firstByteWarmMs` (or `firstByteMs`), printed as columns only when measured. A request that gets no answer fails
+  the run naming the section, scenario, method and path, the cause's code (`ECONNREFUSED`, `UND_ERR_SOCKET`) and
+  whether the server's process still runs (`readProcess()`: running, its exit code or its signal). It stops with the run, is killed when the run's process exits, and exits itself
   when the run disconnects. It returns the server's `pid` and `readPeakMemoryMb()` (the `VmHWM` of the server and its
   descendants, found by parent pid since Next.js renames its process); the report prints the peak.
 - **Database**: `runBench` first calls `assertLocalPostgres()`: `DATABASE_URL` must be `postgres://` on `localhost`,
@@ -324,6 +329,29 @@ benchRequests({
       check: (body) => (body.includes('"isError":true') ? "the tool answered an error" : undefined),
     },
     { name: "saveSettings", ...serverActionRequest({ id: save, page: "/settings", args: [SETTINGS] }) },
+  ],
+});
+```
+
+A request built per sample: `request(client)` instead of `path` and `init` is called untimed before the checked call
+and every timed request, and may ask the server first. `withCurrentCopy` is such a builder: it reads the current
+`ETag` untimed and sends the request with `If-None-Match`, expecting `304`; a scenario whose requests all expect a
+status is exempt from the 1 ms sample guard, since the answer proves the server checked. `prepare` (SQL on the undo
+journal, or a function) and `setup` run untimed before each sample of a write sent over HTTP; with a journal the
+sample is undone after it and `rows` measured:
+
+```ts
+benchRequests({
+  section: "api",
+  cookie: SESSION_COOKIE,
+  requests: [
+    { name: "tasks unchanged", request: withCurrentCopy({ path: "/api/tasks" }) }, // 304 for the current copy
+    {
+      name: "choose offer",
+      path: "/api/offers/choose",
+      init: { method: "POST", headers: { "content-type": "application/json" }, body: CHOICE_JSON },
+      prepare: "INSERT INTO offers (account_id, title) VALUES (1, 'bench offer')", // what the write consumes
+    },
   ],
 });
 ```
@@ -459,7 +487,9 @@ What an adopting app learned building it:
 | Export (`@softure-ai/testing/bench`) | What it does |
 | --- | --- |
 | `runBench(config, argv)` | Runs the benchmark and returns the exit code (`BENCH_EXIT`: `ok` 0, `exceeded` 1, `failed` 2). |
-| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours?, memoryLimitMb? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }), readPeakMemoryMb(), readMemoryLimit(), stop() }`. |
+| `startBenchServer({ script, port, args?, cwd?, env?, nodeOptions?, preload?, healthPath?, timeout?, cpus?, neighbours?, memoryLimitMb? })` | The benchmarked server: `{ baseURL, pid, pinnedCpus, neighbourPids, request(path, { cookie?, method?, body?, headers?, readBody? }) -> { ms, firstByteMs, status, headers, bytes, statements, body? }, readProcess(), readPeakMemoryMb(), readMemoryLimit(), stop() }`. |
+| `withCurrentCopy({ path, init? })` | A scenario's `request`: reads the `ETag` untimed, then sends `If-None-Match` and expects `304`. |
+| `sendRequest(client, section, name, path, init?)`, `describeCause(error)` | A request whose rejection becomes a named `BenchFailure`; the error with its cause's code and message. |
 | `benchRoutes`, `benchWrites`, `benchRequests`, `benchBrowser`, `benchJobs`, `benchCalls` | The sections; a `BenchSection` of the app's own can be passed too. `BenchFailure` fails a run with exit 2. |
 | `openUndoJournal(client, options?)`, `recoverLeftJournal(client)` | The undo journal (`countWrittenRows`, `settle`, `undo`, `finish`, `execute`); undoing a journal a killed run left. |
 | `createMemoryGroup(limitMb)`, `joinGroupCommand(group, command, args)`, `formatMemoryLimit(report)` | The control group behind `memoryLimitMb`, the command that joins it, the report line. |

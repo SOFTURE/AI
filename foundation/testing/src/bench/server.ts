@@ -5,7 +5,7 @@ import { assertPortFree, collectOutput, killProcessGroup, stopProcessGroup, wait
 import { createMemoryGroup, joinGroupCommand, type MemoryGroupOptions, type MemoryLimitReport } from "./memory-limit.js";
 import { parseCpuList, pinCommand, readPeakMemoryMb } from "./process-info.js";
 import type { BenchServerHandle } from "./run.js";
-import type { PageRequest, PageResponse } from "./sections.js";
+import type { BenchProcessState, PageRequest, PageResponse } from "./sections.js";
 
 /** How long the benchmarked server may take to answer its health path, in ms. */
 export const BENCH_SERVER_START_TIMEOUT_MS = 120_000;
@@ -54,6 +54,8 @@ export interface BenchServer extends BenchServerHandle {
   readonly neighbourPids: readonly number[];
   /** The processor list the server is pinned to; `undefined` when it runs unpinned. */
   readonly pinnedCpus: string | undefined;
+  /** The server's process and whether it still runs (its exit code or signal once it ended). */
+  readProcess(): BenchProcessState;
   /** The peak resident memory of the server and its descendants, in MB; `undefined` without `/proc`. */
   readPeakMemoryMb(): number | undefined;
   /** The memory limit and how the server kept it; `undefined` without `memoryLimitMb`. Final once `stop()` returned. */
@@ -63,7 +65,8 @@ export interface BenchServer extends BenchServerHandle {
 /**
  * Starts the app's production build for a benchmark: a Node process of its own group, with the statement counter
  * preloaded and an IPC channel. `request` sends one request at a time (concurrent calls queue) and returns its time
- * (first byte to the last of the body), status, body bytes and the SQL statements the server sent for it. `stop()`
+ * (to the last byte of the body), the time to its first byte (the response's head), status, headers, body bytes and
+ * the SQL statements the server sent for it. `readProcess()` tells whether the server still runs. `stop()`
  * stops the group; a parent that exits kills it, and the preload exits the server when the parent disconnects.
  */
 export async function startBenchServer(options: BenchServerOptions): Promise<BenchServer> {
@@ -134,11 +137,14 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
       body: init.body,
       redirect: "manual",
     });
+    // `fetch` resolves once the response's head arrived: the time to the first byte.
+    const firstByteMs = now() - startedAt;
     const body = await response.arrayBuffer();
     const ms = now() - startedAt;
     const statements = (await readProcessStatements(child)) - before;
     const text = init.readBody === true ? { body: new TextDecoder().decode(body) } : {};
-    return { ms, status: response.status, bytes: body.byteLength, statements, ...text };
+    const headers = Object.fromEntries(response.headers);
+    return { ms, firstByteMs, status: response.status, bytes: body.byteLength, statements, headers, ...text };
   };
   const pid = child.pid;
   if (pid === undefined) {
@@ -152,6 +158,12 @@ export async function startBenchServer(options: BenchServerOptions): Promise<Ben
     pinnedCpus: pinned.pinned ? options.cpus : undefined,
     readPeakMemoryMb: () => readPeakMemoryMb(pid),
     readMemoryLimit,
+    readProcess: () => ({
+      pid,
+      running: child.exitCode === null && child.signalCode === null,
+      ...(child.exitCode === null ? {} : { exitCode: child.exitCode }),
+      ...(child.signalCode === null ? {} : { signal: child.signalCode }),
+    }),
     request(path, init = {}) {
       const answer = queue.then(() => send(path, init));
       queue = answer.catch(() => undefined);
