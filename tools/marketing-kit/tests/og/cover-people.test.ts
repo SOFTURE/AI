@@ -106,8 +106,8 @@ describe("choosing a position", () => {
 });
 
 describe("the photo's detail", () => {
-  it("is 0 over a flat colour and grows with stripes", () => {
-    const flat = samplePhoto({
+  it("is 0 over a flat colour and grows with stripes", async () => {
+    const flat = await samplePhoto({
       size: SIZE,
       layer: '<rect width="1080" height="1920" fill="#8899aa"/>',
     });
@@ -115,7 +115,7 @@ describe("the photo's detail", () => {
     expect(flat.value.scale).toBe(0.25);
     expect(measureDetail(flat.value, { left: 0, top: 0, right: 1080, bottom: 1920 })).toBe(0);
     const stripes = Array.from({ length: 96 }, (_, index) => `<rect x="${String(index * 20)}" width="10" height="1920" fill="#fff"/>`).join("");
-    const busy = samplePhoto({ size: SIZE, layer: stripes });
+    const busy = await samplePhoto({ size: SIZE, layer: stripes });
     if (!busy.ok) throw new Error(busy.error);
     expect(measureDetail(busy.value, { left: 0, top: 0, right: 1080, bottom: 960 })).toBeGreaterThan(0.15);
     // A box outside the frame reads nothing.
@@ -129,8 +129,8 @@ describe("the photo's detail", () => {
     ).toBe(0);
   });
 
-  it("answers why a layer it cannot draw is not read", () => {
-    const sample = samplePhoto({ size: SIZE, layer: "<rect" });
+  it("answers why a layer it cannot draw is not read", async () => {
+    const sample = await samplePhoto({ size: SIZE, layer: "<rect" });
     expect(sample.ok ? "" : sample.error).toMatch(/^reading the photo's detail failed: /);
   });
 });

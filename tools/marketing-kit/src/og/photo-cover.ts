@@ -10,7 +10,8 @@ import { h, type OgNode } from "./element.js";
 import { pickWeight, toFontFamilyCss, type OgFonts } from "./fonts.js";
 import { describeCharacter, findMissingGlyphs } from "./glyphs.js";
 import { toOpaqueHex, withAlpha } from "./palette.js";
-import { findCoveredPeople, getSharedArea, measureDetail, photoPeopleSchema, pickAutoPosition, pickClearPosition, placePeopleOnCover, samplePhoto, type CoverPerson, type CoverPositionCheck } from "./cover-people.js";
+import { findCoveredPeople, getSharedArea, measureDetail, photoPeopleSchema, pickAutoPosition, pickClearPosition, placePeopleOnCover, samplePhoto, type CoverPerson, type CoverPositionCheck, type PhotoSample } from "./cover-people.js";
+import { drawSvg } from "./draw-svg.js";
 import { findPhotoPeople, loadPeopleNetwork, type PhotoPeople } from "./people.js";
 import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, type FocusPoint } from "./photo.js";
 import { err, ok, type OgResult } from "./result.js";
@@ -20,8 +21,8 @@ import { CORNER_RADII, CORNER_RADIUS_PX, type CornerRadius } from "../footage/br
  * A publish-ready cover for a vertical video from a photo the owner picks: the photo scaled to cover the frame and
  * cropped around a focus point (EXIF orientation applied), and optional text in the brand's display font laid out by
  * one of `PHOTO_COVER_LAYOUTS`, kept inside the centre 4:5 band the platforms keep when they crop the cover for the
- * profile grid. Satori lays the text out, resvg draws the whole cover, `jpeg-js` encodes it: no network, no system
- * fonts.
+ * profile grid. Satori lays the text out, resvg draws the whole cover, `jpeg-js` (or the app's `encodeJpeg`) encodes
+ * it: no network, no system fonts. Every drawing runs on a libuv thread and frees its native memory when it is done.
  */
 
 /** A Reels, Shorts and TikTok cover. */
@@ -108,9 +109,6 @@ export type PhotoCoverTone = Exclude<PhotoCoverToneOption, "auto">;
  */
 export const COVER_LIGHT_TONE_MIN_CONTRAST = 2.2;
 
-/** The scale the photo is drawn at to read its brightness under the text: its brightness, not its detail, matters. */
-const TONE_SAMPLE_SCALE = 0.25;
-
 /** Sizes in this file are written for a 1080 px wide band and scaled with its width. */
 const BAND_BASE_WIDTH = 1080;
 const CAPTION_SIDE_PADDING = 80;
@@ -131,6 +129,12 @@ const PILL_PADDING: readonly [number, number] = [22, 48];
 const PILL_ALPHA = 0xd9;
 /** A pixel whose alpha is above this counts as drawn when the caption is measured (the shadow's faint fringe does not). */
 const DRAWN_ALPHA = 16;
+/**
+ * How far the text's shadow (24 px blur, 4 px down at a 1080 px band) may draw past its glyphs and boxes: the rows the
+ * text is drawn in reach this far above and below them. Measured, the shadow draws (alpha over `DRAWN_ALPHA`) about
+ * 30 px past the glyphs; a text drawn up to a window's edge is drawn again on the whole frame.
+ */
+const SHADOW_REACH = 96;
 /** The scrim's opacity at the band's lower edge and below it. */
 const SCRIM_ALPHA = 0x8c;
 /** The least contrast the accent keeps against what it stands on: the WCAG bound for large text. */
@@ -254,8 +258,23 @@ export interface PhotoCoverInput {
   cornerRadius?: CornerRadius;
   /** JPEG quality, 1-100; 90 by default. */
   quality?: number;
+  /**
+   * Encodes the drawn cover (RGBA, `width` × `height`) as a baseline JPEG at `quality`, without an ICC profile, in place
+   * of the kit's `jpeg-js` (about 150 to 250 ms for a 1080×1920 cover): for example `sharp` where the app has it
+   * installed. An answer that is not a JPEG fails the cover.
+   */
+  encodeJpeg?: (image: CoverPixels) => Buffer | Promise<Buffer>;
   /** Names the cover in errors, e.g. the video's id. */
   id?: string;
+}
+
+/** A drawn cover as `encodeJpeg` takes it: RGBA pixels, row by row from the top left, and the JPEG quality asked for. */
+export interface CoverPixels {
+  data: Buffer;
+  width: number;
+  height: number;
+  /** 1-100. */
+  quality: number;
 }
 
 /** A box on the cover, in pixels: `left` and `top` included, `right` and `bottom` excluded. */
@@ -454,33 +473,24 @@ const toLinear = (value: number): number => {
 };
 
 /**
- * The median relative luminance of the photo under `box` on the cover: the cropped photo alone drawn at a quarter of
- * the cover's size (on black, where the photo does not reach) and read pixel by pixel.
+ * The median relative luminance of the photo under `box` on the cover, read from the photo's quarter-size sample
+ * (`samplePhoto`: the cropped photo alone, on black where it does not reach).
  */
-function measurePhotoLuminance(input: { size: readonly [number, number]; layer: string; box: CoverBox }): OgResult<number> {
-  const [width, height] = input.size;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}"><rect width="${String(width)}" height="${String(height)}" fill="#000"/>${input.layer}</svg>`;
-  try {
-    const image = new Resvg(svg, { fitTo: { mode: "width", value: Math.max(1, Math.round(width * TONE_SAMPLE_SCALE)) }, font: { loadSystemFonts: false } }).render();
-    const scale = image.width / width;
-    const left = Math.max(0, Math.floor(input.box.left * scale));
-    const top = Math.max(0, Math.floor(input.box.top * scale));
-    const right = Math.min(image.width, Math.max(left + 1, Math.ceil(input.box.right * scale)));
-    const bottom = Math.min(image.height, Math.max(top + 1, Math.ceil(input.box.bottom * scale)));
-    // `pixels` copies the whole frame on every read: read it once.
-    const pixels = image.pixels;
-    const values: number[] = [];
-    for (let y = top; y < bottom; y += 1) {
-      for (let x = left; x < right; x += 1) {
-        const at = (y * image.width + x) * 4;
-        values.push(0.2126 * toLinear(pixels[at] ?? 0) + 0.7152 * toLinear(pixels[at + 1] ?? 0) + 0.0722 * toLinear(pixels[at + 2] ?? 0));
-      }
+function measurePhotoLuminance(sample: PhotoSample, box: CoverBox): number {
+  const left = Math.max(0, Math.floor(box.left * sample.scale));
+  const top = Math.max(0, Math.floor(box.top * sample.scale));
+  const right = Math.min(sample.width, Math.max(left + 1, Math.ceil(box.right * sample.scale)));
+  const bottom = Math.min(sample.height, Math.max(top + 1, Math.ceil(box.bottom * sample.scale)));
+  const pixels = sample.rgba;
+  const values: number[] = [];
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) {
+      const at = (y * sample.width + x) * 4;
+      values.push(0.2126 * toLinear(pixels[at] ?? 0) + 0.7152 * toLinear(pixels[at + 1] ?? 0) + 0.0722 * toLinear(pixels[at + 2] ?? 0));
     }
-    values.sort((a, b) => a - b);
-    return ok(values[Math.floor(values.length / 2)] ?? 0);
-  } catch (error) {
-    return err(`reading the photo under the text failed: ${error instanceof Error ? error.message : String(error)}`);
   }
+  values.sort((a, b) => a - b);
+  return values[Math.floor(values.length / 2)] ?? 0;
 }
 
 /** The colours a cover's text is drawn in. */
@@ -691,7 +701,47 @@ function findDrawnBox(pixels: Uint8Array, width: number, height: number): CoverB
   return bottom < 0 ? null : { left, top, right: right + 1, bottom: bottom + 1 };
 }
 
-/** The text as SVG and the box it draws, or an error when it does not fit its part of the band. */
+/**
+ * The rows the text is drawn in: its glyphs and boxes (`getBBox`, which draws nothing) grown by the shadow's reach,
+ * on the frame's whole width; null when the SVG does not open with the frame satori writes or there is nothing to
+ * bound, and the text is drawn on the whole frame.
+ */
+function getTextRows(svg: string, size: readonly [number, number], reach: number): { header: string; top: number; bottom: number } | null {
+  const [width, height] = size;
+  const header = `<svg width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}"`;
+  if (!svg.startsWith(header)) return null;
+  let bounds: { y: number; height: number } | undefined;
+  try {
+    bounds = new Resvg(svg, { font: { loadSystemFonts: false } }).getBBox();
+  } catch {
+    return null;
+  }
+  if (bounds === undefined || !Number.isFinite(bounds.y) || !Number.isFinite(bounds.height)) return null;
+  const top = Math.max(0, Math.floor(bounds.y) - reach);
+  const bottom = Math.min(height, Math.ceil(bounds.y + bounds.height) + reach);
+  return bottom > top && (top > 0 || bottom < height) ? { header, top, bottom } : null;
+}
+
+/**
+ * The box the text SVG draws on the frame, drawn only in the rows around its glyphs: the window moves the frame by
+ * whole rows, so it draws the same pixels as the whole frame at a fraction of its memory. When the text draws nothing
+ * in the window or reaches its edge, the whole frame is drawn and measured instead.
+ */
+async function measureDrawnText(svg: string, size: readonly [number, number], reach: number): Promise<CoverBox | null> {
+  const [width, height] = size;
+  const rows = getTextRows(svg, size, reach);
+  if (rows !== null) {
+    const rowCount = rows.bottom - rows.top;
+    const window = `<svg width="${String(width)}" height="${String(rowCount)}" viewBox="0 ${String(rows.top)} ${String(width)} ${String(rowCount)}"` + svg.slice(rows.header.length);
+    const drawn = await drawSvg(window);
+    const box = findDrawnBox(drawn.pixels, drawn.width, drawn.height);
+    const isCut = box === null || (box.top === 0 && rows.top > 0) || (box.bottom === rowCount && rows.bottom < height);
+    if (!isCut) return { ...box, top: box.top + rows.top, bottom: box.bottom + rows.top };
+  }
+  const drawn = await drawSvg(svg);
+  return findDrawnBox(drawn.pixels, drawn.width, drawn.height);
+}
+
 /** The text as SVG and the box it draws, with the block's head `shift` rows down for an offset placement. */
 async function drawText(layout: TextLayout, shift: number): Promise<OgResult<{ svg: string; box: CoverBox }>> {
   const tree = buildTextTree(layout, shift);
@@ -705,8 +755,12 @@ async function drawText(layout: TextLayout, shift: number): Promise<OgResult<{ s
   } catch (error) {
     return err(`laying out the text failed: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const pixels = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render().pixels;
-  const box = findDrawnBox(pixels, width, height);
+  let box: CoverBox | null;
+  try {
+    box = await measureDrawnText(svg, layout.size, Math.ceil(SHADOW_REACH * (layout.band.width / BAND_BASE_WIDTH)) + 2);
+  } catch (error) {
+    return err(`drawing the text failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const { name, isPlural } = describeText(layout.text);
   if (box === null) return err(`${name} ${isPlural ? "draw" : "draws"} nothing`);
   return ok({ svg, box });
@@ -797,29 +851,32 @@ function getProbeInk(colors: BrandColors, options: { asked: PhotoCoverToneOption
 }
 
 /**
- * Every text position laid out once: where its text would go, whom it would cover, and how busy the photo is there.
- * A position the text does not fit at is left out.
+ * Every text position laid out once, at the same time: where its text would go, whom it would cover, and how busy the
+ * photo is there. A position the text does not fit at is left out.
  */
 async function checkTextPositions(input: {
-  size: readonly [number, number];
-  layer: string;
+  sample: () => Promise<OgResult<PhotoSample>>;
   people: CoverPerson[];
   layOut: (placement: TextPlacement, ink: CoverInk) => Promise<OgResult<{ svg: string; box: CoverBox }> | null>;
   ink: OgResult<CoverInk>;
 }): Promise<OgResult<CoverPositionCheck<PhotoCoverTextPosition>[]>> {
   if (!input.ink.ok) return err(input.ink.error);
-  const sample = samplePhoto({ size: input.size, layer: input.layer });
+  const ink = input.ink.value;
+  const [sample, ...laid] = await Promise.all([input.sample(), ...PHOTO_COVER_TEXT_POSITIONS.map((position) => input.layOut(POSITION_PLACEMENTS[position], ink))]);
   if (!sample.ok) return err(sample.error);
   const checks: CoverPositionCheck<PhotoCoverTextPosition>[] = [];
-  for (const position of PHOTO_COVER_TEXT_POSITIONS) {
-    const laid = await input.layOut(POSITION_PLACEMENTS[position], input.ink.value);
-    if (laid === null || !laid.ok) continue;
-    const covers = findCoveredPeople(laid.value.box, input.people);
-    const coveredArea = covers.reduce((sum, index) => sum + getSharedArea(laid.value.box, (input.people[index] as CoverPerson).box), 0);
-    checks.push({ position, textBox: { ...laid.value.box }, covers, coveredArea, detail: measureDetail(sample.value, laid.value.box) });
-  }
+  PHOTO_COVER_TEXT_POSITIONS.forEach((position, index) => {
+    const at = laid[index];
+    if (at === undefined || at === null || !at.ok) return;
+    const covers = findCoveredPeople(at.value.box, input.people);
+    const coveredArea = covers.reduce((sum, person) => sum + getSharedArea(at.value.box, (input.people[person] as CoverPerson).box), 0);
+    checks.push({ position, textBox: { ...at.value.box }, covers, coveredArea, detail: measureDetail(sample.value, at.value.box) });
+  });
   return ok(checks);
 }
+
+/** Whether `bytes` open with a JPEG's start-of-image marker. */
+const isJpeg = (bytes: unknown): bytes is Buffer => Buffer.isBuffer(bytes) && bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
 
 /** Renders the cover: the photo cropped to `size` around the focus point, the layout's text (if any) over a soft scrim. */
 export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult<PhotoCover>> {
@@ -859,10 +916,19 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   const band = getCoverBand(size);
   const isPositioned = text.value !== null && POSITIONED_LAYOUTS.includes(text.value.layout);
   const inkOptions = { layout: text.value?.layout ?? null, accent: options.accent ?? false, accentStyle: options.accentStyle ?? "text" } as const;
-  const layOutAt = (placement: TextPlacement, ink: CoverInk) =>
-    text.value === null
-      ? Promise.resolve(null)
-      : layOutText({ size, band, text: text.value, placement, fonts: input.fonts, ink, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
+  // Each placement is laid out once per ink: the position probes, the final text and the tone's probe share them.
+  const laidOut = new Map<TextPlacement, Map<string, Promise<OgResult<{ svg: string; box: CoverBox }>>>>();
+  const layOutAt = (placement: TextPlacement, ink: CoverInk): Promise<OgResult<{ svg: string; box: CoverBox }> | null> => {
+    if (text.value === null) return Promise.resolve(null);
+    const byInk = laidOut.get(placement) ?? new Map<string, Promise<OgResult<{ svg: string; box: CoverBox }>>>();
+    laidOut.set(placement, byInk);
+    const key = JSON.stringify(ink);
+    const known = byInk.get(key);
+    if (known !== undefined) return known;
+    const laid = layOutText({ size, band, text: text.value, placement, fonts: input.fonts, ink, ...(options.cornerRadius === undefined ? {} : { cornerRadius: options.cornerRadius }) });
+    byInk.set(key, laid);
+    return laid;
+  };
 
   const oriented = getOrientedSize(info.value);
   const crop = getCoverCrop(oriented, size, options.focus);
@@ -871,6 +937,9 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   const photoLayer =
     `<image href="${toDataUri(`image/${info.value.format}`, bytes.value)}" width="${String(info.value.width)}" height="${String(info.value.height)}" preserveAspectRatio="none" ` +
     `transform="translate(${String(crop.x)} ${String(crop.y)}) scale(${String(crop.scale)}) matrix(${matrix})"/>`;
+  // The photo drawn small once, for the positions' detail and the tone's brightness.
+  let sampled: Promise<OgResult<PhotoSample>> | null = null;
+  const getSample = () => (sampled ??= samplePhoto({ size, layer: photoLayer }));
 
   const asked = options.tone ?? "light";
   const isPeopleAsked = options.findPeople === true || options.people !== undefined || options.textPosition === "auto";
@@ -883,7 +952,7 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     found = finding.value;
     onCover = placePeopleOnCover({ found, photo: oriented, crop, size });
     if (isPositioned) {
-      const probed = await checkTextPositions({ size, layer: photoLayer, people: onCover, layOut: layOutAt, ink: getProbeInk(input.colors, { asked, ...inkOptions }) });
+      const probed = await checkTextPositions({ sample: getSample, people: onCover, layOut: layOutAt, ink: getProbeInk(input.colors, { asked, ...inkOptions }) });
       if (!probed.ok) return err(`${name}: ${probed.error}.`);
       checks = probed.value;
     }
@@ -911,9 +980,10 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     if (probe !== null && !probe.ok) return err(`${name}: ${probe.error}.`);
     if (probe !== null) {
       const light = getLightColour(input.colors);
-      const median = measurePhotoLuminance({ size, layer: photoLayer, box: probe.value.box });
-      if (!median.ok) return err(`${name}: ${median.error}.`);
-      backdropContrast = (getRelativeLuminance(light) + 0.05) / (median.value + 0.05);
+      const sample = await getSample();
+      if (!sample.ok) return err(`${name}: ${sample.error}.`);
+      const median = measurePhotoLuminance(sample.value, probe.value.box);
+      backdropContrast = (getRelativeLuminance(light) + 0.05) / (median + 0.05);
       tone = backdropContrast < COVER_LIGHT_TONE_MIN_CONTRAST ? "dark" : "light";
       ink = getCoverInk(input.colors, { tone, ...inkOptions });
       if (!ink.ok) return err(`${name}: ${ink.error}.`);
@@ -930,15 +1000,25 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
     );
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}">${layers.join("")}</svg>`;
+  let image: Awaited<ReturnType<typeof drawSvg>>;
   try {
-    const image = new Resvg(svg, { fitTo: { mode: "original" }, font: { loadSystemFonts: false } }).render();
-    const encoded = jpeg.encode({ data: Buffer.from(image.pixels), width: image.width, height: image.height }, options.quality).data;
+    image = await drawSvg(svg);
+  } catch (error) {
+    return err(`${name}: drawing the cover failed: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+  let encoded: Buffer;
+  try {
+    const pixels = { data: image.pixels, width: image.width, height: image.height, quality: options.quality };
+    encoded = input.encodeJpeg === undefined ? jpeg.encode(pixels, options.quality).data : await input.encodeJpeg(pixels);
+  } catch (error) {
+    return err(`${name}: encoding the cover as a JPEG failed: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+  if (!isJpeg(encoded)) return err(`${name}: the encodeJpeg answered no JPEG (no start-of-image marker); answer the encoded cover's bytes.`);
+  {
     const textBox = drawn === null ? null : { ...drawn.value.box };
     const people: CoverPeople | null =
       found === null ? null : { found, people: onCover, covered: textBox === null ? [] : findCoveredPeople(textBox, onCover), positions: checks, clearPosition: pickClearPosition(checks) };
     return ok({ jpeg: encoded, width: image.width, height: image.height, bytes: encoded.length, textBox, focusPoint, accent: ink.value.accent, textPosition, textOffsetPercent, tone, backdropContrast, people });
-  } catch (error) {
-    return err(`${name}: drawing the cover failed: ${error instanceof Error ? error.message : String(error)}.`);
   }
 }
 
