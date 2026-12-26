@@ -130,7 +130,7 @@ or a comment throw.
 | Chat | `ChatLog`, `ChatMessage`, `ChatComposer`, `ToolCallCard`, `ReasoningDisclosure`, `ChatEmptyState`, `ChatError` (plain props, no AI SDK dependency; see "Chat") |
 | Forms | `ActionForm` (server action, value replay, field errors, success toast), `ActionResult`, `MessageActionResult`, `useGuardedActionState` (`useActionState` whose rejected action becomes a form state; keeps the no-JavaScript post; a Next.js `redirect()` or `notFound()` passes through), `isNextControlFlowError` |
 | Locale | `UiLocaleProvider`, `useUiLocale` |
-| Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec`, `useFirstRows` (a long list's first rows first), `PendingRows` (the spacer for the rest) |
+| Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packWireText` / `unpackWireText` and `packWire` / `unpackWire` (nested data, equal parts sent once), `PackedWire`, `WireText`, `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec`, `useFirstRows` (a long list's first rows first), `PendingRows` (the spacer for the rest) |
 | Money and decimals | `parseAmount`, `formatAmountInput`, `normalizeAmountInput`, `getAmountErrorMessage`, `parseDecimal`, `formatDecimal`, `normalizeDecimalInput` |
 
 Server-safe (no `"use client"`): `Button`, `ButtonLink`, `ButtonAnchor`, `IconButton`, icons, `Card`, `Stat`,
@@ -610,6 +610,36 @@ export function Transactions({ data }: { data: PackedColumns<Transaction> }) {
   );
 }
 ```
+
+`packWireText` (server) packs nested plain JSON data for the case `packRows` does not cover: a view of several lists,
+records keyed by id and nested objects that name the same entities again and again. Every equal part is written
+once, an object's keys once per shape, and an object whose `key` (option `identityKey`, `null` turns it off) names an
+entity seen before is written by the fields that differ from the first one; so is a record's value against the
+object its key names. `unpackWireText` (any side; its module has no packer in it) rebuilds the value, and
+`JSON.stringify` of it equals `JSON.stringify` of the input to the character, key order and missing keys included.
+Hand the client component the text, not the packed tree: React's Flight walks every value of a client component's
+props, and one string costs it nothing (an adopting app measured a tree of small arrays as props about 70 ms slower
+than the unpacked data). In that app a screen of 2,585 items in three lists went from 3.37 MB to 0.85 MB of page
+document and its server action answer from 2.40 MB to 0.55 MB, at equal response times.
+
+```tsx
+// Server component (or a server action's answer)
+<Board view={packWireText(view)} />
+
+// Client component
+export function Board({ view }: { view: WireText<BoardView> }) {
+  const data = useMemo(() => unpackWireText(view), [view]);
+  …
+}
+```
+
+- Only plain JSON goes in: a date, a map, a class instance, a function, a symbol, a bigint, `NaN` or `Infinity`, a
+  cycle, an array hole or `__proto__` as a key throws a `TypeError` naming the path (`$.items[3].date`). Object
+  properties holding `undefined` are left out, as `JSON.stringify` does.
+- A text that is not a packed form throws an `Error` starting `unpackWire:`, so the caller can fall back (reload the
+  data).
+- Equal parts come back as one shared object: never change the result in place. To catch a violation, deep-freeze
+  the unpacked value outside production so a write fails a test.
 
 ### Chat
 
