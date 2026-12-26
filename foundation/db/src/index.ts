@@ -15,6 +15,7 @@ export {
   type QueryableResult,
   type QueryableResultHKT,
 } from "./client.js";
+export { serializeClientQueries, serializePoolQueries, type SerializableClient } from "./serialized-queries.js";
 export { batchPart, readBatch, type BatchField, type BatchPart, type BatchResult } from "./batch.js";
 export {
   createJoinedDatabase,

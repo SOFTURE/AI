@@ -4,8 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
-## Unreleased
+## 0.1.23
 
+- Every client of a pool built by `createDatabase` or wrapped by `createPostgresHandle` runs one statement at a time:
+  a promise-form `query` waits until the previous one on that client has settled, in the order asked (#2088).
+  `Promise.all` inside `db.transaction(...)` or on a `pool.connect()` client no longer overlaps on one connection,
+  which pg 8 deprecates and pg 9 refuses. Statements on the wire are unchanged; reads on the pool stay parallel.
+  New exports `serializeClientQueries` and `serializePoolQueries` for a client or pool the app builds itself, and
+  `watchQueryOverlaps(pg.Client)` with `QUERY_OVERLAP_WARNING` in `@softure-ai/db/testing`.
 - A joined database sends the selects asked in the same turn of the event loop as one statement, with no reader
   rewritten (#2093): `withRequestDatabase({ joinReads: true })`, or `createJoinedDatabase(handle)` per render on Node,
   over `createJoiningPool(pool)`. Each read gets the rows, or the error, its own statement gives, through the caller's

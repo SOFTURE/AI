@@ -24,6 +24,7 @@ export {
   type EntryReach,
 } from "./entry-guard.js";
 export { countStatements, recordStatements, type StatementLog, type StatementLogTarget } from "./testing/statement-log.js";
+export { QUERY_OVERLAP_WARNING, watchQueryOverlaps, type QueryOverlapWatch, type WatchableClientClass } from "./testing/query-overlaps.js";
 export { TEMPLATE_DIR_VARIABLE } from "./testing/template-store.js";
 export { PoolInsideTransactionError } from "./testing/transaction-guard.js";
 
