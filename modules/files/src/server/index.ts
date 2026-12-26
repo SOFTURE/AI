@@ -6,8 +6,10 @@ export {
   clipRange,
   deleteFile,
   findFile,
+  findFiles,
   getOwnerUsage,
   listFiles,
+  MAX_FIND_FILES,
   openFile,
   setFileExpiry,
   type DeleteFileResult,
@@ -80,6 +82,7 @@ export {
   type SavePickedMediaItemInput,
   type SavePickedMediaItemResult,
 } from "./photos-picker-save.js";
+export { MAX_SAVE_FILES, saveFiles, type SaveFilesResult } from "./save-batch.js";
 export { saveFile, validateFileDescription, type FileDescription, type FileDescriptionInput, type SaveFileInput, type SaveFileResult } from "./save.js";
 export {
   countChunks,

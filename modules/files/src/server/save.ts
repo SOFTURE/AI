@@ -38,18 +38,18 @@ export type SaveFileInput = SaveFileFields & ({ readonly body: FileBody; readonl
 export type SaveFileResult = Ok<StoredFile> | Err<FilesSaveErrorCode>;
 
 /** Thrown into the driver's write when the body passes the cap; the driver drops the partial object. */
-class SizeLimitError extends Error {
+export class SizeLimitError extends Error {
   constructor() {
     super("@softure-ai/files: the body passed the size limit");
   }
 }
 
-interface Meter {
+export interface Meter {
   size: number;
   readonly hash: Hash;
 }
 
-async function* meterBody(body: FileBody, limit: number, meter: Meter): AsyncGenerator<Uint8Array> {
+export async function* meterBody(body: FileBody, limit: number, meter: Meter): AsyncGenerator<Uint8Array> {
   for await (const chunk of body as AsyncIterable<Uint8Array | string>) {
     // A Node stream with an encoding set yields strings.
     const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
@@ -132,11 +132,11 @@ export async function saveFile(ctx: FilesContext, input: SaveFileInput): Promise
   return stored.ok ? ok(stored.value.row) : stored;
 }
 
-interface ValidFields extends FileDescription {
+export interface ValidFields extends FileDescription {
   readonly expiresAt: Date | null;
 }
 
-function validateFields(input: SaveFileInput, now: Date, defaultTtlSeconds: number | null): Ok<ValidFields> | Err<"files.invalid_input"> {
+export function validateFields(input: SaveFileInput, now: Date, defaultTtlSeconds: number | null): Ok<ValidFields> | Err<"files.invalid_input"> {
   const described = validateFileDescription(input);
   if (!described.ok) return described;
   const expiresAt = resolveExpiry(input, now, defaultTtlSeconds);
@@ -181,7 +181,7 @@ function resolveExpiry(input: SaveFileFields, now: Date, defaultTtlSeconds: numb
 }
 
 /** Deletes a blob after a refused or failed save; a failure here is logged, the row (if any) decides the rest. */
-async function deleteBlobQuietly(storage: FileStorage, key: string): Promise<void> {
+export async function deleteBlobQuietly(storage: FileStorage, key: string): Promise<void> {
   try {
     await storage.delete(key);
   } catch (error) {

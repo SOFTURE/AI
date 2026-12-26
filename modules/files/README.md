@@ -25,8 +25,12 @@ sandbox, a phone behind a proxy with a body limit) uploads through a signed URL 
   `deletePickerSession` and `savePickedMediaItem(ctx, { ownerId, item, accessToken, ... })`, which streams one picked
   item (a video's `=dv` transcode once `READY`, a photo's `=d`) into `saveFile` with the user's bearer token, sent only
   to Google's media hosts. See "Saving items picked in Google Photos" below.
-- **`findFile`, `openFile` (a byte range or the whole file), `listFiles`, `deleteFile`, `getOwnerUsage`**: live files
-  only (neither deleted nor expired); an `ownerId` filter makes another owner's file read as missing.
+- **`saveFiles(ctx, inputs)`**: several files of one owner saved together, all or none, answered in the order given:
+  each body streams as in `saveFile`, then one transaction with one advisory lock, one dedupe read and one quota check
+  for their total stores every row (at most `MAX_SAVE_FILES`, 100). See "Several files at once" below.
+- **`findFile`, `findFiles` (many ids in one statement), `openFile` (a byte range or the whole file), `listFiles`,
+  `deleteFile`, `getOwnerUsage`**: live files only (neither deleted nor expired); an `ownerId` filter makes another
+  owner's file read as missing.
 - **`setFileExpiry(ctx, fileId, { ownerId?, expiresAt })`**: changes a live file's expiry after it was saved; `null`
   keeps it until it is deleted (an app that keeps the files a rule of its own chooses), a date after the file was
   saved lets `pruneFiles` take it then. A deleted or expired file answers `files.not_found`.
@@ -199,6 +203,31 @@ const link = await createFileLink(ctx, saved.value.id, { ttlSeconds: 86_400 });
 
 A request body streams in directly: `saveFile(ctx, { ownerId, body: request.body, name, contentType })` (a web
 `ReadableStream` is an async iterable in Node 22).
+
+#### Several files at once
+
+A job that reads or stores many files sends a fixed number of statements instead of some per file:
+
+```ts
+import { findFiles, saveFiles } from "@softure-ai/files/server";
+
+// The live files among the ids, in one statement (no id sends none), as a Map by id; a missing, deleted, expired or
+// another owner's file has no entry. At most MAX_FIND_FILES (1,000) ids.
+const clips = await findFiles(ctx, clipFileIds, { ownerId: user.id });
+
+// Three outputs of one piece of work, stored atomically: one quota read, then one transaction (the owner's lock, one
+// dedupe read, one quota check of the total, one insert). Any refusal or failure keeps none of them.
+const saved = await saveFiles(ctx, [
+  { ownerId: user.id, path: filmPath, name: "film.mp4", contentType: "video/mp4", kind: "output" },
+  { ownerId: user.id, path: coverPath, name: "cover.png", contentType: "image/png", kind: "output" },
+  { ownerId: user.id, path: lightPath, name: "light.mp4", contentType: "video/mp4", kind: "preview" },
+]);
+if (!saved.ok) return saved; // files.invalid_input (also files of several owners), files.too_large, files.quota_exceeded, files.storage_full
+const [film, cover, light] = saved.value; // in the order given
+```
+
+With `dedupe` a copy of stored content, or of an earlier file in the same batch, answers that row, as `saveFile` does.
+The bodies stream one after another, so memory still holds one chunk at a time. At most `MAX_SAVE_FILES` (100) files.
 
 Saving a file from a URL works the same way, with the download's own refusals:
 
