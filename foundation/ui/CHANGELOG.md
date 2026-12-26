@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
-## Unreleased
+## 0.3.18
 
 - New: `useFirstRows(total, { first = 20 })`, a client hook that draws a long list's first rows first: the first
   `first` on the server, while hydrating and on the first render of a screen opened by a tap, and every row right
