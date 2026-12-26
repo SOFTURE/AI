@@ -24,14 +24,17 @@ New `src/turn-join.ts`:
   custom parsers cannot change how the envelope reads; cells go through the caller's parsers.
 - D4 Only statements starting with `select`; `with` is never joined (it may hold a data-modifying statement).
 - D5 PGlite gets no joining: one in-process connection, nothing to save.
+- D6 No version bump in this PR: #2088 changes db in parallel; the entry waits under `## Unreleased` and the change
+  that merges last bumps and releases both.
+- D7 A failed join is counted per text before any caller resumes, so the caller's next read already sees a refusal.
 
 ## Phase 1
 - Red first: `tests/turn-join.test.ts` (fake pool) for the rules, parameter shifting, nesting, limits, failure
   fallback and refusal; real-Postgres cases (skipped without `SOFTURE_TEST_POSTGRES_URL`, run in CI): a matrix of
   column types read joined and alone equal in both row modes and through drizzle, row order, more than 100 columns,
   one statement for several drizzle reads, transactions untouched, `withRequestDatabase({ joinReads })`.
-- Implement, export from the root and `./request` entries, README section, CHANGELOG `## 0.1.23`, version bump in the
-  PR (release by whichever of #2088/#2093 finishes last).
+- Implement, export from the root and `./request` entries, README section, CHANGELOG under `## Unreleased`; the
+  version bump and release go with whichever of #2088/#2093 merges last (D6).
 - Done when: db suite, typecheck, lint (language gate), db build green.
 
 ## Risks and rollback
@@ -39,4 +42,9 @@ New `src/turn-join.ts`:
   default. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (044e345): new feature, so the tests were written with it; `tests/turn-join.test.ts` 28 cases green
+  on PGlite and a real Postgres 16 (`SOFTURE_TEST_POSTGRES_URL`): a 31-column type matrix (bytea, money, arrays,
+  enums, ranges, bit, json/jsonb, inet, timetz, infinity dates, NaN) equal joined and alone in both row modes and
+  through drizzle, 130-column rows, one statement for several reads, transactions untouched, `joinReads`. db suite
+  407 passed (1 skipped); typecheck, ESLint, language gate clean; db build green; `tests/repo` language and
+  deploy-workflows green.

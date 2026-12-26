@@ -1,12 +1,13 @@
 ---
 change_id: db-join-turn-reads-2093
 title: "db: a request database that joins the selects of one turn into one statement (issue #2093)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2093
 branch: claude/project-thread-o5p17n
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
@@ -31,3 +32,8 @@ gives. Off by default. Closes #2093.
 
 ## Notes
 - `frame` skipped: the issue measures the effect and specifies the mechanism.
+
+## Done
+- `createJoiningPool`, `createJoinedDatabase`, `createJoinedPostgresDatabase` and `withRequestDatabase({ joinReads })`
+  in `@softure-ai/db`; README "Joining the reads of one turn"; CHANGELOG under `## Unreleased` (released with the next
+  db version).
