@@ -12,6 +12,8 @@ export interface PageResponse {
   readonly bytes: number;
   /** SQL statements the server sent for this request. */
   readonly statements: number;
+  /** The body as text, when the request asked for it (`readBody`). */
+  readonly body?: string;
 }
 
 export interface PageRequest {
@@ -19,10 +21,14 @@ export interface PageRequest {
   readonly method?: string;
   readonly body?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  /** Return the body as text in `body`, for a check of the answer. */
+  readonly readBody?: boolean;
 }
 
 /** Sends one request at a time to the benchmarked server. */
 export interface BenchClient {
+  /** The server's origin, e.g. `http://127.0.0.1:3100`; a browser section needs it. */
+  readonly baseURL?: string;
   request(path: string, init?: PageRequest): Promise<PageResponse>;
 }
 
@@ -220,7 +226,84 @@ export function benchCalls<TSection extends string>(options: CallSectionOptions<
   };
 }
 
-function summarizeSamples(section: string, name: string, samples: readonly number[]): Summary {
+export interface RequestScenario {
+  readonly name: string;
+  readonly path: string;
+  /** Method, body and headers, e.g. `POST /api/mcp` with a JSON-RPC body, or `serverActionRequest(...)`. */
+  readonly init?: Omit<PageRequest, "readBody">;
+  /**
+   * Reads the body of one call made before the measurement and refuses an error answer (a tool's `isError`, an
+   * action's refusal): return a message, or throw, to fail the section with it.
+   */
+  readonly check?: (body: string) => string | undefined | void;
+}
+
+export interface RequestSectionOptions<TSection extends string> {
+  readonly section: TSection;
+  readonly requests: readonly RequestScenario[];
+  /** The session cookie, for every request without its own in `init`. */
+  readonly cookie?: string;
+  /** Changes the data by one unit; with it, each request is measured cold and warm, without it as one duration. */
+  readonly touch?: () => Promise<void> | void;
+}
+
+/**
+ * Any request the client can send, such as a tool endpoint or a server action: one checked call outside the
+ * measurement, then per run `touch()`, a cold request and the same request warm (one duration without `touch`).
+ * Statements and bytes are those of the last cold request. A status of 400 or more fails the section.
+ */
+export function benchRequests<TSection extends string>(options: RequestSectionOptions<TSection>): BenchSection<TSection> {
+  const { section, touch } = options;
+  return {
+    section,
+    labels: [section, ...options.requests.map((request) => request.name)],
+    needsServer: true,
+    async run(context) {
+      const client = requireClient(context, section);
+      const measurements: Measurement<TSection>[] = [];
+      for (const request of options.requests) {
+        if (!context.includes(section, request.name)) continue;
+        const init: PageRequest = { ...request.init, cookie: request.init?.cookie ?? options.cookie };
+        if (request.check !== undefined) {
+          const checked = expectPage(section, request.name, await client.request(request.path, { ...init, readBody: true }));
+          runCheck(section, request.name, request.check, checked.body ?? "");
+        }
+        const first: number[] = [];
+        const repeat: number[] = [];
+        let last: PageResponse | undefined;
+        for (let run = 0; run < context.options.runs; run += 1) {
+          await touch?.();
+          last = expectPage(section, request.name, await client.request(request.path, init));
+          first.push(last.ms);
+          if (touch !== undefined) repeat.push(expectPage(section, request.name, await client.request(request.path, init)).ms);
+        }
+        const timing =
+          touch === undefined
+            ? { ms: summarizeSamples(section, request.name, first) }
+            : { coldMs: summarizeSamples(section, request.name, first), warmMs: summarizeSamples(section, request.name, repeat) };
+        measurements.push({
+          section,
+          name: request.name,
+          ...timing,
+          ...(last === undefined ? {} : { statements: last.statements, bytes: last.bytes }),
+        });
+      }
+      return measurements;
+    },
+  };
+}
+
+function runCheck(section: string, name: string, check: (body: string) => string | undefined | void, body: string): void {
+  let refusal: string | undefined | void;
+  try {
+    refusal = check(body);
+  } catch (error) {
+    refusal = error instanceof Error ? error.message : String(error);
+  }
+  if (typeof refusal === "string") throw new BenchFailure(`${section} ${name}: the check refused the answer: ${refusal}`);
+}
+
+export function summarizeSamples(section: string, name: string, samples: readonly number[]): Summary {
   const tooShort = samples.find((sample) => sample < MIN_SAMPLE_MS);
   if (tooShort !== undefined) {
     throw new BenchFailure(
@@ -230,12 +313,12 @@ function summarizeSamples(section: string, name: string, samples: readonly numbe
   return summarize(samples);
 }
 
-function expectPage(section: string, name: string, response: PageResponse): PageResponse {
+export function expectPage(section: string, name: string, response: PageResponse): PageResponse {
   if (response.status >= 400) throw new BenchFailure(`${section} ${name}: the server answered ${String(response.status)}.`);
   return response;
 }
 
-function requireClient(context: BenchContext, section: string): BenchClient {
+export function requireClient(context: BenchContext, section: string): BenchClient {
   if (context.client === undefined) throw new BenchFailure(`${section}: the section needs the benchmarked server, and the run started none.`);
   return context.client;
 }
