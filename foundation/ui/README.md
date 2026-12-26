@@ -130,13 +130,13 @@ or a comment throw.
 | Chat | `ChatLog`, `ChatMessage`, `ChatComposer`, `ToolCallCard`, `ReasoningDisclosure`, `ChatEmptyState`, `ChatError` (plain props, no AI SDK dependency; see "Chat") |
 | Forms | `ActionForm` (server action, value replay, field errors, success toast), `ActionResult`, `MessageActionResult`, `useGuardedActionState` (`useActionState` whose rejected action becomes a form state; keeps the no-JavaScript post; a Next.js `redirect()` or `notFound()` passes through), `isNextControlFlowError` |
 | Locale | `UiLocaleProvider`, `useUiLocale` |
-| Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec` |
+| Client boundary | `packRows` / `unpackRows` (repeated list items sent once), `packColumns` / `unpackColumns` (keys sent once), `PackedRows`, `PackedColumns`, `PackSpec`, `useFirstRows` (a long list's first rows first), `PendingRows` (the spacer for the rest) |
 | Money and decimals | `parseAmount`, `formatAmountInput`, `normalizeAmountInput`, `getAmountErrorMessage`, `parseDecimal`, `formatDecimal`, `normalizeDecimalInput` |
 
 Server-safe (no `"use client"`): `Button`, `ButtonLink`, `ButtonAnchor`, `IconButton`, icons, `Card`, `Stat`,
 `ProgressBar`, `MiniProgress`, `LaunchScreen`, `TopLoadingBar`, `RouteLoading`, `UpdatePrompt`, `InstallBar`,
 `EmptyState`, `FormError`, `Field`, `FieldGroup`, `TabPanels`, `SegmentedNav`, `AppHeaderBar`, `DeferredRender`,
-`getQueryHref`, the pack functions, the class constants. The rest are client components
+`getQueryHref`, the pack functions, `PendingRows`, the class constants. The rest are client components
 (`Card` and `Field` render their hint and collapsing through small client components).
 
 ### Shared props
@@ -583,6 +583,32 @@ the last element it was given; a fresh element is reconciled with the kept one i
 
 ```tsx
 <RetainedSlot isActive={tab === "review"}>{tab === "review" && <ReviewForm draft={draft} />}</RetainedSlot>
+```
+
+`useFirstRows(total, { first = 20 })` (client) draws a long list's first rows first. It answers how many rows to draw
+now: the first `first` on the server, while hydrating and on the first render of a screen opened by a tap, and every
+row right after the first paint (in a transition). A screen the owner comes back to with the browser's back or
+forward draws every row from its first render, so the browser can restore the scroll position: once every row is in,
+the hook marks the history entry (keeping the router's state), and a `popstate` to a marked entry draws them all
+until the next tap or key press. `PendingRows` (server-safe) is a hidden spacer that holds the height of the rows
+still to come (`--sft-pending-rows` times the caller's row height token), so nothing under the list moves. Every row
+is in the document after the first paint, so find-in-page, anchors and screen readers see the whole list.
+
+`packColumns` and `useFirstRows` together are what brings a list screen's document down: the first takes the keys
+out of the rows' data, the second the markup of the rows below the fold (in an adopting app, two lists of 50 rows went
+from 690 KB and 581 KB to 285 KB and 213 KB, and a tap to the drawn screen on a phone from about 725 ms to 425 ms):
+
+```tsx
+export function Transactions({ data }: { data: PackedColumns<Transaction> }) {
+  const rows = useMemo(() => unpackColumns(data), [data]);
+  const count = useFirstRows(rows.length, { first: 10 });
+  return (
+    <ul>
+      {rows.slice(0, count).map((row) => <TransactionRow key={row.id} row={row} />)}
+      <PendingRows as="li" count={rows.length - count} rowHeight="var(--app-row-height)" />
+    </ul>
+  );
+}
 ```
 
 ### Chat
