@@ -184,6 +184,12 @@ export {
 } from "./tool-list-session.js";
 export { type McpRequestDiagnostic, type McpRequestDiagnostics, type McpSessionState } from "./request-diagnostics.js";
 export {
+  MCP_OPERATION_DURATION_METRIC,
+  OTHER_LABEL,
+  type McpRequestOutcome,
+  type ServedToolNamesReader,
+} from "./request-telemetry.js";
+export {
   toolError,
   toolResult,
   withToolErrors,

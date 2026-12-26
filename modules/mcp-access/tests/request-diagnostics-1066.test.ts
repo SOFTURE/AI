@@ -76,6 +76,8 @@ describe("request diagnostics", () => {
         toolListVersion: expect.stringMatching(/^1\.0\.0-tools-[0-9a-f]{12}$/) as unknown,
         sessionIssued: true,
         status: 200,
+        outcome: "ok",
+        durationMs: expect.any(Number) as unknown,
         client: { name: "claude-ai", version: "0.1.0" },
         protocolVersion: "2025-06-18",
       },
@@ -95,6 +97,8 @@ describe("request diagnostics", () => {
       toolListVersion: version,
       sessionIssued: false,
       status: 200,
+      outcome: "ok",
+      durationMs: expect.any(Number) as unknown,
       client: null,
       protocolVersion: "2025-06-18",
     });
@@ -131,6 +135,8 @@ describe("request diagnostics", () => {
         toolListVersion: null,
         sessionIssued: false,
         status: 200,
+        outcome: "ok",
+        durationMs: expect.any(Number) as unknown,
         client: null,
         protocolVersion: null,
       },
@@ -163,6 +169,8 @@ describe("request diagnostics", () => {
         toolListVersion: null,
         sessionIssued: false,
         status: 401,
+        outcome: "refused",
+        durationMs: expect.any(Number) as unknown,
         client: null,
         protocolVersion: null,
       },
@@ -203,8 +211,8 @@ describe("request diagnostics", () => {
     const endpoint = createMcpEndpoint({ createServer: createFactory("Says whose account this is."), diagnostics: true });
     await endpoint(test.ctx, request(listTools(2)));
     expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0]?.[0]).toBe(
-      '@softure-ai/mcp-access: mcp request {"httpMethod":"POST","method":"tools/list","tool":null,"session":"none","sessionVersion":null,"toolListVersion":null,"sessionIssued":false,"status":200,"client":null,"protocolVersion":null}',
+    expect(info.mock.calls[0]?.[0]).toMatch(
+      /^@softure-ai\/mcp-access: mcp request \{"httpMethod":"POST","method":"tools\/list","tool":null,"session":"none","sessionVersion":null,"toolListVersion":null,"sessionIssued":false,"status":200,"client":null,"protocolVersion":null,"outcome":"ok","durationMs":\d+(\.\d)?\}$/,
     );
   });
 

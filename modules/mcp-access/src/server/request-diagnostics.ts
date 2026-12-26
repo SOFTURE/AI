@@ -4,6 +4,7 @@
 // user identity is ever part of an entry; client-supplied strings are cut and stripped of control characters.
 import { errorLogLabel } from "@softure-ai/core";
 import { peekJsonBody } from "./peek-body.js";
+import { STREAM_METHODS, type McpRequestOutcome } from "./request-telemetry.js";
 
 /** How a request's `Mcp-Session-Id` relates to the tool list version (#1055). */
 export type McpSessionState =
@@ -39,6 +40,10 @@ export interface McpRequestDiagnostic {
   readonly client: { readonly name: string; readonly version: string } | null;
   /** The protocol version the client asked for on `initialize`, otherwise the `MCP-Protocol-Version` header, or `null`. */
   readonly protocolVersion: string | null;
+  /** How the request ended (#2102): `ok`, `tool_error`, `protocol_error` or `refused` (answered before the server). */
+  readonly outcome: McpRequestOutcome;
+  /** Milliseconds from the request's arrival to its whole answer (a stream's headers), to a tenth. */
+  readonly durationMs: number;
 }
 
 /** `true` logs one `console.info` line per request; a function receives each entry instead. */
@@ -47,6 +52,8 @@ export type McpRequestDiagnostics = boolean | ((entry: McpRequestDiagnostic) => 
 /** What the diagnostics read from a request body. */
 export interface JsonRpcSummary {
   readonly method: string | null;
+  /** Whether a message of the body asks for a stream that stays open (`subscriptions/listen`), so the answer is never held. */
+  readonly isStream: boolean;
   readonly tool: string | null;
   readonly client: { readonly name: string; readonly version: string } | null;
   readonly protocolVersion: string | null;
@@ -54,7 +61,7 @@ export interface JsonRpcSummary {
 
 const MAX_TEXT_LENGTH = 128;
 const PROTOCOL_VERSION_HEADER = "mcp-protocol-version";
-const EMPTY_SUMMARY: JsonRpcSummary = { method: null, tool: null, client: null, protocolVersion: null };
+const EMPTY_SUMMARY: JsonRpcSummary = { method: null, isStream: false, tool: null, client: null, protocolVersion: null };
 
 /** Client-supplied text as it may be logged: control characters replaced, at most 128 characters. */
 export function sanitizeDiagnosticText(value: string): string {
@@ -73,8 +80,9 @@ export async function readJsonRpcSummary(request: Request, maxBytes: number): Pr
   if (request.method !== "POST") return withHeader;
   // Counted while it streams; a body over maxBytes, unreadable or not JSON gives no method (the SDK answers it itself).
   const body = await peekJsonBody(request, maxBytes);
-  if (Array.isArray(body)) return { ...withHeader, method: "batch" };
+  if (Array.isArray(body)) return { ...withHeader, method: "batch", isStream: body.some(isStreamMessage) };
   if (!isRecord(body) || typeof body.method !== "string") return withHeader;
+  if (isStreamMessage(body)) return { ...withHeader, method: sanitizeDiagnosticText(body.method), isStream: true };
 
   const method = sanitizeDiagnosticText(body.method);
   const params = isRecord(body.params) ? body.params : {};
@@ -91,7 +99,7 @@ export async function readJsonRpcSummary(request: Request, maxBytes: number): Pr
           version: typeof clientInfo.version === "string" ? sanitizeDiagnosticText(clientInfo.version) : "",
         };
   const protocolVersion = typeof params.protocolVersion === "string" ? sanitizeDiagnosticText(params.protocolVersion) : headerVersion;
-  return { method, tool: null, client, protocolVersion };
+  return { method, isStream: false, tool: null, client, protocolVersion };
 }
 
 /** The sink for the option, or `undefined` when diagnostics are off. A throwing sink is logged, never rethrown. */
@@ -115,6 +123,10 @@ function logDiagnostic(entry: McpRequestDiagnostic): void {
 function isControlCharacter(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
   return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+}
+
+function isStreamMessage(message: unknown): boolean {
+  return isRecord(message) && typeof message.method === "string" && STREAM_METHODS.has(message.method);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
