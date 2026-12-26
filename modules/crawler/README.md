@@ -160,6 +160,13 @@ await runJobWorkerProcess({ config, handlers: { ...createCrawlerJobHandlers({ so
 await browser.close();
 ```
 
+The browser reaches public addresses only: every connection it opens (the page, each redirect, subresources,
+WebSockets) goes through a local proxy the fetcher starts, which refuses loopback, private, link-local and other
+non-public addresses (`isPublicAddress` of `@softure-ai/security`) and ports outside `allowedPorts` (default 80 and
+443), and connects to the address it checked. A refused page, also one reached through a redirect, ends as
+`crawler.invalid_url`; a refused subresource is not loaded. Tests reach a fixture server on loopback with the second
+argument, `createPlaywrightFetcher(options, loopbackHttpSeam)` from `/testing`; never in production.
+
 Queues are created with `shutdown: "release"` (a deploy hands a fetch back instead of waiting for it), a lease of
 twice the source's limit, and `maxAttempts` of the job covering the task's failures and transient retries: the
 crawler fails the job when the task's own limits are used. An operator pauses or resumes a source on the jobs page
