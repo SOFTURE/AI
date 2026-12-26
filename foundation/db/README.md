@@ -275,6 +275,23 @@ export async function findProjects(db: Queryable): Promise<Project[]> {
 }
 ```
 
+On a build that loads `@softure-ai/db` as a server external package, which is what `withDatabaseBuild` does for
+`host: "vps"`, Node loads the package outside the React Server Components layer: its `react` is the client build, whose
+`cache` keeps nothing, so `findRequestScope()` is always `null` there (and warns once in a Next.js server). Make the
+finder in app code instead, which the app's build bundles in the server layer, and import it from there:
+
+```ts
+// lib/request-scope.ts
+import { createRequestScope } from "@softure-ai/db/request-scope";
+import { cache } from "react";
+
+export const findRequestScope = createRequestScope(cache);
+```
+
+It behaves like the package's own finder on every host, so an app may use it everywhere. The same holds for any
+package that keeps per-render state in React's `cache`, `@softure-ai/auth/next`'s `getCurrentUser` included: keep it
+out of `serverExternalPackages`.
+
 ### Driver errors
 
 `findDriverError(error)` returns `{ code, constraint, message }` of the Postgres error behind a failed

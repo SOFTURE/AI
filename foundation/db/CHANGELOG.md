@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## 0.1.22
+
+- `createRequestScope(cache)` in `@softure-ai/db/request-scope` makes a `findRequestScope` from the `cache` an app
+  imports in its own server code. Use it on a build that keeps `@softure-ai/db` external (`withDatabaseBuild` with
+  `host: "vps"`): there the package's `react` is the client build, so the package's own `findRequestScope()` was
+  always `null` (#2083). That finder now warns once when it runs on React's client build in a Next.js server.
+
 ## 0.1.21
 
 - `migrate` marks the derived tables of the enabled modules (manifest `derivedTables`, `@softure-ai/core`) with the
