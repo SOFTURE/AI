@@ -1,7 +1,10 @@
 import type { Summary } from "./stats.js";
 
-/** What a budget limits: a duration (cold, warm or one-sided), SQL statements, response bytes, or rows written. */
-export type Metric = "coldMs" | "warmMs" | "ms" | "statements" | "bytes" | "rows";
+/**
+ * What a budget limits: a duration (cold, warm or one-sided), the time to the first byte of the same request, SQL
+ * statements, response bytes, or rows written.
+ */
+export type Metric = "coldMs" | "warmMs" | "ms" | "firstByteColdMs" | "firstByteWarmMs" | "firstByteMs" | "statements" | "bytes" | "rows";
 
 /** One measured thing of a section: a page, a save followed by its page, a write handler, a tool call. */
 export interface Measurement<TSection extends string = string> {
@@ -13,6 +16,12 @@ export interface Measurement<TSection extends string = string> {
   readonly warmMs?: Summary;
   /** A duration with no cold and warm side: a write, a call. */
   readonly ms?: Summary;
+  /** The time until the response's head arrived, of the cold request: a streamed page is judged by it. */
+  readonly firstByteColdMs?: Summary;
+  /** The time to the first byte of the warm request. */
+  readonly firstByteWarmMs?: Summary;
+  /** The time to the first byte of a request measured as one duration. */
+  readonly firstByteMs?: Summary;
   /** SQL statements of one request or one call. */
   readonly statements?: number;
   /** Size of the response body. */
