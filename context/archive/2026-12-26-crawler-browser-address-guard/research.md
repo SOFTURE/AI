@@ -1,6 +1,6 @@
 ---
 change_id: crawler-browser-address-guard
-status: active
+status: archived
 ---
 
 # Research: an address guard for the Playwright fetcher

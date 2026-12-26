@@ -1,12 +1,13 @@
 ---
 change_id: crawler-browser-address-guard
 title: "crawler: the Playwright fetcher reaches public addresses only (security review 2026-12-26, QR-fef36d62)"
-status: active
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-hqd5dp
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
