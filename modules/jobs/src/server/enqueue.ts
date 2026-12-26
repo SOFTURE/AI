@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { jobs } from "../schema.js";
 import type { JobsContext } from "./context.js";
 import { MAX_DEDUP_KEY_LENGTH } from "./dedup-key.js";
+import type { JobQueueOptions } from "../options.js";
 import { getJobsOptions, getQueue } from "./options.js";
 
 const MAX_OWNER_ID_LENGTH = 200;
@@ -72,23 +73,8 @@ export interface EnqueuedJob {
  */
 export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Promise<EnqueuedJob> {
   const queue = getQueue(getJobsOptions(ctx.config), input.queue);
-  checkInput(input);
-  const now = ctx.clock.now();
-  const runAt = input.runAt ?? new Date(now.getTime() + (input.delaySeconds ?? 0) * 1000);
-  const values = {
-    queue: input.queue,
-    payload: input.payload,
-    status: "pending" as const,
-    attempts: 0,
-    maxAttempts: input.maxAttempts ?? queue.maxAttempts,
-    runAt,
-    dedupKey: input.dedupKey ?? null,
-    rateKey: input.rateKey ?? "",
-    origin: input.origin ?? DEFAULT_ORIGIN,
-    ownerId: input.ownerId ?? null,
-    createdAt: now,
-    updatedAt: now,
-  };
+  checkInput(input, "enqueueJob");
+  const values = buildJobRow(input, queue.maxAttempts, ctx.clock.now());
 
   if (input.dedupKey === undefined) {
     const [row] = await ctx.db.insert(jobs).values(values).returning();
@@ -96,14 +82,7 @@ export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Prom
   }
 
   for (let round = 0; round < MAX_DEDUP_ROUNDS; round += 1) {
-    const [inserted] = await ctx.db
-      .insert(jobs)
-      .values(values)
-      .onConflictDoNothing({
-        target: [jobs.queue, jobs.dedupKey],
-        where: sql`dedup_key is not null and status in ('pending', 'running')`,
-      })
-      .returning();
+    const [inserted] = await ctx.db.insert(jobs).values(values).onConflictDoNothing(LIVE_DEDUP_CONFLICT).returning();
     if (inserted !== undefined) return { id: inserted.id.toString(), isDuplicate: false };
 
     const [existing] = await ctx.db
@@ -116,33 +95,207 @@ export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Prom
   throw new Error(`@softure-ai/jobs: enqueueJob could not settle dedup key on queue "${input.queue}"; the live job kept changing`);
 }
 
-function checkInput(input: EnqueueJobInput): void {
+/** The most entries one `enqueueJobs` call takes. */
+export const MAX_ENQUEUE_BATCH = 500;
+
+/**
+ * Enqueues many jobs at once: what one `enqueueJob` call per entry would store and answer, in input order, sent as one
+ * `INSERT ... VALUES` (plus one read of the live jobs behind the batch's dedup keys when some of them are taken), so
+ * the statements do not grow with the batch. Entries of one batch with the same queue and dedup key resolve to one
+ * job: the first entry's values are written, the later ones answer its id with `isDuplicate: true`.
+ *
+ * Every entry is checked before anything is written; a bad entry throws, naming its index, and nothing is queued. Up
+ * to `MAX_ENQUEUE_BATCH` entries a call; split a longer list yourself, inside one transaction when it must land
+ * together. Pass a transaction as `ctx.db` to queue the batch with the caller's change, as with `enqueueJob`.
+ */
+export async function enqueueJobs(ctx: JobsContext, inputs: readonly EnqueueJobInput[]): Promise<EnqueuedJob[]> {
+  if (inputs.length > MAX_ENQUEUE_BATCH) {
+    throw new RangeError(`@softure-ai/jobs: enqueueJobs takes at most ${String(MAX_ENQUEUE_BATCH)} jobs a call, got ${String(inputs.length)}`);
+  }
+  const options = getJobsOptions(ctx.config);
+  const now = ctx.clock.now();
+  const rows = inputs.map((input, index) => {
+    const label = `entry ${String(index)}`;
+    let queue: JobQueueOptions;
+    try {
+      queue = getQueue(options, input.queue);
+    } catch (error) {
+      throw relabel(error, label);
+    }
+    checkInput(input, "enqueueJobs", `${label} (queue "${input.queue}")`);
+    return buildJobRow(input, queue.maxAttempts, now);
+  });
+
+  const answers: (EnqueuedJob | undefined)[] = new Array<EnqueuedJob | undefined>(inputs.length).fill(undefined);
+  // The first entry of each queue and dedup key owns the job; later entries with the same pair answer its id.
+  const owners = new Map<string, number>();
+  const followers: { readonly index: number; readonly owner: number }[] = [];
+  let pending: number[] = [];
+  rows.forEach((row, index) => {
+    if (row.dedupKey === null) {
+      pending.push(index);
+      return;
+    }
+    const pair = toPairKey(row.queue, row.dedupKey);
+    const owner = owners.get(pair);
+    if (owner === undefined) {
+      owners.set(pair, index);
+      pending.push(index);
+    } else {
+      followers.push({ index, owner });
+    }
+  });
+
+  for (let round = 0; round < MAX_DEDUP_ROUNDS && pending.length > 0; round += 1) {
+    pending = await enqueueRound(ctx, rows, pending, answers);
+  }
+  if (pending.length > 0) {
+    const first = rows[pending[0] ?? 0];
+    throw new Error(`@softure-ai/jobs: enqueueJobs could not settle dedup key on queue "${first?.queue ?? ""}"; the live job kept changing`);
+  }
+  for (const { index, owner } of followers) {
+    const ownerAnswer = answers[owner];
+    if (ownerAnswer === undefined) throw new Error("@softure-ai/jobs: enqueueJobs lost the answer of a dedup key");
+    answers[index] = { id: ownerAnswer.id, isDuplicate: true };
+  }
+  return answers.map((answer) => {
+    if (answer === undefined) throw new Error("@softure-ai/jobs: enqueueJobs left an entry without an answer");
+    return answer;
+  });
+}
+
+type JobRow = ReturnType<typeof buildJobRow>;
+
+/**
+ * One insert of the pending entries and, when some keys were taken, one read of their live jobs. Fills `answers` and
+ * returns the entries whose live job finished in between, for the next round.
+ */
+async function enqueueRound(ctx: JobsContext, rows: readonly JobRow[], pending: readonly number[], answers: (EnqueuedJob | undefined)[]): Promise<number[]> {
+  const inserted = await ctx.db
+    .insert(jobs)
+    .values(pending.map((index) => rowAt(rows, index)))
+    .onConflictDoNothing(LIVE_DEDUP_CONFLICT)
+    .returning({ id: jobs.id, queue: jobs.queue, dedupKey: jobs.dedupKey });
+
+  const insertedByPair = new Map<string, bigint>();
+  // Within one `INSERT ... VALUES` the ids are drawn in row order, so the rows without a key, by ascending id, are the
+  // entries without a key in input order.
+  const unkeyedIds: bigint[] = [];
+  for (const row of inserted) {
+    if (row.dedupKey === null) unkeyedIds.push(row.id);
+    else insertedByPair.set(toPairKey(row.queue, row.dedupKey), row.id);
+  }
+  unkeyedIds.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+
+  const taken: number[] = [];
+  let unkeyed = 0;
+  for (const index of pending) {
+    const row = rowAt(rows, index);
+    if (row.dedupKey === null) {
+      answers[index] = { id: requireId(unkeyedIds[unkeyed]), isDuplicate: false };
+      unkeyed += 1;
+      continue;
+    }
+    const id = insertedByPair.get(toPairKey(row.queue, row.dedupKey));
+    if (id === undefined) taken.push(index);
+    else answers[index] = { id: id.toString(), isDuplicate: false };
+  }
+  if (taken.length === 0) return [];
+
+  const takenRows = taken.map((index) => rowAt(rows, index));
+  const live = await ctx.db
+    .select({ id: jobs.id, queue: jobs.queue, dedupKey: jobs.dedupKey })
+    .from(jobs)
+    .where(
+      and(
+        inArray(jobs.queue, [...new Set(takenRows.map((row) => row.queue))]),
+        inArray(jobs.dedupKey, [...new Set(takenRows.map((row) => row.dedupKey ?? ""))]),
+        inArray(jobs.status, ["pending", "running"]),
+      ),
+    );
+  const liveByPair = new Map(live.map((row) => [toPairKey(row.queue, row.dedupKey ?? ""), row.id]));
+  const freed: number[] = [];
+  for (const index of taken) {
+    const row = rowAt(rows, index);
+    const id = liveByPair.get(toPairKey(row.queue, row.dedupKey ?? ""));
+    if (id === undefined) freed.push(index);
+    else answers[index] = { id: id.toString(), isDuplicate: true };
+  }
+  return freed;
+}
+
+/** The partial unique index on `(queue, dedup_key)`: a live job holds its key. */
+const LIVE_DEDUP_CONFLICT = {
+  target: [jobs.queue, jobs.dedupKey],
+  where: sql`dedup_key is not null and status in ('pending', 'running')`,
+};
+
+function buildJobRow(input: EnqueueJobInput, queueMaxAttempts: number, now: Date) {
+  return {
+    queue: input.queue,
+    payload: input.payload,
+    status: "pending" as const,
+    attempts: 0,
+    maxAttempts: input.maxAttempts ?? queueMaxAttempts,
+    runAt: input.runAt ?? new Date(now.getTime() + (input.delaySeconds ?? 0) * 1000),
+    dedupKey: input.dedupKey ?? null,
+    rateKey: input.rateKey ?? "",
+    origin: input.origin ?? DEFAULT_ORIGIN,
+    ownerId: input.ownerId ?? null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function rowAt(rows: readonly JobRow[], index: number): JobRow {
+  const row = rows[index];
+  if (row === undefined) throw new Error(`@softure-ai/jobs: enqueueJobs has no entry ${String(index)}`);
+  return row;
+}
+
+function toPairKey(queue: string, dedupKey: string): string {
+  return JSON.stringify([queue, dedupKey]);
+}
+
+/** The same error, its message naming the batch entry it came from. */
+function relabel(error: unknown, label: string): unknown {
+  if (!(error instanceof Error)) return error;
+  const prefix = "@softure-ai/jobs: ";
+  const message = error.message.startsWith(prefix) ? error.message.slice(prefix.length) : error.message;
+  return error instanceof RangeError ? new RangeError(`${prefix}${label}: ${message}`) : new Error(`${prefix}${label}: ${message}`);
+}
+
+function checkInput(input: EnqueueJobInput, operation: string, entry?: string): void {
+  const fail = (message: string, isRange: boolean): never => {
+    const text = `@softure-ai/jobs: ${entry === undefined ? "" : `${entry}: `}${message}`;
+    throw isRange ? new RangeError(text) : new Error(text);
+  };
   if (input.runAt !== undefined && input.delaySeconds !== undefined) {
-    throw new Error("@softure-ai/jobs: enqueueJob takes runAt or delaySeconds, not both");
+    fail(`${operation} takes runAt or delaySeconds, not both`, false);
   }
   if (input.runAt !== undefined && Number.isNaN(input.runAt.getTime())) {
-    throw new RangeError("@softure-ai/jobs: enqueueJob runAt is an invalid date");
+    fail(`${operation} runAt is an invalid date`, true);
   }
   if (input.delaySeconds !== undefined && !(input.delaySeconds >= 0 && input.delaySeconds <= MAX_DELAY_SECONDS)) {
-    throw new RangeError(`@softure-ai/jobs: enqueueJob delaySeconds must be between 0 and ${String(MAX_DELAY_SECONDS)}`);
+    fail(`${operation} delaySeconds must be between 0 and ${String(MAX_DELAY_SECONDS)}`, true);
   }
   if (input.dedupKey !== undefined && (input.dedupKey.length === 0 || input.dedupKey.length > MAX_DEDUP_KEY_LENGTH)) {
-    throw new RangeError(`@softure-ai/jobs: a dedup key must have 1 to ${String(MAX_DEDUP_KEY_LENGTH)} characters`);
+    fail(`a dedup key must have 1 to ${String(MAX_DEDUP_KEY_LENGTH)} characters`, true);
   }
   if (input.rateKey !== undefined && (input.rateKey.length === 0 || input.rateKey.length > MAX_RATE_KEY_LENGTH)) {
-    throw new RangeError(`@softure-ai/jobs: enqueueJob rateKey must have 1 to ${String(MAX_RATE_KEY_LENGTH)} characters`);
+    fail(`${operation} rateKey must have 1 to ${String(MAX_RATE_KEY_LENGTH)} characters`, true);
   }
   if (input.maxAttempts !== undefined && !(Number.isInteger(input.maxAttempts) && input.maxAttempts >= 1 && input.maxAttempts <= 1000)) {
-    throw new RangeError("@softure-ai/jobs: enqueueJob maxAttempts must be an integer from 1 to 1000");
+    fail(`${operation} maxAttempts must be an integer from 1 to 1000`, true);
   }
   if (input.origin !== undefined && !ORIGIN.test(input.origin)) {
-    throw new RangeError("@softure-ai/jobs: enqueueJob origin must be lowercase letters, digits, '_', '.' or '-', starting with a letter, at most 63 characters");
+    fail(`${operation} origin must be lowercase letters, digits, '_', '.' or '-', starting with a letter, at most 63 characters`, true);
   }
   if (input.ownerId !== undefined && (input.ownerId.length === 0 || input.ownerId.length > MAX_OWNER_ID_LENGTH)) {
-    throw new RangeError(`@softure-ai/jobs: enqueueJob ownerId must have 1 to ${String(MAX_OWNER_ID_LENGTH)} characters`);
+    fail(`${operation} ownerId must have 1 to ${String(MAX_OWNER_ID_LENGTH)} characters`, true);
   }
   if (input.payload === undefined || input.payload === null) {
-    throw new Error("@softure-ai/jobs: enqueueJob needs a payload; pass {} for a job without data");
+    fail(`${operation} needs a payload; pass {} for a job without data`, false);
   }
 }
 

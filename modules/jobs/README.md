@@ -177,6 +177,23 @@ await enqueueJob(ctx, { queue: "reel.add-clips", payload, dedupKey });
 const joinKey = buildDedupKey("voiceover-join", [reelId, hashDedupValue({ assetIds, gapSeconds })]);
 ```
 
+Many jobs at once (N follow-ups after a sweep, N recomputes after an import): `enqueueJobs(ctx, inputs)` takes up to
+`MAX_ENQUEUE_BATCH` (500) entries of the same shape and answers, in input order, what one `enqueueJob` call per entry
+would answer, with the same rows stored. It sends one `INSERT ... VALUES` for the batch, plus one read of the live jobs
+when some of its dedup keys are taken, so the statements do not grow with the batch. Entries of one batch with the same
+queue and dedup key resolve to one job: the first entry's values are written, the later ones answer its id with
+`isDuplicate: true`. Every entry is checked before anything is written; a bad one throws, naming its index. It runs on
+the handle it is given, so inside a transaction the batch lands with the caller's change. An empty list sends nothing.
+
+```ts
+import { enqueueJobs } from "@softure-ai/jobs/server";
+
+const queued = await enqueueJobs(
+  { db: tx, clock, config },
+  rowIds.map((rowId) => ({ queue: "rows.follow-up", payload: { rowId }, dedupKey: rowId })),
+);
+```
+
 ### Running the worker
 
 ```ts
