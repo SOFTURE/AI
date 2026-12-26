@@ -66,8 +66,11 @@ describe("createMemoryGroup", () => {
     await mkdir(v2, { recursive: true });
     const proc = await fakeProc("0::/", [`30 20 0:26 / ${v2} rw - cgroup2 cgroup2 rw`]);
     const group = await createMemoryGroup(64, { procRoot: proc, name: "bench" });
-    const joined = joinGroupCommand(group, process.execPath, ["-e", "process.stdout.write(String(process.pid))"]);
-    const result = spawnSync(joined.command, joined.args, { encoding: "utf8" });
+    const joined = joinGroupCommand(group, "node", ["-e", "process.stdout.write(String(process.pid))"]);
+    const [script = "", procsFile, ...command] = joined.args;
+    expect([joined.command, procsFile, ...command]).toEqual(["/bin/sh", join(v2, "bench/cgroup.procs"), "node", "-e", "process.stdout.write(String(process.pid))"]);
+    // Run with the procs file relative to the fake root, so the command line holds no path from the environment.
+    const result = spawnSync("/bin/sh", ["-c", script, "unified/bench/cgroup.procs", "node", "-e", "process.stdout.write(String(process.pid))"], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect((await readFile(join(v2, "bench/cgroup.procs"), "utf8")).trim()).toBe(result.stdout);
     expect(joinGroupCommand(undefined, "node", ["a"])).toEqual({ command: "node", args: ["a"] });
