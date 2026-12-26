@@ -9,6 +9,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
 import type { Pool } from "pg";
+import { serializePoolQueries } from "./serialized-queries.js";
 
 const PGLITE_PREFIX = "pglite://";
 const POSTGRES_PREFIXES = ["postgres://", "postgresql://"];
@@ -121,10 +122,11 @@ export async function createPgliteHandle(client: PGlite): Promise<DatabaseHandle
 /**
  * Wraps an open node-postgres pool, e.g. the app's own, for `database.handle` in softure.config. `close` ends
  * the pool. The pool's `error` listener stays the app's: add one, or an idle client's lost connection crashes
- * the process.
+ * the process. Every client the pool hands out runs one statement at a time (`serializePoolQueries`, #2088).
  */
 export async function createPostgresHandle(pool: Pool): Promise<DatabaseHandle & { kind: "postgres" }> {
   const { drizzle } = await importDriver(POSTGRES_DRIVER, () => import("drizzle-orm/node-postgres"));
+  serializePoolQueries(pool);
   return { kind: "postgres", db: drizzle({ client: pool }), pool, close: () => pool.end() };
 }
 

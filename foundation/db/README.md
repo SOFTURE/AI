@@ -150,6 +150,38 @@ export async function getDb() {
 the modules use can call it too. A migration run on a PGlite handle the app shares keeps the app's
 session settings (`TimeZone`, `search_path`); only what the run changed is put back.
 
+### One statement at a time per connection
+
+Reads written for the pool may start several statements at once (`Promise.all`), which is right on a pool. The same
+reads inside `db.transaction(...)`, or on a client taken with `pool.connect()`, send every statement to one
+connection; pg 8 queues them and prints `Calling client.query() when the client is already executing a query is
+deprecated` (once per process), and pg 9 refuses them. A pool built by `createDatabase` (and so `getSharedDatabase`,
+`createProcessDatabase`) or wrapped by `createPostgresHandle` gives every client it hands out, `pool.connect()`
+included, a `query` that starts a call only when the previous one on that client has settled, in the order asked:
+
+- the statements, their number and their order on the wire stay the same; an idle client is called straight through;
+- parallel reads on the pool itself still run on several connections;
+- the callback form and submittables (`pg-cursor`, `pg-query-stream`) pass untouched.
+
+A `pg.Client` the app builds itself, or a pool it never hands to `createPostgresHandle`, opts in with
+`serializeClientQueries(client)` or `serializePoolQueries(pool)` from `@softure-ai/db` (each wraps once).
+
+To keep a suite honest, `watchQueryOverlaps(pg.Client)` from `@softure-ai/db/testing` counts every call made while
+the same client still has one in flight and collects the driver's warning (`QUERY_OVERLAP_WARNING`), which alone is
+weak: Node prints it once per process.
+
+```ts
+import { watchQueryOverlaps } from "@softure-ai/db/testing";
+import pg from "pg";
+
+const overlaps = watchQueryOverlaps(pg.Client);
+afterAll(() => {
+  overlaps.stop();
+  expect(overlaps.overlaps).toBe(0);
+  expect(overlaps.warnings).toEqual([]);
+});
+```
+
 ### A module-level `db`
 
 An app whose code imports one `db` everywhere, instead of awaiting a handle in each function,
