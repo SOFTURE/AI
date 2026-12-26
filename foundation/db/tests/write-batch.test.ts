@@ -7,7 +7,10 @@ import { createTestDrivers } from "./support/drivers.js";
 
 const app = pgSchema("app");
 
+const mood = app.enum("Mood", ["calm", "busy"]);
+
 const things = app.table("things", {
+  mood: mood("mood"),
   id: uuid("id").primaryKey(),
   label: text("label"),
   payload: jsonb("payload").$type<{ readonly tags: readonly string[]; readonly depth?: number } | null>(),
@@ -36,9 +39,10 @@ const IDS = [
 async function seed(db: Queryable): Promise<void> {
   await db.execute(sql`set time zone 'UTC'`);
   await db.execute(sql`create schema app`);
+  await db.execute(sql`create type app."Mood" as enum ('calm', 'busy')`);
   await db.execute(sql`
     create table app.things (
-      id uuid primary key, label text, payload jsonb, scores real[], score real, amount numeric(30, 2), views bigint,
+      id uuid primary key, mood app."Mood", label text, payload jsonb, scores real[], score real, amount numeric(30, 2), views bigint,
       checked_at timestamptz(6), due date, done boolean not null default false
     )`);
   await db.execute(sql`create table counters (id serial primary key, owner text not null, slot int not null, hits int not null)`);
@@ -48,6 +52,7 @@ async function seed(db: Queryable): Promise<void> {
 const VALUES = [
   {
     id: IDS[0],
+    mood: "busy",
     label: "café ü 'quoted' \"double\"",
     payload: { tags: ["a", "b"], depth: 2 },
     scores: [0.1, 1.5, -3.25, 1e-7],
@@ -60,6 +65,7 @@ const VALUES = [
   },
   {
     id: IDS[1],
+    mood: null,
     label: null,
     payload: null,
     scores: [],
@@ -72,6 +78,7 @@ const VALUES = [
   },
   {
     id: IDS[2],
+    mood: "calm",
     label: "",
     payload: { tags: [] },
     scores: [Number.POSITIVE_INFINITY],
@@ -84,7 +91,7 @@ const VALUES = [
   },
 ] as const;
 
-const SET = ["label", "payload", "scores", "score", "amount", "views", "checkedAt", "due", "done"] as const;
+const SET = ["mood", "label", "payload", "scores", "score", "amount", "views", "checkedAt", "due", "done"] as const;
 
 async function readThings(db: Queryable): Promise<unknown[]> {
   return db.select().from(things).orderBy(asc(things.id));
@@ -111,7 +118,7 @@ describe.each(createTestDrivers())("writeBatch on $name", (driver) => {
       await db.update(things).set({ ...values, scores: [...values.scores] }).where(eq(things.id, id));
     }
     const perRow = await readThings(db);
-    await db.update(things).set({ label: "reset", payload: null, scores: null, score: null, amount: null, views: null, checkedAt: null, due: null, done: false });
+    await db.update(things).set({ mood: null, label: "reset", payload: null, scores: null, score: null, amount: null, views: null, checkedAt: null, due: null, done: false });
 
     const written = await writeBatch(db, things, {
       key: "id",

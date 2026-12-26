@@ -30,9 +30,19 @@ interface BatchColumn {
 // Pseudo-types a column definition list does not accept.
 const SERIAL_TYPES: Readonly<Record<string, string>> = { serial: "integer", bigserial: "bigint", smallserial: "smallint" };
 
-function findRecordsetType(column: Column): string {
+interface EnumSource {
+  readonly enum: { readonly enumName: string; readonly schema?: string };
+}
+
+function findRecordsetType(column: Column): SQL {
+  // drizzle names an enum bare and unquoted; an enum of another schema needs its schema to resolve.
+  if (column.columnType === "PgEnumColumn" || column.columnType === "PgEnumObjectColumn") {
+    const { enumName, schema } = (column as unknown as EnumSource).enum;
+    const name = sql.identifier(enumName);
+    return schema === undefined ? sql`${name}` : sql`${sql.identifier(schema)}.${name}`;
+  }
   const type = column.getSQLType();
-  return SERIAL_TYPES[type.toLowerCase()] ?? type;
+  return sql.raw(SERIAL_TYPES[type.toLowerCase()] ?? type);
 }
 
 function resolveColumns(columns: Readonly<Record<string, Column>>, names: readonly string[]): BatchColumn[] {
@@ -83,7 +93,7 @@ function buildStatement(input: {
   const { table, keys, sets, records, where } = input;
   const tableName = sql.identifier(getTableName(table));
   const source = sql.identifier("v");
-  const definitions = [...keys, ...sets].map(({ column }) => sql`${sql.identifier(column.name)} ${sql.raw(findRecordsetType(column))}`);
+  const definitions = [...keys, ...sets].map(({ column }) => sql`${sql.identifier(column.name)} ${findRecordsetType(column)}`);
   const assignments = sets.map(({ column }) => sql`${sql.identifier(column.name)} = ${source}.${sql.identifier(column.name)}`);
   const matches = keys.map(({ column }) => sql`${tableName}.${sql.identifier(column.name)} = ${source}.${sql.identifier(column.name)}`);
   if (where !== undefined) matches.push(sql`(${where})`);
