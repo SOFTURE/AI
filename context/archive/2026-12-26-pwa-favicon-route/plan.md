@@ -21,4 +21,7 @@ Unreleased; patch release 0.11.4.
 - New exports only. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (1a37341): red first (the new tests failed: `createFaviconRoute` not exported), then green. pwa suite
+  28 files, 496 passed (2 new); `tests/repo` green except `deploy-workflows.test.ts`, which needs `ssh-keygen` the
+  session lacks (unrelated, CI runs it); typecheck, ESLint, language gate clean; `npm run build` green, dist
+  `next/routes.js` exports `createFaviconRoute`.

@@ -1,12 +1,13 @@
 ---
 change_id: pwa-favicon-route
 title: "pwa: serve the tab icon at /favicon.ico"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-2heiho
 created: 2026-12-26
 updated: 2026-12-26
+archived_at: 2026-12-26
 ---
 
 ## Intent
