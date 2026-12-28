@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-named-root-exports
 title: "theme-notion: the root entry names its exports, so a Server Component loads only the client components it uses (issue #2123)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2123
 branch: claude/project-thread-5z3was
 created: 2026-12-28
 updated: 2026-12-28
+archived_at: 2026-12-28
 ---
 
 ## Intent

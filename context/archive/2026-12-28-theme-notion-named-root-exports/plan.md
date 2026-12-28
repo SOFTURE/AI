@@ -25,4 +25,7 @@ theme-notion tests, repository tests, typecheck, lint (incl. language gate), the
   Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (cad94ed): red first (the star test listed the 38 `export *` lines), then green; dropping one name
+  from a list turns the checker test and the run-time test red. theme-notion + repository tests 3,060 passed
+  (deploy-workflows 319 after installing openssh-client); typecheck, ESLint, language gate clean; theme-kit and
+  theme-notion builds green, `dist/index.js` has 0 `export *` lines. Version 0.68.2 in this change.
