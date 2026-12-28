@@ -37,8 +37,9 @@ export type PhotoCoverAccentStyle = (typeof PHOTO_COVER_ACCENT_STYLES)[number];
  * Where the text block of `title-bottom`, `kicker-title` and `pill` sits in the centre 4:5 band, so it can stand over
  * empty sky or background instead of the people: `top` with its head just under the band's top (about 17 % of a
  * 1080×1920 cover's height), `upper` with its head about 15 % of the band lower (about 25 % of the cover), `middle`
- * centred in the band's middle third, `lower` (the default) with its foot near the band's lower edge, as always.
- * Only the text and its scrim move; the photo's crop is the same.
+ * centred in the band's middle third, `lower` (the default) with its head on one row low in the band, so the kickers and
+ * titles of a profile's covers line up whatever the number of title lines (a block too tall for that row moves up to
+ * end at the band's foot padding). Only the text and its scrim move; the photo's crop is the same.
  */
 export const PHOTO_COVER_TEXT_POSITIONS = ["top", "upper", "middle", "lower"] as const;
 
@@ -102,6 +103,28 @@ export function getCoverBand(size: readonly [number, number]): CoverBand {
   const bandWidth = Math.min(width, Math.floor((height * 4) / 5));
   const bandHeight = Math.min(height, Math.round((bandWidth * 5) / 4));
   return { left: Math.floor((width - bandWidth) / 2), top: Math.floor((height - bandHeight) / 2), width: bandWidth, height: bandHeight };
+}
+
+/**
+ * How the photo fills the cover: `grid`, the part a profile grid shows (the centre 3:4 of a vertical cover, the whole of
+ * an upright 3:4 phone photo), over the same photo blurred where the frame's edge is left bare; `frame`, the whole frame.
+ */
+export const PHOTO_COVER_FITS = ["grid", "frame"] as const;
+
+export type PhotoCoverFit = (typeof PHOTO_COVER_FITS)[number];
+
+/**
+ * The shape of the tile a profile grid cuts from the centre of a vertical cover: 3:4 (width to height) on Instagram
+ * (since January 2025) and TikTok. Shorts shows its own frame in the channel's grid.
+ */
+export const COVER_GRID_ASPECT = 3 / 4;
+
+/** The part of a cover a profile grid shows: the widest 3:4 rectangle centred in a frame of `size` (rows 240 to 1680 of 1920). */
+export function getCoverGridWindow(size: readonly [number, number]): CoverBand {
+  const [width, height] = size;
+  const windowWidth = Math.min(width, Math.floor(height * COVER_GRID_ASPECT));
+  const windowHeight = Math.min(height, Math.round(windowWidth / COVER_GRID_ASPECT));
+  return { left: Math.floor((width - windowWidth) / 2), top: Math.floor((height - windowHeight) / 2), width: windowWidth, height: windowHeight };
 }
 
 /** The caption size at a 1080 px band: shorter captions get bigger type. */
