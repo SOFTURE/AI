@@ -1,12 +1,13 @@
 ---
 change_id: host-converge-galaxy-fallback
 title: "host: the converge e2e installs its collections when Galaxy is down"
-status: planned
+status: archived
 roadmap_item: null
 issue: 2129
 branch: claude/project-thread-vtqgll
 created: 2026-12-28
 updated: 2026-12-28
+archived_at: 2026-12-28
 ---
 
 ## Intent
@@ -29,3 +30,8 @@ real playbooks against the pinned `softure.vps_foundation` release.
 
 ## Notes
 - `frame` skipped: the failure, its cause and the fix are measured (job logs, a local install with Galaxy blocked).
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** the host converge e2e installs its collections from Galaxy with retries, and from the `ansible` package
+  on PyPI (dependency ranges checked offline) when Galaxy is down.
