@@ -143,6 +143,14 @@ name outside a `CommandDialog`; without it the field has none), `SortableList in
 
 ## Components
 
+**The root entry names every export.** `src/index.ts` re-exports each module by name (`export { Button, buttonVariants }
+from "./ui/button.js"`), never with `export *`. A bundler cannot tell which names a star re-export of a `"use client"`
+module carries, so a Server Component that imports anything from the package root would register every star-exported
+client module as a client reference, and the browser would download all of them (`command` with `cmdk`, `select`,
+`dropdown-menu` and the Radix packages behind them) on the page's first view, used or not. With named re-exports a page
+loads only the client components it renders. `tests/index.test.ts` fails on a star re-export in the entry and on an
+export of a `ui` module the entry does not name.
+
 All 37 shadcn/ui components of the design system, exported from the package root: accordion, alert, alert-dialog,
 avatar, badge, breadcrumb, button, button-group, card, checkbox, collapsible, command, dialog, dropdown-menu, empty,
 field, input, input-group, item, kbd, label, popover, progress, radio-group, scroll-area, select, separator, sheet,

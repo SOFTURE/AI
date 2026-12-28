@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.68.2
+
+- **A Server Component that imports the package loads only the client components it uses (#2123).** The root entry
+  re-exported the shadcn/ui modules with `export *`, so Next.js (Turbopack) registered every `"use client"` module
+  behind them as a client reference of a page whose Server Component imported anything from the root, and the
+  browser downloaded all of them (an adopting app measured 22 to 42 KB gzip per screen). The entry now names every
+  export; the public names are the same.
+
 ## 0.68.1
 
 - **`formatFileSize` keeps one `Intl.NumberFormat` per locale and unit (#2115).** It built a new formatter on every
