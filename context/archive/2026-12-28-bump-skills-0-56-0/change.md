@@ -27,17 +27,19 @@ in the bump pull request.
 
 ## Notes
 - frame skipped: no product question; the owner's word names the outcome.
-- Archived 2026-12-28: skills 0.56.0 is in, four finished changes left context/changes/, doctor.yml checks out two
-  commits, doctor clean without a baseline.
+- The branch first started from a stale local `origin/master` and archived four changes and set `fetch-depth: 2`
+  that master had already settled (PR #2140 and the 0.55.0 bump); merging master took master's version of both, so
+  this change keeps only the bump and the checkout guard test.
+- Archived 2026-12-28: skills 0.56.0 is in, `context/changes/` holds only its README, doctor clean without a baseline.
 
 ## Done
-- `@softure-ai/skills` ^0.55.0 to ^0.56.0 (manifest and lock); the installer refreshed the managed block of
-  `AGENTS.md`.
-- Archived the four finished changes the doctor named (`change-not-archived`): `jobs-change-poll`,
-  `jobs-react-zod-mini`, `loading-counters-take-a-nonce`, `marketing-kit-sound-tempo`. No `change-outside-active-roadmap`.
-- `.github/workflows/doctor.yml`: the `context-doctor` checkout takes `fetch-depth: 2` (`ci-doctor-checkout-depth`),
-  guarded by `tests/repo/ci-workflows.test.ts`.
+- `@softure-ai/skills` ^0.55.0 to ^0.56.0 (manifest and the skills entry of the lockfile only); the installer
+  refreshed the managed block of `AGENTS.md` (queued roadmap items go to `context/backlog/roadmap-<slug>/`).
+- `npx --no softure-skills doctor`: no `change-outside-active-roadmap`, no `change-not-archived` (master had already
+  archived the four delivered changes in PR #2140); no baseline.
+- `tests/repo/ci-workflows.test.ts` guards the `fetch-depth: 2` checkout of the `context-doctor` job
+  (`ci-doctor-checkout-depth`), which master already has.
 
 ## Roadmap handoff
 - **Status:** done
-- **Done:** @softure-ai/skills 0.56.0; context/changes/ holds only work in flight; doctor checkout depth 2
+- **Done:** @softure-ai/skills 0.56.0; doctor clean without a baseline

@@ -35,11 +35,8 @@ without imports instead of `options.ts` and its zod schemas. A test over a brows
 
 ## Notes
 - research and frame skipped: the cause is measured above and the fix is local to two files.
-- Archived 2026-12-28: the jobs hooks and the mcp-access token manager check answers with zod/mini (jobs 0.1.21, mcp-access 0.7.12); the skills 0.56.0 doctor (`change-not-archived`) found the folder still in context/changes/, so it was archived with the skills bump (#2143).
-
-## Done
-- `src/react/job-status-schema.ts` and `tests/react-bundle.test.ts` in jobs, `src/limits.ts` and `tests/token-manager-bundle.test.ts` in mcp-access; released in jobs 0.1.21 and mcp-access 0.7.12.
+- Archived 2026-12-28: jobs 0.1.21 and mcp-access 0.7.12: the browser hooks and the token manager load no full zod; merged in PR #1783, merge `5a8c758bb` and published to npm, the folder had been left in `changes/`.
 
 ## Roadmap handoff
 - **Status:** done
-- **Done:** the jobs hooks and the mcp-access token manager check answers with zod/mini (jobs 0.1.21, mcp-access 0.7.12)
+- **Done:** jobs 0.1.21 and mcp-access 0.7.12: the browser hooks and the token manager load no full zod.

@@ -1054,9 +1054,9 @@ talks slowly, a long b-roll, a recording. The normalize step is the one boundary
 seconds:
 
 - the picture's timestamps are stretched before the frame rate is set (`setpts=(PTS-STARTPTS)/t`, still 30 fps) and the
-  sound with `rubberband` (pitch and formants kept), or `atempo` where ffmpeg has no `rubberband`
-  (`findTempoStretch` asks ffmpeg once); the normalized clip is the trimmed length divided by the tempo, and its stamp
-  and shared cache key carry the tempo (a tempo of 1 keeps the keys of a clip without one);
+  sound with `atempo` (`CLIP_TEMPO_STRETCH`: WSOLA keeps a voice as it was; `rubberband` measurably changed a stereo
+  voice's timbre, see the constant); the normalized clip is the trimmed length divided by the tempo, and its stamp
+  and shared cache key carry the tempo and the stretch (a tempo of 1 keeps the keys of a clip without one);
 - `PreparedClip.duration` is in played seconds; `getSourceSeconds(clip)` gives the trimmed source seconds, which is
   what the isolator and the speech to text hear and charge: transcripts and cleaned voices stay cached in source
   seconds, so a tempo never buys anything again;
@@ -1802,9 +1802,16 @@ if (!cover.ok) throw new Error(cover.error);
 if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn("the caption covers the photo's subject");
 ```
 
-- The photo is scaled to cover `size` (1080×1920 by default) and cropped so the `focus` point (fractions of the
-  upright photo's width and height) sits as near the centre as the photo allows. EXIF orientation (JPEG `APP1`, PNG
-  `eXIf`) is applied first.
+- The photo fills the part of the cover a profile grid shows: Instagram (since January 2025) and TikTok cut the
+  centre 3:4 of a vertical cover for the grid (`getCoverGridWindow(size)`: rows 240 to 1680 of 1080×1920,
+  `COVER_GRID_ASPECT`). With `fit: "grid"` (the default, `PHOTO_COVER_FITS`) the photo is scaled to cover that window
+  and placed so the `focus` point (fractions of the upright photo's width and height) stays inside it, a tenth of its
+  height from its edges where the photo allows (`getGridCoverCrop`): an upright 3:4 phone photo shows whole on the
+  grid, and a 9:16 photo still fills the whole frame when its focus lets it. Where the photo leaves the frame's top
+  and bottom bare, its own edge rows are stretched over them and blurred (drawn at an eighth of the size, about
+  100 ms), so the full 9:16 view continues the photo. `fit: "frame"` scales the photo to cover the whole frame with the
+  focus as near the centre as the photo allows (`getCoverCrop`), as before 0.84.0; its top and bottom eighth are not
+  on the grid. EXIF orientation (JPEG `APP1`, PNG `eXIf`) is applied first.
 - The text is set in the brand's heading font (the loaded weight nearest 700), centred, in the lighter of the brand's
   `foreground` and `background`, with a soft shadow and a gradient scrim of the darker one behind it. `tone: "dark"`
   swaps them (dark text over a light scrim); `tone: "light"` is the default. `tone: "auto"` (`PHOTO_COVER_TONES`)
@@ -1847,9 +1854,11 @@ if (isPointUnderCoverText(cover.value, cover.value.focusPoint, 40)) console.warn
   | `top` | its head 48 px under the band's top (row 333, about 17 % of the height); the scrim falls from the top | the band's upper half |
   | `upper` | its head 15 % of the band under its top (row 487, about 25 %); a soft stripe of scrim around it | the band's upper two thirds |
   | `middle` | centred in the band's middle third; a soft stripe of scrim around it | the middle third |
-  | `lower` | its foot 120 px above the band's lower edge, as always (the default); the scrim rises from the bottom | the lower half |
+  | `lower` | its head on one row (1180 of 1920: a boxed kicker and a two-line title at the largest type end 120 px above the band's lower edge); a taller block moves up to end there (the default); the scrim rises from the bottom | the lower half |
 
-  Without it, or with `lower`, a cover draws byte for byte as before. The other layouts have their own place and refuse
+  `lower` starts every block of a kicker and a title on one or two lines on the same row, so the kickers and titles of
+  a profile's covers line up on the grid (before 0.84.0 its foot was fixed and the head moved with the number of
+  lines). The other layouts have their own place and refuse
   it. The result's `textPosition` says where the block went (null for the layouts that take no position).
 
 - `textOffsetPercent` (0 to 100, fractions allowed) gives the same layouts a precise height instead of a

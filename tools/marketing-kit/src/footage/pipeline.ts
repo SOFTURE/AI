@@ -58,7 +58,7 @@ import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
 import { buildPictureConcatArgs, buildPictureList, buildPicturePieceArgs, getPictureFrames, planFootagePicture } from "./picture.js";
 import { describeProbe, getTrimmedDuration, probeFootage, type FootageProbe } from "./probe.js";
-import { findSoundStretch, getClipTempo, getSoundTempo, isTempoChanged, scaleTimedWords, stretchAudio } from "./tempo.js";
+import { CLIP_TEMPO_STRETCH, findSoundStretch, getClipTempo, getSoundTempo, isTempoChanged, scaleTimedWords, stretchAudio } from "./tempo.js";
 import {
   getClipCacheKey,
   getDownloadPath,
@@ -263,7 +263,7 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 function getNormalizeStamp(clip: FootageClip, source: string, frame: Frame): string {
   const stat = statSync(source);
   const tempo = getClipTempo(clip);
-  return JSON.stringify({ version: NORMALIZE_VERSION, source: resolve(source), size: stat.size, mtime: stat.mtimeMs, trim: clip.trim, fit: clip.fit, frame, ...(isTempoChanged(tempo) ? { tempo } : {}) });
+  return JSON.stringify({ version: NORMALIZE_VERSION, source: resolve(source), size: stat.size, mtime: stat.mtimeMs, trim: clip.trim, fit: clip.fit, frame, ...(isTempoChanged(tempo) ? { tempo, stretch: CLIP_TEMPO_STRETCH } : {}) });
 }
 
 /** What `prepareFootage` takes: the run's options it reads, and the frame its clips are normalized to. */
@@ -385,7 +385,7 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
 async function getNormalizedCacheEntry(clip: PreparedClip, frame: Frame, cacheDir: FootageRunOptions["normalizeCacheDir"]): Promise<{ key: string; path: string } | null> {
   if (cacheDir === undefined) return null;
   const dir = typeof cacheDir === "string" ? cacheDir : cacheDir(clip.clip);
-  const key = getNormalizedCacheKey({ version: NORMALIZE_VERSION, sha256: await hashFile(clip.source), trim: clip.clip.trim, fit: clip.clip.fit, frame, tempo: getClipTempo(clip.clip) });
+  const key = getNormalizedCacheKey({ version: NORMALIZE_VERSION, sha256: await hashFile(clip.source), trim: clip.clip.trim, fit: clip.clip.fit, frame, tempo: getClipTempo(clip.clip), stretch: CLIP_TEMPO_STRETCH });
   return { key, path: getNormalizedCachePath(dir, key) };
 }
 
@@ -406,8 +406,8 @@ export function getStretchedSoundPath(buildDir: string, clipId: string): string 
 
 /**
  * The clips' words and sound in played seconds: each clip with a tempo (`FootageClip.tempo`) gets its words scaled by
- * `1 / tempo` and its sound (the clip's own or the cleaned voice) stretched with the pitch kept; the rest stay as they
- * are. The providers heard and the caches keep the source's seconds, so a tempo never buys anything again.
+ * `1 / tempo` and its sound (the clip's own or the cleaned voice) stretched with the pitch kept (`CLIP_TEMPO_STRETCH`);
+ * the rest stay as they are. The providers heard and the caches keep the source's seconds, so a tempo never buys anything again.
  */
 export async function applyClipTempos(
   clips: readonly PreparedClip[],
@@ -424,7 +424,7 @@ export async function applyClipTempos(
     const sound = speech[id];
     if (sound === undefined) continue;
     const output = getStretchedSoundPath(options.buildDir, id);
-    await stretchAudio({ input: sound, output, tempo, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    await stretchAudio({ input: sound, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...(options.signal === undefined ? {} : { signal: options.signal }) });
     speech[id] = output;
   }
   return { words, speech };

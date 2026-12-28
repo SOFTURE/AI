@@ -35,7 +35,7 @@ app back once per change, and once more when the queue falls idle.
 
 ## Notes
 - research and frame skipped: the need is measured above, the shape mirrors `createJobStatusRoute` and `useJobStatus`.
-- Archived 2026-12-28: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` shipped in jobs 0.1.18; the folder was left in context/changes/ after its stamp; the skills 0.56.0 doctor (`change-not-archived`) found the folder still in context/changes/, so it was archived with the skills bump (#2143).
+- Archived 2026-12-28: jobs 0.1.18: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` let a screen re-read only when its running work changed; merged in PR #1767, squash `e2d7c5888` and published to npm, the folder had been left in `changes/`.
 
 ## Done
 `getJobsChange` (one aggregate query; version from the active counts and the newest created, claimed, progress, cancel
@@ -45,4 +45,4 @@ renewal and a prune of old rows leaving the version alone. README, CHANGELOG, jo
 
 ## Roadmap handoff
 - **Status:** done
-- **Done:** `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` shipped in jobs 0.1.18; the folder was left in context/changes/ after its stamp
+- **Done:** jobs 0.1.18: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` let a screen re-read only when its running work changed.

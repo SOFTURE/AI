@@ -12,7 +12,7 @@ export const MODULE_ID = "backup";
 export const backup = defineModule({
   manifest: {
     id: MODULE_ID,
-    version: "0.1.7",
+    version: "0.1.8",
     dependsOn: {},
     dbSchema: "backup",
     tables: ["runs"],

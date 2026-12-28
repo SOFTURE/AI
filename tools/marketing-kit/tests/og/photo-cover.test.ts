@@ -7,8 +7,8 @@ import { Resvg } from "@resvg/resvg-js";
 import jpeg from "jpeg-js";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { COVER_LIGHT_TONE_MIN_CONTRAST, COVER_SAFE_BOTTOM, COVER_SAFE_TOP, getCoverBand, getCoverTextArea, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
-import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, readTiffOrientation, type PhotoOrientation } from "../../src/og/photo.js";
+import { COVER_LIGHT_TONE_MIN_CONTRAST, COVER_SAFE_BOTTOM, COVER_SAFE_TOP, getCoverBand, getCoverGridWindow, getCoverTextArea, PHOTO_COVER_FITS, isPointUnderCoverText, PHOTO_COVER_LAYOUTS, PHOTO_COVER_TEXT_POSITIONS, PHOTO_COVER_TONES, renderPhotoCover, type PhotoCover, type PhotoCoverInput, type PhotoCoverLayout } from "../../src/og/photo-cover.js";
+import { getCoverCrop, getGridCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, readTiffOrientation, type PhotoOrientation } from "../../src/og/photo.js";
 import { COLORS, loadInter } from "./helpers.js";
 
 type Rgb = readonly [number, number, number];
@@ -90,10 +90,10 @@ describe("renderPhotoCover: the crop", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("covers 1080×1920 from a landscape photo around the focus point", async () => {
-    const left = await renderPixels({ focus: { x: 0, y: 0.5 } });
-    const middle = await renderPixels({});
-    const right = await renderPixels({ focus: { x: 1, y: 0.5 } });
+  it("covers 1080×1920 from a landscape photo around the focus point with the fit frame", async () => {
+    const left = await renderPixels({ focus: { x: 0, y: 0.5 }, fit: "frame" });
+    const middle = await renderPixels({ fit: "frame" });
+    const right = await renderPixels({ focus: { x: 1, y: 0.5 }, fit: "frame" });
     expect([left.width, left.height, middle.width, middle.height, right.width, right.height]).toEqual([1080, 1920, 1080, 1920, 1080, 1920]);
     expect([colourAt(left, 540, 960), colourAt(middle, 540, 960), colourAt(right, 540, 960)]).toEqual(["red", "green", "blue"]);
     // The landscape photo is cut on both sides: at its centre, the edges of the frame are still the middle third.
@@ -244,12 +244,12 @@ describe("renderPhotoCover: layouts", () => {
     expect([lit.top >= top, lit.bottom < bottom, lit.left >= band.left, lit.right < band.left + band.width]).toEqual([true, true, true, true]);
   });
 
-  it("draws the kicker above the title", async () => {
+  it("draws the kicker above the title, the block starting on the same row", async () => {
     const titleOnly = findLitBox(await renderPixels({ photo: BLACK_PHOTO, caption: "Retire early, counted in one evening" }));
     const withKicker = findLitBox(await renderPixels({ photo: BLACK_PHOTO, layout: "kicker-title", ...texts["kicker-title"] }));
-    // The title keeps its foot; the kicker adds lit rows above it.
-    expect(Math.abs(withKicker.bottom - titleOnly.bottom)).toBeLessThanOrEqual(2);
-    expect(withKicker.top).toBeLessThan(titleOnly.top - 30);
+    // The low block starts on one row: the kicker takes it and pushes the title down.
+    expect(Math.abs(withKicker.top - titleOnly.top)).toBeLessThanOrEqual(12);
+    expect(withKicker.bottom).toBeGreaterThan(titleOnly.bottom + 30);
   });
 
   it("draws nothing over the photo with the layout photo", async () => {
@@ -784,30 +784,90 @@ describe("renderPhotoCover: the focus point", () => {
     return { x: crop.x + focus.x * photo.width * crop.scale, y: crop.y + focus.y * photo.height * crop.scale };
   };
 
-  it("lands a landscape photo's focus at the centre, or off-centre where the photo's edge stops the shift", async () => {
-    const centre = await renderCover({ focus: { x: 0.5, y: 0.5 } });
+  it("lands a landscape photo's focus at the centre (fit frame), or off-centre where the photo's edge stops the shift", async () => {
+    const centre = await renderCover({ focus: { x: 0.5, y: 0.5 }, fit: "frame" });
     expect(centre.focusPoint).toEqual(expectedFocus({ width: 1600, height: 900 }, { x: 0.5, y: 0.5 }));
     expect(centre.focusPoint).toEqual({ x: 540, y: 960 });
     // Near the left edge the photo cannot move further right: the focus lands left of the centre.
-    const edge = await renderCover({ focus: { x: 0.05, y: 0.5 } });
+    const edge = await renderCover({ focus: { x: 0.05, y: 0.5 }, fit: "frame" });
     expect(edge.focusPoint).toEqual(expectedFocus({ width: 1600, height: 900 }, { x: 0.05, y: 0.5 }));
     expect(edge.focusPoint.x).toBeCloseTo(0.05 * 1600 * (1920 / 900), 9);
   });
 
   it("lands a portrait photo's focus near its top edge where the crop stops", async () => {
-    const result = await renderCover({ photo: PORTRAIT, focus: { x: 0.5, y: 0.1 } });
+    const result = await renderCover({ photo: PORTRAIT, focus: { x: 0.5, y: 0.1 }, fit: "frame" });
     expect(result.focusPoint).toEqual(expectedFocus({ width: 900, height: 2000 }, { x: 0.5, y: 0.1 }));
     expect(result.focusPoint.x).toBeCloseTo(540, 9);
     expect(result.focusPoint.y).toBeCloseTo(240, 9);
   });
 
   it("maps the focus on the upright photo for an EXIF-rotated one", async () => {
-    const result = await renderCover({ photo: turned(6), focus: { x: 0.5, y: 0.9 } });
+    const result = await renderCover({ photo: turned(6), focus: { x: 0.5, y: 0.9 }, fit: "frame" });
     // Stored 2000×900, upright 900×2000: the crop is the portrait's, and the focus sits on the blue lower half.
     expect(result.focusPoint).toEqual(expectedFocus({ width: 900, height: 2000 }, { x: 0.5, y: 0.9 }));
     expect(result.focusPoint.y).toBeCloseTo(1680, 9);
     const image = jpeg.decode(result.jpeg, { useTArray: true });
     expect(colourAt(image, Math.round(result.focusPoint.x), Math.round(result.focusPoint.y))).toBe("blue");
+  });
+});
+
+describe("renderPhotoCover: the profile grid", () => {
+  /** An upright 3:4 phone photo: the top half red, the bottom half blue. */
+  const PHONE = makeJpeg(900, 1200, (_x, y) => (y < 600 ? RED : BLUE));
+  const kicker = { layout: "kicker-title", kicker: "Ha Long Bay", accent: true, accentStyle: "box" } as const;
+
+  it("names the fits, grid first", () => {
+    expect(PHOTO_COVER_FITS).toEqual(["grid", "frame"]);
+  });
+
+  it("finds the grid window: the centre 3:4 of the frame", () => {
+    expect(getCoverGridWindow([1080, 1920])).toEqual({ left: 0, top: 240, width: 1080, height: 1440 });
+    expect(getCoverGridWindow([720, 1280])).toEqual({ left: 0, top: 160, width: 720, height: 960 });
+    expect(getCoverGridWindow([1080, 1080])).toEqual({ left: 135, top: 0, width: 810, height: 1080 });
+  });
+
+  it("fits an upright 3:4 photo exactly into the window, leaving the frame's top and bottom bare", () => {
+    const window = getCoverGridWindow([1080, 1920]);
+    expect(getGridCoverCrop({ width: 900, height: 1200 }, [1080, 1920], window, { x: 0.5, y: 0.88 })).toEqual({ scale: 1.2, x: 0, y: 240, isFrameCovered: false });
+  });
+
+  it("keeps a 9:16 photo's focus inside the window, covering the whole frame when the focus allows", () => {
+    const window = getCoverGridWindow([1080, 1920]);
+    expect(getGridCoverCrop({ width: 1080, height: 1920 }, [1080, 1920], window, { x: 0.5, y: 0.5 })).toEqual({ scale: 1, x: 0, y: 0, isFrameCovered: true });
+    // Focus at 0.88 (row 1689.6 when frame-filled): moved up to a tenth of the window above its foot (row 1536).
+    const low = getGridCoverCrop({ width: 1080, height: 1920 }, [1080, 1920], window, { x: 0.5, y: 0.88 });
+    expect([low.x, low.y, low.isFrameCovered]).toEqual([0, 1536 - 0.88 * 1920, false]);
+    // At the photo's very edge the photo still covers the window: it moves no further than 240 rows.
+    expect(getGridCoverCrop({ width: 1080, height: 1920 }, [1080, 1920], window, { x: 0.5, y: 1 })).toEqual({ scale: 1, x: 0, y: -240, isFrameCovered: false });
+  });
+
+  it("draws the whole upright 3:4 photo inside the window over its own edges stretched and blurred", async () => {
+    const image = await renderPixels({ photo: PHONE, focus: { x: 0.5, y: 0.95 } });
+    // The photo: red rows 240 to 959, blue rows 960 to 1679; the bands continue its edges, never the black shade.
+    expect([colourAt(image, 540, 60), colourAt(image, 540, 300), colourAt(image, 540, 1600), colourAt(image, 540, 1860), colourAt(image, 4, 4), colourAt(image, 1075, 1915)]).toEqual(["red", "red", "blue", "blue", "red", "blue"]);
+    const cover = await renderCover({ photo: PHONE, focus: { x: 0.5, y: 0.95 } });
+    expect(cover.focusPoint).toEqual({ x: 540, y: 240 + 0.95 * 1440 });
+  });
+
+  it("crops as before 0.84.0 with the fit frame", async () => {
+    const framed = await renderCover({ photo: PHONE, focus: { x: 0.5, y: 0.88 }, fit: "frame" });
+    const crop = getCoverCrop({ width: 900, height: 1200 }, [1080, 1920], { x: 0.5, y: 0.88 });
+    expect(framed.focusPoint).toEqual({ x: crop.x + 0.5 * 900 * crop.scale, y: crop.y + 0.88 * 1200 * crop.scale });
+    expect(framed.focusPoint.y).toBeCloseTo(1689.6, 9);
+  });
+
+  it("starts every low block of a kicker and a title on one or two lines on one row", async () => {
+    const oneLine = await renderCover({ photo: BLACK_PHOTO, ...kicker, caption: "Ha Giang" });
+    const twoLines = await renderCover({ photo: BLACK_PHOTO, ...kicker, caption: "Floating shop in the bay" });
+    const twoLargeLines = await renderCover({ photo: BLACK_PHOTO, ...kicker, caption: "Ha Giang Loop" });
+    expect([oneLine.textBox?.top, twoLines.textBox?.top, twoLargeLines.textBox?.top]).toEqual([1180, 1180, 1180]);
+    expect((oneLine.textBox?.bottom ?? 0) < (twoLines.textBox?.bottom ?? 0)).toBe(true);
+  });
+
+  it("moves a block too tall for the row up to end at the foot, as before", async () => {
+    const threeLines = await renderCover({ photo: BLACK_PHOTO, ...kicker, caption: "Three days on a slow wooden boat in the green bay of Ha Long" });
+    const tall = await renderCover({ photo: BLACK_PHOTO, ...kicker, caption: "WWWW WWWW WWWW WWWW WWWW WWWW WWWW WWWW WWWW WWWW" });
+    expect([(threeLines.textBox?.top ?? 0) < 1180, threeLines.textBox?.bottom, (tall.textBox?.top ?? 0) < (threeLines.textBox?.top ?? 0), tall.textBox?.bottom]).toEqual([true, 1547, true, 1547]);
   });
 });
 

@@ -4,43 +4,10 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2026-12-23T05:06:40Z",
+  "updated_at": "2026-12-28T15:02:12Z",
   "active_roadmap": null,
   "queued": [],
-  "open_changes": [
-    {
-      "change_id": "jobs-change-poll",
-      "title": "jobs: a screen that shows running work asks whether the queue changed, not the whole page",
-      "status": "archived",
-      "roadmap_item": null,
-      "updated": "2026-12-12",
-      "stage": null
-    },
-    {
-      "change_id": "jobs-react-zod-mini",
-      "title": "jobs, mcp-access: client components carry no full zod",
-      "status": "implemented",
-      "roadmap_item": null,
-      "updated": "2026-12-14",
-      "stage": null
-    },
-    {
-      "change_id": "loading-counters-take-a-nonce",
-      "title": "ui, theme-notion: the loading state's counter scripts take a CSP nonce",
-      "status": "impl_reviewed",
-      "roadmap_item": null,
-      "updated": "2026-12-11",
-      "stage": null
-    },
-    {
-      "change_id": "marketing-kit-sound-tempo",
-      "title": "marketing-kit: sound effects and music take a tempo",
-      "status": "impl_reviewed",
-      "roadmap_item": null,
-      "updated": "2026-12-19",
-      "stage": null
-    }
-  ],
+  "open_changes": [],
   "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,

@@ -27,11 +27,8 @@ and stamp their inline script with it.
 
 ## Notes
 - frame and research skipped: one missing prop, cause shown above.
-- Archived 2026-12-28: `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` and stamp their inline script with it; the skills 0.56.0 doctor (`change-not-archived`) found the folder still in context/changes/, so it was archived with the skills bump (#2143).
-
-## Done
-- `nonce` prop on the loading counters of `@softure-ai/ui` and `@softure-ai/theme-notion` (`streamed-script.tsx`, `launch-screen.tsx`), released with them.
+- Archived 2026-12-28: ui 0.3.12 and theme-notion 0.60.0: `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` for their counter scripts; merged in commit `f3c3216c4` and published to npm, the folder had been left in `changes/`.
 
 ## Roadmap handoff
 - **Status:** done
-- **Done:** `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` and stamp their inline script with it
+- **Done:** ui 0.3.12 and theme-notion 0.60.0: `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` for their counter scripts.

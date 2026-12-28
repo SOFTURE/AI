@@ -38,8 +38,8 @@ export const MIN_CLIP_TEMPO = 0.5;
 export const MAX_CLIP_TEMPO = 2;
 
 /**
- * How a sound's tempo treats its pitch (a sound effect's, the music's): `keep` stretches it (the clip tempo's stretch,
- * pitch and formants kept), `follow` plays it faster or slower like a tape, the pitch moving with the speed.
+ * How a sound's tempo treats its pitch (a sound effect's, the music's): `keep` stretches it (the pitch kept,
+ * `findTempoStretch`), `follow` plays it faster or slower like a tape, the pitch moving with the speed.
  */
 export const SOUND_PITCHES = ["keep", "follow"] as const;
 

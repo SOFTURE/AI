@@ -40,7 +40,7 @@ describe("a sound's pitch and tempo", () => {
   });
 
   it("stretch with the pitch kept by default and with keep, by the machine's stretch", () => {
-    expect(getSoundTempoFilter({ tempo: 1.25 }, "rubberband")).toBe("rubberband=tempo=1.25:formant=preserved");
+    expect(getSoundTempoFilter({ tempo: 1.25 }, "rubberband")).toBe("rubberband=tempo=1.25:channels=together");
     expect(getSoundTempoFilter({ tempo: 0.8, pitch: "keep" }, "atempo")).toBe("atempo=0.8");
   });
 
@@ -87,8 +87,8 @@ describe("buildStretchAudioArgs with a pitch", () => {
   it("keeps the pitch's filter when none is named or keep is, and changes speed and pitch with follow", () => {
     const base = { input: "/in.wav", output: "/out.wav", tempo: 1.5, stretch: "rubberband" as const };
     const filterOf = (args: string[]) => args[args.indexOf("-af") + 1];
-    expect(filterOf(buildStretchAudioArgs(base))).toBe("rubberband=tempo=1.5:formant=preserved");
-    expect(filterOf(buildStretchAudioArgs({ ...base, pitch: "keep" }))).toBe("rubberband=tempo=1.5:formant=preserved");
+    expect(filterOf(buildStretchAudioArgs(base))).toBe("rubberband=tempo=1.5:channels=together");
+    expect(filterOf(buildStretchAudioArgs({ ...base, pitch: "keep" }))).toBe("rubberband=tempo=1.5:channels=together");
     expect(filterOf(buildStretchAudioArgs({ ...base, pitch: "follow" }))).toBe("aresample=48000,asetrate=72000,aresample=48000");
     expect(filterOf(buildStretchAudioArgs({ ...base, tempo: 1, pitch: "follow" }))).toBe("anull");
   });
@@ -140,7 +140,7 @@ describe("buildFilmMixArgs with a stretched cue", () => {
 
   it("stretches the cue before trimming it to its played length", () => {
     const args = buildFilmMixArgs({ speech, music: null, sfx: [{ src: "/sfx.wav", t: 1, volume: 0.4, dur: 0.6, tempo: 1.5 }], seconds: 5, output: "/mix.wav", stretch: "rubberband" });
-    expect(graphOf(args)).toContain(`[1:a]${FORMAT},rubberband=tempo=1.5:formant=preserved,atrim=duration=0.6,${FORMAT},volume=0.4,adelay=delays=1000:all=1[a1]`);
+    expect(graphOf(args)).toContain(`[1:a]${FORMAT},rubberband=tempo=1.5:channels=together,atrim=duration=0.6,${FORMAT},volume=0.4,adelay=delays=1000:all=1[a1]`);
   });
 
   it("changes a follow cue's speed and pitch, and stretches with atempo when no stretch is named", () => {
@@ -170,7 +170,7 @@ describe("buildMusicArgs with a tempo", () => {
 
   it("stretches the music first, then loops, ducks and fades it in film seconds", () => {
     const keep = buildMusicArgs({ ...base, tempo: { tempo: 1.1 }, stretch: "rubberband" });
-    expect(filterOf(keep).startsWith("rubberband=tempo=1.1:formant=preserved,aformat=")).toBe(true);
+    expect(filterOf(keep).startsWith("rubberband=tempo=1.1:channels=together,aformat=")).toBe(true);
     expect(keep.slice(keep.indexOf("-stream_loop"), keep.indexOf("-stream_loop") + 2)).toEqual(["-stream_loop", "-1"]);
     expect(keep[keep.indexOf("-t") + 1]).toBe("12");
     expect(filterOf(buildMusicArgs({ ...base, tempo: { tempo: 1.25, pitch: "follow" } })).startsWith("aresample=48000,asetrate=60000,aresample=48000,aformat=")).toBe(true);
@@ -287,6 +287,6 @@ describe.runIf(hasFfmpeg)("a sound at a tempo with ffmpeg", () => {
     const musicArgs = calls.find((call) => call.label === "The draft's music track")?.args ?? [];
     expect(musicArgs[musicArgs.indexOf("-af") + 1]?.startsWith("aresample=48000,asetrate=60000,aresample=48000,aformat=")).toBe(true);
     const mixArgs = calls.find((call) => call.label === "The draft's mix")?.args ?? [];
-    expect(mixArgs[mixArgs.indexOf("-filter_complex") + 1]).toMatch(/(rubberband=tempo=2:formant=preserved|atempo=2),atrim=duration=0\.5,/);
+    expect(mixArgs[mixArgs.indexOf("-filter_complex") + 1]).toMatch(/(rubberband=tempo=2:channels=together|atempo=2),atrim=duration=0\.5,/);
   }, 60_000);
 });

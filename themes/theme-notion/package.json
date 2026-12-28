@@ -1,6 +1,6 @@
 {
   "name": "@softure-ai/theme-notion",
-  "version": "0.68.1",
+  "version": "0.68.3",
   "description": "SOFTURE AI Notion theme: shadcn/ui components (new-york v4, Radix, Tailwind CSS v4, lucide) with the Notion design system's tokens and deltas, ready to import.",
   "license": "MIT",
   "type": "module",
@@ -64,7 +64,7 @@
     "@softure-ai/theme-kit": "^0.1.10",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "pdfjs-dist": "^6.5.438",
     "radix-ui": "^1.9.1",
     "sonner": "^2.0.8",
