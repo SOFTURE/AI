@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-named-entry-exports
 title: "theme-notion: the entry names every export, so a Server Component's import no longer loads every client component (issue #2123)"
-status: new
+status: archived
 roadmap_item: null
 issue: 2123
 branch: claude/project-thread-3jq1fr
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2026-12-28
+archived_at: 2026-12-28
 ---
 
 ## Intent

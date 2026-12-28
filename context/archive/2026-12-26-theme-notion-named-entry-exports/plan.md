@@ -26,4 +26,7 @@ entry's names are equal before and after.
   the before/after comparison cover it. Rollback: revert the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (6e00097): red first (38 star re-exports found by the new test), then green. `Object.keys` of the entry:
+  340 names before and after, equal. theme-notion + repository tests: 3,061 passed and `tests/repo/deploy-workflows`
+  319 passed (after installing openssh-client); typecheck, ESLint, language gate clean; theme-kit and theme-notion
+  build green, the built `dist/index.js` holds no `export *`. Version 0.68.2 in this change.
