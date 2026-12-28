@@ -12,7 +12,8 @@
 # change, and `softure-host survey` (the real CLI over SSH as root) changes nothing (issue #1432).
 #
 # Needs docker, ansible-core, ssh and node with the workspace installed (npm ci). The collections come from
-# ansible/requirements.yml unless HOST_E2E_COLLECTIONS points at a folder that already holds them.
+# ansible/requirements.yml (install-collections.sh: Galaxy, or PyPI when Galaxy is down) unless HOST_E2E_COLLECTIONS
+# points at a folder that already holds them.
 # HOST_E2E_IMAGE (default ubuntu:24.04) and HOST_E2E_SSH_PORT (default 2222) change the container.
 set -euo pipefail
 
@@ -43,7 +44,7 @@ step() {
 collections="${HOST_E2E_COLLECTIONS:-$work/collections}"
 if [ -z "${HOST_E2E_COLLECTIONS:-}" ]; then
   step "installing the pinned collections"
-  ansible-galaxy collection install -r "$package/ansible/requirements.yml" -p "$collections"
+  "$here/install-collections.sh" "$package/ansible/requirements.yml" "$collections"
 fi
 export ANSIBLE_COLLECTIONS_PATH="$collections"
 export ANSIBLE_HOST_KEY_CHECKING=False
