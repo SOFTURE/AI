@@ -4,6 +4,10 @@ Newest first. Each version lists what changed for an app that uses the module. W
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.8
+
+- Dependencies (#2131): `age-encryption` ^0.4.0.
+
 ## 0.1.7
 
 - **`run` leaves out the rows of derived tables** (#2053): the tables the database marks as derived (a module's
