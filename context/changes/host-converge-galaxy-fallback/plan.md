@@ -26,3 +26,12 @@ dependency range is met by the folder. `converge.sh` calls it instead of `ansibl
   passes; the PR's "host playbooks converge" job green.
 
 ## Progress
+- [x] Phase 1: `tools/host/tests/install-collections.test.ts` (4 tests: Galaxy at once, two failures then Galaxy,
+  PyPI fallback with the offline range check, offline check failing). Red before phase 2: 3 of 4 failed (script
+  missing). Commit 627c25f.
+- [x] Phase 2: `tools/host/e2e/install-collections.sh`, `converge.sh` calls it. `npx vitest run
+  tools/host/tests/install-collections.test.ts`: 4 passed. Real run in this container, where the proxy refuses
+  galaxy.ansible.com: three Galaxy tries failed, the fallback installed ansible.posix 2.2.2, community.docker 5.4.1,
+  community.general 14.1.0, community.library_inventory_filtering_v1 1.1.5 from PyPI and vps_foundation 1.25.0 from
+  git, offline range check passed; `ansible-playbook --syntax-check` of server.yml, app.yml, operator.yml passed with
+  that folder. The full converge (docker) runs in the PR's "host playbooks converge" job.
