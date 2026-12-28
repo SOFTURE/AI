@@ -22,4 +22,4 @@ Files: `src/bench/join-group.sh` (new), `src/bench/memory-limit.ts`, `tests/benc
 
 ## Progress
 
-- [ ] Phase 1
+- [x] Phase 1 (e374ece): `join-group.sh` + `JOIN_GROUP_SCRIPT`; `npx vitest run foundation/testing/tests/` 271 passed, `tests/repo` green, typecheck and eslint clean. CodeQL on the PR: see the PR checks.
