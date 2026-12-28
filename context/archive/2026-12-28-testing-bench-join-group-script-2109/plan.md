@@ -1,6 +1,6 @@
 ---
 change_id: testing-bench-join-group-script-2109
-status: open
+status: archived
 ---
 
 # Plan: join the memory group through a shipped script

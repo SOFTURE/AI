@@ -1,7 +1,8 @@
 ---
 change_id: testing-bench-join-group-script-2109
 title: "testing: the benchmarked server joins its memory group through a shipped script, not an inline shell command (issue #2109)"
-status: open
+status: archived
+archived_at: 2026-12-28
 roadmap_item: null
 issue: 2109
 branch: claude/project-thread-gcu6rz
