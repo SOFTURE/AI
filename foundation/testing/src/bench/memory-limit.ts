@@ -4,6 +4,7 @@
 // report says that the kernel enforced nothing.
 import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Who enforced the limit: the kernel through a control group, or nobody (only `--max-old-space-size`). */
 export type MemoryLimitEnforcer = "cgroup v2" | "cgroup v1" | "none";
@@ -70,10 +71,19 @@ export async function createMemoryGroup(limitMb: number, options: MemoryGroupOpt
   return undefined;
 }
 
-/** The command that joins `group` before it runs `command` (the shell execs it, so the pid stays the server's). */
+/**
+ * The script that joins a group and execs the server (`join-group.sh`, shipped in `src`): `../../src/bench/` resolves
+ * to it from `src/bench/` and from `dist/bench/` alike.
+ */
+export const JOIN_GROUP_SCRIPT = fileURLToPath(new URL("../../src/bench/join-group.sh", import.meta.url));
+
+/**
+ * The command that joins `group` before it runs `command`: the shipped script writes its pid to the group and execs
+ * the command, so the pid stays the server's. No shell command string is built; every value is a separate argument.
+ */
 export function joinGroupCommand(group: MemoryGroup | undefined, command: string, args: readonly string[]): { command: string; args: string[] } {
   if (group === undefined) return { command, args: [...args] };
-  return { command: "/bin/sh", args: ["-c", 'echo $$ > "$0" && exec "$@"', group.procsFile, command, ...args] };
+  return { command: "/bin/sh", args: [JOIN_GROUP_SCRIPT, group.procsFile, command, ...args] };
 }
 
 /** One report line on the limit: who enforced it, the peak, the kills and the verdict. */

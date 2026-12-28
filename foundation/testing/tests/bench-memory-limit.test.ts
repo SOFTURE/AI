@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createMemoryGroup, formatMemoryLimit, formatReport, isOverLimit, joinGroupCommand } from "@softure-ai/testing/bench";
+import { createMemoryGroup, formatMemoryLimit, formatReport, isOverLimit, JOIN_GROUP_SCRIPT, joinGroupCommand } from "@softure-ai/testing/bench";
 
 let root: string;
 
@@ -66,14 +66,31 @@ describe("createMemoryGroup", () => {
     await mkdir(v2, { recursive: true });
     const proc = await fakeProc("0::/", [`30 20 0:26 / ${v2} rw - cgroup2 cgroup2 rw`]);
     const group = await createMemoryGroup(64, { procRoot: proc, name: "bench" });
-    const joined = joinGroupCommand(group, "node", ["-e", "process.stdout.write(String(process.pid))"]);
-    const [flag, script = "", procsFile, ...command] = joined.args;
-    expect([joined.command, flag, procsFile, ...command]).toEqual(["/bin/sh", "-c", join(v2, "bench/cgroup.procs"), "node", "-e", "process.stdout.write(String(process.pid))"]);
+    const printPid = ["-e", "process.stdout.write(String(process.pid))"];
+    const joined = joinGroupCommand(group, "node", printPid);
+    const [script = "", procsFile, ...command] = joined.args;
+    expect([joined.command, script, procsFile, ...command]).toEqual(["/bin/sh", JOIN_GROUP_SCRIPT, join(v2, "bench/cgroup.procs"), "node", ...printPid]);
+    expect(joined.args).not.toContain("-c");
+    expect(JOIN_GROUP_SCRIPT.endsWith(join("src", "bench", "join-group.sh"))).toBe(true);
+    expect((await stat(JOIN_GROUP_SCRIPT)).isFile()).toBe(true);
     // Run with the procs file relative to the fake root, so the command line holds no path from the environment.
-    const result = spawnSync("/bin/sh", ["-c", script, "unified/bench/cgroup.procs", "node", "-e", "process.stdout.write(String(process.pid))"], { cwd: root, encoding: "utf8" });
+    const result = spawnSync("/bin/sh", [script, "unified/bench/cgroup.procs", "node", ...printPid], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect((await readFile(join(v2, "bench/cgroup.procs"), "utf8")).trim()).toBe(result.stdout);
     expect(joinGroupCommand(undefined, "node", ["a"])).toEqual({ command: "node", args: ["a"] });
+  });
+
+  it("never reads the procs file or the arguments as shell code", async () => {
+    const marker = join(root, "ran");
+    const hostile = `$(touch ${marker}); \`touch ${marker}\`; touch ${marker}`;
+    const result = spawnSync("/bin/sh", [JOIN_GROUP_SCRIPT, "procs $(touch ran)", "node", "-e", "process.stdout.write(process.argv[1] ?? '')", hostile], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe(hostile);
+    expect((await readFile(join(root, "procs $(touch ran)"), "utf8")).trim()).toMatch(/^\d+$/);
+    await expect(stat(marker)).rejects.toThrow();
   });
 });
 
