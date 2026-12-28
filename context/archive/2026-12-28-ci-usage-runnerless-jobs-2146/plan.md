@@ -1,6 +1,6 @@
 ---
 change_id: ci-usage-runnerless-jobs-2146
-status: active
+status: archived
 ---
 
 # Plan: bill no minutes for a job that never got a runner
@@ -35,3 +35,6 @@ Files: `src/usage.ts`, `src/collect.ts`, `src/report.ts`, `src/messages/en.ts`, 
 - Cache version bump instead of treating old entries as billable: correctness over one cold read.
 
 ## Progress
+
+- [x] Phase 1 (bc935a7): runner name, billing rule, cache v2, report note; `npx vitest run tools/ci-usage` 93 passed, `tests/repo` green, typecheck, eslint and language gate clean.
+- [x] Phase 2 (bc935a7): version 0.2.0, workflow default `cli-version` 0.2.0, lockfile, CHANGELOG.

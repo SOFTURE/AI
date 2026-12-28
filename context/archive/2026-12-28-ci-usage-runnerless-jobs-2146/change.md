@@ -1,7 +1,8 @@
 ---
 change_id: ci-usage-runnerless-jobs-2146
 title: "ci-usage: a job that never got a runner costs 0 minutes (issue #2146)"
-status: active
+status: archived
+archived_at: 2026-12-28
 roadmap_item: null
 issue: 2146
 branch: claude/project-thread-o17eha
@@ -32,3 +33,8 @@ how long they waited, so a queue outage still shows.
 
 - Frame: skipped. The issue names the function, the field and the evidence; the premise was checked against the code
   (`getJobMinutes` bills `started_at`..`completed_at` with no runner check).
+
+## Done
+
+- A job cancelled in the queue before a runner took it costs 0 minutes; the report notes how many there were and how
+  long they waited (#2146). Released as `@softure-ai/ci-usage` 0.2.0.
