@@ -1,11 +1,12 @@
 ---
 change_id: loading-counters-take-a-nonce
 title: "ui, theme-notion: the loading state's counter scripts take a CSP nonce"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 branch: claude/streamed-script-nonce
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-28
+archived_at: 2026-12-28
 ---
 
 ## Intent
@@ -26,3 +27,8 @@ and stamp their inline script with it.
 
 ## Notes
 - frame and research skipped: one missing prop, cause shown above.
+- Archived 2026-12-28: ui 0.3.12 and theme-notion 0.60.0: `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` for their counter scripts; merged in commit `f3c3216c4` and published to npm, the folder had been left in `changes/`.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** ui 0.3.12 and theme-notion 0.60.0: `RouteLoading`, `LaunchScreen` and `TopLoadingBar` take `nonce` for their counter scripts.

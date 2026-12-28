@@ -5,7 +5,7 @@ status: archived
 roadmap_item: null
 branch: claude/jobs-change-poll
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-28
 archived_at: 2026-12-12
 ---
 
@@ -35,9 +35,14 @@ app back once per change, and once more when the queue falls idle.
 
 ## Notes
 - research and frame skipped: the need is measured above, the shape mirrors `createJobStatusRoute` and `useJobStatus`.
+- Archived 2026-12-28: jobs 0.1.18: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` let a screen re-read only when its running work changed; merged in PR #1767, squash `e2d7c5888` and published to npm, the folder had been left in `changes/`.
 
 ## Done
 `getJobsChange` (one aggregate query; version from the active counts and the newest created, claimed, progress, cancel
 requested and finished times), `createJobsChangeRoute` (200 / 401 / 503 / 500, no-store, no job data) and
 `useJobsChange` (baseline, once per change, once on idle, pause while hidden, backoff, stop on 401). Tests lock a lease
 renewal and a prune of old rows leaving the version alone. README, CHANGELOG, jobs 0.1.18.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** jobs 0.1.18: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` let a screen re-read only when its running work changed.
