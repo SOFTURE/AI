@@ -63,21 +63,22 @@ beforeEach(() => {
 });
 
 describe("renderPhotoCover: drawings and memory (issue #2099)", () => {
-  it("draws the full frame once per cover, the final drawing, and at most seven frames in all", async () => {
+  it("draws the full frame once per cover, the final drawing, and at most eight frames in all", async () => {
     const cover = await renderBusiestCover();
     expect(cover.textPosition).not.toBeNull();
     const fullFrames = drawings.filter((drawing) => drawing.width === 1080 && drawing.height === 1920);
     expect(fullFrames).toHaveLength(1);
-    // Four text positions in their row windows, the photo's quarter-size sample, the cover; at most one more when
-    // `auto` turns the text dark.
-    expect(drawings.length).toBeGreaterThanOrEqual(6);
-    expect(drawings.length).toBeLessThanOrEqual(7);
+    // The backdrop at an eighth of the frame (the photo leaves the frame's top and bottom bare), four text positions in
+    // their row windows, the photo's quarter-size sample, the cover; at most one more when `auto` turns the text dark.
+    expect(drawings.filter((drawing) => drawing.width === 135 && drawing.height === 240)).toHaveLength(1);
+    expect(drawings.length).toBeGreaterThanOrEqual(7);
+    expect(drawings.length).toBeLessThanOrEqual(8);
     for (const drawing of drawings.filter((each) => each !== fullFrames[0])) expect(drawing.width * drawing.height).toBeLessThan(1080 * 1920 * 0.5);
   });
 
-  it("lays a fixed position's text out once: the cover and its text, nothing drawn twice", async () => {
+  it("lays a fixed position's text out once: the backdrop, the cover and its text, nothing drawn twice", async () => {
     await renderBusiestCover({ tone: "light", textPosition: "upper", people: undefined });
-    expect(drawings).toHaveLength(2);
+    expect(drawings).toHaveLength(3);
   });
 
   it("keeps resident memory flat over many covers instead of growing by a frame stack per cover", async () => {

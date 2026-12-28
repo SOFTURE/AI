@@ -175,3 +175,41 @@ export function getCoverCrop(photo: { width: number; height: number }, frame: re
   };
   return { scale, x: place(photo.width, width, focus.x), y: place(photo.height, height, focus.y) };
 }
+
+/** The focus point's margin inside the grid window, as a fraction of the window's height. */
+const GRID_FOCUS_MARGIN = 0.1;
+
+/**
+ * Scales the upright photo to cover the grid `window` (the part of the frame a profile grid shows) and places it so the
+ * focus point stays inside the window, a tenth of its height from its edges where the photo allows, as near as it can
+ * to where `getCoverCrop` would put it: a photo taller than the window still covers the whole frame when its focus lets
+ * it. `isFrameCovered` says whether the photo reaches every edge of the frame; when it does not, the bands it leaves
+ * bare need a backdrop. An upright 3:4 photo fills a 3:4 window exactly.
+ */
+export function getGridCoverCrop(
+  photo: { width: number; height: number },
+  frame: readonly [number, number],
+  window: { left: number; top: number; width: number; height: number },
+  focus: FocusPoint,
+): CoverCrop & { isFrameCovered: boolean } {
+  const [width, height] = frame;
+  const scale = Math.max(window.width / photo.width, window.height / photo.height);
+  const place = (length: number, target: number, start: number, span: number, at: number) => {
+    const scaled = length * scale;
+    // Where the frame-filling crop would put the photo (centred when it is shorter than the frame).
+    const preferred = scaled >= target ? Math.min(0, Math.max(target - scaled, target / 2 - at * scaled)) : (target - scaled) / 2;
+    // The photo always covers the window; the focus margin gives way to it.
+    const coverLow = start + span - scaled;
+    const coverHigh = start;
+    const margin = span * GRID_FOCUS_MARGIN;
+    const focusLow = start + margin - at * scaled;
+    const focusHigh = start + span - margin - at * scaled;
+    const low = Math.max(coverLow, Math.min(focusLow, coverHigh));
+    const high = Math.min(coverHigh, Math.max(focusHigh, coverLow));
+    return Math.min(high, Math.max(low, preferred));
+  };
+  const x = place(photo.width, width, window.left, window.width, focus.x);
+  const y = place(photo.height, height, window.top, window.height, focus.y);
+  const isFrameCovered = x <= 0 && y <= 0 && x + photo.width * scale >= width && y + photo.height * scale >= height;
+  return { scale, x, y, isFrameCovered };
+}
