@@ -46,6 +46,10 @@ export {
   COVER_SAFE_TOP,
   getCoverTextArea,
   getCoverBand,
+  getCoverGridWindow,
+  COVER_GRID_ASPECT,
+  PHOTO_COVER_FITS,
+  type PhotoCoverFit,
   getCoverCaptionSize,
   isPointUnderCoverText,
   renderPhotoCover,
@@ -66,6 +70,7 @@ export { findPhotoPeople, loadPeopleNetwork, PEOPLE_MODEL, PEOPLE_RULES, type Ph
 export { type CoverPerson, type CoverPositionCheck } from "./cover-people.js";
 export {
   getCoverCrop,
+  getGridCoverCrop,
   getOrientationMatrix,
   getOrientedSize,
   readPhotoInfo,

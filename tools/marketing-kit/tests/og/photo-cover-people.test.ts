@@ -97,6 +97,7 @@ describe("renderPhotoCover: the people on the photo", () => {
       ...kickerTitle,
       textPosition: "middle",
       people: found,
+      fit: "frame",
     });
     expect(Date.now() - started).toBeLessThan(5000);
     expect(result.textPosition).toBe("middle");

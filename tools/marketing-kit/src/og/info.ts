@@ -34,7 +34,11 @@ export {
   PHOTO_COVER_TONES,
   getCoverBand,
   getCoverCaptionSize,
+  getCoverGridWindow,
   getCoverTextArea,
+  COVER_GRID_ASPECT,
+  PHOTO_COVER_FITS,
+  type PhotoCoverFit,
   isPointUnderCoverText,
   type CoverBand,
   type CoverBox,
@@ -52,6 +56,7 @@ export type { CoverPerson, CoverPositionCheck } from "./cover-people.js";
 export type { PhotoPeople, PhotoPerson } from "./people.js";
 export {
   getCoverCrop,
+  getGridCoverCrop,
   getOrientationMatrix,
   getOrientedSize,
   readPhotoInfo,

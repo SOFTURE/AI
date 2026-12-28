@@ -26,7 +26,10 @@ import {
   MIN_COVER_ACCENT_CONTRAST,
   getCoverBand,
   getCoverCaptionSize,
+  getCoverGridWindow,
   getCoverTextArea,
+  PHOTO_COVER_FITS,
+  type PhotoCoverFit,
   type PhotoCoverLayout,
   type PhotoCoverAccentStyle,
   type PhotoCoverTextPosition,
@@ -39,7 +42,7 @@ import {
 } from "./cover-geometry.js";
 import { drawSvg } from "./draw-svg.js";
 import { findPhotoPeople, loadPeopleNetwork, type PhotoPeople } from "./people.js";
-import { getCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, type FocusPoint } from "./photo.js";
+import { getCoverCrop, getGridCoverCrop, getOrientationMatrix, getOrientedSize, readPhotoInfo, type FocusPoint } from "./photo.js";
 import { err, ok, type OgResult } from "./result.js";
 import { CORNER_RADII, CORNER_RADIUS_PX, type CornerRadius } from "../footage/brand-style.js";
 
@@ -61,8 +64,12 @@ export {
   MIN_COVER_ACCENT_CONTRAST,
   getCoverBand,
   getCoverCaptionSize,
+  COVER_GRID_ASPECT,
+  getCoverGridWindow,
   getCoverTextArea,
   isPointUnderCoverText,
+  PHOTO_COVER_FITS,
+  type PhotoCoverFit,
   type PhotoCoverLayout,
   type PhotoCoverAccentStyle,
   type PhotoCoverTextPosition,
@@ -75,8 +82,9 @@ export {
 } from "./cover-geometry.js";
 
 /**
- * A publish-ready cover for a vertical video from a photo the owner picks: the photo scaled to cover the frame and
- * cropped around a focus point (EXIF orientation applied), and optional text in the brand's display font laid out by
+ * A publish-ready cover for a vertical video from a photo the owner picks: the photo scaled to cover the part a
+ * profile grid shows (the centre 3:4, `fit: "grid"`) or the whole frame (`fit: "frame"`) around a focus point (EXIF
+ * orientation applied), and optional text in the brand's display font laid out by
  * one of `PHOTO_COVER_LAYOUTS`, kept inside the centre 4:5 band the platforms keep when they crop the cover for the
  * profile grid. Satori lays the text out, resvg draws the whole cover, `jpeg-js` (or the app's `encodeJpeg`) encodes
  * it: no network, no system fonts. Every drawing runs on a libuv thread and frees its native memory when it is done.
@@ -110,11 +118,28 @@ const DRAWN_ALPHA = 16;
 const SHADOW_REACH = 96;
 /** The scrim's opacity at the band's lower edge and below it. */
 const SCRIM_ALPHA = 0x8c;
+/**
+ * The head of a `lower` text block, as rows above the band's foot padding: the height of a boxed kicker, its gap and a
+ * two-line title at the largest type (44 × 1.2 + 2 × 10, 20, 2 × 112 × 1.08 at a 1080 px band), so that block ends
+ * where every low block ended before 0.84.0 and every shorter one starts on the same row.
+ */
+const LOWER_BLOCK_ROOM = 335;
+/** How far below the foot padding a `lower` block's drawing (its glyphs' shadow) may reach before the block moves up. */
+const LOWER_FOOT_REACH = 32;
+/** The blur radius of the backdrop under a photo that leaves the frame's edge bare, at a 1080 px band (each box pass). */
+const BACKDROP_BLUR = 40;
+/** The scale the backdrop is drawn at before the cover stretches it to the frame: blurred, it has no detail to lose (135×240 at 1080×1920). */
+const BACKDROP_SCALE = 0.125;
+/** The rows (or columns) of the photo's edge, at a 1080 px band, stretched over a bare band of the backdrop. */
+const BACKDROP_EDGE_STRIP = 24;
+const BACKDROP_QUALITY = 85;
+
 
 const coverOptionsSchema = z.object({
   photo: z.union([z.string().min(1), z.instanceof(Buffer)]),
   size: z.tuple([z.number().int().min(64).max(4096), z.number().int().min(64).max(4096)]).default([...PHOTO_COVER_SIZE] as [number, number]),
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).default({ x: 0.5, y: 0.5 }),
+  fit: z.enum(PHOTO_COVER_FITS).default("grid"),
   layout: z.enum(PHOTO_COVER_LAYOUTS).optional(),
   caption: z
     .string()
@@ -147,6 +172,12 @@ export interface PhotoCoverInput {
   size?: readonly [number, number];
   /** The point of the upright photo to keep in view, as fractions of its width and height; the centre by default. */
   focus?: FocusPoint;
+  /**
+   * How the photo fills the cover (`PHOTO_COVER_FITS`): `grid` (the default) fills the part a profile grid shows (the
+   * centre 3:4, `getCoverGridWindow`) with the focus point inside it, over the same photo blurred where it leaves the
+   * frame's edge bare; `frame` fills the whole frame, as before 0.84.0.
+   */
+  fit?: PhotoCoverFit;
   /** Where the text goes (`PHOTO_COVER_LAYOUTS`); `title-bottom` with a caption and `photo` without one by default. */
   layout?: PhotoCoverLayout;
   /** The title (2 to 6 words fit best), or the `pill` label; required by every layout but `photo`, refused by it. */
@@ -290,11 +321,11 @@ type CoverRegion = "lower half" | "upper half" | "upper two thirds" | "middle th
  */
 interface TextPlacement {
   region: CoverRegion;
-  anchor: { kind: "foot" } | { kind: "head"; offset: (band: CoverBand, scale: number) => number } | { kind: "centre" } | { kind: "offset"; percent: number };
+  anchor: { kind: "low" } | { kind: "head"; offset: (band: CoverBand, scale: number) => number } | { kind: "centre" } | { kind: "offset"; percent: number };
   scrim: "below" | "above" | "around";
 }
 
-const LOWER_PLACEMENT: TextPlacement = { region: "lower half", anchor: { kind: "foot" }, scrim: "below" };
+const LOWER_PLACEMENT: TextPlacement = { region: "lower half", anchor: { kind: "low" }, scrim: "below" };
 const MIDDLE_PLACEMENT: TextPlacement = { region: "middle third", anchor: { kind: "centre" }, scrim: "around" };
 
 /** The place each text layout keeps to by default. */
@@ -487,15 +518,20 @@ function getCoverRadius(token: CornerRadius | undefined, own: number, scale: num
   return token === "pill" ? 999 : Math.round(CORNER_RADIUS_PX[token] * scale);
 }
 
+/** The row a `lower` text block ends at, at most: the band's foot padding above its lower edge. */
+function getLowerFoot(band: CoverBand, scale: number): number {
+  return band.top + band.height - Math.round(CAPTION_BOTTOM_PADDING * scale);
+}
+
 /**
- * Where the text block sits: its foot above the band's lower edge, its head below the band's top, centred in its
- * region, or (an offset) its head `shift` rows under the region's top.
+ * Where the text block sits: (low) its head on the fixed row `LOWER_BLOCK_ROOM` above the foot padding, moved `shift`
+ * rows (up, for a block too tall to end above the foot), its head below the band's top, centred in its region, or (an
+ * offset) its head `shift` rows under the region's top.
  */
 function getBlockPlacement(layout: TextLayout, scale: number, shift: number): Record<string, number | string> {
-  const [, height] = layout.size;
   const { band, placement } = layout;
   const { anchor } = placement;
-  if (anchor.kind === "foot") return { bottom: height - (band.top + band.height) + Math.round(CAPTION_BOTTOM_PADDING * scale) };
+  if (anchor.kind === "low") return { top: getLowerFoot(band, scale) - Math.round(LOWER_BLOCK_ROOM * scale) + shift };
   if (anchor.kind === "head") return { top: band.top + anchor.offset(band, scale) };
   const rows = getRegionRows(layout.size, band, placement.region);
   if (anchor.kind === "offset") return { top: rows.top + shift };
@@ -696,6 +732,17 @@ async function layOutText(layout: TextLayout): Promise<OgResult<{ svg: string; b
   const rows = getRegionRows(layout.size, band, region);
   let drawn = await drawText(layout, 0);
   if (!drawn.ok) return drawn;
+  if (anchor.kind === "low") {
+    // Laid out with its head on the fixed row, a block whose drawn foot (shadow included) passes the lowest row a
+    // two-line title reaches is moved up to end there: every title that fitted before still fits.
+    const scale = band.width / BAND_BASE_WIDTH;
+    const limit = getLowerFoot(band, scale) + Math.round(LOWER_FOOT_REACH * scale);
+    const over = drawn.value.box.bottom - limit;
+    if (over > 0) {
+      drawn = await drawText(layout, -over);
+      if (!drawn.ok) return drawn;
+    }
+  }
   if (anchor.kind === "offset") {
     // Laid out with its head at the area's top, the drawn block (shadow included) is moved so its own top sits
     // `percent` of the free rows down: 0 and 100 touch the area's edges, and every value fits a block that fits.
@@ -798,16 +845,81 @@ async function checkTextPositions(input: {
   return ok(checks);
 }
 
+/**
+ * The RGBA `pixels` blurred by three box passes of `radius` each way (close to a Gaussian), the edge pixels repeated
+ * past the image's edges, so the blur never darkens them.
+ */
+function blurPixels(image: { pixels: Uint8Array; width: number; height: number }, radius: number): Buffer {
+  const { width, height } = image;
+  let source = Uint8Array.from(image.pixels);
+  let target = new Uint8Array(source.length);
+  const span = 2 * radius + 1;
+  const pass = (length: number, lines: number, at: (line: number, step: number) => number) => {
+    for (let line = 0; line < lines; line += 1) {
+      for (let channel = 0; channel < 4; channel += 1) {
+        const read = (step: number) => source[at(line, Math.min(length - 1, Math.max(0, step))) + channel] ?? 0;
+        let sum = 0;
+        for (let step = -radius; step <= radius; step += 1) sum += read(step);
+        for (let step = 0; step < length; step += 1) {
+          target[at(line, step) + channel] = Math.round(sum / span);
+          sum += read(step + radius + 1) - read(step - radius);
+        }
+      }
+    }
+    [source, target] = [target, source];
+  };
+  for (let round = 0; round < 3; round += 1) {
+    pass(width, height, (row, column) => (row * width + column) * 4);
+    pass(height, width, (column, row) => (row * width + column) * 4);
+  }
+  return Buffer.from(source);
+}
+
+/**
+ * The backdrop under a photo that leaves the frame's edge bare, as a JPEG data URI: the placed photo with its edge
+ * rows (or columns) stretched over each bare band, so the band continues the photo's own edge (a sky goes on as sky,
+ * nothing of the photo shows twice), blurred and drawn at `BACKDROP_SCALE` of the frame; the cover stretches it back
+ * to the frame's size, which softens it further. Drawn small, it costs a sliver of a full-size blur.
+ */
+async function drawBackdrop(input: { size: readonly [number, number]; placed: { x: number; y: number; width: number; height: number }; photo: string }): Promise<OgResult<string>> {
+  const [width, height] = input.size;
+  const { placed } = input;
+  const strip = BACKDROP_EDGE_STRIP * (width / BAND_BASE_WIDTH);
+  const bottom = placed.y + placed.height;
+  const right = placed.x + placed.width;
+  // Each band: the rows (or columns) it covers and the transform that stretches the photo's edge strip over them.
+  const bands: { clip: [number, number, number, number]; transform: string }[] = [];
+  if (placed.y > 0) bands.push({ clip: [0, 0, width, placed.y], transform: `scale(1 ${String((placed.y + strip) / strip)}) translate(0 ${String(-placed.y)})` });
+  if (bottom < height) bands.push({ clip: [0, bottom, width, height - bottom], transform: `translate(0 ${String(bottom - strip)}) scale(1 ${String((height - bottom + strip) / strip)}) translate(0 ${String(strip - bottom)})` });
+  if (placed.x > 0) bands.push({ clip: [0, 0, placed.x, height], transform: `scale(${String((placed.x + strip) / strip)} 1) translate(${String(-placed.x)} 0)` });
+  if (right < width) bands.push({ clip: [right, 0, width - right, height], transform: `translate(${String(right - strip)} 0) scale(${String((width - right + strip) / strip)} 1) translate(${String(strip - right)} 0)` });
+  const defs = bands.map((band, index) => `<clipPath id="band${String(index)}"><rect x="${String(band.clip[0])}" y="${String(band.clip[1])}" width="${String(band.clip[2])}" height="${String(band.clip[3])}"/></clipPath>`).join("");
+  const stretched = bands.map((band, index) => `<g clip-path="url(#band${String(index)})"><g transform="${band.transform}">${input.photo}</g></g>`).join("");
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}" viewBox="0 0 ${String(width)} ${String(height)}">` +
+    `<defs>${defs}</defs>${input.photo}${stretched}</svg>`;
+  try {
+    const image = await drawSvg(svg, { mode: "width", value: Math.max(1, Math.round(width * BACKDROP_SCALE)) });
+    const radius = Math.max(1, Math.round(BACKDROP_BLUR * (image.width / BAND_BASE_WIDTH)));
+    const blurred = blurPixels({ pixels: image.pixels, width: image.width, height: image.height }, radius);
+    const encoded = jpeg.encode({ data: blurred, width: image.width, height: image.height }, BACKDROP_QUALITY).data;
+    return ok(toDataUri("image/jpeg", encoded));
+  } catch (error) {
+    return err(`drawing the photo's backdrop failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /** Whether `bytes` open with a JPEG's start-of-image marker. */
 const isJpeg = (bytes: unknown): bytes is Buffer => Buffer.isBuffer(bytes) && bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
 
-/** Renders the cover: the photo cropped to `size` around the focus point, the layout's text (if any) over a soft scrim. */
+/** Renders the cover: the photo placed by its fit around the focus point, the layout's text (if any) over a soft scrim. */
 export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult<PhotoCover>> {
   const name = describeCover(input.id);
   const parsed = coverOptionsSchema.safeParse({
     photo: input.photo,
     size: input.size,
     focus: input.focus,
+    fit: input.fit,
     layout: input.layout,
     caption: input.caption,
     kicker: input.kicker,
@@ -854,12 +966,24 @@ export async function renderPhotoCover(input: PhotoCoverInput): Promise<OgResult
   };
 
   const oriented = getOrientedSize(info.value);
-  const crop = getCoverCrop(oriented, size, options.focus);
+  const gridCrop = options.fit === "grid" ? getGridCoverCrop(oriented, size, getCoverGridWindow(size), options.focus) : null;
+  const crop = gridCrop ?? getCoverCrop(oriented, size, options.focus);
   const focusPoint = { x: crop.x + options.focus.x * oriented.width * crop.scale, y: crop.y + options.focus.y * oriented.height * crop.scale };
   const matrix = getOrientationMatrix(info.value.orientation, info.value.width, info.value.height).join(" ");
-  const photoLayer =
-    `<image href="${toDataUri(`image/${info.value.format}`, bytes.value)}" width="${String(info.value.width)}" height="${String(info.value.height)}" preserveAspectRatio="none" ` +
-    `transform="translate(${String(crop.x)} ${String(crop.y)}) scale(${String(crop.scale)}) matrix(${matrix})"/>`;
+  const photoHref = toDataUri(`image/${info.value.format}`, bytes.value);
+  const drawPhoto = (at: { x: number; y: number; scale: number }) =>
+    `<image href="${photoHref}" width="${String(info.value.width)}" height="${String(info.value.height)}" preserveAspectRatio="none" ` +
+    `transform="translate(${String(at.x)} ${String(at.y)}) scale(${String(at.scale)}) matrix(${matrix})"/>`;
+  // A photo that leaves the frame's edge bare (an upright 3:4 photo in a 9:16 frame) stands on itself filling the
+  // frame, blurred: the photo's own colours continue where the grid does not look.
+  let backdrop = "";
+  if (gridCrop !== null && !gridCrop.isFrameCovered) {
+    const placed = { x: gridCrop.x, y: gridCrop.y, width: oriented.width * gridCrop.scale, height: oriented.height * gridCrop.scale };
+    const drawnBackdrop = await drawBackdrop({ size, placed, photo: drawPhoto(gridCrop) });
+    if (!drawnBackdrop.ok) return err(`${name}: ${drawnBackdrop.error}.`);
+    backdrop = `<image href="${drawnBackdrop.value}" width="${String(width)}" height="${String(height)}" preserveAspectRatio="none"/>`;
+  }
+  const photoLayer = backdrop + drawPhoto(crop);
   // The photo drawn small once, for the positions' detail and the tone's brightness.
   let sampled: Promise<OgResult<PhotoSample>> | null = null;
   const getSample = () => (sampled ??= samplePhoto({ size, layer: photoLayer }));
