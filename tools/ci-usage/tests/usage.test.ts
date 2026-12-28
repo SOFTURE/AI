@@ -20,6 +20,13 @@ describe("getJobMinutes", () => {
     expect(getJobMinutes(makeJob({ startedAt: null, completedAt: null }))).toBe(0);
   });
 
+  it.each([
+    ["no runner name", null],
+    ["an empty runner name", ""],
+  ])("bills nothing for a job cancelled in the queue with %s, however long it waited", (_label, runnerName) => {
+    expect(getJobMinutes(makeJob({ seconds: 73 * 60, runnerName }))).toBe(0);
+  });
+
   it("bills a started job without an end up to the run's last update", () => {
     expect(getJobMinutes(makeJob({ completedAt: null, runUpdatedAt: "2026-11-17T10:05:30Z" }))).toBe(6);
   });
@@ -91,11 +98,27 @@ describe("summarizeUsage", () => {
   });
 
   it("reports an empty period with zeros", () => {
-    expect(summarizeUsage("acme/app", [], OPTIONS)).toMatchObject({ runs: 0, jobs: 0, minutes: 0, usd: 0, byWorkflow: [], longestJobs: [] });
+    expect(summarizeUsage("acme/app", [], OPTIONS)).toMatchObject({ runs: 0, jobs: 0, minutes: 0, usd: 0, byWorkflow: [], longestJobs: [], queuedJobs: { count: 0, minutes: 0 } });
   });
 
   it("leaves a skipped job out of the longest jobs but counts it as a job", () => {
     const usage = summarizeUsage("acme/app", [makeJob({ startedAt: null, completedAt: null })], OPTIONS);
     expect(usage).toMatchObject({ jobs: 1, minutes: 0, longestJobs: [] });
+  });
+
+  it("counts jobs cancelled in the queue apart, outside the minutes, the cost and the longest jobs", () => {
+    const usage = summarizeUsage(
+      "acme/app",
+      [
+        makeJob({ seconds: 120, name: "test" }),
+        makeJob({ seconds: 73 * 60, name: "test", runnerName: null }),
+        makeJob({ seconds: 30 * 60, name: "films", labels: ["macos-latest"], runnerName: "" }),
+        makeJob({ startedAt: null, completedAt: null, runnerName: null }),
+      ],
+      OPTIONS,
+    );
+    expect(usage).toMatchObject({ jobs: 4, minutes: 2, usd: 0.012, queuedJobs: { count: 2, minutes: 103 } });
+    expect(usage.byProvider["github-hosted"]).toEqual({ minutes: 2, usd: 0.012, unpricedMinutes: 0 });
+    expect(usage.longestJobs.map((job) => job.minutes)).toEqual([2]);
   });
 });

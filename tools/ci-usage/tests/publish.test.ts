@@ -7,7 +7,7 @@ import { createFakeGithub } from "./fake-github.js";
 import { makeJob } from "./fixtures.js";
 
 const REPORT = buildReport({
-  collected: [{ repository: "acme/app", jobs: [makeJob({ seconds: 120 })], partial: [], runs: { counted: 1, fromCache: 0, running: 0, skipped: 0 }, cache: { version: 1, runs: {} }, error: null }],
+  collected: [{ repository: "acme/app", jobs: [makeJob({ seconds: 120 })], partial: [], runs: { counted: 1, fromCache: 0, running: 0, skipped: 0 }, cache: { version: 2, runs: {} }, error: null }],
   from: new Date("2026-11-11T06:30:00Z"),
   to: new Date("2026-11-18T06:30:00Z"),
   generatedAt: new Date("2026-11-18T06:30:00Z"),

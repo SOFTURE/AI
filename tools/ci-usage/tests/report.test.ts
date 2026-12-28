@@ -17,7 +17,7 @@ function collected(repository: string, overrides: Partial<CollectResult> = {}): 
     ],
     partial: [],
     runs: { counted: 2, fromCache: 1, running: 1, skipped: 0 },
-    cache: { version: 1, runs: {} },
+    cache: { version: 2, runs: {} },
     error: null,
     ...overrides,
   };
@@ -99,6 +99,13 @@ describe("renderMarkdown", () => {
     const piped = renderMarkdown(buildReport({ collected: [collected("acme/app", { jobs: [makeJob({ name: "a | b", seconds: 60 })] })], from: FROM, to: TO, generatedAt: TO, priceOptions: { prices: DEFAULT_PRICES, ubicloudPremium: true } }));
     expect(piped).toContain("| ci | a \\| b |");
     expect(piped.trimEnd().split("\n").at(-1)).toBe(`Prices: ${DEFAULT_PRICES.source} (checked ${DEFAULT_PRICES.checkedOn}), Ubicloud priced as premium.`);
+  });
+
+  it("notes the jobs cancelled in the queue and the minutes they waited", () => {
+    const queued = renderMarkdown(buildReport({ collected: [collected("acme/app", { jobs: [makeJob({ seconds: 60 }), makeJob({ seconds: 73 * 60, runnerName: null }), makeJob({ seconds: 600, runnerName: "" })] })], from: FROM, to: TO, generatedAt: TO, priceOptions: PRICE_OPTIONS }));
+    expect(queued).toContain("- 2 jobs were cancelled in the queue before a runner took them; their 83 minutes of waiting are not billed and not counted.");
+    expect(queued).toContain("| acme/app | 1 | 0.01 | 1 | 0 | 0 | 3 |");
+    expect(markdown).not.toContain("cancelled in the queue");
   });
 
   it("says when a repository had no finished runs", () => {

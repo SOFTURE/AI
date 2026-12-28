@@ -37,6 +37,8 @@ export const en = {
   running: "{count} runs were still running and are left out.",
   fromCache: "{count} of {total} runs came from the cache of earlier reports.",
   unknownPrice: "{minutes} minutes ran on runners without a known price (set the `prices` input to price them).",
+  /** Jobs cancelled before a runner took them: GitHub bills nothing, but a long queue is worth seeing. */
+  queuedJobs: "{count} jobs were cancelled in the queue before a runner took them; their {minutes} minutes of waiting are not billed and not counted.",
   error: "Not read: {error}",
   noRuns: "No finished runs in the period.",
   unknown: "unknown",

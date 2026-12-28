@@ -43,6 +43,7 @@ export function makeApiJob(id: number, runId: number, overrides: Record<string, 
     completed_at: "2026-11-17T10:02:30Z",
     labels: ["ubuntu-latest"],
     runner_group_name: "GitHub Actions",
+    runner_name: "GitHub Actions 1000000001",
     html_url: `https://github.com/acme/app/actions/runs/${String(runId)}/job/${String(id)}`,
     ...overrides,
   };
