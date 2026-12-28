@@ -89,6 +89,14 @@ wording by props: `Breadcrumb aria-label`, `BreadcrumbEllipsis label`, `PageHead
 name outside a `CommandDialog`; without it the field has none), `SortableList instructions announcements`, `SortableHandle label`,
 `Board instructions announcements emptyText sectionHandleLabel sectionInstructions`.
 
+### Imports from Server Components
+
+Import from the package root everywhere: `import { Card, Toaster } from "@softure-ai/theme-notion"`. The entry names
+every export (no `export *`), so a bundler follows only the names a file uses. This matters on the server side: a
+Server Component's import of a `"use client"` module makes that module part of the page's first scripts, and a star
+re-export of such a module cannot be narrowed, so every client component would be sent with every page (#2123). A
+test of the package refuses a star re-export in the entry.
+
 ## Rules, in short
 
 - Background `background`, text `foreground`, secondary text `muted-foreground`. Never pure black.
