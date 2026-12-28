@@ -1,11 +1,12 @@
 ---
 change_id: marketing-kit-sound-tempo
 title: "marketing-kit: sound effects and music take a tempo"
-status: impl_reviewed
+status: archived
 roadmap_item: null
 branch: claude/marketing-kit-sound-tempo
 created: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-28
+archived_at: 2026-12-28
 ---
 
 ## Intent
@@ -38,3 +39,11 @@ timeline. Without a tempo every argument, cue and mix is exactly as before.
 ## Notes
 - research and frame skipped: the path was read end to end while planning (`sound-effects.ts`, `film-mix.ts`,
   `render.ts` `buildMusicArgs`, `pipeline.ts` and `draft.ts` music and mix tracks, `tempo.ts`).
+- Archived 2026-12-28: sound effects and music take a `tempo` with `pitch: "keep"` or `"follow"` (marketing-kit 0.71.0); the skills 0.56.0 doctor (`change-not-archived`) found the folder still in context/changes/, so it was archived with the skills bump (#2143).
+
+## Done
+- `tempo` on `sfx` and on the film music (`sound-effects.ts`, `sound-map.ts`), 23 tests in `sound-tempo.test.ts`; released in marketing-kit 0.71.0.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** sound effects and music take a `tempo` with `pitch: "keep"` or `"follow"` (marketing-kit 0.71.0)

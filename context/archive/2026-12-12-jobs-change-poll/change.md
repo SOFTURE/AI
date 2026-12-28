@@ -5,7 +5,7 @@ status: archived
 roadmap_item: null
 branch: claude/jobs-change-poll
 created: 2026-12-12
-updated: 2026-12-12
+updated: 2026-12-28
 archived_at: 2026-12-12
 ---
 
@@ -35,9 +35,14 @@ app back once per change, and once more when the queue falls idle.
 
 ## Notes
 - research and frame skipped: the need is measured above, the shape mirrors `createJobStatusRoute` and `useJobStatus`.
+- Archived 2026-12-28: `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` shipped in jobs 0.1.18; the folder was left in context/changes/ after its stamp; the skills 0.56.0 doctor (`change-not-archived`) found the folder still in context/changes/, so it was archived with the skills bump (#2143).
 
 ## Done
 `getJobsChange` (one aggregate query; version from the active counts and the newest created, claimed, progress, cancel
 requested and finished times), `createJobsChangeRoute` (200 / 401 / 503 / 500, no-store, no job data) and
 `useJobsChange` (baseline, once per change, once on idle, pause while hidden, backoff, stop on 401). Tests lock a lease
 renewal and a prune of old rows leaving the version alone. README, CHANGELOG, jobs 0.1.18.
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** `getJobsChange`, `createJobsChangeRoute` and `useJobsChange` shipped in jobs 0.1.18; the folder was left in context/changes/ after its stamp

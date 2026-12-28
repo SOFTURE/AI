@@ -134,7 +134,9 @@ The full contract is in `node_modules/@softure-ai/skills/WORKFLOW.md`.
 
 `context/state.json` is the machine-readable state of the project (WORKFLOW §12). Only scripts write
 it (`wt-roadmap.py`, and `context_state.py write --staged` in `softure-archive` and `softure-roadmap`),
-in the same commit as the markdown; never edit it by hand. CI runs `npx --yes --ignore-scripts --package @softure-ai/skills@<version> softure-skills doctor` in the job `context-doctor` (keep that name), on `pull_request` and on `push` to
+in the same commit as the markdown; never edit it by hand. With `worktree.cloudState: "action"` only the
+`roadmap-sync` workflow writes it, on the main branch after each merge: no branch commits it
+(`state-written-on-branch`). CI runs `npx --yes --ignore-scripts --package @softure-ai/skills@<version> softure-skills doctor` in the job `context-doctor` (keep that name, check out with `fetch-depth: 2`), on `pull_request` and on `push` to
 the main branch with no paths filter and no condition, which fails on drift in `context/` and on a `context-doctor`
 job that misses pushes to the main branch (`ci-doctor-trigger`): fix the file it names, never the check.
 The main branch requires every pull-request CI job as a status check before a merge, administrators
@@ -267,7 +269,9 @@ Only a "stop" or "pause" from the owner, recorded in memory, holds it back.
 - **A new roadmap is two steps, never one thread.** When the owner hands over a new roadmap (or a
   revision), brief one roadmap thread that only shapes, records, commits and merges `roadmap.md`
   **and** opens the change of every new item (`context/changes/<change-id>/change.md`, with the item
-  block and the findings gathered for it) in the same pull request, then ends. Once it is merged,
+  block and the findings gathered for it; a queued roadmap's items go to
+  `context/backlog/roadmap-<slug>/<change-id>/change.md` instead, since `context/changes/` holds only the
+  active roadmap's work) in the same pull request, then ends. Once it is merged,
   start one thread per ready item, as for any run; each item thread starts from its change, not
   from the roadmap row. Never brief a single thread to record a roadmap and implement its items, or
   to implement a whole roadmap.
@@ -602,6 +606,21 @@ project-specific consequence in memory, file the generic gap.
 - An invariant that can be a database constraint is one. Code checks are a second line, not the only one.
 - SQL is always parameterized. Migrations move forward only and say how to roll back.
 - A write that depends on a read happens in one transaction, with a conditional `UPDATE` or a lock.
+
+**Performance**
+- Speed work starts with budgets as numbers (cold and warm request, save to refreshed page, payload size,
+  statements per request, write time) and a heavy, deterministic seed; a benchmark command judges them. Nothing is
+  optimised before a measurement names the cost.
+- Tests assert counts (SQL statements, payload bytes, units of work), never durations. A count that must not grow
+  with the data is asserted at two data sizes. A change that makes something cheaper lowers its guard's ceiling in
+  the same change.
+- A cache is keyed by the content of its whole input (owner and day included), never by time; nothing is purged.
+  A derived result is computed once per state, shared by every reader, and persisted when recomputing it after a
+  restart is visible to a user.
+- A write that touches N rows sends a number of statements that does not depend on N.
+- A list crosses to a client component as plain values, each repeated identity once; a row never carries its editor.
+- Benchmarks and seeds run only against a local database. Durations are compared only from the same machine, close
+  in time.
 
 **Security**
 - Secrets come from the environment and are never logged.

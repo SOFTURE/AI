@@ -268,6 +268,14 @@ describe("doctor.yml", () => {
     expect(workflow.jobs["context-doctor"]?.["timeout-minutes"]).toBeGreaterThan(0);
   });
 
+  // The doctor compares a pull request's head with its parent to tell whether the branch wrote context/state.json
+  // (`state-written-on-branch`); a one-commit checkout cannot, and skills 0.56.0 fails it as ci-doctor-checkout-depth.
+  it("checks out the head and its parent, so the doctor can tell what the branch wrote", () => {
+    const checkouts = (workflow.jobs["context-doctor"]?.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"));
+    expect(checkouts).toHaveLength(1);
+    expect(checkouts[0]?.with?.["fetch-depth"]).toBe(2);
+  });
+
   it("is the only workflow with the context-doctor job, so a sync starts the doctor alone", () => {
     expect(readWorkflow("ci.yml").jobs["context-doctor"]).toBeUndefined();
   });
