@@ -5,49 +5,200 @@ export { cn } from "./lib/utils.js";
 export { useAfterWindowClose, useCloseOnBack } from "./lib/use-close-on-back.js";
 export { notionMessages, type NotionMessages } from "./messages/index.js";
 
-export * from "./ui/accordion.js";
-export * from "./ui/alert.js";
-export * from "./ui/alert-dialog.js";
-export * from "./ui/avatar.js";
-export * from "./ui/badge.js";
-export * from "./ui/breadcrumb.js";
-export * from "./ui/button.js";
-export * from "./ui/button-group.js";
-export * from "./ui/card.js";
-export * from "./ui/checkbox.js";
-export * from "./ui/collapsible.js";
-export * from "./ui/command.js";
-export * from "./ui/dialog.js";
-export * from "./ui/dropdown-menu.js";
-export * from "./ui/empty.js";
-export * from "./ui/field.js";
-export * from "./ui/input.js";
-export * from "./ui/input-group.js";
-export * from "./ui/item.js";
-export * from "./ui/kbd.js";
-export * from "./ui/label.js";
-export * from "./ui/popover.js";
-export * from "./ui/progress.js";
-export * from "./ui/radio-group.js";
-export * from "./ui/scroll-area.js";
-export * from "./ui/select.js";
-export * from "./ui/separator.js";
-export * from "./ui/sheet.js";
-export * from "./ui/sidebar.js";
-export * from "./ui/sidebar-state.js";
-export * from "./ui/skeleton.js";
-export * from "./ui/sonner.js";
+export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./ui/accordion.js";
+export { Alert, AlertTitle, AlertDescription } from "./ui/alert.js";
+export {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogOverlay,
+  AlertDialogPortal,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "./ui/alert-dialog.js";
+export { Avatar, AvatarImage, AvatarFallback, AvatarBadge, AvatarGroup, AvatarGroupCount } from "./ui/avatar.js";
+export { Badge, badgeVariants } from "./ui/badge.js";
+export {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  BreadcrumbEllipsis,
+} from "./ui/breadcrumb.js";
+export { Button, buttonVariants } from "./ui/button.js";
+export { ButtonGroup, ButtonGroupSeparator, ButtonGroupText, buttonGroupVariants } from "./ui/button-group.js";
+export { Card, CardHeader, CardFooter, CardTitle, CardAction, CardDescription, CardContent } from "./ui/card.js";
+export { Checkbox } from "./ui/checkbox.js";
+export { Collapsible, CollapsibleTrigger, CollapsibleContent } from "./ui/collapsible.js";
+export {
+  Command,
+  CommandDialog,
+  CommandInput,
+  CommandList,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandShortcut,
+  CommandSeparator,
+} from "./ui/command.js";
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog.js";
+export {
+  DropdownMenu,
+  DropdownMenuPortal,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+} from "./ui/dropdown-menu.js";
+export { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from "./ui/empty.js";
+export {
+  Field,
+  FieldLabel,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldContent,
+  FieldTitle,
+} from "./ui/field.js";
+export { Input } from "./ui/input.js";
+export {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupInput,
+  InputGroupTextarea,
+} from "./ui/input-group.js";
+export {
+  Item,
+  ItemMedia,
+  ItemContent,
+  ItemActions,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+  ItemDescription,
+  ItemHeader,
+  ItemFooter,
+} from "./ui/item.js";
+export { Kbd, KbdGroup } from "./ui/kbd.js";
+export { Label } from "./ui/label.js";
+export {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverAnchor,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverDescription,
+} from "./ui/popover.js";
+export { Progress } from "./ui/progress.js";
+export { RadioGroup, RadioGroupItem } from "./ui/radio-group.js";
+export { ScrollArea, ScrollBar } from "./ui/scroll-area.js";
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectScrollDownButton,
+  SelectScrollUpButton,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "./ui/select.js";
+export { Separator } from "./ui/separator.js";
+export {
+  Sheet,
+  SheetTrigger,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetFooter,
+  SheetTitle,
+  SheetDescription,
+} from "./ui/sheet.js";
+export {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInput,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarSeparator,
+  SidebarTrigger,
+  SidebarCollapseToggle,
+  useSidebar,
+} from "./ui/sidebar.js";
+export { SIDEBAR_STATE_COOKIE, SIDEBAR_STATE_MAX_AGE, readSidebarDefaultOpen } from "./ui/sidebar-state.js";
+export { Skeleton } from "./ui/skeleton.js";
+export { Toaster } from "./ui/sonner.js";
 // The function that shows a toast, from the same sonner copy as `Toaster`: sonner keeps its toasts in a module store,
 // so a toast from another copy would never reach the theme's stack. Call it from client code.
 export { toast } from "sonner";
-export * from "./ui/spinner.js";
-export * from "./ui/switch.js";
+export { Spinner } from "./ui/spinner.js";
+export { Switch } from "./ui/switch.js";
 export { SWITCH_THUMB_SHADOW_CLASS } from "./ui/switch-thumb.js";
-export * from "./ui/table.js";
-export * from "./ui/tabs.js";
+export {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableCaption,
+} from "./ui/table.js";
+export { Tabs, TabsList, TabsTrigger, TabsContent } from "./ui/tabs.js";
 export { tabsListVariants } from "./ui/tabs-variants.js";
-export * from "./ui/textarea.js";
-export * from "./ui/tooltip.js";
+export { Textarea } from "./ui/textarea.js";
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./ui/tooltip.js";
 
 export { ICON_STROKE_WIDTH } from "./notion/icon-stroke.js";
 export {

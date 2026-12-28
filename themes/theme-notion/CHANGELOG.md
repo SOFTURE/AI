@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.68.2
+
+- **A Server Component that imports the theme no longer sends every client component to the browser (#2123).** The
+  entry re-exported its `ui` modules with a star. A bundler cannot read the names of a star re-export of a
+  `"use client"` module from the server side, so a page whose Server Components imported anything from the package
+  loaded all 26 client components with their Radix packages and `cmdk`, used or not. The entry now names every
+  export, as it did for the compositions. The names are the same (340). An adopting app's lightest screen went from
+  311.8 KB to 269.6 KB of gzipped script. README "Imports from Server Components".
+  - Migrate: nothing.
+
 ## 0.68.1
 
 - **`formatFileSize` keeps one `Intl.NumberFormat` per locale and unit (#2115).** It built a new formatter on every
