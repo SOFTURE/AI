@@ -4,6 +4,19 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.84.2
+
+- **A clip's sound at a tempo keeps the voice's timbre.** A clip played faster or slower (`FootageClip.tempo`,
+  `stretchAudio` in `normalizeFootage`, `applyClipTempos` and the isolation ranges) is now stretched with `atempo`
+  (`CLIP_TEMPO_STRETCH`) instead of `rubberband`. Measured on recorded stereo voices at 1.1 and 1.25, `rubberband`
+  (each channel stretched apart, `formant=preserved` a no-op at pitch 1) moved the long-term spectrum of the heard mix
+  by 1.5 to 2.3 dB (peaks 5 to 7.6 dB), lowered the second formant by 4 to 9 % and the HNR by 1 to 3 dB: the voice
+  sounded different from the same voice at 1. `atempo` stays within 0.4 dB and 1 % of the source.
+- `rubberband` (still used for music and sound effects, `findTempoStretch`) now stretches the channels together
+  (`channels=together`), which keeps a stereo sound's channels in phase.
+  - Migrate: nothing to change. A normalized clip at a tempo other than 1 has a new cache key (it carries the stretch),
+  so it is normalized again once.
+
 ## 0.84.1
 
 - Dependencies (#2131): `hyperframes` 0.10.70 (still pinned).

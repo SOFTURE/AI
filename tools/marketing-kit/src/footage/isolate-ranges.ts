@@ -13,7 +13,7 @@ import type { FootageFilm } from "./film.js";
 import { getClipCacheKey } from "./paid.js";
 import { getFfmpegReporting, getSourceSeconds, getStretchedSoundPath, type FootageResult, type FootageRunOptions, type PreparedClip } from "./pipeline.js";
 import { runFfmpeg, runProcess, withFfmpegFailureReporting } from "./process.js";
-import { getClipTempo, isTempoChanged, stretchAudio } from "./tempo.js";
+import { CLIP_TEMPO_STRETCH, getClipTempo, isTempoChanged, stretchAudio } from "./tempo.js";
 import { toPaidAudio, type IsolationProvider, type PaidAudio } from "./providers.js";
 import {
   buildRangeAudioArgs,
@@ -203,7 +203,7 @@ async function runIsolateSpeechRanges(
     const sound = sounds[clip.clip.id];
     if (!isTempoChanged(tempo) || sound === undefined) continue;
     const output = getStretchedSoundPath(buildDir, clip.clip.id);
-    await stretchAudio({ input: sound.file, output, tempo, ...aborting });
+    await stretchAudio({ input: sound.file, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...aborting });
     sounds[clip.clip.id] = { ...sound, file: output };
   }
   const getSound = (clip: PreparedClip): string => sounds[clip.clip.id]?.file ?? clip.file;

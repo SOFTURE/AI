@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import type { ClipFit, FootageClip } from "./film.js";
 import { getAudioMap, getTrimmedDuration, type FootageProbe, type HdrKind } from "./probe.js";
 import { runFfmpeg, type FfmpegRunOptions } from "./process.js";
-import { findTempoProblem, findTempoStretch, getClipTempo, getTempoAudioFilter, getTempoVideoStages, isTempoChanged, type TempoStretch } from "./tempo.js";
+import { CLIP_TEMPO_STRETCH, findTempoProblem, getClipTempo, getTempoAudioFilter, getTempoVideoStages, isTempoChanged, type TempoStretch } from "./tempo.js";
 import { ensureToneMapLut, getToneMapTransfer, HABLE_STAGES } from "./tonemap-lut.js";
 
 /**
@@ -109,8 +109,8 @@ export interface NormalizeInput {
    */
   toneMapLut?: string;
   /**
-   * How the sound of a clip with a tempo (`FootageClip.tempo`) is stretched; `normalizeFootage` asks ffmpeg
-   * (`findTempoStretch`). Without it `buildNormalizeArgs` uses `rubberband`. Unused at tempo 1.
+   * How the sound of a clip with a tempo (`FootageClip.tempo`) is stretched; absent: `CLIP_TEMPO_STRETCH` (`atempo`,
+   * the voice kept as it was). Unused at tempo 1.
    */
   stretch?: TempoStretch;
 }
@@ -137,9 +137,10 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
   const problem = findTempoProblem(tempo);
   if (problem !== null) throw new Error(`Normalizing clip ${clip.id}: ${problem}.`);
   const duration = getTrimmedDuration(clip, probe) / tempo;
-  // `rubberband` drops its last buffered samples on an AAC source (up to ~50 ms short); `apad` fills to the played
-  // length, which `-t` then cuts exactly, so the sound never ends before the picture.
-  const stretch = isTempoChanged(tempo) ? ["-af", `${getTempoAudioFilter(tempo, input.stretch ?? "rubberband")},apad`] : [];
+  // A stretch can end a few milliseconds short of the played length (`rubberband` drops its last buffered samples on
+  // an AAC source, up to ~50 ms); `apad` fills to the played length, which `-t` then cuts exactly, so the sound never
+  // ends before the picture.
+  const stretch = isTempoChanged(tempo) ? ["-af", `${getTempoAudioFilter(tempo, input.stretch ?? CLIP_TEMPO_STRETCH)},apad`] : [];
   const fit = resolveFit(clip.fit, probe, frame);
   const seek = clip.trim.start > 0 ? ["-ss", String(clip.trim.start)] : [];
   const threads = getThreadArgs(input.encoder?.threads, "normalize.threads");
@@ -197,8 +198,7 @@ export function buildNormalizeArgs(input: NormalizeInput): string[] {
  * runs there so the graph names the LUT without a path. An abort removes the partial output and rejects with the
  * signal's reason.
  */
-export async function normalizeFootage(given: NormalizeInput, options: Omit<FfmpegRunOptions, "output" | "cwd"> = {}): Promise<void> {
-  const input = given.stretch === undefined && isTempoChanged(getClipTempo(given.clip)) ? { ...given, stretch: await findTempoStretch() } : given;
+export async function normalizeFootage(input: NormalizeInput, options: Omit<FfmpegRunOptions, "output" | "cwd"> = {}): Promise<void> {
   const step = `Normalizing clip ${input.clip.id} (${input.file})`;
   const output = resolve(input.output);
   const { hdr, colorTransfer } = input.probe;
