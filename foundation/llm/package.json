@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@opentelemetry/sdk-trace": "~3.2.0",
-    "ai": "7.1.14",
+    "ai": "7.1.20",
     "zod": "^4.6.7"
   }
 }
