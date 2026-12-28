@@ -4,6 +4,12 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## Unreleased
+
+- `@softure-ai/testing/bench`: the benchmarked server joins its memory control group through a script shipped with the
+  package (`src/bench/join-group.sh`, exported as `JOIN_GROUP_SCRIPT`) instead of an inline `sh -c` command (#2109).
+  Same behaviour: the process writes its own pid to the group and execs the server, which keeps its pid.
+
 ## 0.14.0
 
 - `@softure-ai/testing/bench` reports how the server stayed inside its memory (#2111):

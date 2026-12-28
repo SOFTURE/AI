@@ -88,6 +88,7 @@ export {
   createMemoryGroup,
   formatMemoryLimit,
   isOverLimit,
+  JOIN_GROUP_SCRIPT,
   joinGroupCommand,
   type MemoryGroup,
   type MemoryGroupOptions,
