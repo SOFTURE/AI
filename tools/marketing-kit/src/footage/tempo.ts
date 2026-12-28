@@ -9,16 +9,27 @@ import type { TimedWord } from "../voice/voiceover.js";
 /**
  * A clip's tempo: how much faster (above 1) or slower (below 1) its picture and sound play, the pitch kept. Any clip
  * may take one (someone talking slowly, b-roll, a recording, a sound): the normalize step stretches the clip's picture
- * (`setpts`, the frame rate kept) and its sound (`rubberband` with the pitch and formants kept, `atempo` where ffmpeg
- * has no `rubberband`), and from there the clip's own seconds are played seconds. A word at source second `s` plays at
+ * (`setpts`, the frame rate kept) and its sound (`CLIP_TEMPO_STRETCH`, the voice kept as it was), and from there the
+ * clip's own seconds are played seconds. A word at source second `s` plays at
  * `s / tempo` (the stretch is linear), so words and ranges are scaled, never transcribed again. Tempo 1 (or none)
  * changes nothing: the same arguments, stamps and cache keys as before tempo existed.
  */
 
 export { MAX_CLIP_TEMPO, MIN_CLIP_TEMPO, SOUND_PITCHES, type SoundPitch };
 
-/** How the sound is stretched: `rubberband` (pitch and formants kept, the better sound) or `atempo` (always in ffmpeg). */
+/** How the sound is stretched with its pitch kept: `rubberband` (a phase vocoder) or `atempo` (WSOLA, always in ffmpeg). */
 export type TempoStretch = "rubberband" | "atempo";
+
+/**
+ * How a clip's sound is stretched (`FootageClip.tempo`): always `atempo`. A clip's sound is mostly speech, and WSOLA
+ * keeps a voice as it was. Measured on three recorded voices (stereo, as a phone records) at 1.1 and 1.25: with
+ * `atempo` the downmixed long-term spectrum stays within 0.2 to 0.4 dB (RMS over third-octave bands) of the source,
+ * the second formant within 1 % and the channels as correlated as recorded; with `rubberband` (each channel stretched
+ * apart, the ffmpeg filter's default) it moved 1.5 to 2.3 dB (peaks 5 to 7.6 dB), the second formant 4 to 9 % lower
+ * and the harmonics-to-noise ratio 1 to 3 dB lower: a duller, hollow, different voice. Sounds (music, sound effects)
+ * keep `findTempoStretch`.
+ */
+export const CLIP_TEMPO_STRETCH: TempoStretch = "atempo";
 
 /** The clip's tempo; 1 when it sets none. */
 export function getClipTempo(clip: Pick<FootageClip, "tempo">): number {
@@ -59,9 +70,13 @@ export function getTempoVideoStages(tempo: number): string[] {
   return isTempoChanged(tempo) ? [`setpts=(PTS-STARTPTS)/${String(tempo)}`] : [];
 }
 
-/** The sound's filter at `tempo`: `rubberband` keeps the pitch and the formants, `atempo` keeps the pitch. */
+/**
+ * The sound's filter at `tempo`, the pitch kept. `rubberband` stretches the channels together, so a stereo sound keeps
+ * its channels in phase (stretched apart, their downmix moved by up to 2.3 dB RMS, `CLIP_TEMPO_STRETCH`); its pitch
+ * stays 1, so no formant option is needed (`formant=preserved` only acts on a pitch shift).
+ */
 export function getTempoAudioFilter(tempo: number, stretch: TempoStretch): string {
-  return stretch === "rubberband" ? `rubberband=tempo=${String(tempo)}:formant=preserved` : `atempo=${String(tempo)}`;
+  return stretch === "rubberband" ? `rubberband=tempo=${String(tempo)}:channels=together` : `atempo=${String(tempo)}`;
 }
 
 /** The sample rate a `follow` speed change resamples to: the footage films' (`FOOTAGE_SAMPLE_RATE`). */

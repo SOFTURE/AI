@@ -15,6 +15,7 @@ import { findFootageProblems, probeFile, type FootageProbe } from "./probe.js";
 import * as processModule from "./process.js";
 import {
   buildStretchAudioArgs,
+  CLIP_TEMPO_STRETCH,
   findTempoProblem,
   findTempoStretch,
   getClipTempo,
@@ -114,8 +115,8 @@ describe("the tempo's filters", () => {
     expect(getTempoVideoStages(1)).toEqual([]);
   });
 
-  it("stretch the sound with rubberband keeping pitch and formants, or with atempo", () => {
-    expect(getTempoAudioFilter(1.25, "rubberband")).toBe("rubberband=tempo=1.25:formant=preserved");
+  it("stretch the sound with rubberband keeping the channels together, or with atempo", () => {
+    expect(getTempoAudioFilter(1.25, "rubberband")).toBe("rubberband=tempo=1.25:channels=together");
     expect(getTempoAudioFilter(0.8, "atempo")).toBe("atempo=0.8");
   });
 });
@@ -126,11 +127,12 @@ describe("buildNormalizeArgs with a tempo", () => {
     expect(buildNormalizeArgs({ ...input, clip: clip({ tempo: 1 }) })).toEqual(buildNormalizeArgs({ ...input, clip: clip() }));
   });
 
-  it("stretches the picture before the frame rate, stretches the sound and cuts the output to the played length", () => {
+  it("stretches the picture before the frame rate, stretches the sound with atempo and cuts the output to the played length", () => {
     const args = buildNormalizeArgs({ clip: clip({ tempo: 1.25, trim: { start: 1, end: 6 } }), file: "/in.mov", probe: probe(), frame: FRAME, output: "/out.mp4" });
+    expect(CLIP_TEMPO_STRETCH).toBe("atempo");
     expect(args[args.indexOf("-t") + 1]).toBe("4.000");
     expect(args[args.indexOf("-filter_complex") + 1]).toBe("[0:v]setpts=(PTS-STARTPTS)/1.25,fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,format=yuv420p[v]");
-    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "rubberband=tempo=1.25:formant=preserved,apad"]);
+    expect(args.slice(args.indexOf("-af"), args.indexOf("-af") + 2)).toEqual(["-af", "atempo=1.25,apad"]);
     expect(args.indexOf("-af")).toBeGreaterThan(args.lastIndexOf("-map"));
   });
 
@@ -161,6 +163,12 @@ describe("the shared normalized clip's key with a tempo", () => {
     const keys = new Set([getNormalizedCacheKey(parts), getNormalizedCacheKey({ ...parts, tempo: 1.25 }), getNormalizedCacheKey({ ...parts, tempo: 1.3 })]);
     expect(keys.size).toBe(3);
   });
+
+  it("differs by the stretch at a tempo, so a clip stretched another way is made again, and ignores it at tempo 1", () => {
+    expect(getNormalizedCacheKey({ ...parts, tempo: 1.25, stretch: "atempo" })).not.toBe(getNormalizedCacheKey({ ...parts, tempo: 1.25 }));
+    expect(getNormalizedCacheKey({ ...parts, tempo: 1.25, stretch: "atempo" })).not.toBe(getNormalizedCacheKey({ ...parts, tempo: 1.25, stretch: "rubberband" }));
+    expect(getNormalizedCacheKey({ ...parts, tempo: 1, stretch: "atempo" })).toBe(getNormalizedCacheKey(parts));
+  });
 });
 
 describe("findFootageProblems with a tempo", () => {
@@ -172,7 +180,7 @@ describe("findFootageProblems with a tempo", () => {
 
 describe("buildStretchAudioArgs", () => {
   it("stretches any sound into a lossless WAV, FLAC or MP3 by the output's extension", () => {
-    expect(buildStretchAudioArgs({ input: "/sfx.mp3", output: "/out/sfx.wav", tempo: 1.2, stretch: "rubberband" })).toEqual(["-v", "error", "-y", "-i", "/sfx.mp3", "-vn", "-af", "rubberband=tempo=1.2:formant=preserved", "-c:a", "pcm_f32le", "/out/sfx.wav"]);
+    expect(buildStretchAudioArgs({ input: "/sfx.mp3", output: "/out/sfx.wav", tempo: 1.2, stretch: "rubberband" })).toEqual(["-v", "error", "-y", "-i", "/sfx.mp3", "-vn", "-af", "rubberband=tempo=1.2:channels=together", "-c:a", "pcm_f32le", "/out/sfx.wav"]);
     expect(buildStretchAudioArgs({ input: "/a.wav", output: "/out/a.FLAC", tempo: 1.2, stretch: "atempo" }).slice(-3)).toEqual(["-c:a", "flac", "/out/a.FLAC"]);
     expect(buildStretchAudioArgs({ input: "/a.wav", output: "/out/a.mp3", tempo: 1.2, stretch: "atempo" }).slice(-5)).toEqual(["-c:a", "libmp3lame", "-q:a", "2", "/out/a.mp3"]);
   });
@@ -386,6 +394,70 @@ describe.runIf(hasFfmpeg)("a clip at a tempo with ffmpeg", () => {
     expect(words.map((word) => word.text)).toEqual(["Raz", "dwa"]);
     expect(Math.max(...words.map((word) => word.end))).toBeLessThanOrEqual(4);
     expect(existsSync(getStretchedSoundPath(join(dir, "build"), "talk"))).toBe(true);
+  });
+
+  /**
+   * A synthetic stereo voice: a glottal pulse train at a speech-like gliding pitch through four formant resonators,
+   * in syllables, the right channel 0.4 ms behind the left (two microphones a few centimetres apart, as a phone records).
+   */
+  function makeVoice(file: string, seconds = 4): string {
+    const rate = 48_000;
+    const left = new Float64Array(rate * seconds);
+    let phase = 0;
+    for (let index = 0; index < left.length; index += 1) {
+      const time = index / rate;
+      const before = phase;
+      phase += (110 + 25 * Math.sin(2 * Math.PI * 0.7 * time)) / rate;
+      left[index] = Math.floor(phase) > Math.floor(before) ? 1 : 0;
+    }
+    for (const [hz, bandwidth] of [[700, 110], [1220, 120], [2600, 160], [3500, 250]] as const) {
+      const radius = Math.exp((-Math.PI * bandwidth) / rate);
+      const cosine = 2 * radius * Math.cos((2 * Math.PI * hz) / rate);
+      let previous = 0;
+      let earlier = 0;
+      for (let index = 0; index < left.length; index += 1) {
+        const value = (1 - radius) * (left[index] ?? 0) + cosine * previous - radius * radius * earlier;
+        earlier = previous;
+        previous = value;
+        left[index] = value;
+      }
+    }
+    const peak = left.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+    const delay = Math.round(0.0004 * rate);
+    const samples = new Float32Array(left.length * 2);
+    for (let index = 0; index < left.length; index += 1) {
+      const syllable = 0.5 + 0.5 * Math.max(0, Math.sin((2 * Math.PI * 4 * index) / rate));
+      samples[index * 2] = ((left[index] ?? 0) / peak) * 0.5 * syllable;
+      const behind = index - delay;
+      samples[index * 2 + 1] = behind < 0 ? 0 : ((left[behind] ?? 0) / peak) * 0.5 * (0.5 + 0.5 * Math.max(0, Math.sin((2 * Math.PI * 4 * behind) / rate)));
+    }
+    mkdirSync(dirname(file), { recursive: true });
+    const result = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", String(rate), "-ac", "2", "-i", "-", "-c:a", "pcm_f32le", file], { input: Buffer.from(samples.buffer) });
+    if (result.status !== 0) throw new Error(`ffmpeg could not write the voice ${file}: ${result.stderr.toString()}`);
+    return file;
+  }
+
+  /** The level (dB RMS) of a file's downmixed sound in a half-octave band around `hz`: how a phone speaker hears it. */
+  function readBandDb(file: string, hz: number): number {
+    const filter = `pan=mono|c0=0.5*c0+0.5*c1,bandpass=f=${String(hz)}:width_type=o:w=0.5,astats=measure_perchannel=RMS_level:measure_overall=none`;
+    const result = spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", file, "-af", filter, "-f", "null", "-"], { encoding: "utf8" });
+    const level = /RMS level dB: (-?[\d.]+)/.exec(result.stderr)?.[1];
+    if (level === undefined) throw new Error(`No RMS level for ${file} at ${String(hz)} Hz: ${result.stderr}`);
+    return Number(level);
+  }
+
+  it("keeps a stereo voice's timbre when a clip's sound plays at 1.1 and 1.25: every band within 0.3 dB of the source", async () => {
+    const voice = makeVoice(join(dir, "voice.wav"));
+    const bands = [250, 500, 700, 1000, 1400, 2000, 2600, 3500, 5000];
+    const source = bands.map((hz) => readBandDb(voice, hz));
+    for (const tempo of [1.1, 1.25]) {
+      const buildDir = join(dir, `build-${String(tempo)}`);
+      const scaled = await applyClipTempos([preparedTalk(tempo)], { words: {}, speech: { talk: voice } }, { buildDir });
+      const played = scaled.speech.talk ?? "";
+      expect(Math.abs(readStreamSeconds(played, "a:0") - 4 / tempo)).toBeLessThanOrEqual(FRAME_SECONDS);
+      const moved = bands.map((hz, index) => Math.abs(readBandDb(played, hz) - (source[index] ?? 0)));
+      expect(Math.max(...moved)).toBeLessThanOrEqual(0.3);
+    }
   });
 
   it("leaves a clip without a sound file as it is, scaling only its words", async () => {

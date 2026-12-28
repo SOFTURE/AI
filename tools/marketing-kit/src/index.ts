@@ -821,6 +821,7 @@ export {
 export { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip, type NormalizedCacheKeyParts } from "./footage/normalize-cache.js";
 export {
   buildStretchAudioArgs,
+  CLIP_TEMPO_STRETCH,
   findTempoProblem,
   findSoundStretch,
   findTempoStretch,

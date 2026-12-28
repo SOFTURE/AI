@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import type { FootageClip } from "./film.js";
 import type { Frame } from "./normalize.js";
+import type { TempoStretch } from "./tempo.js";
 
 /**
  * The normalized clips shared across films: a clip normalized once is reused by every later film that takes the same
@@ -29,12 +30,17 @@ export interface NormalizedCacheKeyParts {
   readonly frame: Frame;
   /** The clip's tempo (`FootageClip.tempo`); absent or 1 keys the entry as before tempo existed. */
   readonly tempo?: number;
+  /**
+   * How a clip with a tempo had its sound stretched (`CLIP_TEMPO_STRETCH`): keyed with the tempo, so entries
+   * stretched another way are made again; ignored at tempo 1.
+   */
+  readonly stretch?: TempoStretch;
 }
 
 /** The entry's key: the first 32 hex digits of the SHA-256 of the parts as JSON (a tempo other than 1 among them). */
 export function getNormalizedCacheKey(parts: NormalizedCacheKeyParts): string {
   const { version, sha256, trim, fit, frame } = parts;
-  const tempo = parts.tempo === undefined || parts.tempo === 1 ? {} : { tempo: parts.tempo };
+  const tempo = parts.tempo === undefined || parts.tempo === 1 ? {} : { tempo: parts.tempo, ...(parts.stretch === undefined ? {} : { stretch: parts.stretch }) };
   return createHash("sha256")
     .update(JSON.stringify({ kind: "normalized", version, sha256, trim, fit, frame: { width: frame.width, height: frame.height }, ...tempo }))
     .digest("hex")

@@ -1054,9 +1054,9 @@ talks slowly, a long b-roll, a recording. The normalize step is the one boundary
 seconds:
 
 - the picture's timestamps are stretched before the frame rate is set (`setpts=(PTS-STARTPTS)/t`, still 30 fps) and the
-  sound with `rubberband` (pitch and formants kept), or `atempo` where ffmpeg has no `rubberband`
-  (`findTempoStretch` asks ffmpeg once); the normalized clip is the trimmed length divided by the tempo, and its stamp
-  and shared cache key carry the tempo (a tempo of 1 keeps the keys of a clip without one);
+  sound with `atempo` (`CLIP_TEMPO_STRETCH`: WSOLA keeps a voice as it was; `rubberband` measurably changed a stereo
+  voice's timbre, see the constant); the normalized clip is the trimmed length divided by the tempo, and its stamp
+  and shared cache key carry the tempo and the stretch (a tempo of 1 keeps the keys of a clip without one);
 - `PreparedClip.duration` is in played seconds; `getSourceSeconds(clip)` gives the trimmed source seconds, which is
   what the isolator and the speech to text hear and charge: transcripts and cleaned voices stay cached in source
   seconds, so a tempo never buys anything again;
