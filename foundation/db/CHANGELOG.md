@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
+## 0.1.25
+
+- `createDatabase(url, { idleTimeoutMillis, min })`, and so `getSharedDatabase` and `createProcessDatabase`: how long
+  the Postgres pool keeps an idle connection (node-postgres' default stays 10 000 ms; `0` never closes one) and how
+  many stay open however long they are idle (`min`, pg 8.16 or newer). An app whose requests come more than ten
+  seconds apart stops opening its connections again for each of them: README, "Keeping connections". Without the
+  options the pool is the one it was. Exports `getPostgresPoolSettings` and the type `PostgresPoolSettings`.
+- `createDatabase` refuses a `max` that is not a whole number of at least 1, a negative `idleTimeoutMillis` and a
+  `min` outside 0 to `max`, naming the option and the value (a `max` of 0 used to make a pool that never answers).
+
 ## 0.1.24
 
 - `writeBatch(database, table, { key, set, rows, where?, batchSize? })` updates many rows, each with its own values, in

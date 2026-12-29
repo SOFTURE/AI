@@ -85,6 +85,10 @@ await handle.db.select().from(notes);   // drizzle
 await handle.close();
 ```
 
+- `createDatabase` options, all for the Postgres pool and ignored by PGlite: `max` (pool size, default 10),
+  `idleTimeoutMillis` (how long a connection nobody uses stays open; node-postgres' default is 10 000, `0` never
+  closes one) and `min` (connections that stay open however long they are idle, at most `max`; default 0; pg 8.16 or
+  newer, an older pg ignores it). A wrong value throws and names the option. See "Keeping connections" below.
 - `DatabaseHandle` is `{ kind: "postgres", db, pool, close } | { kind: "pglite", db, client, close }`.
 - `Database<TSchema>` is the drizzle database of either driver; `Queryable<TSchema>` is a `Database`
   or an open transaction, so one helper serves both (`db.transaction(async (tx) => helper(tx))`).
@@ -95,6 +99,33 @@ await handle.close();
   `QueryableResult`: `rows`, `rowCount`, `command` and `fields`, the fields both drivers report.
 - An unsupported scheme throws, naming the scheme only; the URL (and its password) is never
   printed.
+
+### Keeping connections
+
+By default the pool closes a connection ten seconds after its last statement. A server whose requests come further
+apart than that (an admin panel, an assistant's tool calls) opens its connections again for nearly every request: a
+TCP connect, a new backend process and the password exchange for each, and a request that starts ten reads at once
+opens ten. On a small shared host that is 100 ms or more per request, and a local benchmark never shows it, because
+its requests follow each other at once. Tell the pool to keep them, and give that pool to every module through
+`database.handle` (`getSharedDatabase` keeps one handle per URL for the whole process, which is what `handle` asks
+for, and takes a `pglite://` URL too):
+
+```ts
+// softure.config.ts
+import { getSharedDatabase } from "@softure-ai/db";
+
+const url = process.env.DATABASE_URL ?? "";
+defineSoftureConfig({
+  // Two connections never close; the rest close after ten quiet minutes.
+  database: { url, handle: () => getSharedDatabase(url, { max: 10, min: 2, idleTimeoutMillis: 600_000 }) },
+  /* … */
+});
+```
+
+Every kept connection is a backend process on the Postgres server (a few megabytes each) and counts against its
+`max_connections` and against a pooler's or a managed plan's limit: keep what the app's quiet moments need, not
+`max`. Not for `withRequestDatabase` (Workers), which opens and closes its own connection per request. To see what a
+pool holds: `handle.pool.totalCount`, or `select count(*) from pg_stat_activity where datname = current_database()`.
 
 ### One handle per process
 
