@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
-import { createDatabase, createPgliteHandle, type DatabaseHandle, type Queryable } from "@softure-ai/db";
+import { createDatabase, createPgliteHandle, getPostgresPoolSettings, type DatabaseHandle, type Queryable } from "@softure-ai/db";
 import { explainMissingDriver } from "../src/client.js";
 import { POSTGRES_ADMIN_URL, createPostgresDatabaseUrl } from "./support/postgres.js";
 
@@ -89,6 +89,55 @@ describe("createDatabase", () => {
 
     expect(handle.kind).toBe("postgres");
     expect(result.rows).toEqual([{ answer: 42 }]);
+  });
+});
+
+describe("getPostgresPoolSettings", () => {
+  const URL = "postgres://app@db.example.test/app";
+
+  it("keeps node-postgres' own idle time and minimum when the caller names neither", () => {
+    expect(getPostgresPoolSettings(URL)).toEqual({ connectionString: URL, max: 10 });
+    expect(getPostgresPoolSettings(URL, { max: 3 })).toEqual({ connectionString: URL, max: 3 });
+  });
+
+  it("passes the idle time and the minimum the caller names, zero included", () => {
+    expect(getPostgresPoolSettings(URL, { max: 8, min: 2, idleTimeoutMillis: 600_000 })).toEqual({ connectionString: URL, max: 8, min: 2, idleTimeoutMillis: 600_000 });
+    expect(getPostgresPoolSettings(URL, { min: 0, idleTimeoutMillis: 0 })).toEqual({ connectionString: URL, max: 10, min: 0, idleTimeoutMillis: 0 });
+    expect(getPostgresPoolSettings(URL, { max: 4, min: 4 })).toEqual({ connectionString: URL, max: 4, min: 4 });
+  });
+
+  it.each([
+    [{ max: 0 }, "createDatabase: max must be a whole number of at least 1, got 0"],
+    [{ max: 2.5 }, "createDatabase: max must be a whole number of at least 1, got 2.5"],
+    [{ idleTimeoutMillis: -1 }, "createDatabase: idleTimeoutMillis must be 0 or more milliseconds, got -1"],
+    [{ idleTimeoutMillis: Number.NaN }, "createDatabase: idleTimeoutMillis must be 0 or more milliseconds, got NaN"],
+    [{ min: -1 }, "createDatabase: min must be a whole number from 0 to max (10), got -1"],
+    [{ min: 1.5 }, "createDatabase: min must be a whole number from 0 to max (10), got 1.5"],
+    [{ max: 3, min: 4 }, "createDatabase: min must be a whole number from 0 to max (3), got 4"],
+  ])("refuses %o without printing the URL", (options, message) => {
+    expect(() => getPostgresPoolSettings(URL, options)).toThrow(new Error(message));
+  });
+
+  it("refuses a wrong option before it opens anything", async () => {
+    await expect(createDatabase(URL, { max: 3, min: 4 })).rejects.toThrow("createDatabase: min must be a whole number from 0 to max (3), got 4");
+  });
+
+  it.runIf(POSTGRES_ADMIN_URL !== undefined)("keeps its minimum of connections open past the idle time, and none without a minimum", async () => {
+    const { url, drop } = await createPostgresDatabaseUrl();
+    cleanups.push(drop);
+    const kept = await createDatabase(url, { max: 4, min: 1, idleTimeoutMillis: 50 });
+    const dropped = await createDatabase(url, { max: 4, idleTimeoutMillis: 50 });
+    openHandles.push(kept, dropped);
+    if (kept.kind !== "postgres" || dropped.kind !== "postgres") throw new Error("expected Postgres handles");
+    await Promise.all([kept.pool.query("select 1"), kept.pool.query("select 1"), dropped.pool.query("select 1")]);
+    expect(kept.pool.totalCount).toBe(2);
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(kept.pool.totalCount).toBe(1);
+    expect(dropped.pool.totalCount).toBe(0);
+    expect((await kept.pool.query<{ one: number }>("select 1 as one")).rows).toEqual([{ one: 1 }]);
+    expect(kept.pool.totalCount).toBe(1);
   });
 });
 

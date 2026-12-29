@@ -2,10 +2,12 @@
 // (docs/02-module-standard.md §4). Test databases: `@softure-ai/db/testing`; CLI: `@softure-ai/db/cli`.
 export {
   createDatabase,
+  getPostgresPoolSettings,
   createPgliteHandle,
   createPostgresHandle,
   isDatabaseHandle,
   type CreateDatabaseOptions,
+  type PostgresPoolSettings,
   type Database,
   type DatabaseHandle,
   type DatabaseSchema,

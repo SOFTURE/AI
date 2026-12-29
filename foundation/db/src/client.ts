@@ -78,6 +78,49 @@ export type DatabaseHandle =
 export interface CreateDatabaseOptions {
   /** Pool size for Postgres; ignored by PGlite, which has a single connection. Default 10. */
   readonly max?: number;
+  /**
+   * How long the Postgres pool keeps a connection nobody uses, in milliseconds. Default: node-postgres' own, 10 000;
+   * `0` never closes an idle connection. A server whose requests come further apart than this opens its connections
+   * again for each of them. Ignored by PGlite.
+   */
+  readonly idleTimeoutMillis?: number;
+  /**
+   * How many Postgres connections stay open however long they are idle, at most `max`. Default 0. Needs pg 8.16 or
+   * newer (an older pg ignores it). Ignored by PGlite.
+   */
+  readonly min?: number;
+}
+
+/** The node-postgres pool settings of `createDatabase(url, options)`; a setting the caller left out is absent. */
+export interface PostgresPoolSettings {
+  readonly connectionString: string;
+  readonly max: number;
+  readonly idleTimeoutMillis?: number;
+  readonly min?: number;
+}
+
+const DEFAULT_POOL_MAX = 10;
+
+/**
+ * Checks `options` and answers the pool's settings. Throws on a value node-postgres would take without a word and
+ * then misbehave on: a size that is not a positive whole number, a negative time, a `min` above `max`.
+ */
+export function getPostgresPoolSettings(url: string, options: CreateDatabaseOptions = {}): PostgresPoolSettings {
+  const max = options.max ?? DEFAULT_POOL_MAX;
+  if (!Number.isInteger(max) || max < 1) throw new Error(`createDatabase: max must be a whole number of at least 1, got ${String(max)}`);
+  const { idleTimeoutMillis, min } = options;
+  if (idleTimeoutMillis !== undefined && !(Number.isFinite(idleTimeoutMillis) && idleTimeoutMillis >= 0)) {
+    throw new Error(`createDatabase: idleTimeoutMillis must be 0 or more milliseconds, got ${String(idleTimeoutMillis)}`);
+  }
+  if (min !== undefined && (!Number.isInteger(min) || min < 0 || min > max)) {
+    throw new Error(`createDatabase: min must be a whole number from 0 to max (${String(max)}), got ${String(min)}`);
+  }
+  return {
+    connectionString: url,
+    max,
+    ...(idleTimeoutMillis === undefined ? {} : { idleTimeoutMillis }),
+    ...(min === undefined ? {} : { min }),
+  };
 }
 
 /**
@@ -96,8 +139,9 @@ export async function createDatabase(url: string, options: CreateDatabaseOptions
     return createPgliteHandle(client);
   }
   if (POSTGRES_PREFIXES.some((prefix) => url.startsWith(prefix))) {
+    const settings = getPostgresPoolSettings(url, options);
     const { default: pg } = await importDriver(POSTGRES_DRIVER, () => import("pg"));
-    const pool = new pg.Pool({ connectionString: url, max: options.max ?? 10 });
+    const pool = new pg.Pool(settings);
     // An idle client that loses its connection emits 'error' on the pool; unhandled, it would
     // crash the process. The pool drops that client and the next query opens a new one.
     pool.on("error", () => undefined);
