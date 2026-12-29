@@ -16,7 +16,8 @@ ledger, so a second run never acts twice on the same item (§3, "Sync state for 
 page with the queues, schedule health, pauses, running jobs with their progress, recent failures and the sync ledger,
 with Run now, Pause, Resume, Retry and Cancel (§4). A running handler reports its progress, and an operator can stop a
 running job (§3, "Progress and cancelling"). For the user who started a job: an owner on the job, a status route and a
-polling hook for the waiting screen (§3, "A user follows their own job"). For results that are expensive to compute
+polling hook for the waiting screen (§3, "A user follows their own job"), and `waitForJob` for a caller that answers
+with the job's result in its own request (§3, "The caller waits for its job"). For results that are expensive to compute
 from stored data: a table that keeps them across restarts and deploys behind core's keyed result cache, and the jobs
 that refresh it (§3, "Derived results").
 
@@ -71,7 +72,7 @@ export default defineSoftureConfig({
 | `schedules.<queue>.manual` | (one of `every`, `at`, `manual`) | `true`: the schedule never runs on its own, only through `runScheduleNow` or the panel's **Run now** (§3, "Schedules") |
 | `schedules.<queue>.payload` | `{}` | the payload of every scheduled run |
 | `pools.<name>.concurrency` | `1` | jobs of all the queues that name the pool that one worker process runs at once, the oldest due job of the pool first |
-| `pollIntervalMs` | `1000` | how often an idle worker looks for due jobs |
+| `pollIntervalMs` | `1000` | how often an idle worker looks for due jobs: one read a round, whatever the number of queues, so an app whose users wait for a job in their request can set 100 to 250 |
 | `shutdownGraceMs` | `20000` | how long a stopping worker waits for running handlers before releasing their jobs |
 | `retention` | `{ succeededDays: 7, failedDays: 30, cancelledDays: 7, syncItemsDays: 90, runsDays: 30, ownedDays: 1 }` | how long finished jobs, sync ledger items no run met, and the run history (§3, "Run history") are kept, and the floor for a job a user follows (§3, "A user follows their own job"); the worker prunes once an hour |
 | `logRuns` | `"all"` | which ends of a run the worker logs, one line each (§10): `"all"` (succeeded, retried, failed), `"failures"` (retried and failed) or `"none"` |
@@ -497,13 +498,15 @@ jobs({
 });
 ```
 
-- `onJobAttempt({ queue, jobId, origin, attempt, maxAttempts, outcome, code, durationMs, at }, ctx)` runs once per
+- `onJobAttempt({ queue, jobId, origin, attempt, maxAttempts, outcome, code, durationMs, waitMs, at }, ctx)` runs once per
   attempt the worker or `runDueJobs` recorded, after the write commits (and after `onJobFailed` or `onQueuePaused` for
   the same attempt). `outcome` is the worker's own classification: `succeeded`; `retried` (a returned error with
   attempts left, `retryJobLater`, or a throw as `jobs.handler_threw`); `failed` (`failJob`, attempts used up,
   `jobs.invalid_payload`); `paused` (`pauseQueueLater`: the queue paused and the attempt was given back); `cancelled`
   (an operator stopped it). `code` is the failure's code, null for `succeeded` and `cancelled`. `durationMs` runs from
-  the start of the attempt to its recorded end.
+  the start of the attempt to its recorded end. `waitMs` is how long the job waited for a worker: from when it was due
+  (its `runAt`, or its creation when later) to this attempt's claim; a job claimed again after a lost lease counts
+  from the same due time. Record it beside the duration to tell a slow job from a busy or slow-polling worker.
 - Not for an attempt the claim fence refused (the lease was lost, shutdown released the job): nothing was recorded, so
   the next attempt reports. Not for a lease that ended with no attempts left either: `onJobFailed` reports that one
   with `jobs.lease_expired`. An app calling `completeJob` itself records its own outcome and runs no hook.
@@ -643,6 +646,26 @@ repeated request keeps the first time; a finished job answers `jobs.not_cancella
 A worker of your own built on `claimJobs` uses `heartbeatJob(ctx, claimed)` (`held`, `cancel_requested` or `lost`)
 in place of `extendJobLease` to see requests. `runDueJobs` extends leases like the worker, so it sees a request at
 its next heartbeat or at the handler's next progress write.
+
+### The caller waits for its job
+
+A tool or an action that enqueues a job and answers with its result in the same request waits with `waitForJob`:
+
+```ts
+import { enqueueJob, waitForJob } from "@softure-ai/jobs/server";
+
+const { id } = await enqueueJob(ctx, { queue: "clip.sheet", payload: { clipId }, dedupKey: clipId });
+const waited = await waitForJob(ctx, id, { timeoutMs: 60_000 });
+if (waited.kind === "ended" && waited.job.status === "succeeded") return readSheet(clipId);
+```
+
+- It reads the job until it is `succeeded`, `failed` or `cancelled` (`{ kind: "ended", job }`), is not there
+  (`{ kind: "gone" }`: a wrong id, or pruned), or `timeoutMs` of real time passed or `signal` aborted
+  (`{ kind: "timeout", job }`; the job goes on, so answer its id for a later look).
+- The first reads come `intervalMs` (50) apart and each next one a quarter later, up to `maxIntervalMs` (250): a job
+  of a few hundred milliseconds is seen within tens of milliseconds, a long one costs four reads a second.
+- The other half of the wait is the worker's: an idle worker looks for due jobs every `pollIntervalMs`, so an app
+  with such callers sets it to 100 to 250. A round is one read, so the short interval is cheap.
 
 ### A user follows their own job
 
@@ -1074,7 +1097,7 @@ a release, a job cancelled by an operator, an invalid or unstored progress, prun
 
 | Outcome | Level and message | Fields |
 |---|---|---|
-| succeeded | `info` `job run succeeded` | `queue`, `jobId`, `attempt`, `origin`, `durationMs`, and the summary's `code` and `items` when the handler returned them |
+| succeeded | `info` `job run succeeded` | `queue`, `jobId`, `attempt`, `origin`, `durationMs`, `waitMs`, and the summary's `code` and `items` when the handler returned them |
 | retried | `warn` `job run failed; retrying` | `queue`, `jobId`, `attempt`, `code`, `runAt` (ISO time of the next attempt) |
 | failed | `error` `job run failed` | `queue`, `jobId`, `attempt`, `code` (an expired lease with no attempts left is `jobs.lease_expired`) |
 | cancelled (`all` only) | `info` `job run cancelled` | `queue`, `jobId`, `attempt`, `code` (`jobs.cancelled`) |
@@ -1096,7 +1119,8 @@ exported; the owner id is the app's (an account, not always a user), so the app'
 
 ## 12. Limitations
 
-- Polling, no `LISTEN/NOTIFY`: a job waits up to `pollIntervalMs` when the worker is idle.
+- Polling, no `LISTEN/NOTIFY`: a job waits up to `pollIntervalMs` when the worker is idle. An idle round is one read
+  (the queues with a due job or an ended lease), so a short interval costs a few statements a second.
 - Schedules take a fixed period aligned to UTC (`every`) or times of day in a time zone (`at`), with
   calendar filters (`daysOfWeek`, `daysOfMonth`) on `at` schedules only; no cron expressions.
 - No priorities within a queue; split work into queues instead. A queue's `rateLimit` paces claims, not the calls a

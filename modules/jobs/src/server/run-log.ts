@@ -16,7 +16,7 @@ interface RunLineBase {
  * attempt an operator cancelled (logged like a success: `all` only, as `info`).
  */
 export type RunEndLine =
-  | (RunLineBase & { readonly outcome: "succeeded"; readonly origin: string; readonly durationMs: number; readonly summary: JobRunSummary | null })
+  | (RunLineBase & { readonly outcome: "succeeded"; readonly origin: string; readonly durationMs: number; readonly waitMs: number; readonly summary: JobRunSummary | null })
   | (RunLineBase & { readonly outcome: "retried"; readonly code: string; readonly runAt: Date })
   /** `isExpected`: `failJob(code, { expected: true })`, logged as a `warn` marked `expected: true`. */
   | (RunLineBase & { readonly outcome: "failed"; readonly code: string; readonly isExpected?: boolean })
@@ -35,6 +35,7 @@ export function logRunEnd(logger: JobsLogger, logRuns: JobsRunLogLevel, line: Ru
       attempt,
       origin: line.origin,
       durationMs: line.durationMs,
+      waitMs: line.waitMs,
       ...(summary?.code === undefined ? {} : { code: summary.code }),
       ...(summary?.items === undefined ? {} : { items: summary.items }),
     });

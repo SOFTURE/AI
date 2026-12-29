@@ -403,6 +403,51 @@ function sqlError(code: string): Error {
   return Object.assign(new Error("terminating connection due to administrator command"), { code });
 }
 
+describe("runJobWorker while idle", () => {
+  /** The statements a worker with this many queues (two of them in a pool) sends while nothing is due, and the rounds it had time for. */
+  async function countIdleStatements(queueCount: number): Promise<{ statements: number; rounds: number }> {
+    const queues = Object.fromEntries(Array.from({ length: queueCount }, (_, index) => [`app.queue-${String(index)}`, index < 2 ? { pool: "heavy" } : {}]));
+    const config = createConfig({ pollIntervalMs: 50, queues, pools: { heavy: { concurrency: 1 } } });
+    const database = await createTestDatabase(config.modules);
+    const handlers = Object.fromEntries(Object.keys(queues).map((queue) => [queue, defineJobHandler({ payload: z.object({}), run: () => Promise.resolve(ok()) })]));
+    let statements = 0;
+    const counted = new Set(["select", "insert", "update", "delete", "execute", "transaction"]);
+    const db = new Proxy(database.db, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]): unknown => {
+          if (typeof property === "string" && counted.has(property)) statements += 1;
+          return (value as (...inner: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const controller = new AbortController();
+    const worker = runJobWorker({ db, config, handlers, signal: controller.signal, logger: silentLogger, workerId: "test" });
+    try {
+      // The first round also checks schedule health and prunes: count from a later round on.
+      await delay(150);
+      const before = statements;
+      const startedAt = Date.now();
+      await delay(400);
+      return { statements: statements - before, rounds: Math.ceil((Date.now() - startedAt) / 50) };
+    } finally {
+      controller.abort();
+      await worker;
+      await database.close();
+    }
+  }
+
+  it("sends one statement a round, with 3 queues and with 30", async () => {
+    // A slow machine runs fewer rounds, never more statements in each.
+    for (const queueCount of [3, 30]) {
+      const idle = await countIdleStatements(queueCount);
+      expect(idle.statements, `${String(queueCount)} queues`).toBeGreaterThanOrEqual(2);
+      expect(idle.statements, `${String(queueCount)} queues`).toBeLessThanOrEqual(idle.rounds + 1);
+    }
+  });
+});
+
 describe("runJobWorker during a database outage", () => {
   let database: TestDatabase;
   let config: SoftureConfig;
@@ -450,7 +495,8 @@ describe("runJobWorker during a database outage", () => {
     expect(lines.filter((line) => line.level !== "info")).toEqual([]);
     const failures = claimFailures(lines);
     expect(failures.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(failures.map((line) => line.fields?.queue))).toEqual(new Set(["ai.reply"]));
+    // The round's one read fails before any queue is claimed.
+    expect(new Set(failures.map((line) => line.fields?.queue))).toEqual(new Set([undefined]));
     expect(failures[0]?.fields?.outageMs).toBe(0);
     const recovered = lines.filter((line) => line.message === "database reachable again");
     expect(recovered).toHaveLength(1);
@@ -476,12 +522,12 @@ describe("runJobWorker during a database outage", () => {
     expect(failures.every((line) => line.level === "error")).toBe(true);
   });
 
-  it("logs any other database failure as error and still tries every queue", async () => {
+  it("logs any other database failure as error, once per round", async () => {
     const lines = await runOutage({ error: sqlError("42P01"), outageMs: 150 });
 
     const failures = claimFailures(lines);
+    expect(failures.length).toBeGreaterThanOrEqual(2);
     expect(failures.every((line) => line.level === "error")).toBe(true);
-    expect(new Set(failures.map((line) => line.fields?.queue))).toEqual(new Set(["ai.reply", "mail.send"]));
     expect(lines.some((line) => line.message === "database reachable again")).toBe(false);
   });
 });

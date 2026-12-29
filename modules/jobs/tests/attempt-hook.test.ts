@@ -33,7 +33,27 @@ describe("onJobAttempt", () => {
     await runDueJobs(test.ctx, { handlers: { "ai.reply": handler }, logger: silentLogger });
 
     expect(recorder.attempts).toEqual([
-      { queue: "ai.reply", jobId: id, origin: "app", attempt: 1, maxAttempts: 3, outcome: "succeeded", code: null, durationMs: 250, at: new Date(NOW.getTime() + 250) },
+      { queue: "ai.reply", jobId: id, origin: "app", attempt: 1, maxAttempts: 3, outcome: "succeeded", code: null, durationMs: 250, waitMs: 0, at: new Date(NOW.getTime() + 250) },
+    ]);
+  });
+
+  it("reports how long the job waited for a worker: from when it was due, or its creation when later, to its claim", async () => {
+    const recorder = recordJobHooks();
+    test = await createTestJobs({ ...recorder.options });
+    // Due two seconds ago by its run time, but created now: it could not wait before it existed.
+    await enqueueJob(test.ctx, { queue: "ai.reply", payload: {}, runAt: new Date(NOW.getTime() - 2 * SECOND_MS) });
+    // Due in a second: the wait starts then.
+    await enqueueJob(test.ctx, { queue: "mail.send", payload: {}, runAt: new Date(NOW.getTime() + SECOND_MS) });
+    const handlers = { "ai.reply": handlerRunning(() => Promise.resolve(ok())), "mail.send": handlerRunning(() => Promise.resolve(ok())) };
+
+    test.clock.advance(400);
+    await runDueJobs(test.ctx, { handlers, logger: silentLogger });
+    test.clock.advance(900);
+    await runDueJobs(test.ctx, { handlers, logger: silentLogger });
+
+    expect(recorder.attempts.map(({ queue, waitMs }) => ({ queue, waitMs }))).toEqual([
+      { queue: "ai.reply", waitMs: 400 },
+      { queue: "mail.send", waitMs: 300 },
     ]);
   });
 

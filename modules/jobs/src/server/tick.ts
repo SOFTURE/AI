@@ -15,7 +15,7 @@ import { checkHandlers } from "./handler-check.js";
 import { startLeasedRun, type LeasedRun } from "./leased-run.js";
 import { consoleJobsLogger, type JobsLogger } from "./logger.js";
 import { getJobsOptions } from "./options.js";
-import { countFreeClaims, orderQueuesForClaims } from "./pools.js";
+import { countFreeClaims, listClaimableQueues } from "./pools.js";
 import { checkRoundScheduleStates, enqueueRoundSchedules, pruneRound } from "./round.js";
 import { getScheduleNames } from "./schedules.js";
 
@@ -96,10 +96,10 @@ export async function runJobsTick(options: RunJobsTickOptions): Promise<RunJobsT
     let hasClaimed = false;
     let order: readonly string[] = [];
     try {
-      order = await orderQueuesForClaims(ctx, queues, running);
+      order = await listClaimableQueues(ctx, queues, running);
     } catch (error) {
       isClaimFailed = true;
-      outage.fail("could not order the queues of a pool; the next tick tries again", { error });
+      outage.fail("could not claim jobs; the next tick tries again", { error });
     }
     for (const queue of order) {
       const slots = running.get(queue) ?? new Set<LeasedRun>();

@@ -4,6 +4,23 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.29
+
+- **An idle worker round is one statement:** the worker loop and the Workers tick first read, in one statement, which
+  of their queues hold a pending job that is due or a running job whose lease ended, and claim only from those. A
+  round used to send four statements per queue (and one more for a pool's order): 57 queues at the default
+  `pollIntervalMs` were about 230 statements a second with nothing to do, now one. Claims, their order within a pool
+  and every outcome are unchanged. When that read fails, the round claims nothing and logs `could not claim jobs`
+  once, without a `queue` field (it used to log once per queue, or `could not order the queues of a pool`).
+- **`waitForJob(ctx, jobId, { timeoutMs, intervalMs?, maxIntervalMs?, signal? })`** from `/server`: for a caller that
+  enqueues a job and answers with its result in the same request. It reads the job until it ended (`ended`), is not
+  there (`gone`) or the time is up (`timeout`), with a step that starts at 50 ms and grows to 250 ms.
+- **`waitMs` on `onJobAttempt` and on the `job run succeeded` line:** how long the job waited for a worker, from when
+  it was due to the attempt's claim, beside `durationMs`.
+  - Migrate: nothing. An app whose users wait for a job in their request can now lower `pollIntervalMs` (100 to 250)
+    and replace its own polling loop with `waitForJob`; a test that compares a whole `onJobAttempt` event or success
+    line adds `waitMs`.
+
 ## 0.1.28
 
 - **A follow-up instead of joining a running job (`whileRunning: "follow-up"`):** `enqueueJob` with a `dedupKey` and
