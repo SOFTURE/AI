@@ -155,6 +155,7 @@ await db.transaction(async (tx) => {
 | `runAt` / `delaySeconds` | when the job is due; default now; one or the other |
 | `rateKey` | on a queue whose `rateLimit` has `perKey: true`, the key the job is paced under (a mailbox, a host); 1 to 200 characters; stored and ignored on other queues (§3, "Pacing and the circuit breaker") |
 | `dedupKey` | while a pending or running job of the queue has this key, the call returns that job (`isDuplicate: true`) instead of writing a second one; a finished job frees the key; 1 to 200 characters, a longer one throws (build a key made of a list with `buildDedupKey`, below) |
+| `whileRunning` | `"join"` (default): a running job with the key is returned like a pending one. `"follow-up"`: a running job with the key gets one job queued behind it (key `next:<dedupKey>`, hashed when it would not fit), which later calls join, so what the caller wrote after the running job read its input is still processed; a pending job is joined; while both keys run, the job is written without a key. Needs `dedupKey`; `enqueueJobs` refuses it |
 | `maxAttempts` | this job's own limit instead of the queue's |
 | `origin` | what started the job, kept with it and its runs: default `app`; the schedule's runs are `schedule`, `runScheduleNow`'s `manual`; an app names its own (`webhook.stripe`), lowercase like a queue name |
 

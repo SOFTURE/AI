@@ -3,7 +3,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { jobs } from "../schema.js";
 import type { JobsContext } from "./context.js";
-import { MAX_DEDUP_KEY_LENGTH } from "./dedup-key.js";
+import { buildDedupKey, MAX_DEDUP_KEY_LENGTH } from "./dedup-key.js";
 import type { JobQueueOptions } from "../options.js";
 import { getJobsOptions, getQueue } from "./options.js";
 
@@ -34,6 +34,13 @@ export interface EnqueueJobInput {
    * of a list with `buildDedupKey`, which hashes it when it would not fit.
    */
   readonly dedupKey?: string;
+  /**
+   * What a call does while a running job holds `dedupKey`. `"join"` (default) returns the running job. `"follow-up"`
+   * queues one job behind it under the key `next:<dedupKey>` (hashed when it would not fit), which later calls join,
+   * so input written after the running job read its own is still processed; a pending job is always joined. While
+   * the key and its follow-up both run, the job is written without a key. Needs `dedupKey`; not in `enqueueJobs`.
+   */
+  readonly whileRunning?: "join" | "follow-up";
   /**
    * The key the queue's `rateLimit` paces the job under when it has `perKey: true` (a mailbox id, a host): every key
    * gets its own gap and cap; jobs without a key share one. 1 to 200 characters. Stored and ignored on a queue without
@@ -81,6 +88,8 @@ export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Prom
     return { id: requireId(row?.id), isDuplicate: false };
   }
 
+  if (input.whileRunning === "follow-up") return enqueueWithFollowUp(ctx, values, input.dedupKey);
+
   for (let round = 0; round < MAX_DEDUP_ROUNDS; round += 1) {
     const [inserted] = await ctx.db.insert(jobs).values(values).onConflictDoNothing(LIVE_DEDUP_CONFLICT).returning();
     if (inserted !== undefined) return { id: inserted.id.toString(), isDuplicate: false };
@@ -93,6 +102,36 @@ export async function enqueueJob(ctx: JobsContext, input: EnqueueJobInput): Prom
     if (existing !== undefined) return { id: existing.id.toString(), isDuplicate: true };
   }
   throw new Error(`@softure-ai/jobs: enqueueJob could not settle dedup key on queue "${input.queue}"; the live job kept changing`);
+}
+
+/** The key of the job queued behind a running job that holds `dedupKey` (`whileRunning: "follow-up"`). */
+function toFollowUpKey(dedupKey: string): string {
+  return buildDedupKey("next", [dedupKey]);
+}
+
+/**
+ * `whileRunning: "follow-up"`: joins a pending job holding the key or its follow-up key, otherwise writes the job under
+ * the first of the two that no running job holds, and without a key when both run. Joining a pending job is safe (it
+ * has not started); joining a running one is what this avoids. A conflict on insert lost a race: read again.
+ */
+async function enqueueWithFollowUp(ctx: JobsContext, values: ReturnType<typeof buildJobRow>, dedupKey: string): Promise<EnqueuedJob> {
+  const keys = [dedupKey, toFollowUpKey(dedupKey)];
+  for (let round = 0; round < MAX_DEDUP_ROUNDS; round += 1) {
+    const live = await ctx.db
+      .select({ id: jobs.id, status: jobs.status, dedupKey: jobs.dedupKey })
+      .from(jobs)
+      .where(and(eq(jobs.queue, values.queue), inArray(jobs.dedupKey, keys), inArray(jobs.status, ["pending", "running"])));
+    const pending = live.find((job) => job.status === "pending");
+    if (pending !== undefined) return { id: pending.id.toString(), isDuplicate: true };
+    const freeKey = keys.find((key) => !live.some((job) => job.dedupKey === key));
+    if (freeKey === undefined) {
+      const [row] = await ctx.db.insert(jobs).values({ ...values, dedupKey: null }).returning();
+      return { id: requireId(row?.id), isDuplicate: false };
+    }
+    const [inserted] = await ctx.db.insert(jobs).values({ ...values, dedupKey: freeKey }).onConflictDoNothing(LIVE_DEDUP_CONFLICT).returning();
+    if (inserted !== undefined) return { id: inserted.id.toString(), isDuplicate: false };
+  }
+  throw new Error(`@softure-ai/jobs: enqueueJob could not settle dedup key on queue "${values.queue}"; the live job kept changing`);
 }
 
 /** The most entries one `enqueueJobs` call takes. */
@@ -281,6 +320,15 @@ function checkInput(input: EnqueueJobInput, operation: string, entry?: string): 
   }
   if (input.dedupKey !== undefined && (input.dedupKey.length === 0 || input.dedupKey.length > MAX_DEDUP_KEY_LENGTH)) {
     fail(`a dedup key must have 1 to ${String(MAX_DEDUP_KEY_LENGTH)} characters`, true);
+  }
+  if (input.whileRunning !== undefined && input.whileRunning !== "join" && input.whileRunning !== "follow-up") {
+    fail(`${operation} whileRunning must be "join" or "follow-up"`, true);
+  }
+  if (input.whileRunning === "follow-up" && operation === "enqueueJobs") {
+    fail(`enqueueJobs does not take whileRunning "follow-up"; call enqueueJob for that entry`, true);
+  }
+  if (input.whileRunning === "follow-up" && input.dedupKey === undefined) {
+    fail(`${operation} whileRunning needs a dedupKey`, true);
   }
   if (input.rateKey !== undefined && (input.rateKey.length === 0 || input.rateKey.length > MAX_RATE_KEY_LENGTH)) {
     fail(`${operation} rateKey must have 1 to ${String(MAX_RATE_KEY_LENGTH)} characters`, true);

@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.1.28
+
+- **A follow-up instead of joining a running job (`whileRunning: "follow-up"`):** `enqueueJob` with a `dedupKey` and
+  `whileRunning: "follow-up"` no longer returns a running job that holds the key: it queues one job behind it under
+  `next:<dedupKey>` (hashed when it would not fit), which later calls join, so a "process what I just wrote" enqueue
+  is not lost when the running job already read its input. A pending job is still joined; while the key and its
+  follow-up both run, the job is written without a key. The default (`"join"`) keeps today's behaviour; `enqueueJobs`
+  refuses the option.
+  - Migrate: nothing. Pass the option where an enqueue follows a write the running job may not have seen.
+
 ## 0.1.27
 
 - **Many jobs queued in one statement (`enqueueJobs`, #2100):** `enqueueJobs(ctx, inputs)` from `/server` takes up to
