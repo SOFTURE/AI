@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { collectRepository, getSlices, parseRunCache, type RunCache } from "../src/collect.js";
 import { createGithubClient, getNextLink } from "../src/github.js";
 import { createFakeGithub, makeApiJob, makeRun } from "./fake-github.js";
+import { getJobMinutes } from "../src/usage.js";
 
 const FROM = new Date("2026-11-16T00:00:00Z");
 const TO = new Date("2026-11-18T00:00:00Z");
-const EMPTY: RunCache = { version: 1, runs: {} };
+const EMPTY: RunCache = { version: 2, runs: {} };
 
 const isRuns = (url: URL): boolean => url.pathname === "/repos/acme/app/actions/runs";
 const isJobs = (runId: number) => (url: URL): boolean => url.pathname === `/repos/acme/app/actions/runs/${String(runId)}/jobs`;
@@ -79,7 +80,7 @@ describe("collectRepository", () => {
   });
 
   it("takes an unchanged run from the cache without a request", async () => {
-    const cached: RunCache = { version: 1, runs: { "1:1": { updatedAt: "2026-11-17T10:10:00Z", jobs: [] } } };
+    const cached: RunCache = { version: 2, runs: { "1:1": { updatedAt: "2026-11-17T10:10:00Z", jobs: [] } } };
     const fake = createFakeGithub([{ match: isRuns, body: { total_count: 1, workflow_runs: [makeRun(1)] } }]);
     const client = createGithubClient({ token: "t", fetch: fake.fetch });
     const result = await collectRepository({ client, repository: "acme/app", from: FROM, to: new Date("2026-11-17T00:00:00Z"), cache: cached });
@@ -130,7 +131,7 @@ describe("collectRepository", () => {
 
   it("stops at the time budget before the next batch, keeping cached runs before it", async () => {
     const runs = Array.from({ length: 10 }, (_, index) => makeRun(index + 1));
-    const cached: RunCache = { version: 1, runs: { "1:1": { updatedAt: "2026-11-17T10:10:00Z", jobs: [] } } };
+    const cached: RunCache = { version: 2, runs: { "1:1": { updatedAt: "2026-11-17T10:10:00Z", jobs: [] } } };
     const fake = createFakeGithub([
       { match: isRuns, body: { total_count: 10, workflow_runs: runs } },
       { match: (url) => url.pathname.endsWith("/jobs"), body: { total_count: 0, jobs: [] } },
@@ -176,7 +177,13 @@ describe("parseRunCache", () => {
   it("starts empty for no file, broken JSON or another shape", () => {
     expect(parseRunCache(null)).toEqual(EMPTY);
     expect(parseRunCache("{")).toEqual(EMPTY);
-    expect(parseRunCache('{"version":2,"runs":{}}')).toEqual(EMPTY);
+    expect(parseRunCache('{"version":3,"runs":{}}')).toEqual(EMPTY);
+  });
+
+  it("drops a version 1 cache, whose jobs carry no runner name, so its runs are read again", () => {
+    expect(parseRunCache('{"version":1,"runs":{"1:1":{"updatedAt":"2026-11-17T10:10:00Z","jobs":[]}}}')).toEqual(EMPTY);
+    const current = '{"version":2,"runs":{"1:1":{"updatedAt":"2026-11-17T10:10:00Z","jobs":[]}}}';
+    expect(Object.keys(parseRunCache(current).runs)).toEqual(["1:1"]);
   });
 });
 
@@ -211,7 +218,19 @@ describe("collectRepository on the API's real shapes", () => {
     const result = await collectRepository({ client, repository: "acme/app", from: FROM, to: new Date("2026-11-17T00:00:00Z"), cache: EMPTY });
     expect(result.error).toBeNull();
     expect(result.runs).toMatchObject({ counted: 1, running: 1 });
-    expect(result.jobs[0]).toMatchObject({ startedAt: "2026-11-18T13:18:33Z", completedAt: null, runAttempt: 1 });
+    expect(result.jobs[0]).toMatchObject({ startedAt: "2026-11-18T13:18:33Z", completedAt: null, runAttempt: 1, runnerName: "GitHub Actions 1000040131" });
+  });
+
+  it("keeps the runner name of a job cancelled in the queue as none", async () => {
+    // Shape of SOFTURE/AI's run 50997396033 (2026-12-22): cancelled while queued, a start and an end, no runner, no steps.
+    const fake = createFakeGithub([
+      { match: isRuns, body: { total_count: 1, workflow_runs: [makeRun(1, { conclusion: "cancelled" })] } },
+      { match: isJobs(1), body: { total_count: 2, jobs: [makeApiJob(11, 1, { runner_name: null, conclusion: "cancelled", steps: [] }), makeApiJob(12, 1, { runner_name: "", steps: [] })] } },
+    ]);
+    const client = createGithubClient({ token: "t", fetch: fake.fetch });
+    const result = await collectRepository({ client, repository: "acme/app", from: FROM, to: new Date("2026-11-17T00:00:00Z"), cache: EMPTY });
+    expect(result.jobs.map((job) => job.runnerName)).toEqual([null, ""]);
+    expect(result.jobs.map((job) => getJobMinutes(job))).toEqual([0, 0]);
   });
 });
 

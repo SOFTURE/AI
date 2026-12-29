@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { getBillingUsage, parseBillingAccount } from "../billing.js";
-import { collectRepository, parseRunCache, type CollectResult, type RunCache } from "../collect.js";
+import { collectRepository, parseRunCache, RUN_CACHE_VERSION, type CollectResult, type RunCache } from "../collect.js";
 import { createGithubClient, DEFAULT_RESERVE, type FetchLike } from "../github.js";
 import { parsePriceOverrides } from "../prices.js";
 import { publishReport } from "../publish.js";
@@ -153,7 +153,7 @@ async function runReport(args: string[], context: CommandContext): Promise<numbe
   writeFile(join(outDir, JSON_FILE), `${JSON.stringify(report, null, 2)}\n`);
   writeFile(join(outDir, MARKDOWN_FILE), renderMarkdown(report));
   if (cachePath !== undefined) {
-    const merged: RunCache = { version: 1, runs: Object.assign({}, ...collected.map((result) => result.cache.runs)) as RunCache["runs"] };
+    const merged: RunCache = { version: RUN_CACHE_VERSION, runs: Object.assign({}, ...collected.map((result) => result.cache.runs)) as RunCache["runs"] };
     writeFile(cachePath, JSON.stringify(merged));
   }
 

@@ -164,6 +164,7 @@ function renderRepository(repository: RepositoryReport, messages: CiUsageMessage
   if (repository.runsRunning > 0) notes.push(formatMessage(messages.running, { count: repository.runsRunning }));
   if (repository.runsFromCache > 0) notes.push(formatMessage(messages.fromCache, { count: repository.runsFromCache, total: repository.runs }));
   if (repository.unpricedMinutes > 0) notes.push(formatMessage(messages.unknownPrice, { minutes: repository.unpricedMinutes }));
+  if (repository.queuedJobs.count > 0) notes.push(formatMessage(messages.queuedJobs, { count: repository.queuedJobs.count, minutes: repository.queuedJobs.minutes }));
   if (notes.length > 0) lines.push(`### ${messages.notesHeading}`, "", ...notes.map((note) => `- ${note}`), "");
   return lines;
 }

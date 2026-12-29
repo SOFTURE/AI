@@ -6,7 +6,9 @@ week and by hand; the report lands in one issue that people and agents read, in 
 run's artifact. The same CLI runs on a laptop or in an agent session.
 
 - **One source for every runner.** The Actions jobs API: each job's start, end and runner labels. Minutes are billed
-  the way GitHub and Ubicloud bill them: each job rounded up to a whole minute, reruns included, queue time free.
+  the way GitHub and Ubicloud bill them: each job rounded up to a whole minute, reruns included, queue time free. A
+  job cancelled in the queue before a runner took it costs nothing (GitHub still gives it a start time); the notes
+  say how many there were and how long they waited.
   GitHub's per-run "timing" endpoints are closing down and Ubicloud has no usage API, so nothing else covers both.
 - **Per repository, workflow and job.** Totals per provider, every workflow with its share, the jobs that use the
   most minutes (count, p50, p95), the ten longest single jobs with links.
@@ -110,6 +112,7 @@ repositories[] {
   repository, minutes, usd, unpricedMinutes, runs, jobs, byProvider, partial[], error, runsRunning, runsFromCache,
   byWorkflow[] { name, path, runs, jobs, minutes, usd, share, byJob[] { name, runner, provider, count, minutes, usd, p50Minutes, p95Minutes } },
   longestJobs[] { workflow, job, runner, minutes, url },
+  queuedJobs { count, minutes },
   billing[] { sku, minutes, grossUsd, netUsd } | null
 }
 ```

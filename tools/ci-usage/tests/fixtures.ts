@@ -19,6 +19,7 @@ export function makeJob(overrides: Partial<JobRecord> & { seconds?: number } = {
     runUpdatedAt: new Date(start + seconds * 1000).toISOString(),
     labels: ["ubuntu-latest"],
     runnerGroupName: "GitHub Actions",
+    runnerName: "GitHub Actions 1000000001",
     htmlUrl: `https://github.com/acme/app/actions/runs/${String(1000 + id)}/job/${String(id)}`,
     ...rest,
   };

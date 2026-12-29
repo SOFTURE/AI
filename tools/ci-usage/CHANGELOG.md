@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 `ci-usage.yml` workflow. When an app has run a version in production, the version gets a line
 `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md), "Definition of done").
 
+## 0.2.0
+
+- A job cancelled in the queue before a runner took it costs 0 minutes (#2146). GitHub gives such a job a start and an
+  end time but no runner and no steps, and does not bill it; the report counted its whole wait, which in one week
+  added 19% to the minutes and most of the macOS estimate. Each repository now carries `queuedJobs { count, minutes }`
+  in the JSON and a line under "Notes" with the count and the minutes of waiting, so a long queue still shows.
+- `JobRecord` gains `runnerName` (null or empty when no runner took the job); `hasRunner` is exported. The run cache
+  is version 2: a cache written by 0.1.x is dropped and its runs are read again, once.
+
 ## 0.1.4
 
 - The `softure-ci-usage` bin is a self-contained bundle (#2041): it runs exactly the code of its version, built from

@@ -26,6 +26,7 @@ const JOB = z.object({
   completed_at: z.string().nullable().optional(),
   labels: z.array(z.string()),
   runner_group_name: z.string().nullable().optional(),
+  runner_name: z.string().nullable().optional(),
   html_url: z.string().nullable().optional(),
 });
 
@@ -33,22 +34,27 @@ const JOBS_PAGE = z.object({ total_count: z.number(), jobs: z.array(JOB) });
 
 type Run = z.infer<typeof RUN>;
 
-/** Finished runs read earlier, keyed by `<run id>:<attempt>`, so a repeated report reads only new runs. */
+/**
+ * Finished runs read earlier, keyed by `<run id>:<attempt>`, so a repeated report reads only new runs. Version 2 adds
+ * each job's runner name; a cache of another version is dropped, so its runs are read again.
+ */
+export const RUN_CACHE_VERSION = 2;
+
 export interface RunCache {
-  version: 1;
+  version: typeof RUN_CACHE_VERSION;
   runs: Record<string, { updatedAt: string; jobs: JobRecord[] }>;
 }
 
-const CACHE = z.object({ version: z.literal(1), runs: z.record(z.string(), z.object({ updatedAt: z.string(), jobs: z.array(z.unknown()) })) });
+const CACHE = z.object({ version: z.literal(RUN_CACHE_VERSION), runs: z.record(z.string(), z.object({ updatedAt: z.string(), jobs: z.array(z.unknown()) })) });
 
 /** Reads a cache file's text; anything unreadable starts an empty cache (it is only an optimisation). */
 export function parseRunCache(text: string | null): RunCache {
-  if (text === null) return { version: 1, runs: {} };
+  if (text === null) return { version: RUN_CACHE_VERSION, runs: {} };
   try {
     const parsed = CACHE.safeParse(JSON.parse(text));
-    return parsed.success ? (parsed.data as RunCache) : { version: 1, runs: {} };
+    return parsed.success ? (parsed.data as RunCache) : { version: RUN_CACHE_VERSION, runs: {} };
   } catch {
-    return { version: 1, runs: {} };
+    return { version: RUN_CACHE_VERSION, runs: {} };
   }
 }
 
@@ -117,6 +123,7 @@ function toJobRecord(job: z.infer<typeof JOB>, run: Run): JobRecord {
     runUpdatedAt: run.updated_at,
     labels: job.labels,
     runnerGroupName: job.runner_group_name ?? null,
+    runnerName: job.runner_name ?? null,
     htmlUrl: job.html_url ?? "",
   };
 }
@@ -186,7 +193,7 @@ async function listAllRuns(options: CollectOptions, partial: string[]): Promise<
 export async function collectRepository(options: CollectOptions): Promise<CollectResult> {
   const { client, repository } = options;
   const partial: string[] = [];
-  const cache: RunCache = { version: 1, runs: {} };
+  const cache: RunCache = { version: RUN_CACHE_VERSION, runs: {} };
   const jobs: JobRecord[] = [];
   const counts = { counted: 0, fromCache: 0, running: 0, skipped: 0 };
   const done = (error: string | null = null): CollectResult => ({ repository, jobs, partial, runs: counts, cache, error });

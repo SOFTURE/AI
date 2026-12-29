@@ -16,21 +16,34 @@ export interface JobRecord {
   runUpdatedAt: string;
   labels: string[];
   runnerGroupName: string | null;
+  /** The runner that took the job; null or empty when none did (a job cancelled while it waited in the queue). */
+  runnerName: string | null;
   htmlUrl: string;
 }
 
 const MINUTE_MS = 60_000;
 
-/**
- * Billable minutes of one job: its run time rounded up to a whole minute, as GitHub and Ubicloud bill. A job that
- * never started costs nothing; one that started without a recorded end is billed up to the run's last update.
- */
-export function getJobMinutes(job: JobRecord): number {
+/** Whether a runner took the job. GitHub sets `started_at` even on a job cancelled in the queue, so only this tells. */
+export function hasRunner(job: Pick<JobRecord, "runnerName">): boolean {
+  return job.runnerName !== null && job.runnerName !== "";
+}
+
+/** Minutes from the job's start to its end (or the run's last update), rounded up; 0 when it has no start. */
+function getElapsedMinutes(job: JobRecord): number {
   if (job.startedAt === null) return 0;
   const start = Date.parse(job.startedAt);
   const end = Date.parse(job.completedAt ?? job.runUpdatedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
   return Math.ceil((end - start) / MINUTE_MS);
+}
+
+/**
+ * Billable minutes of one job: its run time rounded up to a whole minute, as GitHub and Ubicloud bill. A job that
+ * never started, or that no runner took (cancelled in the queue), costs nothing; one that started without a recorded
+ * end is billed up to the run's last update.
+ */
+export function getJobMinutes(job: JobRecord): number {
+  return hasRunner(job) ? getElapsedMinutes(job) : 0;
 }
 
 export interface Cost {
@@ -75,6 +88,8 @@ export interface RepositoryUsage extends Cost {
   byProvider: Record<Provider, Cost>;
   byWorkflow: WorkflowUsage[];
   longestJobs: LongJob[];
+  /** Jobs that started but no runner took (cancelled in the queue), and their minutes of waiting; never billed. */
+  queuedJobs: { count: number; minutes: number };
 }
 
 const LONGEST_JOBS = 10;
@@ -143,8 +158,13 @@ export function summarizeUsage(repository: string, jobs: readonly JobRecord[], o
   const workflows = new Map<string, WorkflowBucket>();
   const runIds = new Set<number>();
   const longest: LongJob[] = [];
+  const queuedJobs = { count: 0, minutes: 0 };
 
   for (const job of jobs) {
+    if (job.startedAt !== null && !hasRunner(job)) {
+      queuedJobs.count += 1;
+      queuedJobs.minutes += getElapsedMinutes(job);
+    }
     const minutes = getJobMinutes(job);
     const runner = classifyRunner({ labels: job.labels, runnerGroupName: job.runnerGroupName });
     const price = getMinutePrice(runner, options);
@@ -206,5 +226,6 @@ export function summarizeUsage(repository: string, jobs: readonly JobRecord[], o
     byProvider,
     byWorkflow,
     longestJobs: longest.slice(0, LONGEST_JOBS),
+    queuedJobs,
   };
 }
