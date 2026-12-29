@@ -12,7 +12,6 @@ import { listRepoFiles, REPO_ROOT } from "./repo-files.js";
 
 const PACKAGE_SOURCE = /^(foundation|modules|themes|tools)\/[^/]+\/src\/.+\.tsx?$/;
 const NOT_SOURCE = /\.(test|d)\.tsx?$/;
-const CLIENT_DIRECTIVE = /^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/;
 
 /** The source file a relative specifier of a package's source names (`./x.js` is `./x.ts` or `./x.tsx`). */
 function resolveSource(fromFile: string, specifier: string): string | undefined {
@@ -30,8 +29,10 @@ export function findStarExports(fileName: string, source: string): { specifier: 
   });
 }
 
+/** Whether a source text opens with the `"use client"` directive (comments before it do not count). */
 export function isClientModule(source: string): boolean {
-  return CLIENT_DIRECTIVE.test(source);
+  const first = ts.createSourceFile("module.tsx", source, ts.ScriptTarget.Latest, false).statements[0];
+  return first !== undefined && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === "use client";
 }
 
 describe("star re-exports of the packages", () => {
