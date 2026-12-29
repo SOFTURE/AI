@@ -1,12 +1,13 @@
 ---
 change_id: jobs-idle-round-one-statement
 title: "jobs: an idle worker round is one statement, a tool can wait for a job, and an attempt reports its wait"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-wc4b5j
 created: 2026-12-29
 updated: 2026-12-29
+archived_at: 2026-12-29
 ---
 
 ## Intent

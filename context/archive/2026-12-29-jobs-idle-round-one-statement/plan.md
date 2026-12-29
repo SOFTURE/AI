@@ -43,4 +43,12 @@
   revert the PR; apps on 0.1.29 lose nothing by going back.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (4afe143): the existing suite first showed what the change moves (13 tests: the order tests, the outage
+  lines, the exact event and line), then the new tests. `tests/pools.test.ts` `listClaimableQueues` 6 passed (only
+  queues with work, pool order, not-due and leased jobs left out, an ended lease named and settled by the claim, no
+  free slot: no read, one statement at 3 and at 43 queues); `tests/worker.test.ts` an idle worker sends at most one
+  statement a round with 3 and with 30 queues; `tests/wait.test.ts` 7 passed; `waitMs` exact in
+  `tests/attempt-hook.test.ts` (400 and 300 ms) and `tests/run-log.test.ts`. jobs suite 543 passed, 1 skipped;
+  typecheck, ESLint and the language gate clean; version 0.1.29 (package, manifest, module, lockfile). Not red-first
+  for `listClaimableQueues`: its tests were written after the function (test-after), each against the claim it
+  stands in for. The package build runs in CI (it needs the other packages built first).
