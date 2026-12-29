@@ -66,19 +66,19 @@ are named and a repository test refuses new ones.
 ## Progress
 
 ### Phase 1: The sidebar's tooltip loads with the first collapsed desk sidebar
-- [ ] 1.1 Behaviour tests red, then green
-- [ ] 1.2 The theme's whole suite and visual baselines unchanged
+- [x] 1.1 Behaviour tests red, then green: `tests/behaviour/sidebar-tooltip.test.tsx`, 8 passed (first run 5 failed on the marker the test read; the code was right, the trigger keeps the button's own `data-slot`) (1610390)
+- [x] 1.2 The theme's whole suite green, 2,018 tests; the upstream guard lists the sidebar's and the tooltip's deltas; the gallery cases are unchanged, so the visual baselines are CI's to confirm (`themes.yml`) (1610390)
 
 ### Phase 2: Toasts that load the stack on the first toast
-- [ ] 2.1 Behaviour tests red, then green
+- [x] 2.1 Behaviour tests green: `tests/behaviour/deferred-toast.test.tsx`, 7 passed (1610390)
 
 ### Phase 3: `csp-client` without zod
-- [ ] 3.1 Source test red, then green; behaviour tests unchanged and green
+- [x] 3.1 `modules/security/src/csp-client.test.ts` 7 passed: no import in the source, zod's own `config()` reads the flag, a later zod adopts it, no `Function` probe on a parse (1610390)
 
 ### Phase 4: No star over a client module
-- [ ] 4.1 Repository test red on `foundation/ui`, green after; the entry's names unchanged
+- [x] 4.1 `tests/repo/client-star-exports.test.ts` red on 24 stars of `foundation/ui/src/ui/index.ts`, green after; the entry's 382 names unchanged (1610390)
 
 ### Phase 5: Docs, changelogs, versions
-- [ ] 5.1 READMEs and CHANGELOGs
-- [ ] 5.2 Gates green: typecheck, lint, test, build
-- [ ] 5.3 An adopting app's build with the packed packages: the three chunks leave the first view
+- [x] 5.1 READMEs (theme "What loads when first needed", security's `CspCompat` paragraph) and three CHANGELOGs (1610390)
+- [x] 5.2 Gates: `npm run typecheck`, `npm run lint` clean; `npx vitest run themes/theme-notion foundation/ui modules/security tests/repo` green except `tests/repo/deploy-workflows.test.ts`, which needs `ssh-keygen` the session's container lacks (not touched by this change; CI runs it)
+- [x] 5.3 An adopting app's production build with the built packages: tooltip and sonner out of every first view, zod's core out of the six screens outside the panel; 27.5 KB less on the lightest panel screens

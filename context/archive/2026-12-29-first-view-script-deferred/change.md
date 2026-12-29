@@ -1,12 +1,13 @@
 ---
 change_id: first-view-script-deferred
 title: "theme-notion, security, ui: the sidebar's tooltip and the toasts load when first needed, csp-client drops zod, no star over a client module"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-he0zgn
 created: 2026-12-29
 updated: 2026-12-29
+archived_at: 2026-12-29
 ---
 
 ## Intent
