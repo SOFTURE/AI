@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`db@x.y.z`).
 
-## Unreleased
+## 0.1.25
 
 - `createDatabase(url, { idleTimeoutMillis, min })`, and so `getSharedDatabase` and `createProcessDatabase`: how long
   the Postgres pool keeps an idle connection (node-postgres' default stays 10 000 ms; `0` never closes one) and how
