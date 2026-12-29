@@ -16,4 +16,6 @@ update, run `doctor --fix --write` (nothing to move), then doctor, state and aud
   clean; typecheck, lint and tests/repo pass.
 
 ## Progress
-- [ ] Phase 1: bump
+- [x] Phase 1: skills 0.57.0 installed (9bbcf7f); installer refreshed the managed block of AGENTS.md; `doctor --fix
+  --write`: 0 edits; doctor: `context/ contract OK`; audit: no high or critical advisory; typecheck and lint
+  pass; tests/repo: 44 files pass (deploy-workflows needed `openssh-client` in the container).
