@@ -24,6 +24,9 @@ const CASES_SOURCE = readFileSync(new URL("./gallery/cases.tsx", import.meta.url
 // Parts an app never renders on its own: the overlay and portal wrappers the content parts render themselves.
 const RENDERED_BY_THEIR_PARENT = new Set(["AlertDialogOverlay", "AlertDialogPortal", "DialogOverlay", "DialogPortal", "DropdownMenuPortal"]);
 
+// Draws nothing until a toast is asked for, so a gallery cell would be empty; `tests/behaviour/deferred-toast.test.tsx` renders it.
+const RENDERS_NOTHING_BY_ITSELF = new Set(["DeferredToaster"]);
+
 /** The cva variant axes declared in a ui file, by the cva's name. */
 function readCvaAxes(source: string, fileName: string): Record<string, Record<string, string[]>> {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -82,7 +85,7 @@ describe("the package inventory", () => {
       .map(([name]) => name);
     const rendered = components.filter((name) => new RegExp(`<${name}[\\s>/]`).test(CASES_SOURCE));
 
-    expect(components.filter((name) => !rendered.includes(name) && !RENDERED_BY_THEIR_PARENT.has(name))).toEqual([]);
+    expect(components.filter((name) => !rendered.includes(name) && !RENDERED_BY_THEIR_PARENT.has(name) && !RENDERS_NOTHING_BY_ITSELF.has(name))).toEqual([]);
   });
 
   it("draws every option of every cva in the gallery", () => {

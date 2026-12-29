@@ -97,6 +97,32 @@ Server Component's import of a `"use client"` module makes that module part of t
 re-export of such a module cannot be narrowed, so every client component would be sent with every page (#2123). A
 test of the package refuses a star re-export in the entry.
 
+### What loads when first needed
+
+Two parts stay out of a page's first scripts until something asks for them:
+
+- **The sidebar's labels.** `SidebarMenuButton tooltip="…"` shows its label only beside a sidebar folded to icons
+  on a desk. The tooltip and the library that places it load when a sidebar first folds (or starts folded), so the
+  label is there before a pointer reaches a button; a page whose sidebar stays open never loads them.
+  `SidebarProvider` no longer wraps the app in a `TooltipProvider`: a `Tooltip` with no `TooltipProvider` above it
+  provides for itself, and one under the app's own provider uses it, its `delayDuration` included.
+- **Toasts, for a layout that chooses so.** `<DeferredToaster />` in place of `<Toaster />` and `deferredToast` in
+  place of `toast`: the toast stack (sonner) loads with the first `deferredToast` call, and a toast asked before it
+  has loaded is shown once it has, in the order asked. `deferredToast(message, options?)` and its `.success`,
+  `.error`, `.info` and `.warning` take sonner's message and options and return nothing; sonner's `toast` returns an
+  id and has `promise`, `dismiss` and `custom`, so a layout that needs those keeps `Toaster` and `toast`. Use one
+  pair in a layout, not both: `toast` does not start the deferred stack.
+
+  ```tsx
+  // layout (Server Component)
+  import { DeferredToaster } from "@softure-ai/theme-notion";
+  <DeferredToaster position="bottom-center" />
+
+  // a client component
+  import { deferredToast } from "@softure-ai/theme-notion";
+  deferredToast.success("Saved", { description: "The page is up to date." });
+  ```
+
 ## Rules, in short
 
 - Background `background`, text `foreground`, secondary text `muted-foreground`. Never pure black.
