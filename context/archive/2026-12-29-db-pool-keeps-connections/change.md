@@ -1,12 +1,13 @@
 ---
 change_id: db-pool-keeps-connections
 title: "db: a Postgres pool can keep its connections through the quiet between requests"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-1xznke
 created: 2026-12-29
 updated: 2026-12-29
+archived_at: 2026-12-29
 ---
 
 ## Intent

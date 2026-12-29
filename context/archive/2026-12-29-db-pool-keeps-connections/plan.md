@@ -29,4 +29,9 @@
   Rollback: revert the PR; the options are additive.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (c6583c0, version 722ba90): `tests/client.test.ts` `getPostgresPoolSettings` 11 passed (defaults exact,
+  named options with zero and `min` equal to `max`, seven refusals by exact message, `createDatabase` refuses before
+  opening, and against Postgres 16: a pool with `min: 1` and a 50 ms idle time holds 1 client after 400 ms, one
+  without holds 0). db suite 336 passed, 15 skipped; typecheck, ESLint and the language gate clean; version 0.1.25
+  (package, lockfile). Test-after for the settings function: source and tests were written in one sitting, before
+  this plan's commit; the tests were then run against it. The package build runs in CI.
