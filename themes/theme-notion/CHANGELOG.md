@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
-## Unreleased
+## 0.69.0
 
 - **The sidebar's labels load when a sidebar first folds to icons.** `SidebarMenuButton`'s `tooltip` shows only
   beside a folded desk sidebar, but every page with a `SidebarProvider` loaded Radix's tooltip and the positioning
