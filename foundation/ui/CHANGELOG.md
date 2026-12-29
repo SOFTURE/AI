@@ -4,6 +4,14 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`ui@x.y.z`).
 
+## 0.3.20
+
+- The entry re-exports its `"use client"` modules by name instead of with a star (the same 382 names). A bundler
+  cannot read the names of a star re-export of a client module from the server side, so a Server Component that
+  imported the entry could make every such module part of the page's scripts, used or not (what theme-notion 0.68.2
+  fixed for its entry). A repository test now refuses a star over a client module in any package.
+  - Migrate: nothing.
+
 ## 0.3.19
 
 - New: `packWireText` / `unpackWireText` (and `packWire` / `unpackWire` for the packed value), a lossless pack for

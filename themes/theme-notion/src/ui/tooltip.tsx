@@ -4,23 +4,32 @@ import * as React from "react"
 import { cn } from "../lib/utils.js"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
+// Whether a `TooltipProvider` of the theme is above: a `Tooltip` without one provides for itself.
+const TooltipProviderContext = React.createContext(false)
+
 function TooltipProvider({
   delayDuration = 0,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      {...props}
-    />
+    <TooltipProviderContext.Provider value={true}>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        {...props}
+      />
+    </TooltipProviderContext.Provider>
   )
 }
 
+// A `Tooltip` under a `TooltipProvider` uses it (its delay included). One without a provider gets the theme's
+// default one, so it works anywhere: the sidebar no longer puts a provider around the app (0.69.0).
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const hasProvider = React.useContext(TooltipProviderContext)
+  const root = <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  return hasProvider ? root : <TooltipProvider>{root}</TooltipProvider>
 }
 
 function TooltipTrigger({

@@ -21,12 +21,8 @@ import {
 } from "./sheet.js"
 import { SIDEBAR_STATE_COOKIE, SIDEBAR_STATE_MAX_AGE } from "./sidebar-state.js"
 import { Skeleton } from "./skeleton.js"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "./tooltip.js"
+import { requestSidebarTooltip, useSidebarTooltip } from "../deferred/sidebar-tooltip-store.js"
+import type { TooltipContent } from "./tooltip.js"
 
 const SIDEBAR_COOKIE_NAME = SIDEBAR_STATE_COOKIE
 const SIDEBAR_COOKIE_MAX_AGE = SIDEBAR_STATE_MAX_AGE
@@ -130,7 +126,7 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <TooltipProvider delayDuration={0}>
+      <>
         <div
           data-slot="sidebar-wrapper"
           style={
@@ -148,7 +144,7 @@ function SidebarProvider({
         >
           {children}
         </div>
-      </TooltipProvider>
+      </>
     </SidebarContext.Provider>
   )
 }
@@ -586,26 +582,25 @@ function SidebarMenuButton({
     />
   )
 
-  if (!tooltip) {
+  // The label shows only beside a sidebar folded to icons on a desk. Its code (the tooltip and the library that places
+  // it) loads when a sidebar first folds, so a page whose sidebar stays open never sends it. Until it has loaded the
+  // button is drawn alone; once loaded it stays wrapped, hidden while the sidebar shows its own labels.
+  const isLabelShown = Boolean(tooltip) && state === "collapsed" && !isMobile
+  const SidebarMenuTooltip = useSidebarTooltip()
+  React.useEffect(() => {
+    if (isLabelShown) requestSidebarTooltip()
+  }, [isLabelShown])
+
+  if (!tooltip || SidebarMenuTooltip === null) {
     return button
   }
 
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    }
-  }
+  const content = typeof tooltip === "string" ? { children: tooltip } : tooltip
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
-    </Tooltip>
+    <SidebarMenuTooltip content={{ hidden: !isLabelShown, ...content }}>
+      {button}
+    </SidebarMenuTooltip>
   )
 }
 

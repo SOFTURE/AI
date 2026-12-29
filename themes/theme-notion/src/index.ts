@@ -182,6 +182,10 @@ export { Toaster } from "./ui/sonner.js";
 // The function that shows a toast, from the same sonner copy as `Toaster`: sonner keeps its toasts in a module store,
 // so a toast from another copy would never reach the theme's stack. Call it from client code.
 export { toast } from "sonner";
+// The same toasts for a layout that should not send sonner with its first scripts: `DeferredToaster` loads the stack on
+// the first `deferredToast` call and shows what was asked meanwhile.
+export { DeferredToaster } from "./deferred/DeferredToaster.js";
+export { deferredToast, type DeferredToast, type DeferredToastKind, type ShowDeferredToast } from "./deferred/toast-store.js";
 export { Spinner } from "./ui/spinner.js";
 export { Switch } from "./ui/switch.js";
 export { SWITCH_THUMB_SHADOW_CLASS } from "./ui/switch-thumb.js";

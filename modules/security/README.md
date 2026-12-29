@@ -651,7 +651,8 @@ The policy blocks it, zod falls back to its interpreter and nothing breaks, but 
 violation with `blockedURL: "eval"` on every page that parses a form, which floods the report route and fails an e2e
 that fails on any violation. `CspCompat` from `@softure-ai/security/csp-client` (a client component that renders
 nothing) sets zod's `jitless` when it loads in the browser, so the probe never runs; render it once in the root
-layout. Zod keeps the setting on `globalThis`, so it covers the app's own zod; the server keeps the JIT. An app that
+layout. Zod keeps the setting on `globalThis`, so it covers the app's own zod; the server keeps the JIT. The module
+writes the setting there itself and imports no zod, so a page that parses nothing loads none. An app that
 renders no shared layout calls `config({ jitless: true })` from `zod` in a client module that loads before any parse.
 
 `directives` adds sources to a directive (or a new directive), `replace` drops a directive's defaults first, and

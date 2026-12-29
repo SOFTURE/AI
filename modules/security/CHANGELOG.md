@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`security@x.y.z`).
 
+## 0.2.20
+
+- **`/csp-client` no longer imports zod.** `CspCompat`'s module set zod's `jitless` flag through zod's `config`, which
+  sent zod's core (about 14 KB gzipped) to every page of the app, also to those that parse nothing (a sign-in, an
+  offline screen, a 404). It now writes the flag where zod 4.6 keeps it (`globalThis.__zod_globalConfig`), which is
+  what `config({ jitless: true })` does; a zod that loads later adopts the settings already there. The effect is the
+  same: no `Function` probe on a parse, tested with the real zod.
+  - Migrate: nothing.
+
 ## 0.2.19
 
 - **A hash-based policy for prerendered pages** (#1968). `@softure-ai/security/csp` gets

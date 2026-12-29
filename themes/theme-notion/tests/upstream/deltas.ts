@@ -984,9 +984,9 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       ours: "import { SIDEBAR_STATE_COOKIE, SIDEBAR_STATE_MAX_AGE } from \"./sidebar-state.js\"\nimport { Skeleton } from \"./skeleton.js\"",
     },
     {
-      reason: "imports: relative paths with `.js` under NodeNext, `cn` from the theme",
-      upstream: "} from \"@/registry/new-york-v4/ui/tooltip\"",
-      ours: "} from \"./tooltip.js\"",
+      reason: "sidebar: the menu button's label (the tooltip and its positioning library) loads when a sidebar first folds to icons on a desk, so the provider leaves the wrapper",
+      upstream: "import {\n  Tooltip,\n  TooltipContent,\n  TooltipProvider,\n  TooltipTrigger,\n} from \"@/registry/new-york-v4/ui/tooltip\"",
+      ours: "import { requestSidebarTooltip, useSidebarTooltip } from \"../deferred/sidebar-tooltip-store.js\"\nimport type { TooltipContent } from \"./tooltip.js\"",
     },
     {
       reason: "sidebar: the kept state's cookie name and 400-day lifetime from a plain module a Server Component can read (#1676)",
@@ -1097,6 +1097,21 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "sidebar: the phone sheet closes on a press on a page link, `closeOnNavigate` turns it off (#2075)",
       upstream: "          <div className=\"flex h-full w-full flex-col\">{children}</div>",
       ours: "          <div className=\"flex h-full w-full flex-col\" onClick={closeOnPageLink}>\n            {children}\n          </div>",
+    },
+    {
+      reason: "sidebar: the menu button's label (the tooltip and its positioning library) loads when a sidebar first folds to icons on a desk, so the provider leaves the wrapper",
+      upstream: "      <TooltipProvider delayDuration={0}>\n",
+      ours: "      <>\n",
+    },
+    {
+      reason: "sidebar: the menu button's label (the tooltip and its positioning library) loads when a sidebar first folds to icons on a desk, so the provider leaves the wrapper",
+      upstream: "      </TooltipProvider>\n",
+      ours: "      </>\n",
+    },
+    {
+      reason: "sidebar: the menu button's label (the tooltip and its positioning library) loads when a sidebar first folds to icons on a desk, so the provider leaves the wrapper",
+      upstream: "  if (!tooltip) {\n    return button\n  }\n\n  if (typeof tooltip === \"string\") {\n    tooltip = {\n      children: tooltip,\n    }\n  }\n\n  return (\n    <Tooltip>\n      <TooltipTrigger asChild>{button}</TooltipTrigger>\n      <TooltipContent\n        side=\"right\"\n        align=\"center\"\n        hidden={state !== \"collapsed\" || isMobile}\n        {...tooltip}\n      />\n    </Tooltip>\n  )\n}\n\n",
+      ours: "  // The label shows only beside a sidebar folded to icons on a desk. Its code (the tooltip and the library that places\n  // it) loads when a sidebar first folds, so a page whose sidebar stays open never sends it. Until it has loaded the\n  // button is drawn alone; once loaded it stays wrapped, hidden while the sidebar shows its own labels.\n  const isLabelShown = Boolean(tooltip) && state === \"collapsed\" && !isMobile\n  const SidebarMenuTooltip = useSidebarTooltip()\n  React.useEffect(() => {\n    if (isLabelShown) requestSidebarTooltip()\n  }, [isLabelShown])\n\n  if (!tooltip || SidebarMenuTooltip === null) {\n    return button\n  }\n\n  const content = typeof tooltip === \"string\" ? { children: tooltip } : tooltip\n\n  return (\n    <SidebarMenuTooltip content={{ hidden: !isLabelShown, ...content }}>\n      {button}\n    </SidebarMenuTooltip>\n  )\n}\n\n",
     },
   ],
   "skeleton": [
@@ -1318,6 +1333,16 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "tooltip: no arrow",
       upstream: "        {children}\n        <TooltipPrimitive.Arrow className=\"z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground\" />",
       ours: "        {children}",
+    },
+    {
+      reason: "tooltip: a `Tooltip` with no `TooltipProvider` of the theme above it provides for itself, since the sidebar no longer puts one around the app",
+      upstream: "function TooltipProvider({\n  delayDuration = 0,\n  ...props\n}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {\n  return (\n    <TooltipPrimitive.Provider\n      data-slot=\"tooltip-provider\"\n      delayDuration={delayDuration}\n      {...props}\n    />\n  )\n}",
+      ours: "// Whether a `TooltipProvider` of the theme is above: a `Tooltip` without one provides for itself.\nconst TooltipProviderContext = React.createContext(false)\n\nfunction TooltipProvider({\n  delayDuration = 0,\n  ...props\n}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {\n  return (\n    <TooltipProviderContext.Provider value={true}>\n      <TooltipPrimitive.Provider\n        data-slot=\"tooltip-provider\"\n        delayDuration={delayDuration}\n        {...props}\n      />\n    </TooltipProviderContext.Provider>\n  )\n}",
+    },
+    {
+      reason: "tooltip: a `Tooltip` with no `TooltipProvider` of the theme above it provides for itself, since the sidebar no longer puts one around the app",
+      upstream: "function Tooltip({\n  ...props\n}: React.ComponentProps<typeof TooltipPrimitive.Root>) {\n  return <TooltipPrimitive.Root data-slot=\"tooltip\" {...props} />\n}",
+      ours: "// A `Tooltip` under a `TooltipProvider` uses it (its delay included). One without a provider gets the theme's\n// default one, so it works anywhere: the sidebar no longer puts a provider around the app (0.69.0).\nfunction Tooltip({\n  ...props\n}: React.ComponentProps<typeof TooltipPrimitive.Root>) {\n  const hasProvider = React.useContext(TooltipProviderContext)\n  const root = <TooltipPrimitive.Root data-slot=\"tooltip\" {...props} />\n  return hasProvider ? root : <TooltipProvider>{root}</TooltipProvider>\n}",
     },
   ],
 };

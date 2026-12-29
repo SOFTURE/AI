@@ -4,6 +4,27 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.69.0
+
+- **The sidebar's labels load when a sidebar first folds to icons.** `SidebarMenuButton`'s `tooltip` shows only
+  beside a folded desk sidebar, but every page with a `SidebarProvider` loaded Radix's tooltip and the positioning
+  library with its first scripts (about 35 KB gzipped where no select, popover or menu needs the library anyway). Now
+  they load when a sidebar first folds, or starts folded, and the buttons are drawn alone until then; a page whose
+  sidebar stays open never loads them. When the labels arrive the menu buttons are wrapped, which mounts them again
+  once; the button that held the focus keeps it. `SidebarProvider` no longer renders a `TooltipProvider` around the
+  app, so `Tooltip` provides for itself when no `TooltipProvider` of the theme is above it, and uses the app's
+  provider (its `delayDuration` included) when there is one. README "What loads when first needed".
+  - Migrate: nothing. An app that renders Radix's own `Tooltip.Provider` (not the theme's `TooltipProvider`) around
+    the theme's `Tooltip` gets the theme's default provider nested inside it: switch to `TooltipProvider`.
+- **New: `DeferredToaster` and `deferredToast`, toasts without sonner in the first scripts.** `DeferredToaster`
+  takes `Toaster`'s props, renders nothing until `deferredToast` is first called, then loads the toast stack (about
+  10 KB gzipped) and shows what was asked meanwhile, in the order asked. `deferredToast(message, options?)` and its
+  `.success`, `.error`, `.info`, `.warning` take sonner's message and options and return nothing. `Toaster` and
+  `toast` are unchanged.
+  - Migrate: optional. In the layout `<Toaster … />` becomes `<DeferredToaster … />`, and every `toast(…)` /
+    `toast.success(…)` of the app becomes `deferredToast(…)` / `deferredToast.success(…)`; keep `Toaster` and `toast`
+    where the app uses the returned id, `toast.promise`, `toast.dismiss` or `toast.custom`.
+
 ## 0.68.3
 
 - Dependencies (#2131): `lucide-react` ^1.96.0.

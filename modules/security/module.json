@@ -1,6 +1,6 @@
 {
   "id": "security",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "runtimes": ["node", "workers"],
   "dependsOn": { "jobs": "^0.1.1?" },
   "dbSchema": "security",
