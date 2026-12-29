@@ -166,7 +166,7 @@ function decide(ctx: JobsContext, claimed: ClaimedJob, result: unknown, options:
 
 interface RecordOptions {
   readonly logger: JobsLogger;
-  /** When the attempt started, for the duration in the success line and `onJobAttempt`. */
+  /** When the attempt started (right after its claim), for the duration and the wait in the success line and `onJobAttempt`. */
   readonly startedAt: Date;
 }
 
@@ -183,16 +183,17 @@ async function record(ctx: JobsContext, claimed: ClaimedJob, requested: Completi
   const { logRuns } = getJobsOptions(ctx.config);
   const at = ctx.clock.now();
   const durationMs = Math.max(0, at.getTime() - options.startedAt.getTime());
+  const waitMs = Math.max(0, options.startedAt.getTime() - Math.max(job.runAt.getTime(), job.createdAt.getTime()));
   const outcome = toAttemptOutcome(completion);
   if (completion.kind === "succeeded") {
-    logRunEnd(logger, logRuns, { ...base, outcome: "succeeded", origin: job.origin, durationMs, summary: completion.summary ?? null });
+    logRunEnd(logger, logRuns, { ...base, outcome: "succeeded", origin: job.origin, durationMs, waitMs, summary: completion.summary ?? null });
   } else if (completion.kind === "retry" || completion.kind === "paused") {
     logRunEnd(logger, logRuns, { ...base, outcome: "retried", code: completion.error, runAt: completion.runAt });
   } else {
     logRunEnd(logger, logRuns, completion.kind === "cancelled" ? { ...base, outcome: "cancelled" } : { ...base, outcome: "failed", code: completion.error, ...(completion.isExpected === true ? { isExpected: true } : {}) });
   }
   const code = completion.kind === "succeeded" || completion.kind === "cancelled" ? null : completion.error;
-  const event = { queue: job.queue, jobId: job.id, origin: job.origin, attempt: job.attempts, maxAttempts: job.maxAttempts, outcome: outcome.kind, code, durationMs, at };
+  const event = { queue: job.queue, jobId: job.id, origin: job.origin, attempt: job.attempts, maxAttempts: job.maxAttempts, outcome: outcome.kind, code, durationMs, waitMs, at };
   await notifyJobAttempt(ctx, event, { logger });
   return outcome;
 }

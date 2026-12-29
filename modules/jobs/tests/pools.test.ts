@@ -8,7 +8,8 @@ import { enqueueJob, getJob, runJobsTick, type JobsContext, type JobsLogFields, 
 import { runJobWorker } from "@softure-ai/jobs/worker";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { countFreeClaims, orderQueuesForClaims } from "../src/server/pools.js";
+import { claimJobs } from "@softure-ai/jobs/server";
+import { countFreeClaims, listClaimableQueues } from "../src/server/pools.js";
 import { createConfig, createTestJobs, NOW, type TestJobs } from "./support.js";
 
 const silentLogger: JobsLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
@@ -117,29 +118,80 @@ describe("countFreeClaims", () => {
   });
 });
 
-describe("orderQueuesForClaims", () => {
+describe("listClaimableQueues", () => {
   let test: TestJobs;
 
   afterEach(async () => {
     await test.database.close();
   });
 
-  it("puts a pool's queues first, oldest due pending job first, and a pooled queue with nothing due after them", async () => {
-    test = await createTestJobs(POOLED);
-    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "newer" } });
-    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "older" }, runAt: new Date(NOW.getTime() - 60_000) });
+  const ALL = ["mail.send", "reel.draft", "reel.render"];
 
-    expect(await orderQueuesForClaims(test.ctx, ["mail.send", "reel.draft", "reel.render"], new Map())).toEqual(["reel.render", "reel.draft", "mail.send"]);
+  it("names only the queues with a due job: a pool's queues first, oldest due pending job first", async () => {
+    test = await createTestJobs(POOLED);
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual([]);
+
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "newer" } });
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual(["reel.draft"]);
+
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "older" }, runAt: new Date(NOW.getTime() - 60_000) });
+    await enqueueJob(test.ctx, { queue: "mail.send", payload: { name: "mail" }, runAt: new Date(NOW.getTime() - 120_000) });
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual(["reel.render", "reel.draft", "mail.send"]);
   });
 
-  it("keeps the given order without reading the database when no pool has room or a second queue", async () => {
+  it("leaves out a job that is not due yet and a job that runs within its lease", async () => {
     test = await createTestJobs(POOLED);
-    const failing = { ...test.ctx, db: new Proxy(test.ctx.db, { get: () => () => { throw new Error("read"); } }) };
-    const queues = ["reel.draft", "reel.render", "mail.send"];
+    await enqueueJob(test.ctx, { queue: "mail.send", payload: { name: "later" }, runAt: new Date(NOW.getTime() + 1000) });
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "running" } });
+    await claimJobs(test.ctx, { queue: "reel.render", limit: 1, workerId: "other" });
 
-    expect(await orderQueuesForClaims(failing, queues, new Map([["reel.render", { size: 1 }]]))).toBe(queues);
-    const onePooled = ["reel.draft", "mail.send"];
-    expect(await orderQueuesForClaims(failing, onePooled, new Map())).toBe(onePooled);
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual([]);
+    test.clock.advance(1000);
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual(["mail.send"]);
+  });
+
+  it("names a queue whose only work is a running job with an ended lease, after its pool's queues with a due job", async () => {
+    test = await createTestJobs(POOLED);
+    await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "lost" } });
+    await claimJobs(test.ctx, { queue: "reel.render", limit: 1, workerId: "dead" });
+    // The default lease is five minutes.
+    test.clock.advance(301_000);
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "due" } });
+
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual(["reel.draft", "reel.render"]);
+  });
+
+  it("names a queue whose ended lease has no attempts left or a cancel asked, so the claim settles it", async () => {
+    test = await createTestJobs(POOLED);
+    const exhausted = await enqueueJob(test.ctx, { queue: "mail.send", payload: { name: "exhausted" } });
+    await claimJobs(test.ctx, { queue: "mail.send", limit: 1, workerId: "dead" });
+    test.clock.advance(301_000);
+
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual(["mail.send"]);
+    expect(await claimJobs(test.ctx, { queue: "mail.send", limit: 1, workerId: "next", logger: silentLogger })).toEqual([]);
+    expect(await getJob(test.ctx, exhausted.id)).toMatchObject({ status: "failed", lastError: "jobs.lease_expired" });
+    expect(await listClaimableQueues(test.ctx, ALL, new Map())).toEqual([]);
+  });
+
+  it("leaves out a queue without a free slot and reads nothing when none has one", async () => {
+    test = await createTestJobs(POOLED);
+    await enqueueJob(test.ctx, { queue: "mail.send", payload: { name: "mail" } });
+    await enqueueJob(test.ctx, { queue: "reel.draft", payload: { name: "draft" } });
+    const failing = { ...test.ctx, db: new Proxy(test.ctx.db, { get: () => () => { throw new Error("read"); } }) };
+
+    // The pool is full (a render runs), so only the mail queue has a slot.
+    expect(await listClaimableQueues(test.ctx, ALL, new Map([["reel.render", { size: 1 }]]))).toEqual(["mail.send"]);
+    expect(await listClaimableQueues(failing, ALL, new Map([["reel.render", { size: 1 }], ["mail.send", { size: 1 }]]))).toEqual([]);
+  });
+
+  it("sends one statement whatever the number of queues", async () => {
+    const many = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`app.queue-${String(index)}`, {}]));
+    test = await createTestJobs({ ...POOLED, queues: { ...POOLED.queues, ...many } });
+    const counted = countStatements(test.ctx.db);
+    await listClaimableQueues({ ...test.ctx, db: counted.db }, ALL, new Map());
+    expect(counted.count()).toBe(1);
+    await listClaimableQueues({ ...test.ctx, db: counted.db }, [...ALL, ...Object.keys(many)], new Map());
+    expect(counted.count()).toBe(2);
   });
 });
 
@@ -182,7 +234,7 @@ describe("runJobWorker with a pool", () => {
     expect(recording.mailOverlapped()).toBe(true);
   });
 
-  it("claims nothing in a round whose pool order could not be read, and logs it once per round", async () => {
+  it("claims nothing in a round whose queues could not be read, and logs it once per round", async () => {
     await setUp();
     const recording = createRecordingHandlers();
     const id = (await enqueueJob(ctx, { queue: "reel.render", payload: { name: "1" } })).id;
@@ -195,8 +247,9 @@ describe("runJobWorker with a pool", () => {
     const worker = runJobWorker({ db: switchable.db, config, handlers: recording.handlers, signal: controller.signal, logger, workerId: "test" });
     await delay(200);
 
-    expect(lines.filter((line) => line.message === "could not order the queues of a pool").length).toBeGreaterThanOrEqual(2);
-    expect(lines.filter((line) => line.message === "could not claim jobs")).toEqual([]);
+    const failures = lines.filter((line) => line.message === "could not claim jobs");
+    expect(failures.length).toBeGreaterThanOrEqual(2);
+    expect(failures.every((line) => line.fields?.queue === undefined)).toBe(true);
     expect(recording.started).toEqual([]);
 
     switchable.fail(undefined);
@@ -226,7 +279,7 @@ describe("runJobsTick with a pool", () => {
     expect(recording.started).toEqual(["reel.render:1", "reel.draft:2"]);
   });
 
-  it("ends a tick whose pool order could not be read without claiming", async () => {
+  it("ends a tick whose queues could not be read without claiming", async () => {
     test = await createTestJobs(POOLED);
     const recording = createRecordingHandlers();
     await enqueueJob(test.ctx, { queue: "reel.render", payload: { name: "1" } });
@@ -246,7 +299,7 @@ describe("runJobsTick with a pool", () => {
     });
 
     expect(report).toMatchObject({ claimed: 0, isHealthy: false });
-    expect(lines).toContain("error: could not order the queues of a pool; the next tick tries again");
+    expect(lines).toContain("error: could not claim jobs; the next tick tries again");
     expect(recording.started).toEqual([]);
   });
 });
@@ -265,4 +318,21 @@ function createSwitchableDatabase(db: Queryable): { db: Queryable; fail: (error:
     },
   });
   return { db: proxy, fail: (error) => (failure = error) };
+}
+
+/** The database handle counting the statements started on it (`select`, `insert`, `update`, `delete`, `execute`, `transaction`). */
+function countStatements(db: Queryable): { db: Queryable; count: () => number } {
+  let count = 0;
+  const counted = new Set(["select", "insert", "update", "delete", "execute", "transaction"]);
+  const proxy = new Proxy(db, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]): unknown => {
+        if (typeof property === "string" && counted.has(property)) count += 1;
+        return (value as (...inner: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+  return { db: proxy, count: () => count };
 }

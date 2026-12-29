@@ -1,7 +1,8 @@
 // Shared pools (`pools` in the options): the queues that name a pool run at most its `concurrency` jobs together in
 // one worker process, besides each queue's own `concurrency`. When a pool has room, its queues are claimed oldest due
-// job first, so a queue named earlier never starves the others of the pool.
-import { and, eq, inArray, lte, min } from "drizzle-orm";
+// job first, so a queue named earlier never starves the others of the pool. A round claims only from the queues that
+// have something to claim, which one read names.
+import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { JobsOptions } from "../options.js";
 import { jobs } from "../schema.js";
 import type { JobsContext } from "./context.js";
@@ -19,28 +20,37 @@ export function countFreeClaims(options: JobsOptions, queue: string, running: Ru
 }
 
 /**
- * The order to claim `queues` in this round: first the queues of pools that have room and more than one of these
- * queues, oldest due pending job first (a queue with none last), then every other queue in the given order. Reads
- * the database only when such a pool exists.
+ * The queues to claim from in this round, in claim order: among `queues` with a free slot, those that hold a pending
+ * job that is due or a running job whose lease ended (a claim cancels, fails or takes it again). The queues of pools
+ * that have room and more than one of these queues come first, oldest due pending job first (a queue with only ended
+ * leases last), then every other queue in the given order. One read whatever the number of queues, and none when no
+ * queue has a free slot: a queue left out is one where a claim would change nothing.
  */
-export async function orderQueuesForClaims(ctx: JobsContext, queues: readonly string[], running: RunningByQueue): Promise<readonly string[]> {
+export async function listClaimableQueues(ctx: JobsContext, queues: readonly string[], running: RunningByQueue): Promise<readonly string[]> {
   const options = getJobsOptions(ctx.config);
-  const contested = queues.filter((queue) => {
-    const { pool } = getQueue(options, queue);
-    if (pool === undefined || countFreeClaims(options, queue, running) <= 0) return false;
-    return queues.filter((other) => getQueue(options, other).pool === pool).length > 1;
-  });
-  if (contested.length === 0) return queues;
+  const free = queues.filter((queue) => countFreeClaims(options, queue, running) > 0);
+  if (free.length === 0) return [];
 
+  const now = ctx.clock.now();
   const rows = await ctx.db
-    .select({ queue: jobs.queue, oldestDueAt: min(jobs.runAt) })
+    .select({ queue: jobs.queue, oldestDueAt: sql<Date | string | null>`min(${jobs.runAt}) filter (where ${jobs.status} = 'pending')` })
     .from(jobs)
-    .where(and(inArray(jobs.queue, contested), eq(jobs.status, "pending"), lte(jobs.runAt, ctx.clock.now())))
+    .where(
+      and(
+        inArray(jobs.queue, free),
+        or(and(eq(jobs.status, "pending"), lte(jobs.runAt, now)), and(eq(jobs.status, "running"), lte(jobs.lockedUntil, now))),
+      ),
+    )
     .groupBy(jobs.queue);
-  const oldest = new Map(rows.map((row) => [row.queue, row.oldestDueAt?.getTime() ?? Number.POSITIVE_INFINITY]));
+  const oldest = new Map(rows.map((row) => [row.queue, row.oldestDueAt === null ? Number.POSITIVE_INFINITY : new Date(row.oldestDueAt).getTime()]));
+  const withWork = free.filter((queue) => oldest.has(queue));
+  const contested = withWork.filter((queue) => {
+    const { pool } = getQueue(options, queue);
+    return pool !== undefined && free.filter((other) => getQueue(options, other).pool === pool).length > 1;
+  });
   const dueAt = (queue: string): number => oldest.get(queue) ?? Number.POSITIVE_INFINITY;
   const ordered = [...contested].sort((left, right) => dueAt(left) - dueAt(right));
-  return [...ordered, ...queues.filter((queue) => !contested.includes(queue))];
+  return [...ordered, ...withWork.filter((queue) => !contested.includes(queue))];
 }
 
 function getPoolConcurrency(options: JobsOptions, pool: string): number {

@@ -59,7 +59,7 @@ describe("the line at the end of a run", () => {
       {
         level: "info",
         message: "job run succeeded",
-        fields: { queue: "ai.reply", jobId: id, attempt: 1, origin: "manual", durationMs: 1500, code: "sync.imported", items: { new: 3, skipped: 1 } },
+        fields: { queue: "ai.reply", jobId: id, attempt: 1, origin: "manual", durationMs: 1500, waitMs: 0, code: "sync.imported", items: { new: 3, skipped: 1 } },
       },
     ]);
   });
@@ -71,7 +71,7 @@ describe("the line at the end of a run", () => {
 
     await run(jobs, { "ai.reply": defineJobHandler({ payload, run: () => Promise.resolve(ok()) }) }, logger);
     expect(logger.runLines()).toEqual([
-      { level: "info", message: "job run succeeded", fields: { queue: "ai.reply", jobId: id, attempt: 1, origin: "app", durationMs: 0 } },
+      { level: "info", message: "job run succeeded", fields: { queue: "ai.reply", jobId: id, attempt: 1, origin: "app", durationMs: 0, waitMs: 0 } },
     ]);
   });
 

@@ -208,6 +208,11 @@ export interface JobAttemptEvent {
   readonly code: string | null;
   /** From the claim's start of the attempt to its recorded end, in milliseconds. */
   readonly durationMs: number;
+  /**
+   * How long the job waited for a worker, in milliseconds: from when it was due (its `runAt`, or its creation when
+   * later) to this attempt's claim. A job claimed again after a lost lease counts from the same due time.
+   */
+  readonly waitMs: number;
   readonly at: Date;
 }
 
