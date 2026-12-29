@@ -29,4 +29,8 @@ Refused with a `RangeError` without `dedupKey`, with a value other than the two,
   unkeyed ones only when two run). Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (1ef6053): red first (5 of 8 new tests failed: the running job was joined, no follow-up key, no
+  refusals), then green. `tests/enqueue-follow-up.test.ts` 9 passed: pending joined, one follow-up behind a running job
+  joined by later calls (key `next:<K>`), unkeyed job while both keys run, key reused after the running job finished,
+  hashed follow-up key for a 200-character key, default still joins, refusals (no key, unknown value, `enqueueJobs`
+  writes nothing). jobs suite 530 passed; typecheck, ESLint and the language gate clean; version 0.1.28.

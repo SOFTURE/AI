@@ -1,12 +1,13 @@
 ---
 change_id: jobs-enqueue-follow-up
 title: "jobs: enqueueJob can queue a follow-up behind a running job instead of joining it"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/project-thread-qtsm2g
 created: 2026-12-29
 updated: 2026-12-29
+archived_at: 2026-12-29
 ---
 
 ## Intent
