@@ -1,0 +1,84 @@
+# Plan: first-view-script-deferred
+
+Approach: each cost moves behind a dynamic import that starts when the thing is first needed, with a small eager
+part that keeps the public names; the zod flag is written where zod reads it; the star re-exports over client modules
+are named and a repository test refuses new ones.
+
+## Phase 1: The sidebar's tooltip loads with the first collapsed desk sidebar (TDD)
+**Discipline:** TDD.
+- `themes/theme-notion/src/deferred/sidebar-menu-tooltip.tsx` (`"use client"`, the lazy part): wraps a menu button in
+  `TooltipProvider delayDuration={0}`, `Tooltip`, `TooltipTrigger asChild`, `TooltipContent` exactly as
+  `SidebarMenuButton` does today.
+- `themes/theme-notion/src/deferred/sidebar-tooltip-store.ts`: `requestSidebarTooltip()` starts the import once;
+  `useSidebarTooltip()` (`useSyncExternalStore`) gives the loaded component or null. When the module arrives the
+  buttons re-render wrapped, which remounts them once: the store notes which menu button held the focus and gives it
+  back after the swap.
+- `themes/theme-notion/src/ui/sidebar.tsx`: `SidebarProvider` renders no `TooltipProvider`; `SidebarMenuButton` with a
+  `tooltip` asks for the module when the sidebar is collapsed on a desk and renders the plain button until it is there.
+- `themes/theme-notion/src/ui/tooltip.tsx`: `Tooltip` provides for itself when no `TooltipProvider` of the theme is
+  above it (a context of the theme marks one), so a `Tooltip` that relied on the sidebar's provider keeps working and
+  an app's own provider keeps its delay.
+- Tests (`tests/behaviour/`): expanded sidebar: no tooltip module requested, the button is not a tooltip trigger;
+  collapsed: after the load a hover shows the label, the focused button keeps the focus through the swap; a `Tooltip`
+  with no provider renders; inside a provider with a delay it does not open at once.
+
+## Phase 2: Toasts that load the stack on the first toast (TDD)
+**Discipline:** TDD.
+- `themes/theme-notion/src/deferred/toast.tsx` (`"use client"`): `DeferredToaster` (the props of `Toaster`) renders
+  nothing until a toast is asked, then loads `deferred/toast-stack.tsx` (the theme's `Toaster` and sonner's `toast`)
+  and renders it; `deferredToast(message, options?)` with `.success`, `.error`, `.info`, `.warning`: queued until the
+  stack has mounted and subscribed (an effect of a sibling after `Toaster`), then replayed in order; later calls go
+  straight to sonner. A call with no `DeferredToaster` mounted waits for one. Unmounting the toaster makes later calls
+  queue again.
+- `Toaster` and `toast` stay exported and unchanged.
+- Tests: a toast before the load is shown after it; two keep their order; a toast after the load shows at once; no
+  sonner module is imported before the first toast (the dynamic import is counted); kinds map to sonner's kinds;
+  unmount then mount replays what was asked in between.
+
+## Phase 3: `csp-client` without zod (TDD)
+- `modules/security/src/csp-client.ts`: sets `jitless` on `globalThis.__zod_globalConfig` (created when missing,
+  the object zod 4.6 adopts with `??=`), no import of zod. The existing tests hold the behaviour (the flag, the
+  server left alone, no `Function` probe on a parse); a new one reads the module's source: no import of zod; and one
+  loads the module before zod is first imported and after.
+
+## Phase 4: No star over a client module (TDD)
+- `tests/repo/client-star-exports.test.ts`: over every workspace package's `src`, a `export * from "./x"` whose
+  target file starts with `"use client"` fails, naming file and line.
+- `foundation/ui/src/ui/index.ts`: the 30 client modules re-exported by name (types with `type`), generated from the
+  modules' exports and checked by a test that the entry's names equal the old set (snapshot of names taken before).
+
+## Phase 5: Docs, changelogs, versions
+- README of the theme ("Toasts", the sidebar's tooltip, "Imports from Server Components"), security README (the
+  `CspCompat` paragraph), CHANGELOGs with Migrate lines; versions through `release:version` after the merge.
+
+## Decisions (auto)
+- The tooltip loads on the first collapsed desk sidebar, not on the first hover: the label is there before a pointer
+  can reach a button, so no first label is late.
+- One remount of the menu buttons when the module arrives is accepted; the focus is carried over. A design with no
+  remount needs a tooltip not built on Radix's trigger, which would change its look and its hover rules.
+- New names for the deferred toasts instead of changing `toast`: sonner's `toast` returns an id synchronously and
+  has `promise`, `dismiss` and `custom`; a queue cannot keep that contract. Apps choose per layout.
+- The deferred modules live in `src/deferred/`, outside `ui/` and `notion/`, whose files are inventoried as
+  components and scanned for classes; they add no class of their own.
+- `Tooltip` self-provides through a context of the theme instead of always nesting a provider, so an app's
+  `delayDuration` is not reset.
+
+## Progress
+
+### Phase 1: The sidebar's tooltip loads with the first collapsed desk sidebar
+- [ ] 1.1 Behaviour tests red, then green
+- [ ] 1.2 The theme's whole suite and visual baselines unchanged
+
+### Phase 2: Toasts that load the stack on the first toast
+- [ ] 2.1 Behaviour tests red, then green
+
+### Phase 3: `csp-client` without zod
+- [ ] 3.1 Source test red, then green; behaviour tests unchanged and green
+
+### Phase 4: No star over a client module
+- [ ] 4.1 Repository test red on `foundation/ui`, green after; the entry's names unchanged
+
+### Phase 5: Docs, changelogs, versions
+- [ ] 5.1 READMEs and CHANGELOGs
+- [ ] 5.2 Gates green: typecheck, lint, test, build
+- [ ] 5.3 An adopting app's build with the packed packages: the three chunks leave the first view
