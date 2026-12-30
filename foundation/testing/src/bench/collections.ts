@@ -65,8 +65,8 @@ export interface CollectionWatch {
 
 /**
  * Observes this process's `gc` entries and writes the totals to `file` every `intervalMs` (a timer that keeps no
- * process alive) and once more when the process exits. The preload runs it with the file and threshold from the
- * environment.
+ * process alive) and once more when the process exits. All writes are synchronous, so the last one is the stop's.
+ * The preload runs it with the file and threshold from the environment.
  */
 export function startCollectionWatch(options: CollectionWatchOptions): CollectionWatch {
   let report = emptyCollections(options.pauseThresholdMs);
@@ -76,9 +76,15 @@ export function startCollectionWatch(options: CollectionWatchOptions): Collectio
     }
   });
   observer.observe({ entryTypes: ["gc"] });
-  let writing: Promise<void> = Promise.resolve();
+  // Every write runs synchronously on this thread (#2158): an async write runs on the thread pool, where it could
+  // move the shared temp file away from the stop's write or land after it with an older report. The report is a few
+  // hundred bytes, written once a second.
   const timer = setInterval(() => {
-    writing = writing.then(() => writeCollectionsFile(options.file, report)).catch(() => undefined);
+    try {
+      writeCollectionsFileSync(options.file, report);
+    } catch {
+      // A failed periodic write is retried on the next tick; the stop's write reports its own failure.
+    }
   }, options.intervalMs ?? COLLECTIONS_WRITE_INTERVAL_MS);
   timer.unref();
   let stopped = false;

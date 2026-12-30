@@ -4,6 +4,11 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`testing@x.y.z`).
 
+## 0.14.2
+
+- `@softure-ai/testing/bench`: `startCollectionWatch` writes its file synchronously every time, so `stop()` no longer
+  throws ENOENT when it meets a periodic write still in flight, and no older report lands after the final one (#2158).
+
 ## 0.14.1
 
 - `@softure-ai/testing/bench`: the benchmarked server joins its memory control group through a script shipped with the
