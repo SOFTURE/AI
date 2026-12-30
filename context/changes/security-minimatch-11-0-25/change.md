@@ -1,12 +1,13 @@
 ---
 change_id: security-minimatch-11-0-25
 title: "Move minimatch to 11.0.25 or later in the root lockfile (issue #2155)"
-status: new
+status: archived
 roadmap_item: null
 issue: 2155
 branch: claude/project-thread-u2h7au
 created: 2026-12-30
 updated: 2026-12-30
+archived_at: 2026-12-30
 ---
 
 ## Intent
@@ -24,3 +25,9 @@ advisory on `examples/next-app/package-lock.json` is issue #2154, carried in a c
 
 ## Notes
 - frame skipped: no product question; the advisory names the outcome.
+
+## Done
+- `package.json`: root override `minimatch` `^11.0.8` to `^11.0.25`; `package-lock.json`: `minimatch` 11.0.10 to
+  11.0.31 (with `brace-expansion` 5.1.6 and `@isaacs/nonrecursive-glob-match` 1.1.14), outside the advisory's range,
+  so the alert behind #2155 closes.
+- No release: no published package's dependency ranges change.
