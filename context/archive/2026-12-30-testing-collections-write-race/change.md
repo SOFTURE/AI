@@ -1,12 +1,13 @@
 ---
 change_id: testing-collections-write-race
 title: "startCollectionWatch: the final write never races the interval write (issue #2158)"
-status: active
+status: archived
 roadmap_item: null
 issue: 2158
 branch: claude/testing-collections-race-1798648736
 created: 2026-12-30
 updated: 2026-12-30
+archived_at: 2026-12-30
 ---
 
 ## Intent
@@ -24,3 +25,9 @@ writer renames the shared temp file on the thread pool while `stop()` writes and
 
 ## Notes
 - frame skipped: a reproduced bug with one cause.
+
+## Done
+- `foundation/testing/src/bench/collections.ts`: every write of `startCollectionWatch` is synchronous on the main
+  thread, so `stop()` never meets an in-flight write and its report is the last one written.
+- `foundation/testing/tests/bench-collections.test.ts`: a test that stops 200 watches right after interval writes.
+- testing 0.14.2 (patch), released after the merge.

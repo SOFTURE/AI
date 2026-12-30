@@ -19,4 +19,7 @@ interval writes synchronously like the start and the stop.
   package's tests pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (fce9821): the interval writes with `writeCollectionsFileSync` (errors retried on the next tick);
+  the new test (200 watches, `intervalMs: 1`, stopped after 2 to 5 ms) failed twice in a row before the fix with
+  `ENOENT ... collections-72.json.next` and passed five runs in a row after it; `npm run typecheck` and ESLint on the
+  two files exit 0; `vitest run foundation/testing` 24 files passed. Version bump to 0.14.2 in 6fa4279.
