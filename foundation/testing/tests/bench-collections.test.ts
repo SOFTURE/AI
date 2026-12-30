@@ -97,6 +97,25 @@ describe("startCollectionWatch (#2111)", () => {
     expect(written?.longestPauseMs).toBeLessThanOrEqual((written?.short.ms ?? 0) + (written?.full.ms ?? 0) + (written?.incremental.ms ?? 0));
     expect(await readdir(root)).toEqual(["collections.json"]);
   });
+
+  it("a stop right after an interval write neither throws nor leaves an older report (#2158)", async () => {
+    const watches = [];
+    for (let round = 0; round < 200; round += 1) {
+      const file = join(root, `collections-${String(round)}.json`);
+      const watch = startCollectionWatch({ file, intervalMs: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 2 + (round % 4)));
+      expect(() => {
+        watch.stop();
+      }).not.toThrow();
+      watches.push({ file, watch });
+    }
+    // Writes still in flight when a stop ran would land now.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    for (const { file, watch } of watches) {
+      expect(await readCollectionsFile(file)).toEqual(watch.read());
+    }
+    expect((await readdir(root)).filter((name) => name.endsWith(".next"))).toEqual([]);
+  });
 });
 
 describe("the collections in the report (#2111)", () => {
