@@ -21,4 +21,9 @@ One phase: raise the example app's `minimatch` override floor to `^11.0.25` and 
   repository tests pass; CI's example-app jobs are green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (be4acb6): `examples/next-app/package.json` override `minimatch` raised to `^11.0.25`; `npm install
+  --package-lock-only --ignore-scripts` moved `minimatch` 11.0.10 -> 11.0.31, `@isaacs/nonrecursive-glob-match`
+  1.1.0 -> 1.1.14 and `brace-expansion` 5.0.13 -> 5.1.6, nothing else; a second run leaves the lockfile unchanged; the
+  lockfile has one `minimatch` entry; `npm audit --package-lock-only` in the app no longer lists `minimatch`;
+  `npm run typecheck`, `npm run lint` and `npm run build` exit 0; `vitest run tests/repo` 45 files passed
+  (`deploy-workflows` after installing the container's missing `openssh-client`).

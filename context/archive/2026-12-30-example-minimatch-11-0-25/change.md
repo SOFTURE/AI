@@ -1,12 +1,13 @@
 ---
 change_id: example-minimatch-11-0-25
 title: "Move the example app's minimatch out of the advisory's range (issue #2154)"
-status: active
+status: archived
 roadmap_item: null
 issue: 2154
 branch: claude/project-thread-tocgqb
 created: 2026-12-30
 updated: 2026-12-30
+archived_at: 2026-12-30
 ---
 
 ## Intent
@@ -26,3 +27,9 @@ change (issue #2155).
 
 ## Notes
 - frame skipped: no product question; the advisory names the outcome.
+
+## Done
+- `examples/next-app/package.json`: the `minimatch` override floor is `^11.0.25`.
+- `examples/next-app/package-lock.json`: `minimatch` resolves to 11.0.31 (with `@isaacs/nonrecursive-glob-match`
+  1.1.14 and `brace-expansion` 5.1.6), outside the advisory's range.
+- No release: the example app is not published and no published package moved.
