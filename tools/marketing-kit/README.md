@@ -1375,6 +1375,10 @@ if (problems.length > 0) throw new Error(problems.join("\n"));
 // `keyTerms` is added to `transcribe` for a film with key terms (keyterm prompting's surcharge).
 const estimate = await estimateFootageFilm(film, { cacheDir, buildDir, providers, rates: { transcribe: 0.5, isolate: 1, music: 4, keyTerms: 0.12 } });
 // estimate.value: { items: [{ step, item, provider, units, unit: "seconds", credits, cached }], totalCredits }
+// An app that stores each clip's probed length and its file's SHA-256 hands them over as `knownFiles` (by clip id):
+// such a clip is neither probed (no ffprobe process) nor read for its hash, and the estimate is the same. The facts
+// must belong to the exact file the clip names; one that cannot be a length or a SHA-256 is ignored.
+// await estimateFootageFilm(film, { ...options, knownFiles: { c1: { duration: 12.4, sha256: "9f86d0…" } } });
 
 const result = await renderFootageFilm(film, {
   ...options,

@@ -2,13 +2,15 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { hashFile } from "./cache.js";
 import { createFakeIsolationProvider, createFakeMusicProvider, createFakeSttProvider } from "./fake.js";
 import { DEFAULT_TRANSITIONS, type FootageFilm } from "./film.js";
-import { estimateFootageFilm, estimateSpeechRanges, findCachedStep, getClipCacheKey, getDownloadPath, getEdlPath, getPromptMusicCache, getTranscriptCache, getVideoMusicCache } from "./paid.js";
+import { estimateFootageFilm, estimateSpeechRanges, findCachedStep, getClipCacheKey, getClipCacheKeyFromHash, getDownloadPath, getIsolatedCache, getEdlPath, getPromptMusicCache, getTranscriptCache, getVideoMusicCache } from "./paid.js";
+import { probeFile } from "./probe.js";
 import { toPaidAudio } from "./providers.js";
 
 describe("findCachedStep", () => {
@@ -180,6 +182,177 @@ describe("estimateFootageFilm with key terms", () => {
     const withoutSurcharge = { transcribe: rates.transcribe, isolate: rates.isolate, music: rates.music };
     const unpriced = await estimateFootageFilm(film(source, { keyTerms: ["Acme"] }), { ...options, rates: withoutSurcharge });
     expect(unpriced.ok && unpriced.value.totalCredits).toBe(plain.value.totalCredits);
+  });
+});
+
+describe("estimateFootageFilm with known files", () => {
+  let dir: string;
+  const providers = { stt: createFakeSttProvider(), isolation: createFakeIsolationProvider(), music: createFakeMusicProvider() };
+  const rates = { transcribe: 2, isolate: 1, music: 5 };
+  const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0 && spawnSync("ffprobe", ["-version"]).status === 0;
+  const SHA_A = "a".repeat(64);
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "footage-estimate-known-"));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function film(clips: { id: string; source: string; role?: "talk" | "broll"; trim?: { start: number; end: number | null } }[], changes: Partial<FootageFilm> = {}): FootageFilm {
+    return {
+      id: "street",
+      title: "Street",
+      format: "9:16",
+      language: "en",
+      clips: clips.map((clip) => ({ id: clip.id, source: clip.source, role: clip.role ?? "talk", fit: "auto", trim: clip.trim ?? { start: 0, end: null }, script: null })),
+      isolateVoice: false,
+      cut: { fillers: [], pauseSeconds: 0.6, padSeconds: 0.1, maxSeconds: null },
+      transitions: DEFAULT_TRANSITIONS,
+      music: { source: { kind: "none" }, volume: 0.35, duckedVolume: 0.1 },
+      captions: true,
+      endCard: null,
+      ...changes,
+    };
+  }
+
+  /** A file ffprobe cannot read: an estimate that answers for it started no probe. */
+  function writeUnreadable(name: string): string {
+    const path = join(dir, name);
+    writeFileSync(path, "not a video");
+    return path;
+  }
+
+  function makeClip(name: string, seconds: number): string {
+    const path = join(dir, name);
+    const made = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `color=c=black:s=108x192:d=${String(seconds)}`, "-f", "lavfi", "-i", `sine=d=${String(seconds)}`, "-shortest", "-pix_fmt", "yuv420p", path]);
+    expect(made.status).toBe(0);
+    return path;
+  }
+
+  it("builds the same clip key from a file's hash as from the file", async () => {
+    const path = writeUnreadable("bytes.mov");
+    const trim = { start: 0, end: null };
+    expect(getClipCacheKeyFromHash(await hashFile(path), { trim })).toBe(await getClipCacheKey(path, { trim }));
+  });
+
+  it("prices clips from their known lengths and hashes without probing or reading them", async () => {
+    const talk = writeUnreadable("talk.mov");
+    const broll = writeUnreadable("broll.mov");
+    const footage = film([
+      { id: "talk", source: talk },
+      { id: "broll", source: broll, role: "broll" },
+    ]);
+    const options = { cacheDir: join(dir, "cache"), providers, rates };
+    const withoutFacts = await estimateFootageFilm(footage, options);
+    expect(withoutFacts.ok).toBe(false);
+    const result = await estimateFootageFilm(footage, { ...options, knownFiles: { talk: { duration: 2.5004, sha256: SHA_A }, broll: { duration: 4 } } });
+    expect(result).toEqual({ ok: true, value: { items: [{ step: "transcribe", item: "talk", provider: providers.stt.id, units: 2.5, unit: "seconds", credits: 5, cached: false }], totalCredits: 5 } });
+  });
+
+  it("finds a cached transcript and a cleaned voice under the known hash, and misses them under another", async () => {
+    const talk = writeUnreadable("talk.mov");
+    const footage = film([{ id: "talk", source: talk }], { isolateVoice: true });
+    const options = { cacheDir: join(dir, "cache"), providers, rates };
+    const clipKey = getClipCacheKeyFromHash(await hashFile(talk), { trim: { start: 0, end: null } });
+    const transcript = getTranscriptCache(footage, clipKey, options);
+    const isolated = getIsolatedCache(footage, clipKey, options);
+    if (isolated === null) throw new Error("expected an isolation entry");
+    mkdirSync(dirname(transcript.path), { recursive: true });
+    writeFileSync(transcript.path, "{}");
+    writeFileSync(isolated.path, "mp3");
+    const hit = await estimateFootageFilm(footage, { ...options, knownFiles: { talk: { duration: 3, sha256: await hashFile(talk) } } });
+    expect(hit.ok && hit.value.items.map((item) => [item.step, item.cached, item.credits])).toEqual([
+      ["isolate", true, 0],
+      ["transcribe", true, 0],
+    ]);
+    const miss = await estimateFootageFilm(footage, { ...options, knownFiles: { talk: { duration: 3, sha256: SHA_A } } });
+    expect(miss.ok && miss.value.items.map((item) => [item.step, item.cached, item.credits])).toEqual([
+      ["isolate", false, 3],
+      ["transcribe", false, 6],
+    ]);
+  });
+
+  it("still fails on a clip whose file is gone, whatever is known of it", async () => {
+    const gone = join(dir, "gone.mov");
+    const result = await estimateFootageFilm(film([{ id: "talk", source: gone }]), { cacheDir: join(dir, "cache"), providers, rates, knownFiles: { talk: { duration: 3, sha256: SHA_A } } });
+    expect(result).toEqual({ ok: false, error: `clip "talk": no file at ${gone}` });
+  });
+
+  it("checks the trim against the known length and names every problem", async () => {
+    const footage = film([
+      { id: "c1", source: writeUnreadable("c1.mov"), trim: { start: 5, end: null } },
+      { id: "c2", source: writeUnreadable("c2.mov"), trim: { start: 1, end: 1.1 } },
+    ]);
+    const result = await estimateFootageFilm(footage, { cacheDir: join(dir, "cache"), providers, rates, knownFiles: { c1: { duration: 3, sha256: SHA_A }, c2: { duration: 3, sha256: SHA_A } } });
+    expect(result).toEqual({ ok: false, error: 'clip "c1": trim.start 5 s is past the clip\'s end (3.00 s)\nclip "c2": shorter than 0.3 s after the trim' });
+  });
+
+  it("uses the known length up to the trim's end", async () => {
+    const footage = film([{ id: "talk", source: writeUnreadable("talk.mov"), trim: { start: 1, end: 2.5 } }]);
+    const result = await estimateFootageFilm(footage, { cacheDir: join(dir, "cache"), providers, rates, knownFiles: { talk: { duration: 10, sha256: SHA_A } } });
+    expect(result.ok && result.value).toEqual({ items: [{ step: "transcribe", item: "talk", provider: providers.stt.id, units: 1.5, unit: "seconds", credits: 3, cached: false }], totalCredits: 3 });
+  });
+
+  it.each([
+    ["a length of 0", { duration: 0, sha256: SHA_A }],
+    ["a negative length", { duration: -1, sha256: SHA_A }],
+    ["a length that is not a number", { duration: Number.NaN, sha256: SHA_A }],
+    ["an infinite length", { duration: Number.POSITIVE_INFINITY, sha256: SHA_A }],
+    ["no length", { sha256: SHA_A }],
+  ])("probes a clip known with %s", async (_name, known) => {
+    const talk = writeUnreadable("talk.mov");
+    const result = await estimateFootageFilm(film([{ id: "talk", source: talk }]), { cacheDir: join(dir, "cache"), providers, rates, knownFiles: { talk: known } });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toContain(`clip "talk": `);
+    expect(!result.ok && result.error).toContain(talk);
+  });
+
+  it.runIf(hasFfmpeg)("answers the same estimate with a clip's true facts as without them, cached or not", async () => {
+    const talk = makeClip("talk.mp4", 2);
+    const second = makeClip("second.mp4", 3);
+    const broll = makeClip("broll.mp4", 1);
+    const footage = film(
+      [
+        { id: "talk", source: talk },
+        { id: "second", source: second, trim: { start: 0.5, end: 2 } },
+        { id: "broll", source: broll, role: "broll" },
+      ],
+      { isolateVoice: true, music: { source: { kind: "prompt", prompt: "calm" }, volume: 0.35, duckedVolume: 0.1 } },
+    );
+    const options = { cacheDir: join(dir, "cache"), providers, rates };
+    const knownFiles: Record<string, { duration: number; sha256: string }> = {};
+    for (const [id, path] of [["talk", talk], ["second", second], ["broll", broll]] as const) {
+      const probed = await probeFile(path);
+      if (!probed.ok) throw new Error(probed.error);
+      knownFiles[id] = { duration: probed.probe.duration, sha256: await hashFile(path) };
+    }
+    const fresh = await estimateFootageFilm(footage, options);
+    expect(fresh.ok && fresh.value.items.length).toBe(5);
+    expect(await estimateFootageFilm(footage, { ...options, knownFiles })).toEqual(fresh);
+    const transcript = getTranscriptCache(footage, await getClipCacheKey(talk, { trim: { start: 0, end: null } }), options);
+    mkdirSync(dirname(transcript.path), { recursive: true });
+    writeFileSync(transcript.path, "{}");
+    const cached = await estimateFootageFilm(footage, options);
+    expect(cached.ok && cached.value.items.filter((item) => item.cached).map((item) => `${item.step}:${item.item}`)).toEqual(["transcribe:talk"]);
+    expect(await estimateFootageFilm(footage, { ...options, knownFiles })).toEqual(cached);
+  });
+
+  it.runIf(hasFfmpeg)("hashes a talking clip whose known hash is not a SHA-256, and probes one known only by its hash", async () => {
+    const talk = makeClip("talk.mp4", 2);
+    const footage = film([{ id: "talk", source: talk }]);
+    const options = { cacheDir: join(dir, "cache"), providers, rates };
+    const transcript = getTranscriptCache(footage, await getClipCacheKey(talk, { trim: { start: 0, end: null } }), options);
+    mkdirSync(dirname(transcript.path), { recursive: true });
+    writeFileSync(transcript.path, "{}");
+    const plain = await estimateFootageFilm(footage, options);
+    expect(plain.ok && plain.value.items[0]?.cached).toBe(true);
+    for (const sha256 of ["", "ABC", "A".repeat(64), "a".repeat(63), `${"a".repeat(64)}0`]) {
+      expect(await estimateFootageFilm(footage, { ...options, knownFiles: { talk: { duration: plain.ok ? (plain.value.items[0]?.units ?? 0) : 0, sha256 } } })).toEqual(plain);
+    }
+    expect(await estimateFootageFilm(footage, { ...options, knownFiles: { talk: { sha256: await hashFile(talk) } } })).toEqual(plain);
+    expect(await estimateFootageFilm(footage, { ...options, knownFiles: { other: { duration: 9, sha256: SHA_A } } })).toEqual(plain);
   });
 });
 
