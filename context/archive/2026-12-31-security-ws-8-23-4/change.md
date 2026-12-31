@@ -1,12 +1,13 @@
 ---
 change_id: security-ws-8-23-4
 title: "Move ws to 8.23.4 or later in the root lockfile (issues #2161, #2162)"
-status: active
+status: archived
 roadmap_item: null
 issue: 2161
 branch: claude/project-thread-lldzvo
 created: 2026-12-31
 updated: 2026-12-31
+archived_at: 2026-12-31
 ---
 
 ## Intent
@@ -25,3 +26,8 @@ still inside the range of these two.
 
 ## Notes
 - frame skipped: no product question; the advisories name the outcome.
+
+## Done
+- `package-lock.json`: `ws` 8.23.2 to 8.23.4, outside the range of GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525,
+  so the alerts behind #2161 and #2162 close.
+- No release: no published package's dependency ranges change.
