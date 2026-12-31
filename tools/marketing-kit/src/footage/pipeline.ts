@@ -53,6 +53,7 @@ import {
 } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { FOOTAGE_FPS, normalizeFootage, type Frame, type NormalizeEncoder } from "./normalize.js";
+import { createFileHasher, getKeptKey, readKeptNote, tryWriteKeptNote, type FileHasher } from "./kept-work.js";
 import { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip } from "./normalize-cache.js";
 import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
@@ -205,6 +206,37 @@ export interface PreparedClip {
    * already held the clip.
    */
   normalizeCache?: { key: string; outcome: "hit" | "stored" };
+  /**
+   * A key of the normalized clip's content, when it came from or went to the shared cache in this build folder: the
+   * cache's key (the source's SHA-256 and every setting the clip was normalized with), noted next to the clip. Work
+   * kept between runs (`createPreparedClipHasher`) takes it instead of reading the clip's bytes again.
+   */
+  contentKey?: string;
+}
+
+/** Where a build folder notes the shared cache's key of a normalized clip: next to the clip and its stamp. */
+function getContentKeyPath(clipsDir: string, clipId: string): string {
+  return join(clipsDir, `${clipId}.key`);
+}
+
+/** The noted key of a clip whose stamp is current; undefined without a note. */
+function readContentKey(path: string): string | undefined {
+  try {
+    const key = readFileSync(path, "utf8").trim();
+    return /^[0-9a-f]{8,64}$/.test(key) ? key : undefined;
+  } catch {
+    // No note: the clip was normalized without the shared cache, and its bytes are its only key.
+    return undefined;
+  }
+}
+
+/**
+ * A hasher for work kept between runs over prepared clips (`kept-work.ts`): a clip with a `contentKey` is known by it
+ * and never read; every other file is hashed. Pass it wherever a kept step reads the normalized clips
+ * (`chooseCutTransitions`'s `hasher`), so a run reads no clip only to learn that it did not change.
+ */
+export function createPreparedClipHasher(prepared: readonly Pick<PreparedClip, "file" | "contentKey">[]): FileHasher {
+  return createFileHasher(undefined, Object.fromEntries(prepared.flatMap((clip) => (clip.contentKey === undefined ? [] : [[clip.file, clip.contentKey] as const]))));
 }
 
 
@@ -352,6 +384,10 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
     // A clip with a tempo plays its trimmed part in fewer (or more) seconds: the prepared clip's seconds are played ones.
     const entry: PreparedClip = { clip, source, probe, file, duration: getTrimmedDuration(clip, probe) / getClipTempo(clip) };
     if (!existsSync(file) || !existsSync(stampPath) || readFileSync(stampPath, "utf8") !== stamp) stale.push({ clip: entry, stamp, stampPath });
+    else {
+      const contentKey = readContentKey(getContentKeyPath(clipsDir, clip.id));
+      if (contentKey !== undefined) entry.contentKey = contentKey;
+    }
     prepared.push(entry);
   }
   const progress = createStageProgress(options.onProgress, "normalize", stale.map(({ clip }) => ({ item: clip.clip.id, seconds: clip.duration })));
@@ -359,6 +395,8 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
     progress(index, 0);
     // The stamp goes first, so a normalize stopped half-way never leaves a stamp that vouches for a partial clip.
     rmSync(stampPath, { force: true });
+    const keyPath = getContentKeyPath(clipsDir, clip.clip.id);
+    rmSync(keyPath, { force: true });
     const cachePath = await getNormalizedCacheEntry(clip, frame, options.normalizeCacheDir);
     if (cachePath !== null && restoreNormalizedClip(cachePath.path, clip.file)) {
       clip.normalizeCache = { key: cachePath.key, outcome: "hit" };
@@ -374,6 +412,11 @@ async function runPrepareFootage(film: FootageFilm, options: Omit<PrepareFootage
         storeNormalizedClip(clip.file, cachePath.path);
         clip.normalizeCache = { key: cachePath.key, outcome: "stored" };
       }
+    }
+    if (cachePath !== null) {
+      // The key before the stamp: a stamp never vouches for a clip whose note belongs to another one.
+      writeFileSync(keyPath, cachePath.key);
+      clip.contentKey = cachePath.key;
     }
     writeFileSync(stampPath, stamp);
     progress(index, clip.duration);
@@ -412,8 +455,9 @@ export function getStretchedSoundPath(buildDir: string, clipId: string): string 
 export async function applyClipTempos(
   clips: readonly PreparedClip[],
   outcome: { words: Record<string, TimedWord[]>; speech: Record<string, string> },
-  options: { buildDir: string; signal?: AbortSignal },
+  options: { buildDir: string; signal?: AbortSignal; onRun?: (clipId: string) => void },
 ): Promise<{ words: Record<string, TimedWord[]>; speech: Record<string, string> }> {
+  const hasher = createFileHasher();
   const words = { ...outcome.words };
   const speech = { ...outcome.speech };
   for (const clip of clips) {
@@ -424,7 +468,17 @@ export async function applyClipTempos(
     const sound = speech[id];
     if (sound === undefined) continue;
     const output = getStretchedSoundPath(options.buildDir, id);
-    await stretchAudio({ input: sound, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    // Kept from an earlier run in this build folder when the sound's bytes, the tempo and the stretch are the same.
+    const note = `${output}.kept.json`;
+    // A sound that cannot be read has no key: it is stretched, and ffmpeg names the failure.
+    const soundHash = await hasher.hash(sound).catch(() => null);
+    const key = getKeptKey({ kind: "clip-tempo", sound: soundHash, tempo, stretch: CLIP_TEMPO_STRETCH });
+    if (soundHash === null || readKeptNote(note, key) !== true || !existsSync(output)) {
+      rmSync(note, { force: true });
+      options.onRun?.(id);
+      await stretchAudio({ input: sound, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+      if (soundHash !== null) tryWriteKeptNote(note, key, true);
+    }
     speech[id] = output;
   }
   return { words, speech };

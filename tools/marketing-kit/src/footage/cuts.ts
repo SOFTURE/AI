@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Edl } from "./edl.js";
 import { DEFAULT_AUTO_THRESHOLD } from "./film.js";
+import { createFileHasher, getKeptKey, readKeptNote, tryWriteKeptNote, type FileHasher } from "./kept-work.js";
 import { FOOTAGE_FPS } from "./normalize.js";
 import { runFfmpeg } from "./process.js";
 
@@ -61,7 +62,27 @@ export interface ChooseCutTransitionsOptions {
   threshold?: number;
   /** A folder for the thumbnails; created, and removed when done. */
   workDir: string;
+  /**
+   * A file that keeps what each cut measured between calls. A cut whose clip has the same bytes (SHA-256) and whose
+   * two frames sit at the same seconds is answered from it without reading a frame; the file is rewritten with the
+   * cuts of this call only. Absent, every cut is measured.
+   */
+  keptFile?: string;
+  /** The hashes of the clips' files, shared with the caller's other keys; default one of this call's own. */
+  hasher?: FileHasher;
+  /** Called before the two frames of a cut are read (a cut answered from `keptFile` does not call it). */
+  onMeasure?: (segmentId: string) => void;
   signal?: AbortSignal;
+}
+
+/** The version of the kept differences: changes with what a difference is measured from (the thumbnail, the frames). */
+const KEPT_CUTS_KEY = "cut-frames-1";
+
+function readKeptDifferences(file: string | undefined): Record<string, number> {
+  if (file === undefined) return {};
+  const value = readKeptNote(file, KEPT_CUTS_KEY);
+  if (typeof value !== "object" || value === null) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
 }
 
 /**
@@ -79,6 +100,9 @@ export async function chooseCutTransitions(edl: Edl, clips: Record<string, strin
     if (file === undefined) throw new Error(`No file for clip "${id}" of the EDL.`);
     return file;
   };
+  const hasher = options.hasher ?? createFileHasher();
+  const kept = readKeptDifferences(options.keptFile);
+  const used: Record<string, number> = {};
   mkdirSync(options.workDir, { recursive: true });
   const segments = [...edl.segments];
   const cuts: CutMeasure[] = [];
@@ -86,13 +110,22 @@ export async function chooseCutTransitions(edl: Edl, clips: Record<string, strin
     for (const index of indexes) {
       const segment = segments[index] as Edl["segments"][number];
       const previous = segments[index - 1] as Edl["segments"][number];
-      const beforeFile = join(options.workDir, `${segment.id}-before.gray`);
-      const afterFile = join(options.workDir, `${segment.id}-after.gray`);
       // The last frame the cut shows before it, and the first after it.
       const beforeAt = Math.round(Math.max(previous.start, previous.end - 1 / FOOTAGE_FPS) * 1000) / 1000;
-      await runFfmpeg(`The frame before cut ${segment.id}`, buildCutFrameArgs(getClip(previous.clip), beforeAt, beforeFile), { ...signal, output: beforeFile });
-      await runFfmpeg(`The frame after cut ${segment.id}`, buildCutFrameArgs(getClip(segment.clip), segment.start, afterFile), { ...signal, output: afterFile });
-      const difference = measureFrameDifference(readFileSync(beforeFile), readFileSync(afterFile));
+      const file = getClip(segment.clip);
+      // A clip that cannot be read has no key: its frames are read, and ffmpeg names the failure.
+      const clipHash = options.keptFile === undefined ? null : await hasher.hash(file).catch(() => null);
+      const key = clipHash === null ? null : getKeptKey({ clip: clipHash, before: beforeAt, after: segment.start, thumbnail: CUT_THUMBNAIL });
+      let difference = key === null ? undefined : kept[key];
+      if (difference === undefined) {
+        options.onMeasure?.(segment.id);
+        const beforeFile = join(options.workDir, `${segment.id}-before.gray`);
+        const afterFile = join(options.workDir, `${segment.id}-after.gray`);
+        await runFfmpeg(`The frame before cut ${segment.id}`, buildCutFrameArgs(getClip(previous.clip), beforeAt, beforeFile), { ...signal, output: beforeFile });
+        await runFfmpeg(`The frame after cut ${segment.id}`, buildCutFrameArgs(file, segment.start, afterFile), { ...signal, output: afterFile });
+        difference = measureFrameDifference(readFileSync(beforeFile), readFileSync(afterFile));
+      }
+      if (key !== null) used[key] = difference;
       const transition = chooseCutTransition(difference, threshold);
       segments[index] = { ...segment, transition };
       cuts.push({ segment: segment.id, difference, transition });
@@ -100,5 +133,6 @@ export async function chooseCutTransitions(edl: Edl, clips: Record<string, strin
   } finally {
     rmSync(options.workDir, { recursive: true, force: true });
   }
+  if (options.keptFile !== undefined) tryWriteKeptNote(options.keptFile, KEPT_CUTS_KEY, used);
   return { edl: { ...edl, segments }, cuts };
 }

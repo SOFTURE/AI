@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -458,6 +458,29 @@ describe.runIf(hasFfmpeg)("a clip at a tempo with ffmpeg", () => {
       const moved = bands.map((hz, index) => Math.abs(readBandDb(played, hz) - (source[index] ?? 0)));
       expect(Math.max(...moved)).toBeLessThanOrEqual(0.3);
     }
+  });
+
+  it("stretches a clip's sound once per sound, tempo and build folder, and again when either changes", async () => {
+    const voice = makeVoice(join(dir, "voice.wav"));
+    const buildDir = join(dir, "build");
+    const stretch = async (tempo: number): Promise<{ runs: string[]; file: string }> => {
+      const runs: string[] = [];
+      const scaled = await applyClipTempos([preparedTalk(tempo)], { words: {}, speech: { talk: voice } }, { buildDir, onRun: (id) => runs.push(id) });
+      return { runs, file: scaled.speech.talk ?? "" };
+    };
+    const first = await stretch(1.1);
+    expect(first.runs).toEqual(["talk"]);
+    const bytes = readFileSync(first.file);
+    const second = await stretch(1.1);
+    expect(second).toEqual({ runs: [], file: first.file });
+    expect(readFileSync(second.file).equals(bytes)).toBe(true);
+    expect((await stretch(1.25)).runs).toEqual(["talk"]);
+    expect((await stretch(1.25)).runs).toEqual([]);
+    rmSync(first.file);
+    expect((await stretch(1.25)).runs).toEqual(["talk"]);
+    makeVoice(join(dir, "other", "voice.wav"));
+    writeFileSync(voice, readFileSync(join(dir, "other", "voice.wav")).subarray(0, 200_000));
+    expect((await stretch(1.25)).runs).toEqual(["talk"]);
   });
 
   it("leaves a clip without a sound file as it is, scaling only its words", async () => {

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -179,6 +179,32 @@ describe.runIf(hasFfmpeg)("the auto choice with ffmpeg", () => {
     expect(plain.cuts).toEqual([]);
     expect(plain.edl.segments.map((segment) => segment.transition)).toEqual(["cut", "cut", "cut"]);
     expect(existsSync(join(dir, "build", CUTS_FILE))).toBe(false);
+  }, 60_000);
+
+  it("reads no frame of a cut it measured before, measures a moved cut again, and keeps only the cuts of the last call", async () => {
+    dir = mkdtempSync(join(tmpdir(), "footage-cuts-"));
+    const file = makeClip();
+    const built = buildEdl("street", [{ id: "talk", role: "talk", duration: 4, words: words.talk }], film.cut, film.transitions);
+    const keptFile = join(dir, "build", "cut-frames.kept.json");
+    const choose = async (edl: Edl, isKept = true): Promise<{ measured: string[]; cuts: Awaited<ReturnType<typeof chooseCutTransitions>>["cuts"] }> => {
+      const measured: string[] = [];
+      const chosen = await chooseCutTransitions(edl, { talk: file }, { workDir: join(dir, "frames"), onMeasure: (id) => measured.push(id), ...(isKept ? { keptFile } : {}) });
+      return { measured, cuts: chosen.cuts };
+    };
+    const first = await choose(built);
+    expect(first.measured).toEqual(["s1.2", "s1.3"]);
+    const second = await choose(built);
+    expect(second).toEqual({ measured: [], cuts: first.cuts });
+    expect(await choose(built, false)).toEqual({ measured: ["s1.2", "s1.3"], cuts: first.cuts });
+
+    // The last cut starts a frame later: only it is measured, and the cut it replaced is forgotten.
+    const moved: Edl = { ...built, segments: built.segments.map((segment, index) => (index === 2 ? { ...segment, start: segment.start + 0.1 } : segment)) };
+    expect((await choose(moved)).measured).toEqual(["s1.3"]);
+    expect((await choose(built)).measured).toEqual(["s1.3"]);
+
+    // Other bytes under the clip's path: every cut again.
+    appendFileSync(file, Buffer.from([0, 0, 0, 8, 0x66, 0x72, 0x65, 0x65])); // An empty "free" box: the same picture, other bytes.
+    expect((await choose(built)).measured).toEqual(["s1.2", "s1.3"]);
   }, 60_000);
 
   it("leaves set transitions as they are and refuses a threshold outside 0-1", async () => {

@@ -10,7 +10,7 @@ import { createFakeIsolationProvider, createFakeMusicProvider, createFakeSttProv
 import { DEFAULT_TRANSITIONS, type FootageClip, type FootageFilm } from "./film.js";
 import { getClipCacheKey, getIsolatedCache } from "./paid.js";
 import type { FootageCharge } from "./providers.js";
-import { cutFootage, getEdlPath, getHyperframesRenderArgs, getMusicPaidStep, getSpeechChainFiles, getStudyFrame, prepareFootage, readEdlFile, readRenderPercent, renderFootage, transcribeFootage, type FootageRunOptions, type PreparedClip, type PrepareFootageOptions } from "./pipeline.js";
+import { createPreparedClipHasher, cutFootage, getEdlPath, getHyperframesRenderArgs, getMusicPaidStep, getSpeechChainFiles, getStudyFrame, prepareFootage, readEdlFile, readRenderPercent, renderFootage, transcribeFootage, type FootageRunOptions, type PreparedClip, type PrepareFootageOptions } from "./pipeline.js";
 import type { FootageProbe } from "./probe.js";
 import { buildMusicArgs } from "./render.js";
 
@@ -551,6 +551,29 @@ describe.runIf(hasFfmpeg)("prepareFootage with the shared normalized clips", () 
     await prepare(film(), run("build-1", cache));
     const again = await prepare(film(), run("build-1", cache));
     expect(again.normalizeCache).toBeUndefined();
+  });
+
+  it("gives a clip from the shared cache its content key in every run, a changed clip another, and none without the cache", async () => {
+    const cache = join(dir, "cache");
+    const first = await prepare(film(), run("build-1", cache));
+    expect(first.contentKey).toBe(first.normalizeCache?.key);
+    // The build folder already holds the clip: no cache work, the noted key.
+    const again = await prepare(film(), run("build-1", cache));
+    expect(again.contentKey).toBe(first.contentKey);
+    // A hasher over prepared clips never reads a clip with a key, and reads one without.
+    const hasher = createPreparedClipHasher([again]);
+    expect(await hasher.hash(again.file)).toBe(`vouched:${first.contentKey ?? ""}`);
+    expect(hasher.reads).toBe(0);
+    const trimmed = await prepare(film({ trim: { start: 0, end: 0.5 } }), run("build-1", cache));
+    expect(trimmed.contentKey).toBe(trimmed.normalizeCache?.key);
+    expect(trimmed.contentKey).not.toBe(first.contentKey);
+    // Normalized without the cache: the earlier note goes with the stamp, and the clip's bytes are its key.
+    const plain = await prepare(film(), run("build-1"));
+    expect(plain.contentKey).toBeUndefined();
+    expect(existsSync(join(dir, "build-1", "clips", "talk.key"))).toBe(false);
+    const plainHasher = createPreparedClipHasher([plain]);
+    expect(await plainHasher.hash(plain.file)).toMatch(/^[0-9a-f]{64}$/);
+    expect(plainHasher.reads).toBe(1);
   });
 
   it("normalizes again under another key when the trim changes, never writing through the restored link", async () => {

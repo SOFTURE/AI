@@ -818,6 +818,7 @@ export {
   type NormalizeInput,
   type X264Preset,
 } from "./footage/normalize.js";
+export { createFileHasher, getCommandKey, getKeptKey, hasKeptFile, placeKeptFile, readKeptNote, tryWriteKeptNote, writeKeptNote, type FileHasher } from "./footage/kept-work.js";
 export { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip, type NormalizedCacheKeyParts } from "./footage/normalize-cache.js";
 export {
   buildStretchAudioArgs,
@@ -1353,6 +1354,7 @@ export {
   getFrame,
   getSpeechChainFiles,
   applyClipTempos,
+  createPreparedClipHasher,
   getSourceSeconds,
   getStretchedSoundPath,
   getStudyFrame,

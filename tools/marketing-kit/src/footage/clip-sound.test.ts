@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -306,6 +306,40 @@ describe.runIf(hasFfmpeg)("prepareClipSounds and the lossless chain (issue #1139
     expect(measure(peakySound.file).inputTp).toBeLessThanOrEqual(SPEECH_PRE_GAIN.peakCeiling + 0.1);
     expect(sounds.street?.gainDb).toBe(Math.round(((quietSound.gainDb + peakySound.gainDb) / 2) * 100) / 100);
   });
+
+  it("runs nothing for a clip it prepared before in the build folder, and again only what a changed source or trim changes", async () => {
+    const talk = makeClip("talk.mov", "sine=frequency=440:sample_rate=48000:duration=6,volume=0.05");
+    const street = makeClip("street.mov", "anoisesrc=d=6:c=pink:a=0.01:r=48000");
+    const buildDir = join(dir, "build");
+    const prepare = async (clips: ClipSoundInput[]): Promise<{ runs: string[]; sounds: Awaited<ReturnType<typeof prepareClipSounds>> }> => {
+      const runs: string[] = [];
+      const sounds = await prepareClipSounds(clips, { buildDir, onRun: (stage, id) => runs.push(`${stage} ${id}`) });
+      return { runs, sounds };
+    };
+    const clips = [clip("talk", talk, "talk"), clip("street", street, "broll")];
+    const first = await prepare(clips);
+    expect(first.runs).toEqual(["channels talk", "channels street", "loudness talk", "extraction talk", "extraction street"]);
+    const firstBytes = readFileSync(first.sounds.talk?.file ?? "");
+
+    const second = await prepare(clips);
+    expect(second.runs).toEqual([]);
+    expect(second.sounds).toEqual(first.sounds);
+    expect(readFileSync(second.sounds.talk?.file ?? "").equals(firstBytes)).toBe(true);
+
+    // A lost file is written again from the kept measurements.
+    rmSync(first.sounds.street?.file ?? "");
+    expect((await prepare(clips)).runs).toEqual(["extraction street"]);
+
+    // Another trim measures and extracts that clip again; the other clip's gain follows the same measurement, so it stays.
+    const trimmed = await prepare([clip("talk", talk, "talk", { start: 1, end: 4 }, 3), clip("street", street, "broll")]);
+    expect(trimmed.runs).toEqual(["channels talk", "loudness talk", "extraction talk"]);
+
+    // Other bytes under the same path: everything of that clip, and nothing of the other.
+    makeClip("talk.mov", "sine=frequency=440:sample_rate=48000:duration=6,volume=0.2");
+    const remade = await prepare([clip("talk", talk, "talk", { start: 1, end: 4 }, 3), clip("street", street, "broll")]);
+    expect(remade.runs).toEqual(["channels talk", "loudness talk", "extraction talk", "extraction street"]);
+    expect(remade.sounds.talk?.gainDb).not.toBe(trimmed.sounds.talk?.gainDb);
+  }, 60_000);
 
   it("keeps the pauses' noise and the voice's purity of a quiet clip as a lossless loudnorm from the clip does", async () => {
     // Speech at about -40 LUFS: a 220 Hz tone in bursts over a faint noise floor, the pauses between them.

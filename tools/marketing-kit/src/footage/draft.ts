@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +36,7 @@ import { countSegmentDecoders } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, writeSplitLayers } from "./split-screen.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame } from "./normalize.js";
 import {
+  createPreparedClipHasher,
   findFootageMusic,
   getFfmpegReporting,
   getFrame,
@@ -51,6 +52,8 @@ import {
   type TranscribeOutcome,
 } from "./pipeline.js";
 import { buildPictureList } from "./picture.js";
+import { hashFile } from "./cache.js";
+import { getCommandKey, hasKeptFile, placeKeptFile, readKeptNote, writeKeptNote, type FileHasher } from "./kept-work.js";
 import { runFfmpeg, withFfmpegFailureReporting } from "./process.js";
 import { AUDIO_CONTAINERS, getInputGuardArgs } from "./probe.js";
 import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
@@ -1313,6 +1316,20 @@ export interface RenderFootageDraftOptions extends Pick<FootageRunOptions, "buil
    * cues in its mix (or, without a mix stage, mixed under the speech). Absent: none.
    */
   soundEffects?: FootageSoundEffects;
+  /**
+   * A folder that outlives the draft, outside `<buildDir>/draft` (which every draft removes): the pieces of a `pieces`
+   * draft are kept in it, each named by its ffmpeg arguments and the SHA-256 of the files it reads. The next draft
+   * takes a piece whose arguments and files are the same instead of drawing it again, and removes the entries it did
+   * not use, so the folder holds one draft's pieces. A kept piece is taken only when its bytes still have the SHA-256
+   * noted when it was drawn; a missing or damaged entry, a full disk or a folder that cannot be written only mean
+   * that the piece is drawn again, never a failed draft. Absent: every piece is drawn every time.
+   */
+  keptPiecesDir?: string;
+  /**
+   * The most bytes of pieces one draft keeps in `keptPiecesDir`: once the pieces kept or taken reach it, the rest of
+   * the draft's pieces are drawn without being kept. Absent: no limit.
+   */
+  keptPiecesMaxBytes?: number;
 }
 
 /** The draft's music: the film has none, it played (a file, or generated music from the cache), or it is not cached yet. */
@@ -1328,6 +1345,8 @@ export interface FootageDraft {
   /** How the picture was assembled, and in how many pieces (1 for `single`). */
   assembly: FootageDraftAssembly;
   pieces: number;
+  /** How many of the pieces were taken from `keptPiecesDir` instead of drawn; 0 without it or in one run. */
+  piecesKept: number;
   width: number;
   height: number;
   bytes: number;
@@ -1529,10 +1548,14 @@ async function runRenderFootageDraft(
   };
   const sound = { speech: soundFile, music: soundMusic, mix: prepared?.audioFile ?? null, captions: captions === null ? null : "captions.ass", fontsDir: captions === null ? null : "fonts" };
   let pieceCount = 1;
+  let piecesKept = 0;
   if (assembly === "single") {
     await runFfmpeg("The footage draft", buildFootageDraftArgs({ ...picture, ...sound, output }), { ...aborting, output, cwd: draftDir, onSeconds: (done) => report("film", done) });
   } else {
-    pieceCount = await assembleDraftInPieces({ picture, sound, seconds, draftDir, output, aborting, segmentsPerPiece: options.segmentsPerPiece, onSeconds: (done) => report("film", done) });
+    const assembled = await assembleDraftInPieces({ picture, sound, seconds, draftDir, output, aborting, segmentsPerPiece: options.segmentsPerPiece, keptPiecesDir: options.keptPiecesDir, keptPiecesMaxBytes: options.keptPiecesMaxBytes, hasher: createPreparedClipHasher(clips.map((clip) => ({ file: resolve(clip.file), ...(clip.contentKey === undefined ? {} : { contentKey: clip.contentKey }) }))), onSeconds: (done) => report("film", done) });
+    pieceCount = assembled.pieces;
+    piecesKept = assembled.kept;
+    if (options.keptPiecesDir !== undefined) log(`draft: ${String(piecesKept)} of ${String(pieceCount)} pieces kept from the draft before.`);
   }
   const measured = await measureDraftLoudness(output, mixLoudness, prepared !== null, aborting);
   if (!measured.ok) return measured;
@@ -1554,6 +1577,7 @@ async function runRenderFootageDraft(
     seconds,
     assembly,
     pieces: pieceCount,
+    piecesKept,
     width: draft.width,
     height: draft.height,
     bytes,
@@ -1571,6 +1595,12 @@ interface PiecesRun {
   output: string;
   aborting: { signal?: AbortSignal };
   segmentsPerPiece: number | undefined;
+  /** Where pieces are kept between drafts (`RenderFootageDraftOptions.keptPiecesDir`); undefined: nowhere. */
+  keptPiecesDir: string | undefined;
+  /** The bytes of kept pieces after which this draft keeps no more (`RenderFootageDraftOptions.keptPiecesMaxBytes`). */
+  keptPiecesMaxBytes: number | undefined;
+  /** The clips' hashes for the pieces' keys: a prepared clip with a content key is not read (`createPreparedClipHasher`). */
+  hasher: FileHasher;
   /** Seconds of the film done: the pieces take the first 80 %, the join the rest. */
   onSeconds: (seconds: number) => void;
 }
@@ -1578,28 +1608,129 @@ interface PiecesRun {
 /** The share of the film step the pieces take; the join takes the rest. */
 const PIECES_SHARE = 0.8;
 
+/** The suffix of a kept piece in `keptPiecesDir`: the key, then this. */
+const KEPT_PIECE_SUFFIX = ".piece.mp4";
+
+/** The suffix of a kept piece's note: the SHA-256 of the piece's bytes, under the piece's key. */
+const KEPT_PIECE_NOTE_SUFFIX = ".piece.json";
+
+/** How a piece came to `file`: a kept one was linked, it was drawn and kept, or neither worked and the caller draws it. */
+type KeptPieceOutcome = "kept" | "drawn" | "drawn-apart";
+
+interface KeptPieces {
+  /**
+   * Puts the piece of `key` at `file`: the kept one when its bytes still have the SHA-256 noted when it was drawn,
+   * otherwise `draw` writes it into the folder and it is kept. Never throws: whatever fails on the way (a full disk,
+   * a damaged or missing entry, the ffmpeg run) answers `drawn-apart` and leaves nothing under the key.
+   */
+  place(input: { key: string; file: string; draw: (part: string) => Promise<void> }): Promise<KeptPieceOutcome>;
+  /** Removes what this draft did not use, and any part file a run cut short left behind. Never throws. */
+  removeUnused(): void;
+}
+
+function openKeptPieces(dir: string, maxBytes: number | undefined): KeptPieces {
+  const used = new Set<string>();
+  let bytes = 0;
+  const forget = (key: string): void => {
+    for (const suffix of [KEPT_PIECE_SUFFIX, KEPT_PIECE_NOTE_SUFFIX]) rmSync(resolve(dir, `${key}${suffix}`), { force: true });
+  };
+  return {
+    async place({ key, file, draw }) {
+      const entry = resolve(dir, `${key}${KEPT_PIECE_SUFFIX}`);
+      const note = resolve(dir, `${key}${KEPT_PIECE_NOTE_SUFFIX}`);
+      const part = resolve(dir, `${key}.${String(process.pid)}.part.mp4`);
+      try {
+        mkdirSync(dir, { recursive: true });
+        const noted = readKeptNote(note, key);
+        if (typeof noted === "string" && hasKeptFile(entry) && (await hashFile(entry)) === noted) {
+          placeKeptFile(entry, file);
+          used.add(key);
+          bytes += statSync(entry).size;
+          return "kept";
+        }
+        forget(key);
+        if (maxBytes !== undefined && bytes >= maxBytes) return "drawn-apart";
+        // Written under a temporary name (still `.mp4` for ffmpeg) and renamed: a run cut short keeps no partial piece.
+        await draw(part);
+        const sha256 = await hashFile(part);
+        renameSync(part, entry);
+        writeKeptNote(note, key, sha256);
+        placeKeptFile(entry, file);
+        used.add(key);
+        bytes += statSync(entry).size;
+        return "drawn";
+      } catch {
+        // Keeping is an economy, never a reason to fail a draft: the caller draws the piece on its own.
+        try {
+          forget(key);
+        } catch {
+          // The folder cannot be written; the entry stays unverifiable by its note and is drawn again next time.
+        }
+        used.delete(key);
+        return "drawn-apart";
+      } finally {
+        try {
+          rmSync(part, { force: true });
+        } catch {
+          // The folder is not one (a file in its place): no part file was written.
+        }
+      }
+    },
+    removeUnused() {
+      try {
+        for (const name of readdirSync(dir)) {
+          const key = name.slice(0, name.indexOf("."));
+          if (!used.has(key) || name.endsWith(".part.mp4")) rmSync(join(dir, name), { force: true });
+        }
+      } catch {
+        // No folder (nothing was kept) or one that cannot be read: nothing to remove.
+      }
+    },
+  };
+}
+
 /**
  * Draws the picture piece by piece into `<draftDir>/pieces/` (one ffmpeg at a time), then joins the pieces with the
  * captions and the sound into `output`. The pieces are removed after the join; a failed run leaves them for its
- * snapshot. Answers the number of pieces.
+ * snapshot. With `keptPiecesDir`, a piece whose command and input files are those of a kept one is linked from there
+ * instead of drawn, a drawn one is kept, and after the join the kept pieces this draft did not use are removed.
+ * Answers the number of pieces and how many were kept ones.
  */
-async function assembleDraftInPieces(run: PiecesRun): Promise<number> {
-  const { picture, aborting, draftDir } = run;
+async function assembleDraftInPieces(run: PiecesRun): Promise<{ pieces: number; kept: number }> {
+  const { picture, aborting, draftDir, keptPiecesDir } = run;
   const plans = planFootageDraft(picture.film, picture.edl, picture.overlays ?? []);
   const pieces = planFootageDraftPieces(plans, run.seconds, run.segmentsPerPiece);
   const piecesDir = join(draftDir, "pieces");
   mkdirSync(piecesDir, { recursive: true });
+  const keeper = keptPiecesDir === undefined ? null : openKeptPieces(keptPiecesDir, run.keptPiecesMaxBytes);
+  const { hasher } = run;
+  let kept = 0;
   const files: string[] = [];
   for (const [index, piece] of pieces.entries()) {
     const name = `piece-${String(index).padStart(4, "0")}.mp4`;
     const file = join(piecesDir, name);
     const at = piece.frame / FOOTAGE_FPS;
-    await runFfmpeg(`The footage draft's piece ${String(index + 1)} of ${String(pieces.length)}`, buildFootageDraftPieceArgs({ ...picture, piece, output: join("pieces", name) }), {
-      ...aborting,
-      output: file,
-      cwd: draftDir,
-      onSeconds: (done) => run.onSeconds(Math.min(run.seconds, at + done) * PIECES_SHARE),
-    });
+    const output = join("pieces", name);
+    const args = buildFootageDraftPieceArgs({ ...picture, piece, output });
+    const step = `The footage draft's piece ${String(index + 1)} of ${String(pieces.length)}`;
+    const onSeconds = (done: number): void => {
+      run.onSeconds(Math.min(run.seconds, at + done) * PIECES_SHARE);
+    };
+    const draw = (): Promise<void> => runFfmpeg(step, args, { ...aborting, output: file, cwd: draftDir, onSeconds });
+    if (keeper === null) {
+      await draw();
+    } else {
+      const key = await getCommandKey({ kind: "draft-piece", args, output, resolve: (path) => resolve(draftDir, path), hasher }).catch(() => null);
+      const outcome = key === null ? "drawn-apart" : await keeper.place({ key, file, draw: (part) => runFfmpeg(step, args.map((arg) => (arg === output ? part : arg)), { ...aborting, output: part, cwd: draftDir, onSeconds }) });
+      if (outcome === "kept") {
+        kept += 1;
+        onSeconds(piece.frames / FOOTAGE_FPS);
+      } else if (outcome === "drawn-apart") {
+        // Nothing could be kept or taken (a full disk, a failed run): the piece is drawn as without the folder, and
+        // this run names a real failure or the cancellation.
+        await draw();
+      }
+    }
     files.push(name);
   }
   const list = join(piecesDir, "pieces.txt");
@@ -1613,7 +1744,8 @@ async function assembleDraftInPieces(run: PiecesRun): Promise<number> {
     onSeconds: (done) => run.onSeconds(run.seconds * PIECES_SHARE + Math.min(run.seconds, done) * (1 - PIECES_SHARE)),
   });
   rmSync(piecesDir, { recursive: true, force: true });
-  return pieces.length;
+  keeper?.removeUnused();
+  return { pieces: pieces.length, kept };
 }
 
 /**

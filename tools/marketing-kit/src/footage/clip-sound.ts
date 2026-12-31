@@ -1,9 +1,10 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 
 import type { FootageClip } from "./film.js";
 import { isSilent, readLoudnessMeasurement, type LoudnessMeasurement } from "./loudness.js";
 import { FOOTAGE_SAMPLE_RATE } from "./normalize.js";
+import { createFileHasher, getKeptKey, readKeptNote, tryWriteKeptNote, type FileHasher } from "./kept-work.js";
 import { runFfmpeg, runProcess } from "./process.js";
 import { getAudioMap, type FootageProbe } from "./probe.js";
 
@@ -222,6 +223,59 @@ async function measureClipSound(input: ClipSoundInput & { balance: ChannelBalanc
   return measurement;
 }
 
+/** Where the note of a clip's kept sound work goes: beside its sound. */
+export function getClipSoundNotePath(buildDir: string, clipId: string): string {
+  return join(buildDir, "audio", `${clipId}.kept.json`);
+}
+
+/** What an earlier run measured and extracted of one clip, each stage with the key it was made for. */
+interface ClipSoundNote {
+  channels?: { key: string; balance: ChannelBalance } | undefined;
+  loudness?: { key: string; measurement: LoudnessMeasurement | null } | undefined;
+  extraction?: { key: string } | undefined;
+}
+
+const SOUND_NOTE_KEY = "clip-sound-1";
+
+function readClipSoundNote(file: string): ClipSoundNote {
+  const value = readKeptNote(file, SOUND_NOTE_KEY);
+  // The note is the kit's own file in the build folder, written by `prepareClipSounds` below.
+  return typeof value === "object" && value !== null ? (fromJsonNumbers(value) as ClipSoundNote) : {};
+}
+
+/** A number as JSON keeps it: an infinity as a word (JSON has none), anything else as it is. */
+function toJsonNumbers(value: unknown): unknown {
+  if (typeof value === "number" && !Number.isFinite(value)) return { number: String(value) };
+  if (Array.isArray(value)) return value.map(toJsonNumbers);
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, toJsonNumbers(entry)]));
+  return value;
+}
+
+function fromJsonNumbers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(fromJsonNumbers);
+  if (typeof value === "object" && value !== null) {
+    if ("number" in value && typeof value.number === "string" && Object.keys(value).length === 1) return Number(value.number);
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, fromJsonNumbers(entry)]));
+  }
+  return value;
+}
+
+/**
+ * The key of one stage over a clip's source: the source's bytes (none for a clip without sound) and the stage's
+ * arguments. A source that cannot be read has a key no note carries, so the stage runs and ffmpeg names the clip.
+ */
+async function getStageKey(input: ClipSoundInput, args: readonly string[], hasher: FileHasher): Promise<string> {
+  if (!input.probe.hasAudio) return getKeptKey({ source: null, args });
+  try {
+    return getKeptKey({ source: await hasher.hash(input.source), args });
+  } catch {
+    return UNREADABLE_SOURCE_KEY;
+  }
+}
+
+/** The key of a stage whose source could not be read: never noted, so it never matches. */
+const UNREADABLE_SOURCE_KEY = "";
+
 /**
  * Every clip's lossless, pre-gained sound under `<buildDir>/audio/<id>.wav`, by clip id. A talking clip is gained by its
  * own measurement (`getPreGainDb`); any other clip by the mean of the talking clips' gains (0 dB without one), so a
@@ -229,34 +283,83 @@ async function measureClipSound(input: ClipSoundInput & { balance: ChannelBalanc
  * a line for every clip the peak ceiling held under the target (or, with `peaks: "float"`, whose peaks pass it). A clip
  * whose sound lives in one channel only is folded onto both before it is measured and extracted (issue #1385), with a
  * log line. Throws naming the clip when ffmpeg fails.
+ *
+ * A run in a build folder that already holds a clip's sound keeps what did not change: each stage (the channel
+ * measure, the loudness measure, the extraction) is noted in `<buildDir>/audio/<id>.kept.json` with the SHA-256 of the
+ * source's bytes and the stage's ffmpeg arguments, and a stage whose note matches starts no ffmpeg. `onRun` hears
+ * every ffmpeg run that was started, by its stage.
  */
 export async function prepareClipSounds(
   clips: readonly ClipSoundInput[],
-  options: { buildDir: string; signal?: AbortSignal; peaks?: SpeechPeaks; log?: (line: string) => void },
+  options: { buildDir: string; signal?: AbortSignal; peaks?: SpeechPeaks; log?: (line: string) => void; onRun?: (stage: "channels" | "loudness" | "extraction", clipId: string) => void },
 ): Promise<Record<string, ClipSound>> {
   const { signal } = options;
   const peaks = options.peaks ?? "ceiling";
+  const hasher = createFileHasher();
+  const notes = new Map<string, ClipSoundNote>();
+  for (const clip of clips) notes.set(clip.clip.id, readClipSoundNote(getClipSoundNotePath(options.buildDir, clip.clip.id)));
+  const getNote = (id: string): ClipSoundNote => notes.get(id) ?? {};
+  const save = (id: string, note: ClipSoundNote): void => {
+    notes.set(id, note);
+    tryWriteKeptNote(getClipSoundNotePath(options.buildDir, id), SOUND_NOTE_KEY, toJsonNumbers(note));
+  };
   const balances = new Map<string, ChannelBalance>();
-  for (const clip of clips) balances.set(clip.clip.id, await measureClipChannels(clip, signal));
+  for (const clip of clips) {
+    const id = clip.clip.id;
+    if (!clip.probe.hasAudio) {
+      balances.set(id, BALANCED);
+      continue;
+    }
+    const key = await getStageKey(clip, buildChannelMeasureArgs(clip), hasher);
+    const noted = getNote(id).channels;
+    if (key !== UNREADABLE_SOURCE_KEY && noted?.key === key) {
+      balances.set(id, noted.balance);
+      continue;
+    }
+    options.onRun?.("channels", id);
+    const balance = await measureClipChannels(clip, signal);
+    balances.set(id, balance);
+    save(id, { channels: { key, balance } });
+  }
   const measured = new Map<string, { gainDb: number; preGain: SpeechPreGain }>();
   for (const clip of clips) {
     if (clip.clip.role !== "talk") continue;
-    const balance = balances.get(clip.clip.id) ?? BALANCED;
-    measured.set(clip.clip.id, getSpeechPreGain(await measureClipSound({ ...clip, balance }, signal), { peaks }));
+    const id = clip.clip.id;
+    const balance = balances.get(id) ?? BALANCED;
+    const key = await getStageKey(clip, buildClipSoundMeasureArgs({ ...clip, balance }), hasher);
+    const noted = getNote(id).loudness;
+    let measurement: LoudnessMeasurement | null;
+    if (key !== UNREADABLE_SOURCE_KEY && noted?.key === key) {
+      measurement = noted.measurement;
+    } else {
+      if (clip.probe.hasAudio) options.onRun?.("loudness", id);
+      measurement = await measureClipSound({ ...clip, balance }, signal);
+      save(id, { channels: getNote(id).channels, loudness: { key, measurement } });
+    }
+    measured.set(id, getSpeechPreGain(measurement, { peaks }));
   }
   const talking = [...measured.values()].map((entry) => entry.gainDb);
   const sharedGain = talking.length === 0 ? 0 : Math.round((talking.reduce((sum, gain) => sum + gain, 0) / talking.length) * 100) / 100 || 0;
   const sounds: Record<string, ClipSound> = {};
   for (const clip of clips) {
+    const id = clip.clip.id;
     const shared: { gainDb: number; preGain: SpeechPreGain } = { gainDb: sharedGain, preGain: { kind: "shared" } };
-    const { gainDb, preGain } = measured.get(clip.clip.id) ?? shared;
-    const output = getClipSoundPath(options.buildDir, clip.clip.id);
+    const { gainDb, preGain } = measured.get(id) ?? shared;
+    const output = getClipSoundPath(options.buildDir, id);
     mkdirSync(dirname(output), { recursive: true });
-    const channels = balances.get(clip.clip.id) ?? BALANCED;
-    await runFfmpeg(`Extracting the sound of clip ${clip.clip.id}`, buildClipSoundArgs({ ...clip, gainDb, output, peaks, balance: channels }), { ...(signal === undefined ? {} : { signal }), output });
+    const channels = balances.get(id) ?? BALANCED;
+    const args = buildClipSoundArgs({ ...clip, gainDb, output, peaks, balance: channels });
+    const key = await getStageKey(clip, args, hasher);
+    if (key === UNREADABLE_SOURCE_KEY || getNote(id).extraction?.key !== key || !existsSync(output)) {
+      // The note loses the extraction first: a run cut short while ffmpeg writes never leaves a note for a partial file.
+      save(id, { ...getNote(id), extraction: undefined });
+      options.onRun?.("extraction", id);
+      await runFfmpeg(`Extracting the sound of clip ${id}`, args, { ...(signal === undefined ? {} : { signal }), output });
+      save(id, { ...getNote(id), extraction: { key } });
+    }
     const sound: ClipSound = { file: output, gainDb, preGain, channels };
-    sounds[clip.clip.id] = sound;
-    for (const line of [describeChannelFold(clip.clip.id, channels), describeSpeechPreGain(clip.clip.id, sound)]) if (line !== null) options.log?.(line);
+    sounds[id] = sound;
+    for (const line of [describeChannelFold(id, channels), describeSpeechPreGain(id, sound)]) if (line !== null) options.log?.(line);
   }
   return sounds;
 }
