@@ -857,7 +857,11 @@ skipping is safe. Its one job, `compare`, reads the API only (nothing is checked
    head merged into the base of that moment, and code the base had then and the head lacked is on the release branch
    too, so the trees would differ;
 4. it reads that commit's latest check runs: every line of `check-names` (a name or a glob, e.g. `checks / unit *`
-   for the shards of `examples/checks.yml`) must match at least one run, and every matching run must have succeeded;
+   for the shards of `examples/checks.yml`) must match at least one run, and every matching run must have succeeded.
+   One name can have several runs on a commit (two workflow runs for one push: two events, or a run its concurrency
+   group cancelled): that name passed when one of its runs succeeded and every other one was only `skipped` or
+   `cancelled`. A failed, timed-out or running run of the name still means "not tested", and so does a name whose
+   runs were all skipped or cancelled. The tag's own commit in step 1 is read by the same rule;
 5. when the newest commit fails step 3 or 4 (a last push that changed only ignored folders, whose suite the pull
    request's checks skipped, or a push still red), it tries the pull request's 10 earlier commits, newest first, with
    the same two steps, and takes the first that passes both. An API failure or a truncated tree stops the search;
