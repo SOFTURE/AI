@@ -1,12 +1,13 @@
 ---
 change_id: example-glob-15-0-14
 title: "Move the example app's glob out of every open glob advisory (issues #2163, #2165, #2167, #2168)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2163
 branch: claude/project-thread-chi2jk
 created: 2026-12-31
 updated: 2026-12-31
+archived_at: 2026-12-31
 ---
 
 ## Intent
@@ -28,3 +29,9 @@ same lockfile (issue #2164).
 
 ## Notes
 - frame skipped: no product question; the advisories name the outcome.
+
+## Done
+- `examples/next-app/package.json`: the `glob` override floor is `^15.0.14`.
+- `examples/next-app/package-lock.json`: `glob` resolves to 15.0.20 (with `path-scurry` 4.1.8; `lru-cache` and
+  `minipass` dropped), outside the ranges of Dependabot alerts #77, #74, #71 and #70.
+- No release: the example app is not published and no published package moved.

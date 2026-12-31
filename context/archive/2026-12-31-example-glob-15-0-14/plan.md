@@ -21,4 +21,10 @@ One phase: raise the example app's `glob` override floor to `^15.0.14` and re-re
   jobs are green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (77bc3c3): `examples/next-app/package.json` override `glob` raised to `^15.0.14`; `npm install
+  --package-lock-only --ignore-scripts` moved `glob` 14.0.6 -> 15.0.20 and `path-scurry` 3.0.0 -> 4.1.8 and dropped
+  `lru-cache` and `minipass`, nothing else; a second run leaves the lockfile unchanged; `npm audit --package-lock-only`
+  in the app lists only `ws` (issue #2164, its own change); after the root `npm run build`, `npm ci` and
+  `npm run build:cloudflare` in the app exit 0 ("OpenNext build complete"); `npm run typecheck`, `npm run lint` and
+  `vitest run tests/repo` pass (`deploy-workflows` after installing the container's missing `openssh-client`; lint run
+  without the app's local `node_modules`, which CI's lint job does not install).
