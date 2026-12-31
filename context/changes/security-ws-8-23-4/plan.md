@@ -17,4 +17,6 @@ One phase: `npm update ws --package-lock-only --ignore-scripts`, verify the diff
   repository tests and build pass; CI is green on the pull request.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (0722a9b): lockfile `ws` 8.23.2 to 8.23.4 (one entry, no flag-only changes); `npm ci` clean,
+  `npm ls ws` one copy (happy-dom, puppeteer-core deduped); `npm audit --package-lock-only` 0 vulnerabilities;
+  typecheck, lint (ESLint plus the language gate), build pass; `vitest run tests/repo` 1402 passed, 118 skipped.
