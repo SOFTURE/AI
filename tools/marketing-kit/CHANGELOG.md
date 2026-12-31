@@ -4,6 +4,37 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.85.0
+
+- **A draft keeps the work the next draft would repeat.** Drafting the same film again after a small edit (a caption,
+  an overlay, one sentence) redid everything: every piece of the picture, every clip's sound and every jump cut's
+  frames. Now what did not change is taken from the run before. Everything is keyed by content (the ffmpeg arguments
+  and the SHA-256 of the files a step reads), never by a time or a date, and a kept result is the same bytes the step
+  would write, so a draft's frames and sound are the same with and without it.
+  - **Pieces of the picture** (`renderFootageDraft`, opt-in): with `keptPiecesDir`, a folder outside
+    `<buildDir>/draft` that outlives the draft, a piece whose arguments and input files are those of a kept one is
+    linked instead of drawn, a drawn piece is kept, and the entries a draft did not use are removed, so the folder
+    holds one draft's pieces. `keptPiecesMaxBytes` caps what one draft keeps. A kept piece is taken only when its
+    bytes still have the SHA-256 noted when it was drawn; a missing or damaged entry, a full disk or a folder that
+    cannot be written mean the piece is drawn again, never a failed draft. `FootageDraft.piecesKept` and a log line
+    say how many pieces were taken. Captions, the join and the sound are made every time, so a change of captions or
+    of a window overlay redraws no piece.
+  - **Clips' sound** (`transcribeFootage`, `prepareClipSounds`, always): the channel measure, the loudness measure and
+    the extraction of each clip are noted in `<buildDir>/audio/<id>.kept.json`; a stage whose source bytes and
+    arguments are the same starts no ffmpeg. A clip at a tempo is stretched once per sound and tempo
+    (`applyClipTempos`).
+  - **Jump cuts** (`chooseCutTransitions`, opt-in): with `keptFile`, a cut whose clip has the same bytes and whose two
+    frames sit at the same seconds is answered without reading a frame.
+  - Measured on one core with a 94 s cut of 47 segments from 24 clips of 1080x1920: of a second draft's 148 s, the
+    pieces took 62 s, the clips' sound 18 s and the cut frames 7 s; a second draft of an unchanged picture now starts
+    none of those runs.
+  - New: `keptPiecesDir`, `keptPiecesMaxBytes`, `FootageDraft.piecesKept`, `ChooseCutTransitionsOptions.keptFile` /
+    `hasher` / `onMeasure`, `onRun` on `prepareClipSounds` and `applyClipTempos`, and the helpers `createFileHasher`,
+    `getKeptKey`, `getCommandKey`, `readKeptNote`, `writeKeptNote`, `tryWriteKeptNote`, `placeKeptFile`,
+    `hasKeptFile`.
+  - Migrate: nothing to change. To keep pieces, pass `keptPiecesDir` (and remove the folder with the film's build
+    folder); to keep jump-cut measures, pass `keptFile`.
+
 ## 0.84.4
 
 - **Finding the people on a photo takes about a third less processor time.** The detector's network

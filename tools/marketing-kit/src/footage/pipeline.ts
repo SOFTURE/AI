@@ -53,6 +53,7 @@ import {
 } from "./loudness.js";
 import { duckingKeyframes, getDuckingOptions } from "./music.js";
 import { FOOTAGE_FPS, normalizeFootage, type Frame, type NormalizeEncoder } from "./normalize.js";
+import { createFileHasher, getKeptKey, readKeptNote, tryWriteKeptNote } from "./kept-work.js";
 import { getNormalizedCacheKey, getNormalizedCachePath, restoreNormalizedClip, storeNormalizedClip } from "./normalize-cache.js";
 import { writeSplitLayers } from "./split-screen.js";
 import { copySoundEffects, planCutSoundEffects, type FootageSoundEffects } from "./sound-effects.js";
@@ -412,8 +413,9 @@ export function getStretchedSoundPath(buildDir: string, clipId: string): string 
 export async function applyClipTempos(
   clips: readonly PreparedClip[],
   outcome: { words: Record<string, TimedWord[]>; speech: Record<string, string> },
-  options: { buildDir: string; signal?: AbortSignal },
+  options: { buildDir: string; signal?: AbortSignal; onRun?: (clipId: string) => void },
 ): Promise<{ words: Record<string, TimedWord[]>; speech: Record<string, string> }> {
+  const hasher = createFileHasher();
   const words = { ...outcome.words };
   const speech = { ...outcome.speech };
   for (const clip of clips) {
@@ -424,7 +426,17 @@ export async function applyClipTempos(
     const sound = speech[id];
     if (sound === undefined) continue;
     const output = getStretchedSoundPath(options.buildDir, id);
-    await stretchAudio({ input: sound, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+    // Kept from an earlier run in this build folder when the sound's bytes, the tempo and the stretch are the same.
+    const note = `${output}.kept.json`;
+    // A sound that cannot be read has no key: it is stretched, and ffmpeg names the failure.
+    const soundHash = await hasher.hash(sound).catch(() => null);
+    const key = getKeptKey({ kind: "clip-tempo", sound: soundHash, tempo, stretch: CLIP_TEMPO_STRETCH });
+    if (soundHash === null || readKeptNote(note, key) !== true || !existsSync(output)) {
+      rmSync(note, { force: true });
+      options.onRun?.(id);
+      await stretchAudio({ input: sound, output, tempo, stretch: CLIP_TEMPO_STRETCH, ...(options.signal === undefined ? {} : { signal: options.signal }) });
+      if (soundHash !== null) tryWriteKeptNote(note, key, true);
+    }
     speech[id] = output;
   }
   return { words, speech };

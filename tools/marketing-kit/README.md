@@ -1599,7 +1599,7 @@ import { checkFootageTools, cutFootage, prepareFootage, renderFootageDraft, tran
 
 const problems = await checkFootageTools({ needsRender: false, needsDraft: true }); // ass (libass + libfreetype), xfade, zoompan
 const draft = await renderFootageDraft(film, clips, transcript, edl, { buildDir, output: "draft.mp4", width: 540, brand, cacheDir, providers, log, signal: job.signal, onProgress });
-// draft.value: { output, music, captionFont, seconds, assembly, pieces, width, height, bytes, declick, loudness, mix }: H.264 yuv420p and AAC with fast start, exactly the cut's length
+// draft.value: { output, music, captionFont, seconds, assembly, pieces, piecesKept, width, height, bytes, declick, loudness, mix }: H.264 yuv420p and AAC with fast start, exactly the cut's length
 ```
 
 **Assembly, pieces or one run (`assembly`).** By default (`"pieces"`) the picture is drawn `segmentsPerPiece`
@@ -1616,6 +1616,21 @@ largest run's decoders and its peak by that estimate, so an app can warn before 
 `planFootageDraftPieces`, `buildFootageDraftPieceArgs` and `buildFootageDraftJoinArgs` are the pure builders of the
 pieces. The pieces are removed after the join; a failed draft leaves them in the draft folder for its snapshot, and a
 failed piece's step is named `The footage draft's piece N of M`.
+
+**Pieces kept between drafts (`keptPiecesDir`).** A film is drafted many times with small edits between the drafts.
+With `keptPiecesDir` (a folder outside `<buildDir>/draft`, which every draft removes) each drawn piece is kept under
+a key of its ffmpeg arguments and the SHA-256 of the files it reads, and the next draft links a piece with the same
+key instead of drawing it: after a change of captions, of a window overlay or of the sound no piece is drawn, and
+after a change of one segment only the pieces that show it. A kept piece is the file the run would write, so the
+frames are the same with and without the folder. The entries a draft did not use are removed, so the folder holds
+one draft's pieces (about the draft's picture at CRF 16); `keptPiecesMaxBytes` caps what one draft keeps. A kept
+piece is taken only when its bytes still have the SHA-256 noted when it was drawn: a missing or damaged entry, a full
+disk or a folder that cannot be written mean the piece is drawn again, never a failed draft. `piecesKept` in the
+answer and a log line say how many pieces were taken. Remove the folder with the film's build folder.
+The clips' sound needs no option: `transcribeFootage` notes each clip's channel measure, loudness measure and
+extraction next to its file in `<buildDir>/audio/` and starts no ffmpeg for a stage whose source bytes and arguments
+did not change, and a clip at a tempo is stretched once. `chooseCutTransitions` keeps what each jump cut measured in
+`keptFile` the same way.
 
 What the draft matches and what it leaves out:
 
