@@ -1,7 +1,8 @@
 ---
 change_id: deploy-tested-tree-duplicate-runs
 title: "deploy-tested-tree: a skipped or cancelled twin of a passed check run no longer hides the pass"
-status: new
+status: archived
+archived_at: 2026-12-31
 roadmap_item: null
 issue: null
 branch: claude/deploy-tested-tree-duplicate-runs

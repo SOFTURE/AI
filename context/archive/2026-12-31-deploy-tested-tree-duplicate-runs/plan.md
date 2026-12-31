@@ -28,4 +28,5 @@ arrays (bash 3.2).
 
 ## Progress
 
-- [ ] 1.1 Workflow, tests, docs and deploy 0.7.31
+- [x] 1.1 Workflow, tests, docs and deploy 0.7.31 (this branch; `npx vitest run tests/repo/deploy-workflows.test.ts`:
+  332 passed; `npx vitest run tests/repo tools/deploy`: 2488 passed)
