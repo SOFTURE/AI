@@ -4,7 +4,7 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
-## Unreleased
+## 0.7.31
 
 - **`deploy-tested-tree.yml`: a skipped or cancelled twin of a passed check no longer hides the pass.** A commit can
   carry two runs of one check name, from two workflow runs for the same push (two `pull_request` events, or a run its
