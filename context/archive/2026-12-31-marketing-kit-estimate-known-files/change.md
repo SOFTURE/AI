@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-estimate-known-files
 title: "marketing-kit: an estimate takes what the caller already knows of a clip's file"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-estimate-known-files
 created: 2026-12-31
 updated: 2026-12-31
+archived_at: 2026-12-31
 ---
 
 ## Intent
@@ -28,3 +29,8 @@ estimate of a long film takes the time of its cache lookups instead of one ffpro
 
 ## Notes
 - `frame` skipped: the cost is measured and the cause read from the code (research.md).
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** marketing-kit 0.84.3: `estimateFootageFilm` takes `knownFiles` (a clip's stored length and SHA-256) and
+  then neither probes nor reads the clip; `getClipCacheKeyFromHash`.

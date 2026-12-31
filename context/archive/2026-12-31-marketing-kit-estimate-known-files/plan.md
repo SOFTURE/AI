@@ -25,5 +25,5 @@ is still checked, and the trim checks run on the known length.
 2. Docs: README (the estimate's section), CHANGELOG 0.84.3, version in `package.json` and the lockfile.
 
 ## Progress
-- [ ] Phase 1: code and tests
-- [ ] Phase 2: README, CHANGELOG, version
+- [x] Phase 1: code and tests
+- [x] Phase 2: README, CHANGELOG, version
