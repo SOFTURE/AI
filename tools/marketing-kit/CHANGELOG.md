@@ -4,6 +4,16 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## 0.84.4
+
+- **Finding the people on a photo takes about a third less processor time.** The detector's network
+  (`findPhotoPeople`, `renderPhotoCover` with `findPeople: true`) walks its maps in fewer passes: four input channels
+  per pass in the 1 × 1 convolutions, and the nine taps of a 3 × 3 convolution in one pass. Measured on one core, the
+  whole network on a 416 × 416 input: 1,047 to 1,164 ms before and 695 to 719 ms after on a process's first photo, 964
+  to 999 ms and 626 to 686 ms on the next ones. The additions keep their order and their float32 rounding, so every
+  output value is the same bit for bit: the same people, boxes, scores and covers.
+  - Migrate: nothing to change.
+
 ## 0.84.3
 
 - **An estimate takes what the app already knows of a clip's file.** `estimateFootageFilm` (and
