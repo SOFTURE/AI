@@ -204,7 +204,7 @@ export function getTrimmedDuration(clip: Pick<FootageClip, "trim">, probe: Pick<
 }
 
 /** What makes a probed clip unusable before anything is paid for: a trim outside it, or too little left. */
-export function findFootageProblems(clip: FootageClip, probe: FootageProbe): string[] {
+export function findFootageProblems(clip: FootageClip, probe: Pick<FootageProbe, "duration">): string[] {
   const problems: string[] = [];
   if (clip.trim.start >= probe.duration) problems.push(`trim.start ${clip.trim.start} s is past the clip's end (${probe.duration.toFixed(2)} s)`);
   if (clip.trim.end !== null && clip.trim.end <= clip.trim.start) problems.push(`trim.end ${clip.trim.end} s is not after trim.start ${clip.trim.start} s`);

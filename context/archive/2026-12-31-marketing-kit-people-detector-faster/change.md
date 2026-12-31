@@ -35,4 +35,4 @@ of a photo took 7 to 10 s there; measured locally, the detector's network is the
   value is the same bit for bit. The whole network takes about a third less time on one core.
 - `tools/marketing-kit/tests/og/people-conv.test.ts`: 45 convolution shapes against the tap-by-tap walk and the
   network's outputs against hashes recorded from 0.84.2.
-- marketing-kit 0.84.3 (patch), released after the merge.
+- marketing-kit 0.84.4 (patch), released after the merge.

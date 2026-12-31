@@ -1,7 +1,8 @@
 # Tells a release whether its unit suite already passed (@softure-ai/deploy, issue #1373). A tag usually differs from
 # the last merged pull request only in workflow artifacts (`context/`), yet the release runs the whole unit suite again
 # minutes after that pull request passed it. This workflow answers `tested: "true"` when every check run `check-names`
-# names succeeded on the tag's own commit (a release gate run on the release branch before the tag was cut), or when the
+# names succeeded on the tag's own commit (a release gate run on the release branch before the tag was cut; a name with
+# several runs there passed when one succeeded and the others were only skipped or cancelled), or when the
 # tag's tree equals, outside `ignore-prefixes`, the tree of one commit of a merged pull request whose named checks all
 # succeeded: the last pull request the tag contains (its newest commit, else one of its 10 earlier ones, newest first: a
 # last push that changed only ignored folders may have skipped its suite), then older ones while each older merge commit
@@ -247,6 +248,10 @@ jobs:
 
           # Whether every check run CHECK_NAMES names succeeded on a commit. $2 names the commit in the reason. Returns 0
           # when they did, 1 when they did not (the reason in $reason), 2 when the check runs could not be read.
+          # One name can have several runs on a commit: `filter=latest` keeps the latest run of a name within one
+          # check suite, and two workflow runs for one push (two events, or a run its concurrency group cancelled)
+          # are two suites. A name passed when one of its runs succeeded and every other one was only skipped or
+          # cancelled, which judged nothing; any other conclusion, or a run not completed, is a doubt.
           check_runs() {
             local commit="$1" subject="$2" pattern matched run_status conclusion name
             if ! api --paginate "repos/$REPOSITORY/commits/$commit/check-runs?filter=latest&per_page=100" \
@@ -257,12 +262,18 @@ jobs:
             while IFS= read -r pattern || [ -n "$pattern" ]; do
               [ -n "$pattern" ] || continue
               matched=0
+              : > "$work/passed"
+              : > "$work/idle"
               while IFS="$(printf '\t')" read -r run_status conclusion name; do
                 # A glob on purpose: `unit (*)` names every shard of a matrix.
                 # shellcheck disable=SC2053
                 [[ "$name" == $pattern ]] || continue
                 matched=$((matched + 1))
-                if [ "$run_status" != completed ] || [ "$conclusion" != success ]; then
+                if [ "$run_status" = completed ] && [ "$conclusion" = success ]; then
+                  printf '%s\n' "$name" >> "$work/passed"
+                elif [ "$run_status" = completed ] && { [ "$conclusion" = skipped ] || [ "$conclusion" = cancelled ]; }; then
+                  printf '%s\t%s\t%s\n' "$run_status" "$conclusion" "$name" >> "$work/idle"
+                else
                   reason="the check run \"$name\" of $subject is $run_status ($conclusion), not a success."
                   return 1
                 fi
@@ -271,6 +282,13 @@ jobs:
                 reason="$subject ($commit) has no check run named \"$pattern\"."
                 return 1
               fi
+              # A skipped or cancelled run needs a success of its own whole name: a passed shard covers no other.
+              while IFS="$(printf '\t')" read -r run_status conclusion name; do
+                if ! grep -Fxq -e "$name" "$work/passed"; then
+                  reason="the check run \"$name\" of $subject is $run_status ($conclusion), not a success."
+                  return 1
+                fi
+              done < "$work/idle"
             done <<< "$CHECK_NAMES"
             return 0
           }

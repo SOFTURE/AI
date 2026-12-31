@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`deploy@x.y.z`).
 
+## 0.7.31
+
+- **`deploy-tested-tree.yml`: a skipped or cancelled twin of a passed check no longer hides the pass.** A commit can
+  carry two runs of one check name, from two workflow runs for the same push (two `pull_request` events, or a run its
+  concurrency group cancelled), and the workflow required every one of them to be a success. In an adopting app two
+  releases therefore ran the whole unit suite, about an hour each, although every shard and `coverage` were green on
+  the tag's tree. Now a name passed when at least one of its runs succeeded and every other run of that name was only
+  `skipped` or `cancelled`. A failed, timed-out, neutral, queued or running run of the name still answers `"false"`,
+  and so does a name with no success at all; with a glob, every name it matches needs its own success. A caller gets
+  this by moving its `uses:` pins to this release's commit.
+
 ## 0.7.30
 
 - **init pins SOFTURE/AI's workflows to the release's own commit.** Without `--workflows-ref`, init wrote every caller

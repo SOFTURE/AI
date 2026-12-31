@@ -11,7 +11,7 @@ recorded from 0.84.2. Then the loops change under it.
   the tap-by-tap walk.
 - D2 The oracle is of another kind than the code: the plain walk in the test file, and recorded hashes. No duration
   is asserted; the numbers go to the changelog.
-- D3 Patch release 0.84.3 after the merge; `@softure-ai/deploy`'s range already accepts ^0.84.0.
+- D3 Patch release 0.84.4 after the merge; `@softure-ai/deploy`'s range already accepts ^0.84.0.
 
 ## Phase 1: fewer passes, the same values (golden test first)
 - Files: `tools/marketing-kit/src/og/people.ts`, `tools/marketing-kit/tests/og/people-conv.test.ts`,
@@ -29,4 +29,4 @@ recorded from 0.84.2. Then the loops change under it.
   shape). `people-conv.test.ts` (46 tests) passed on the unchanged code with the hashes it recorded, and passes after
   the change; `vitest run tools/marketing-kit/tests/og` 16 files, 331 tests passed; `npm run typecheck` and ESLint on
   the two files exit 0. Timing in turn on one core: 1,047 to 1,164 ms before, 695 to 719 ms after (first run); 964 to
-  999 ms and 626 to 686 ms (later runs). CHANGELOG 0.84.3, version 0.84.3.
+  999 ms and 626 to 686 ms (later runs). CHANGELOG 0.84.4, version 0.84.4.
