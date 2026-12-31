@@ -27,6 +27,11 @@ describe("kept work", () => {
     expect(hasher.reads).toBe(1);
     await expect(hasher.hash(join(dir, "gone.bin"))).rejects.toThrow(/gone\.bin/);
     expect(hasher.reads).toBe(2);
+
+    // A vouched file is never read: its key stands in, marked so it cannot be taken for a hash of bytes.
+    const vouching = createFileHasher(undefined, { [file]: "k1" });
+    expect(await vouching.hash(file)).toBe("vouched:k1");
+    expect(vouching.reads).toBe(0);
   });
 
   it("keys parts by their content: 32 hex digits, the same for the same parts, another for any change", () => {

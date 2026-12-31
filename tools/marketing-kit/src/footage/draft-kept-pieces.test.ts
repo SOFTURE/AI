@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -70,7 +70,7 @@ describe.skipIf(!canDraft)("renderFootageDraft with kept pieces", () => {
     talk: string;
     kept: string;
     lines: string[];
-    draft: (name: string, edl: Edl, options?: { isKept?: boolean; maxBytes?: number }) => Promise<FootageDraft>;
+    draft: (name: string, edl: Edl, options?: { isKept?: boolean; maxBytes?: number; talkKey?: string }) => Promise<FootageDraft>;
     dir: string;
   }
 
@@ -85,7 +85,7 @@ describe.skipIf(!canDraft)("renderFootageDraft with kept pieces", () => {
     const draft: Fixture["draft"] = async (name, edl, options = {}) => {
       const drafted = await renderFootageDraft(
         film,
-        [clip("talk", talk, "talk"), clip("street", street, "broll")],
+        [options.talkKey === undefined ? clip("talk", talk, "talk") : { ...clip("talk", talk, "talk"), contentKey: options.talkKey }, clip("street", street, "broll")],
         { kind: "ready", words: { talk: [{ text: "Hello", start: 0.3, end: 0.6 }, { text: "draft.", start: 1.05, end: 1.4 }] }, speech: { talk, street } },
         edl,
         { buildDir: join(dir, "build"), output: join(dir, "out", `${name}.mp4`), log: (line) => lines.push(line), assembly: "pieces", ...(options.isKept === false ? {} : { keptPiecesDir: kept }), ...(options.maxBytes === undefined ? {} : { keptPiecesMaxBytes: options.maxBytes }) },
@@ -181,6 +181,17 @@ describe.skipIf(!canDraft)("renderFootageDraft with kept pieces", () => {
     expect(listPieces(kept)).toHaveLength(1);
     expect(await draft("again", cut, { maxBytes: 1 })).toMatchObject({ pieces: 2, piecesKept: 1 });
     expect(readFrames(limited.output)).toBe(readFrames(blocked.output));
+  }, 120_000);
+
+  it("knows a prepared clip by its content key without reading it: the same key keeps the pieces, another draws them", async () => {
+    const { talk, draft } = makeFixture();
+    await draft("first", cut, { talkKey: "0a1b2c3d4e5f6a7b" });
+    // Other bytes under the path, the key the caller vouches for unchanged: the clip is not read, the pieces are kept.
+    appendFileSync(talk, Buffer.from([0, 0, 0, 8, 0x66, 0x72, 0x65, 0x65]));
+    expect(await draft("second", cut, { talkKey: "0a1b2c3d4e5f6a7b" })).toMatchObject({ pieces: 2, piecesKept: 2 });
+    expect(await draft("third", cut, { talkKey: "ffffffffffffffff" })).toMatchObject({ pieces: 2, piecesKept: 0 });
+    // Without a key the bytes decide, and they are not the first draft's.
+    expect(await draft("fourth", cut)).toMatchObject({ pieces: 2, piecesKept: 0 });
   }, 120_000);
 
   it("keeps nothing and makes no folder without keptPiecesDir", async () => {

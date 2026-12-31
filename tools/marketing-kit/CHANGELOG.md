@@ -25,15 +25,21 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
     (`applyClipTempos`).
   - **Jump cuts** (`chooseCutTransitions`, opt-in): with `keptFile`, a cut whose clip has the same bytes and whose two
     frames sit at the same seconds is answered without reading a frame.
+  - **No clip is read only to learn that it did not change.** A clip `prepareFootage` took from or stored in the
+    shared normalize cache carries `PreparedClip.contentKey`, the cache's key (the source's SHA-256 and every setting
+    the clip was normalized with), noted next to the clip in the build folder. The pieces' keys use it instead of
+    hashing the clip's bytes, and `createPreparedClipHasher(prepared)` gives the same to `chooseCutTransitions`
+    (`hasher`). A clip without the key is hashed.
   - Measured on one core with a 94 s cut of 47 segments from 24 clips of 1080x1920: of a second draft's 148 s, the
     pieces took 62 s, the clips' sound 18 s and the cut frames 7 s; a second draft of an unchanged picture now starts
     none of those runs.
   - New: `keptPiecesDir`, `keptPiecesMaxBytes`, `FootageDraft.piecesKept`, `ChooseCutTransitionsOptions.keptFile` /
-    `hasher` / `onMeasure`, `onRun` on `prepareClipSounds` and `applyClipTempos`, and the helpers `createFileHasher`,
-    `getKeptKey`, `getCommandKey`, `readKeptNote`, `writeKeptNote`, `tryWriteKeptNote`, `placeKeptFile`,
-    `hasKeptFile`.
+    `hasher` / `onMeasure`, `PreparedClip.contentKey`, `createPreparedClipHasher`, `onRun` on `prepareClipSounds`
+    and `applyClipTempos`, and the helpers `createFileHasher`, `getKeptKey`, `getCommandKey`, `readKeptNote`,
+    `writeKeptNote`, `tryWriteKeptNote`, `placeKeptFile`, `hasKeptFile`.
   - Migrate: nothing to change. To keep pieces, pass `keptPiecesDir` (and remove the folder with the film's build
-    folder); to keep jump-cut measures, pass `keptFile`.
+    folder); to keep jump-cut measures, pass `keptFile` and
+    `hasher: createPreparedClipHasher(prepared)`.
 
 ## 0.84.4
 

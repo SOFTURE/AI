@@ -24,3 +24,7 @@ Verdict: approved.
   second run names the failure exactly as today and failures are rare.
 - Suggestion, not taken: keeping the join. It depends on the captions, the windows and the sound, which are what
   changes between drafts.
+- Added after the adopting app's measurement: hashing every normalized clip on each draft read 1.2 GB for a film of
+  24 clips, which cost what the kept jump cuts saved. A prepared clip from the shared normalize cache now carries the
+  cache's key (`contentKey`, noted before the stamp and removed with it), and kept steps take it instead of the bytes
+  (`createPreparedClipHasher`). The key is content alone: the source's SHA-256 and the normalize settings.

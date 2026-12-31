@@ -1630,7 +1630,10 @@ answer and a log line say how many pieces were taken. Remove the folder with the
 The clips' sound needs no option: `transcribeFootage` notes each clip's channel measure, loudness measure and
 extraction next to its file in `<buildDir>/audio/` and starts no ffmpeg for a stage whose source bytes and arguments
 did not change, and a clip at a tempo is stretched once. `chooseCutTransitions` keeps what each jump cut measured in
-`keptFile` the same way.
+`keptFile` the same way. A clip that came from the shared normalize cache (`normalizeCacheDir`) is known by the cache's
+key (`PreparedClip.contentKey`: its source's SHA-256 and its normalize settings), so no kept step reads a clip's bytes
+only to learn that it did not change; give `chooseCutTransitions` the same with
+`hasher: createPreparedClipHasher(prepared)`.
 
 What the draft matches and what it leaves out:
 

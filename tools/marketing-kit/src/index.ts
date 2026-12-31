@@ -1354,6 +1354,7 @@ export {
   getFrame,
   getSpeechChainFiles,
   applyClipTempos,
+  createPreparedClipHasher,
   getSourceSeconds,
   getStretchedSoundPath,
   getStudyFrame,

@@ -19,8 +19,13 @@ export interface FileHasher {
   readonly reads: number;
 }
 
-export function createFileHasher(read: (path: string) => Promise<string> = hashFile): FileHasher {
-  const known = new Map<string, Promise<string>>();
+/**
+ * A hasher over `read` (the file's SHA-256 by default). `vouched` names files whose content the caller already has a
+ * key of (by path): such a file is never read, and its key stands in for its hash. A vouched key must be made from
+ * content alone (a normalized clip's cache key: its source's SHA-256 and the settings it was made with).
+ */
+export function createFileHasher(read: (path: string) => Promise<string> = hashFile, vouched: Readonly<Record<string, string>> = {}): FileHasher {
+  const known = new Map<string, Promise<string>>(Object.entries(vouched).map(([path, key]) => [path, Promise.resolve(`vouched:${key}`)]));
   let reads = 0;
   return {
     hash(path) {

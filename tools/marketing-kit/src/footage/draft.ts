@@ -36,6 +36,7 @@ import { countSegmentDecoders } from "./panels.js";
 import { buildSplitScreenFilters, getSplitLayerInputArgs, writeSplitLayers } from "./split-screen.js";
 import { FOOTAGE_FPS, getThreadArgs, type Frame } from "./normalize.js";
 import {
+  createPreparedClipHasher,
   findFootageMusic,
   getFfmpegReporting,
   getFrame,
@@ -52,7 +53,7 @@ import {
 } from "./pipeline.js";
 import { buildPictureList } from "./picture.js";
 import { hashFile } from "./cache.js";
-import { createFileHasher, getCommandKey, hasKeptFile, placeKeptFile, readKeptNote, writeKeptNote } from "./kept-work.js";
+import { getCommandKey, hasKeptFile, placeKeptFile, readKeptNote, writeKeptNote, type FileHasher } from "./kept-work.js";
 import { runFfmpeg, withFfmpegFailureReporting } from "./process.js";
 import { AUDIO_CONTAINERS, getInputGuardArgs } from "./probe.js";
 import { buildMusicArgs, buildSpeechArgs, getSpeechCutOptions } from "./render.js";
@@ -1551,7 +1552,7 @@ async function runRenderFootageDraft(
   if (assembly === "single") {
     await runFfmpeg("The footage draft", buildFootageDraftArgs({ ...picture, ...sound, output }), { ...aborting, output, cwd: draftDir, onSeconds: (done) => report("film", done) });
   } else {
-    const assembled = await assembleDraftInPieces({ picture, sound, seconds, draftDir, output, aborting, segmentsPerPiece: options.segmentsPerPiece, keptPiecesDir: options.keptPiecesDir, keptPiecesMaxBytes: options.keptPiecesMaxBytes, onSeconds: (done) => report("film", done) });
+    const assembled = await assembleDraftInPieces({ picture, sound, seconds, draftDir, output, aborting, segmentsPerPiece: options.segmentsPerPiece, keptPiecesDir: options.keptPiecesDir, keptPiecesMaxBytes: options.keptPiecesMaxBytes, hasher: createPreparedClipHasher(clips.map((clip) => ({ file: resolve(clip.file), ...(clip.contentKey === undefined ? {} : { contentKey: clip.contentKey }) }))), onSeconds: (done) => report("film", done) });
     pieceCount = assembled.pieces;
     piecesKept = assembled.kept;
     if (options.keptPiecesDir !== undefined) log(`draft: ${String(piecesKept)} of ${String(pieceCount)} pieces kept from the draft before.`);
@@ -1598,6 +1599,8 @@ interface PiecesRun {
   keptPiecesDir: string | undefined;
   /** The bytes of kept pieces after which this draft keeps no more (`RenderFootageDraftOptions.keptPiecesMaxBytes`). */
   keptPiecesMaxBytes: number | undefined;
+  /** The clips' hashes for the pieces' keys: a prepared clip with a content key is not read (`createPreparedClipHasher`). */
+  hasher: FileHasher;
   /** Seconds of the film done: the pieces take the first 80 %, the join the rest. */
   onSeconds: (seconds: number) => void;
 }
@@ -1700,7 +1703,7 @@ async function assembleDraftInPieces(run: PiecesRun): Promise<{ pieces: number; 
   const piecesDir = join(draftDir, "pieces");
   mkdirSync(piecesDir, { recursive: true });
   const keeper = keptPiecesDir === undefined ? null : openKeptPieces(keptPiecesDir, run.keptPiecesMaxBytes);
-  const hasher = createFileHasher();
+  const { hasher } = run;
   let kept = 0;
   const files: string[] = [];
   for (const [index, piece] of pieces.entries()) {
