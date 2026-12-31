@@ -24,4 +24,9 @@ recorded from 0.84.2. Then the loops change under it.
   lint and the package's tests pass.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (f9c93ae): `runConv` hands each output plane to `addPointwise` (four input channels per pass),
+  `addPadded3x3` (nine taps in one pass over the inner cells, edge cells tap by tap) or `addTapByTap` (every other
+  shape). `people-conv.test.ts` (46 tests) passed on the unchanged code with the hashes it recorded, and passes after
+  the change; `vitest run tools/marketing-kit/tests/og` 16 files, 331 tests passed; `npm run typecheck` and ESLint on
+  the two files exit 0. Timing in turn on one core: 1,047 to 1,164 ms before, 695 to 719 ms after (first run); 964 to
+  999 ms and 626 to 686 ms (later runs). CHANGELOG 0.84.3, version 0.84.3.

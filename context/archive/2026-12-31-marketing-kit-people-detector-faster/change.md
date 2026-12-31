@@ -1,12 +1,13 @@
 ---
 change_id: marketing-kit-people-detector-faster
 title: "marketing-kit: the people detector's convolutions in fewer passes, the same values"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/marketing-kit-people-detector-faster-1798707255
 created: 2026-12-31
 updated: 2026-12-31
+archived_at: 2026-12-31
 ---
 
 ## Intent
@@ -28,3 +29,10 @@ of a photo took 7 to 10 s there; measured locally, the detector's network is the
 ## Notes
 - frame skipped: a measured cost with one place it comes from.
 - No issue: the owner's order for this adopting app is to fix package gaps directly.
+
+## Done
+- `tools/marketing-kit/src/og/people.ts`: the detector's convolutions walk their maps in fewer passes; every output
+  value is the same bit for bit. The whole network takes about a third less time on one core.
+- `tools/marketing-kit/tests/og/people-conv.test.ts`: 45 convolution shapes against the tap-by-tap walk and the
+  network's outputs against hashes recorded from 0.84.2.
+- marketing-kit 0.84.3 (patch), released after the merge.
