@@ -8,7 +8,7 @@ import { getFootageFilmSeconds } from "./compose.js";
 import { readEdl, type Edl } from "./edl.js";
 import { getFilmKeyTerms } from "./keyterms.js";
 import { getEndCardSeconds, type FootageClip, type FootageFilm } from "./film.js";
-import { getTrimmedDuration, probeFootage } from "./probe.js";
+import { findFootageProblems, getTrimmedDuration, probeFile } from "./probe.js";
 import type { FootageProviders, FootageRates, PaidStepKind } from "./providers.js";
 import {
   getPlanOptions,
@@ -71,9 +71,14 @@ export function findLocalSource(clip: Pick<FootageClip, "source">, buildDir: str
   return existsSync(file) ? file : null;
 }
 
+/** The cache identity of a clip's source part from the SHA-256 of its file's bytes (hex) and its trim. */
+export function getClipCacheKeyFromHash(sha256: string, clip: Pick<FootageClip, "trim">): string {
+  return footageCacheKey("transcript", { source: sha256, trim: clip.trim });
+}
+
 /** The cache identity of a clip's source part: its bytes and its trim. */
 export async function getClipCacheKey(source: string, clip: Pick<FootageClip, "trim">): Promise<string> {
-  return footageCacheKey("transcript", { source: await hashFile(source), trim: clip.trim });
+  return getClipCacheKeyFromHash(await hashFile(source), clip);
 }
 
 /** The cleaned voice of a clip; null when the film does not isolate the voice. */
@@ -190,9 +195,27 @@ export interface FootageEstimate {
   totalCredits: number;
 }
 
+/**
+ * What a caller already knows of a clip's local file, so an estimate need not open it. Both facts must belong to the
+ * exact file the clip names: `duration` as `probeFile` read it, `sha256` as `hashFile` answers it.
+ */
+export interface KnownClipFile {
+  /** The file's length in seconds (`FootageProbe.duration`). */
+  duration?: number;
+  /** The SHA-256 of the file's bytes, 64 lowercase hex digits. */
+  sha256?: string;
+}
+
 export interface EstimateFootageOptions extends FootageCacheOptions {
   rates: FootageRates;
   signal?: AbortSignal;
+  /**
+   * By clip id, what the caller already stores of the clip's local file. A clip with a `duration` is not probed (no
+   * ffprobe process) and a talking clip with a `sha256` is not read for its hash; each fact is taken alone. A fact
+   * that cannot be one (a length that is not a number above 0, a hash that is not 64 lowercase hex digits) is
+   * ignored and the clip is probed or hashed as without it. The file must still exist.
+   */
+  knownFiles?: Readonly<Record<string, KnownClipFile>>;
   /**
    * What voice isolation is priced on: `clips` (default) the whole talking clips when the film isolates the voice;
    * `segments` only the ranges the cut hears (`isolateSpeechRanges`), one item per range, whatever `isolateVoice`
@@ -209,6 +232,45 @@ export interface EstimateFootageOptions extends FootageCacheOptions {
   rangeCache?: SpeechRangeCacheResolver;
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** The usable facts of a clip from `knownFiles`: null for each one that is absent or cannot be what it claims. */
+function readKnownFile(known: KnownClipFile | undefined): { duration: number | null; sha256: string | null } {
+  const duration = known?.duration;
+  const sha256 = known?.sha256;
+  return {
+    duration: typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? duration : null,
+    sha256: typeof sha256 === "string" && SHA256_HEX.test(sha256) ? sha256 : null,
+  };
+}
+
+/**
+ * Every clip's length, and every problem at once as `probeFootage` words them: a known length is taken as it is, any
+ * other clip is probed.
+ */
+async function readClipLengths(
+  clips: FootageClip[],
+  files: Record<string, string>,
+  options: Pick<EstimateFootageOptions, "knownFiles" | "signal">,
+): Promise<{ ok: true; clips: { clip: FootageClip; duration: number }[] } | { ok: false; errors: string[] }> {
+  const read: { clip: FootageClip; duration: number }[] = [];
+  const errors: string[] = [];
+  for (const clip of clips) {
+    let duration = readKnownFile(options.knownFiles?.[clip.id]).duration;
+    if (duration === null) {
+      const result = await probeFile(files[clip.id] ?? clip.source, options.signal === undefined ? {} : { signal: options.signal });
+      if (!result.ok) {
+        errors.push(`clip "${clip.id}": ${result.error}`);
+        continue;
+      }
+      duration = result.probe.duration;
+    }
+    for (const problem of findFootageProblems(clip, { duration })) errors.push(`clip "${clip.id}": ${problem}`);
+    read.push({ clip, duration });
+  }
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, clips: read };
+}
+
 const round = (value: number, digits: number): number => {
   const scale = 10 ** digits;
   return Math.round(value * scale) / scale || 0;
@@ -216,7 +278,8 @@ const round = (value: number, digits: number): number => {
 
 /**
  * What a footage film will cost in the caller's credits, before anything runs: every clip probed from a local file
- * (the clip's own file, or a URL clip's checked copy in `<buildDir>/sources` that `prepareFootage` leaves), nothing
+ * (the clip's own file, or a URL clip's checked copy in `<buildDir>/sources` that `prepareFootage` leaves; a clip
+ * whose length and hash the caller hands over in `knownFiles` is neither probed nor read), nothing
  * downloaded, nothing normalized, no provider called. A URL clip with no checked copy yet fails the estimate without
  * its URL being read: run `prepareFootage` first. Talking clips need speech to text (and
  * isolation when the film cleans the voice); generated music lasts the cut's length when the cut is known, else the
@@ -236,8 +299,8 @@ export async function estimateFootageFilm(film: FootageFilm, options: EstimateFo
     if (local === null) return err(`clip "${clip.id}": no file at ${clip.source}`);
     files[clip.id] = local;
   }
-  const probed = await probeFootage(film.clips, files, options.signal === undefined ? {} : { signal: options.signal });
-  if (!probed.ok) return err(probed.errors.join("\n"));
+  const lengths = await readClipLengths(film.clips, files, options);
+  if (!lengths.ok) return err(lengths.errors.join("\n"));
   const items: FootageEstimateItem[] = [];
   const add = (step: PaidStepKind, item: string, provider: string, units: number, cached: boolean): void => {
     items.push({ step, item, provider, units: round(units, 3), unit: "seconds", credits: cached ? 0 : round(units * rates[step], 2), cached });
@@ -248,12 +311,13 @@ export async function estimateFootageFilm(film: FootageFilm, options: EstimateFo
   const clipKeys: Record<string, string | null> = {};
   const rangeClips: SpeechRangeClip[] = [];
   let clipSeconds = 0;
-  for (const { clip, probe } of probed.clips) {
-    const seconds = getTrimmedDuration(clip, probe);
+  for (const { clip, duration } of lengths.clips) {
+    const seconds = getTrimmedDuration(clip, { duration });
     clipSeconds += seconds;
     if (clip.role !== "talk") continue;
     const source = findLocalSource(clip, options.buildDir);
-    const clipKey = source === null ? null : await getClipCacheKey(source, clip);
+    const knownHash = readKnownFile(options.knownFiles?.[clip.id]).sha256;
+    const clipKey = knownHash !== null ? getClipCacheKeyFromHash(knownHash, clip) : source === null ? null : await getClipCacheKey(source, clip);
     clipKeys[clip.id] = clipKey;
     rangeClips.push({ id: clip.id, role: clip.role, duration: seconds });
     const isolated = clipKey === null ? null : getIsolatedCache(film, clipKey, options);

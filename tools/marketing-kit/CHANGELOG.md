@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`marketing-kit@x.y.z`).
 
+## Unreleased
+
+- **An estimate takes what the app already knows of a clip's file.** `estimateFootageFilm` (and
+  `estimateSpeechRanges`) accept `knownFiles`: by clip id, the file's `duration` as `probeFile` read it and the
+  `sha256` of its bytes. A clip with a length is not probed and a talking clip with a hash is not read, so a film of
+  24 stored clips starts no ffprobe process and reads no clip (before: 24 processes and 24 whole-file reads; on a
+  loaded two-processor server that was 13 to 26 s). The estimate's numbers are the same. A fact that cannot be a
+  length or a SHA-256 is ignored and the clip is probed or hashed as before; a missing file still fails.
+  New: `KnownClipFile`, `getClipCacheKeyFromHash` (the clip key `getClipCacheKey` builds, from a stored hash).
+  - Migrate: nothing to change.
+
 ## 0.84.2
 
 - **A clip's sound at a tempo keeps the voice's timbre.** A clip played faster or slower (`FootageClip.tempo`,
