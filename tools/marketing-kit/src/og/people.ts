@@ -196,46 +196,187 @@ function runFocus(input: FeatureMap): FeatureMap {
   return { data, channels: input.channels * 4, height, width };
 }
 
+/** A convolution's operation. */
+type ConvOperation = Extract<Operation, { op: "conv" }>;
+
+/** One output plane of a convolution: where its sums go, the input planes it reads and where its weights start. */
+interface ConvPlane {
+  /** The input map's values. */
+  src: Float32Array;
+  /** The output map's values, this plane already filled with its bias. */
+  out: Float32Array;
+  weights: Float32Array;
+  /** The plane's first cell in `out`. */
+  target: number;
+  /** The first input channel the plane reads. */
+  firstIn: number;
+  /** The input channels the plane reads. */
+  channels: number;
+  /** The plane's first weight. */
+  weightAt: number;
+  inHeight: number;
+  inWidth: number;
+  height: number;
+  width: number;
+}
+
+const round = Math.fround;
+
+/*
+ * The three walks below add the same products in the same order as one tap at a time over the whole map would
+ * (input channel, then kernel row, then kernel column), each sum rounded to float32 as a store to the map rounds it.
+ * So they give that walk's values bit for bit, in fewer passes over the map (tests/og/people-conv.test.ts holds
+ * them to it). A float32 map read gives a number, never undefined: every index is inside the map by construction.
+ */
+
+/** A 1 × 1 convolution at stride 1 (most of the network's work): four input channels per pass over the plane. */
+function addPointwise(plane: ConvPlane): void {
+  const { src, out, weights, target, firstIn, channels, weightAt } = plane;
+  const inPlane = plane.inHeight * plane.inWidth;
+  const end = target + inPlane;
+  let ci = 0;
+  for (; ci + 4 <= channels; ci += 4) {
+    const w0 = weights[weightAt + ci] as number;
+    const w1 = weights[weightAt + ci + 1] as number;
+    const w2 = weights[weightAt + ci + 2] as number;
+    const w3 = weights[weightAt + ci + 3] as number;
+    const s0 = (firstIn + ci) * inPlane - target;
+    const s1 = s0 + inPlane;
+    const s2 = s1 + inPlane;
+    const s3 = s2 + inPlane;
+    for (let at = target; at < end; at++) {
+      out[at] = round(
+        round(round(round((out[at] as number) + w0 * (src[s0 + at] as number)) + w1 * (src[s1 + at] as number)) + w2 * (src[s2 + at] as number)) +
+          w3 * (src[s3 + at] as number),
+      );
+    }
+  }
+  for (; ci < channels; ci++) {
+    const weight = weights[weightAt + ci] as number;
+    const source = (firstIn + ci) * inPlane - target;
+    for (let at = target; at < end; at++) out[at] = (out[at] as number) + weight * (src[source + at] as number);
+  }
+}
+
+/**
+ * A 3 × 3 convolution with one cell of padding: the cells whose nine taps all lie on the map take them in one pass,
+ * the cells on the map's edge tap by tap.
+ */
+function addPadded3x3(plane: ConvPlane, stride: number): void {
+  const { src, out, weights, target, inHeight, inWidth, height, width } = plane;
+  const inPlane = inHeight * inWidth;
+  // Rows and columns 1 to these ends (exclusive) read no padding.
+  const yEnd = Math.min(height, Math.floor((inHeight - 2) / stride) + 1);
+  const xEnd = Math.min(width, Math.floor((inWidth - 2) / stride) + 1);
+  for (let ci = 0; ci < plane.channels; ci++) {
+    const source = (plane.firstIn + ci) * inPlane;
+    const wAt = plane.weightAt + ci * 9;
+    const w00 = weights[wAt] as number;
+    const w01 = weights[wAt + 1] as number;
+    const w02 = weights[wAt + 2] as number;
+    const w10 = weights[wAt + 3] as number;
+    const w11 = weights[wAt + 4] as number;
+    const w12 = weights[wAt + 5] as number;
+    const w20 = weights[wAt + 6] as number;
+    const w21 = weights[wAt + 7] as number;
+    const w22 = weights[wAt + 8] as number;
+    for (let y = 1; y < yEnd; y++) {
+      const r0 = source + (y * stride - 1) * inWidth - 1;
+      const r1 = r0 + inWidth;
+      const r2 = r1 + inWidth;
+      const outRow = target + y * width;
+      for (let x = 1; x < xEnd; x++) {
+        const i = x * stride;
+        let sum = round((out[outRow + x] as number) + w00 * (src[r0 + i] as number));
+        sum = round(sum + w01 * (src[r0 + i + 1] as number));
+        sum = round(sum + w02 * (src[r0 + i + 2] as number));
+        sum = round(sum + w10 * (src[r1 + i] as number));
+        sum = round(sum + w11 * (src[r1 + i + 1] as number));
+        sum = round(sum + w12 * (src[r1 + i + 2] as number));
+        sum = round(sum + w20 * (src[r2 + i] as number));
+        sum = round(sum + w21 * (src[r2 + i + 1] as number));
+        out[outRow + x] = sum + w22 * (src[r2 + i + 2] as number);
+      }
+    }
+    for (let y = 0; y < height; y++) {
+      const isInnerRow = y >= 1 && y < yEnd;
+      const outRow = target + y * width;
+      // An inner row has edge cells only at its start and from `xEnd` on.
+      for (let x = 0; x < width; x = isInnerRow && x === 0 && xEnd > 1 ? xEnd : x + 1) {
+        let sum = out[outRow + x] as number;
+        for (let ky = 0; ky < 3; ky++) {
+          const iy = y * stride + ky - 1;
+          if (iy < 0 || iy >= inHeight) continue;
+          for (let kx = 0; kx < 3; kx++) {
+            const ix = x * stride + kx - 1;
+            if (ix < 0 || ix >= inWidth) continue;
+            sum = round(sum + (weights[wAt + ky * 3 + kx] as number) * (src[source + iy * inWidth + ix] as number));
+          }
+        }
+        out[outRow + x] = sum;
+      }
+    }
+  }
+}
+
+/** Any other convolution: one tap at a time over the whole map. */
+function addTapByTap(plane: ConvPlane, op: ConvOperation): void {
+  const { src, out, weights, target, inHeight, inWidth, height, width } = plane;
+  const { k, stride, pad } = op;
+  const inPlane = inHeight * inWidth;
+  for (let ci = 0; ci < plane.channels; ci++) {
+    const source = (plane.firstIn + ci) * inPlane;
+    for (let ky = 0; ky < k; ky++) {
+      for (let kx = 0; kx < k; kx++) {
+        const weight = weights[plane.weightAt + (ci * k + ky) * k + kx] as number;
+        for (let y = 0; y < height; y++) {
+          const iy = y * stride + ky - pad;
+          if (iy < 0 || iy >= inHeight) continue;
+          const row = source + iy * inWidth;
+          const outRow = target + y * width;
+          for (let x = 0; x < width; x++) {
+            const ix = x * stride + kx - pad;
+            if (ix < 0 || ix >= inWidth) continue;
+            out[outRow + x] = (out[outRow + x] as number) + weight * (src[row + ix] as number);
+          }
+        }
+      }
+    }
+  }
+}
+
 /** A convolution with the folded batch norm's bias, optionally followed by SiLU. */
-function runConv(input: FeatureMap, op: Extract<Operation, { op: "conv" }>, weights: Float32Array): FeatureMap {
+function runConv(input: FeatureMap, op: ConvOperation, weights: Float32Array): FeatureMap {
   const { cout, k, stride, pad, group } = op;
   const height = Math.floor((input.height + 2 * pad - k) / stride) + 1;
   const width = Math.floor((input.width + 2 * pad - k) / stride) + 1;
   const plane = height * width;
-  const inPlane = input.height * input.width;
   const perGroupIn = input.channels / group;
   const perGroupOut = cout / group;
   const weightSize = perGroupIn * k * k;
   const biasAt = op.w + cout * weightSize;
   const out = new Float32Array(cout * plane);
+  const isPointwise = k === 1 && stride === 1 && pad === 0;
+  const isPadded3x3 = k === 3 && pad === 1;
   for (let o = 0; o < cout; o++) {
-    const bias = weights[biasAt + o] as number;
     const target = o * plane;
-    out.fill(bias, target, target + plane);
-    const firstIn = Math.floor(o / perGroupOut) * perGroupIn;
-    for (let ci = 0; ci < perGroupIn; ci++) {
-      const source = (firstIn + ci) * inPlane;
-      for (let ky = 0; ky < k; ky++) {
-        for (let kx = 0; kx < k; kx++) {
-          const weight = weights[op.w + (o * perGroupIn + ci) * k * k + ky * k + kx] as number;
-          if (k === 1 && stride === 1 && pad === 0) {
-            for (let p = 0; p < plane; p++) out[target + p] = (out[target + p] as number) + weight * (input.data[source + p] as number);
-            continue;
-          }
-          for (let y = 0; y < height; y++) {
-            const iy = y * stride + ky - pad;
-            if (iy < 0 || iy >= input.height) continue;
-            const row = source + iy * input.width;
-            const outRow = target + y * width;
-            for (let x = 0; x < width; x++) {
-              const ix = x * stride + kx - pad;
-              if (ix < 0 || ix >= input.width) continue;
-              out[outRow + x] = (out[outRow + x] as number) + weight * (input.data[row + ix] as number);
-            }
-          }
-        }
-      }
-    }
+    out.fill(weights[biasAt + o] as number, target, target + plane);
+    const outPlane: ConvPlane = {
+      src: input.data,
+      out,
+      weights,
+      target,
+      firstIn: Math.floor(o / perGroupOut) * perGroupIn,
+      channels: perGroupIn,
+      weightAt: op.w + o * weightSize,
+      inHeight: input.height,
+      inWidth: input.width,
+      height,
+      width,
+    };
+    if (isPointwise) addPointwise(outPlane);
+    else if (isPadded3x3) addPadded3x3(outPlane, stride);
+    else addTapByTap(outPlane, op);
   }
   if (op.act === "silu") {
     for (let i = 0; i < out.length; i++) {
