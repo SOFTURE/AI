@@ -3017,6 +3017,74 @@ describe("deploy-tested-tree.yml (issue #1373)", () => {
     });
   });
 
+  describe("several runs of one check name on a commit (two workflow runs for one push)", () => {
+    const HEAD_RUNS = `repos/acme/app/commits/${HEAD_SHA}/check-runs?filter=latest&per_page=100`;
+    const PASSED = [run("unit (1/2)"), run("unit (2/2)")];
+
+    it.each([
+      ["skipped", [run("static", "skipped"), run("static")]],
+      ["cancelled", [run("static", "cancelled"), run("static")]],
+      ["skipped, listed after the success", [run("static"), run("static", "skipped")]],
+      ["skipped and one cancelled", [run("static", "cancelled"), run("static"), run("static", "skipped")]],
+    ])("answers true when a named check passed and its other run is only %s", (_case, runs) => {
+      const api = getApi();
+      api[HEAD_RUNS] = { check_runs: [...PASSED, ...runs] };
+      const result = compare(api);
+      expect(result.status, result.stdout).toBe(0);
+      expect(result.outputs).toEqual({ tested: "true", "pull-request": "7", "head-sha": HEAD_SHA });
+    });
+
+    it.each([
+      ["failed", run("static", "failure"), "completed (failure)"],
+      ["timed out", run("static", "timed_out"), "completed (timed_out)"],
+      ["is neutral", run("static", "neutral"), "completed (neutral)"],
+      ["is still running", run("static", null, "in_progress"), "in_progress (none)"],
+      ["is still queued", run("static", null, "queued"), "queued (none)"],
+    ])("answers false when a named check passed and its other run %s", (_case, other, state) => {
+      for (const runs of [[run("static"), other], [other, run("static")]]) {
+        const api = getApi();
+        api[HEAD_RUNS] = { check_runs: [...PASSED, ...runs] };
+        const result = compare(api);
+        expect(result.status, result.stdout).toBe(0);
+        expect(result.outputs.tested).toBe("false");
+        expect(result.stdout).toContain(`::notice::The unit suite runs: the check run "static" of pull request #7 is ${state}, not a success.`);
+      }
+    });
+
+    it("answers false when every run of a named check is skipped or cancelled", () => {
+      const api = getApi();
+      api[HEAD_RUNS] = { check_runs: [...PASSED, run("static", "cancelled"), run("static", "skipped")] };
+      const result = compare(api);
+      expect(result.outputs.tested).toBe("false");
+      expect(result.stdout).toContain('::notice::The unit suite runs: the check run "static" of pull request #7 is completed (cancelled), not a success.');
+    });
+
+    it("needs a success for every name a glob matches: a passed shard does not cover another shard's skipped run", () => {
+      const api = getApi();
+      api[HEAD_RUNS] = { check_runs: [run("unit (1/2)"), run("unit (1/2)", "skipped"), run("unit (2/2)", "skipped"), run("static")] };
+      const result = compare(api);
+      expect(result.outputs.tested).toBe("false");
+      expect(result.stdout).toContain('::notice::The unit suite runs: the check run "unit (2/2)" of pull request #7 is completed (skipped), not a success.');
+      api[HEAD_RUNS] = { check_runs: [run("unit (1/2)"), run("unit (1/2)", "skipped"), run("unit (2/2)", "skipped"), run("unit (2/2)"), run("static")] };
+      expect(compare(api).outputs.tested).toBe("true");
+    });
+
+    it("does not take a name that only starts like a passed one for that name", () => {
+      const api = getApi();
+      api[HEAD_RUNS] = { check_runs: [run("unit (1/2)"), run("unit (1/2) (again)", "skipped"), run("unit (2/2)"), run("static")] };
+      const result = compare(api);
+      expect(result.outputs.tested).toBe("false");
+      expect(result.stdout).toContain('the check run "unit (1/2) (again)" of pull request #7 is completed (skipped), not a success.');
+    });
+
+    it("reads the tag's own commit by the same rule", () => {
+      const api = getApi();
+      api[`repos/acme/app/commits/${TAG_SHA}/check-runs?filter=latest&per_page=100`] = { check_runs: [...PASSED, run("static", "skipped"), run("static")] };
+      delete api["repos/acme/app/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30"];
+      expect(compare(api).outputs).toEqual({ tested: "true", "pull-request": "", "head-sha": TAG_SHA });
+    });
+  });
+
   it("answers false when the event names no default branch", () => {
     const result = compare(getApi(), { DEFAULT_BRANCH: "" });
     expect(result.outputs.tested).toBe("false");
