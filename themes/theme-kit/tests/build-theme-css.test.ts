@@ -188,3 +188,45 @@ describe("buildThemeCss list density (#1341)", () => {
     expect(Object.keys(DEFAULT_DENSITY.compact)).toEqual(Object.keys(LIST_DENSITY_VARIABLES));
   });
 });
+
+describe("buildThemeCss component classes (issue 2176)", () => {
+  const componentClasses = [
+    ["sft-chip", "inline-flex px-2 hover:bg-blue dark:bg-background"],
+    ["sft-chip-small", "px-1 has-[>svg:first-child]:pl-0.5"],
+  ] as const;
+
+  it("writes each rule, in order, as one class under :where() in the utilities layer, after the tokens", () => {
+    const css = buildThemeCss(createDefinition({ componentClasses }));
+
+    expect(css.slice(css.indexOf("@layer utilities")).trimEnd()).toBe(
+      [
+        "@layer utilities {",
+        "  :where(.sft-chip) {",
+        "    @apply inline-flex px-2 hover:bg-blue dark:bg-background;",
+        "  }",
+        "  :where(.sft-chip-small) {",
+        "    @apply px-1 has-[>svg:first-child]:pl-0.5;",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(css.indexOf("@theme inline")).toBeLessThan(css.indexOf("@layer utilities"));
+  });
+
+  it("writes no layer for a theme without component classes", () => {
+    expect(buildThemeCss(createDefinition())).not.toContain("@layer");
+    expect(buildThemeCss(createDefinition({ componentClasses: [] }))).not.toContain("@layer");
+  });
+
+  it("refuses a class name that is not kebab-case and utilities that could break out of the rule", () => {
+    expect(() => buildThemeCss(createDefinition({ componentClasses: [["Sft_chip", "px-2"]] }))).toThrow(
+      'component class name "Sft_chip" is not a lowercase kebab-case name',
+    );
+    expect(() => buildThemeCss(createDefinition({ componentClasses: [["sft-chip", "px-2; } body { color: red"]] }))).toThrow(
+      'utilities of "sft-chip" are empty or hold one of ; { } or a line break',
+    );
+    expect(() => buildThemeCss(createDefinition({ componentClasses: [["sft-chip", "  "]] }))).toThrow(
+      'utilities of "sft-chip" are empty or hold one of ; { } or a line break',
+    );
+  });
+});
