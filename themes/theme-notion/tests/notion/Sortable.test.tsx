@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import {
   notionMessages,
   SortableActivator,
@@ -126,7 +128,7 @@ describe("SortableList", () => {
 
   it("carries the touch defaults and the lifted look as literal classes", () => {
     renderList();
-    const classes = getRow("milk").className;
+    const classes = readLook(getRow("milk"));
 
     for (const name of [
       "touch-manipulation",
@@ -199,7 +201,7 @@ describe("SortableList", () => {
     renderList({ dragBy: "handle" });
     const handle = screen.getAllByRole("button", { name: notionMessages.en.sortable.handle })[0];
     if (!handle) throw new Error("no handle");
-    const classes = handle.className.split(/\s+/);
+    const classes = readLook(handle).split(/\s+/);
 
     expect(classes).toEqual(expect.arrayContaining(["max-md:size-touch-target", "size-6"]));
   });

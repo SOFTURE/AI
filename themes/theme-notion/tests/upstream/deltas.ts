@@ -160,6 +160,36 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       upstream: "      className={cn(badgeVariants({ variant }), className)}",
       ours: "      className={cn(badgeVariants({ variant, color }), wrap && BADGE_WRAP_CLASSES, className)}",
     },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "import { cva, type VariantProps } from \"class-variance-authority\"",
+      ours: "import { cva, type VariantProps } from \"class-variance-authority\"\nimport { BADGE_CLASS, type BadgeColor } from \"../component-classes.js\"",
+    },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "const TAG_COLORS = {\n  default: \"bg-default-tag text-default-tag-foreground\",\n  gray: \"bg-gray-tag text-gray-tag-foreground\",\n  brown: \"bg-brown-tag text-brown-tag-foreground\",\n  orange: \"bg-orange-tag text-orange-tag-foreground\",\n  yellow: \"bg-yellow-tag text-yellow-tag-foreground\",\n  green: \"bg-green-tag text-green-tag-foreground\",\n  blue: \"bg-blue-tag text-blue-tag-foreground\",\n  purple: \"bg-purple-tag text-purple-tag-foreground\",\n  pink: \"bg-pink-tag text-pink-tag-foreground\",\n  red: \"bg-red-tag text-red-tag-foreground\",\n}",
+      ours: "// The look lives in the theme's component classes (`component-classes.ts`): a badge renders a few short classes.\nconst COLORS = Object.keys(BADGE_CLASS.color) as BadgeColor[]",
+    },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "// A badge that grows in height and wraps its words instead of clipping them: one line keeps the tag's 20 px, a long\n// word breaks inside the badge, and wrapped lines start at the left edge.\nconst BADGE_WRAP_CLASSES = \"h-auto min-h-5 whitespace-normal wrap-anywhere text-start\"\n\nconst badgeVariants = cva(\n  \"inline-flex w-fit max-w-full shrink-0 items-center justify-center-safe gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3\",\n  {\n    variants: {\n      variant: {\n        default: \"bg-primary text-primary-foreground [a&]:hover:bg-primary-hover\",\n        secondary:\n          \"bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90\",\n        destructive:\n          \"bg-destructive text-destructive-foreground focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90 dark:[a&]:hover:bg-destructive/50\",\n        outline:\n          \"border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground\",\n        ghost: \"[a&]:hover:bg-accent [a&]:hover:text-accent-foreground\",\n        link: \"text-link underline-offset-4 [a&]:hover:underline\",\n        tag: \"h-5 rounded-xs px-1.5 py-0 text-sm font-normal\",\n      },\n      color: {\n        none: \"\",\n        default: \"\",\n        gray: \"\",\n        brown: \"\",\n        orange: \"\",\n        yellow: \"\",\n        green: \"\",\n        blue: \"\",\n        purple: \"\",\n        pink: \"\",\n        red: \"\",\n      },",
+      ours: "const badgeVariants = cva(BADGE_CLASS.root, {\n  variants: {\n    variant: {\n      default: BADGE_CLASS.variant.default,\n      secondary: BADGE_CLASS.variant.secondary,\n      destructive: BADGE_CLASS.variant.destructive,\n      outline: BADGE_CLASS.variant.outline,\n      ghost: BADGE_CLASS.variant.ghost,\n      link: BADGE_CLASS.variant.link,\n      tag: BADGE_CLASS.variant.tag,",
+    },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "    // A destructive badge keeps its own fill and text whatever its colour.\n    compoundVariants: Object.entries(TAG_COLORS).map(([color, className]) => ({\n      variant: [...COLORED_VARIANTS],\n      color: color as keyof typeof TAG_COLORS,\n      className,\n    })),\n    defaultVariants: {\n      variant: \"default\",\n      color: \"none\",",
+      ours: "    color: {\n      none: \"\",\n      default: \"\",\n      gray: \"\",\n      brown: \"\",\n      orange: \"\",\n      yellow: \"\",\n      green: \"\",\n      blue: \"\",\n      purple: \"\",\n      pink: \"\",\n      red: \"\",",
+    },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "  }\n)",
+      ours: "  },\n  // A destructive badge keeps its own fill and text whatever its colour.\n  compoundVariants: COLORS.map((color) => ({\n    variant: [...COLORED_VARIANTS],\n    color,\n    className: BADGE_CLASS.color[color],\n  })),\n  defaultVariants: {\n    variant: \"default\",\n    color: \"none\",\n  },\n})",
+    },
+    {
+      reason: "badge: the look lives in the theme's component classes (`src/component-classes.ts`); the badge renders a few short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "      className={cn(badgeVariants({ variant, color }), wrap && BADGE_WRAP_CLASSES, className)}",
+      ours: "      className={cn(badgeVariants({ variant, color }), wrap && BADGE_CLASS.wrap, className)}",
+    },
   ],
   "breadcrumb": [
     {
@@ -255,6 +285,26 @@ export const UI_DELTAS: Readonly<Record<string, readonly UiDelta[]>> = {
       reason: "button: the touch sizes at the `touch-target` token, 44 px (#859); the touch-compact sizes, 44 px below `md` and the pointer size from `md` (#1536)",
       upstream: "        \"icon-lg\": \"size-8\",\n      },",
       ours: "        \"icon-lg\": \"size-8\",\n        touch:\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5\",\n        \"icon-touch\": \"size-touch-target\",\n        // The touch size below `md`, the pointer size from `md` up.\n        \"touch-compact\":\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 md:h-7 md:px-2.5 md:has-[>svg:first-child]:pl-2 md:has-[>svg:last-child]:pr-2\",\n        \"icon-touch-compact\": \"size-touch-target md:size-7\",\n      },",
+    },
+    {
+      reason: "button: the look lives in the theme's component classes (`src/component-classes.ts`); the button renders three short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "import { cva, type VariantProps } from \"class-variance-authority\"",
+      ours: "import { cva, type VariantProps } from \"class-variance-authority\"\nimport { BUTTON_CLASS } from \"../component-classes.js\"",
+    },
+    {
+      reason: "button: the look lives in the theme's component classes (`src/component-classes.ts`); the button renders three short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "const buttonVariants = cva(\n  \"inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4\",\n  {\n    variants: {\n      variant: {\n        default: \"bg-primary text-primary-foreground hover:bg-primary-hover\",\n        destructive:\n          \"bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:hover:bg-destructive/50 dark:focus-visible:ring-destructive/40\",\n        outline:\n          \"border border-border bg-background hover:bg-linear-to-r hover:from-accent hover:to-accent hover:text-accent-foreground\",\n        secondary: \"bg-secondary text-secondary-foreground hover:bg-accent-strong\",\n        ghost: \"text-muted-foreground hover:bg-accent hover:text-foreground\",\n        link: \"text-link underline-offset-4 hover:underline\",\n        floating:\n          \"bg-background text-foreground shadow-menu hover:bg-linear-to-r hover:from-accent hover:to-accent aria-expanded:bg-linear-to-r aria-expanded:from-accent-strong aria-expanded:to-accent-strong disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none\",\n      },\n      size: {\n        default:\n          \"h-7 px-2.5 has-[>svg:first-child]:pl-2 has-[>svg:last-child]:pr-2\",\n        xs: \"h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3\",\n        sm: \"h-6 gap-1 rounded-md px-2 text-[13px] has-[>svg:first-child]:pl-1.5 has-[>svg:last-child]:pr-1.5\",\n        lg: \"h-8 rounded-md px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5\",\n        icon: \"size-7\",\n        \"icon-xs\": \"size-6 rounded-md [&_svg:not([class*='size-'])]:size-3\",\n        \"icon-sm\": \"size-6\",\n        \"icon-lg\": \"size-8\",\n        touch:\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5\",\n        \"icon-touch\": \"size-touch-target\",\n        // The touch size below `md`, the pointer size from `md` up.\n        \"touch-compact\":\n          \"h-touch-target px-3 has-[>svg:first-child]:pl-2.5 has-[>svg:last-child]:pr-2.5 md:h-7 md:px-2.5 md:has-[>svg:first-child]:pl-2 md:has-[>svg:last-child]:pr-2\",\n        \"icon-touch-compact\": \"size-touch-target md:size-7\",\n      },",
+      ours: "// The look lives in the theme's component classes (`component-classes.ts`): a button renders three short classes.\nconst buttonVariants = cva(BUTTON_CLASS.root, {\n  variants: {\n    variant: {\n      default: BUTTON_CLASS.variant.default,\n      destructive: BUTTON_CLASS.variant.destructive,\n      outline: BUTTON_CLASS.variant.outline,\n      secondary: BUTTON_CLASS.variant.secondary,\n      ghost: BUTTON_CLASS.variant.ghost,\n      link: BUTTON_CLASS.variant.link,\n      floating: BUTTON_CLASS.variant.floating,",
+    },
+    {
+      reason: "button: the look lives in the theme's component classes (`src/component-classes.ts`); the button renders three short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "    defaultVariants: {\n      variant: \"default\",\n      size: \"default\",",
+      ours: "    size: {\n      default: BUTTON_CLASS.size.default,\n      xs: BUTTON_CLASS.size.xs,\n      sm: BUTTON_CLASS.size.sm,\n      lg: BUTTON_CLASS.size.lg,\n      icon: BUTTON_CLASS.size.icon,\n      \"icon-xs\": BUTTON_CLASS.size[\"icon-xs\"],\n      \"icon-sm\": BUTTON_CLASS.size[\"icon-sm\"],\n      \"icon-lg\": BUTTON_CLASS.size[\"icon-lg\"],\n      touch: BUTTON_CLASS.size.touch,\n      \"icon-touch\": BUTTON_CLASS.size[\"icon-touch\"],\n      \"touch-compact\": BUTTON_CLASS.size[\"touch-compact\"],\n      \"icon-touch-compact\": BUTTON_CLASS.size[\"icon-touch-compact\"],",
+    },
+    {
+      reason: "button: the look lives in the theme's component classes (`src/component-classes.ts`); the button renders three short classes, not the whole utility list, per use (issue 2176)",
+      upstream: "  }\n)",
+      ours: "  },\n  defaultVariants: {\n    variant: \"default\",\n    size: \"default\",\n  },\n})",
     },
   ],
   "card": [

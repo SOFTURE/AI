@@ -57,6 +57,18 @@ ${kitImports}${appSource}`);
   compiled = readFileSync(join(workDir, "out.css"), "utf8");
 });
 
+/** One top-level rule of the utilities layer, by its selector, with its nested rules (a component class's rule). */
+function readRule(selector: string): string {
+  const start = compiled.indexOf(`${selector} {`);
+  if (start === -1) throw new Error(`no rule ${selector}`);
+  let depth = 0;
+  for (let index = compiled.indexOf("{", start); index < compiled.length; index++) {
+    if (compiled[index] === "{") depth++;
+    if (compiled[index] === "}" && --depth === 0) return compiled.slice(start, index + 1);
+  }
+  throw new Error(`rule ${selector} does not end`);
+}
+
 afterAll(() => {
   if (workDir !== "") rmSync(workDir, { recursive: true, force: true });
 });
@@ -71,11 +83,19 @@ describe("theme.css in an app's Tailwind", () => {
   });
 
   it("generates the utilities the components use, on the theme's tokens", () => {
-    for (const utility of [".bg-field", ".shadow-menu", ".text-page-title", ".rounded-xl", ".bg-green-tag", ".min-h-row-height", ".hover\\:bg-primary-hover"]) {
+    for (const utility of [".bg-field", ".shadow-menu", ".text-page-title", ".rounded-xl", ".bg-green-tag", ".min-h-row-height"]) {
       expect([utility, compiled.includes(utility)]).toEqual([utility, true]);
     }
     expect(compiled).toMatch(/\.shadow-menu \{[^}]*var\(--shadow-menu\)/);
     expect(compiled).toContain("--primary: #0171cf;");
+  });
+
+  it("writes the component classes once, on the theme's tokens, after the utilities (issue 2176)", () => {
+    const button = readRule(":where(.notion-btn-default)");
+    expect(button).toContain("background-color: var(--primary);");
+    expect(button).toMatch(/&:hover \{\s*@media \(hover: hover\) \{\s*background-color: var\(--primary-hover\);/);
+    expect(readRule(":where(.notion-badge-color-green)")).toContain("background-color: var(--green-tag);");
+    expect(compiled.indexOf(":where(.notion-badge)")).toBeGreaterThan(compiled.indexOf(".bg-field {"));
   });
 
   it("generates inline code's text style and its own colour as two utilities", () => {
@@ -118,10 +138,14 @@ describe("theme.css in an app's Tailwind", () => {
   });
 
   it("generates the sortable row's touch defaults and its lifted look", () => {
-    for (const utility of [".touch-manipulation", ".select-none", "\\[-webkit-touch-callout\\:none\\]", "data-\\[dragging\\]\\:bg-accent-strong", "data-\\[dragging\\]\\:shadow-menu", ".touch-none", ".cursor-grab"]) {
+    for (const utility of [".touch-none", ".cursor-grab"]) {
       expect([utility, compiled.includes(utility)]).toEqual([utility, true]);
     }
-    expect(compiled).toMatch(/-webkit-touch-callout: none/);
+    const row = readRule(":where(.notion-sortable-item)");
+    for (const declaration of ["touch-action: manipulation;", "-webkit-touch-callout: none;", "background-color: var(--accent-strong);", "z-index: 10;"]) {
+      expect([declaration, row.includes(declaration)]).toEqual([declaration, true]);
+    }
+    expect(row).toMatch(/&\[data-dragging\] \{/);
   });
 
   it("generates the side panel's layout variants and its hidden rule", () => {

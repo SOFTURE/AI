@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../component-classes.js";
 import { describe, expect, it } from "vitest";
 
 import { Button } from "../../src/ui/button.js";

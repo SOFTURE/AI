@@ -1730,6 +1730,18 @@ Control boundaries and states reach 3:1 (SC 1.4.11): the `input` border of field
 border outside its fill (`bg-clip-padding`), so the border reads against the list as well as the pill. Use `border-input` for a field's boundary only; a separator or a button outline uses `border-border`, which
 is decoration and stays quiet.
 
+**Component classes.** `Badge`, `Status`, `Button` and `SortableItem` sit on every row of a list screen, so they render
+a few short classes instead of their whole utility lists (`notion-badge notion-badge-ghost notion-status text-green`,
+`notion-btn notion-btn-default notion-btn-size-default`, `group/sortable-item notion-sortable-item`).
+`badgeVariants()` and `buttonVariants()` return the same classes. Their utilities live in `src/component-classes.ts`
+and reach the app once, as the theme's `componentClasses` in `theme.css` (the kit README, "Component classes"), which
+the app's Tailwind compiles like the rest of the theme: nothing to import or add as a source. A utility passed in
+`className` still wins over the component's own (`<Button className="w-full">`), as when tailwind-merge merged them,
+and the component's `hover:` and `dark:` rules still win over a plain utility there. The names start with `notion-`,
+not `sft-`, because `@softure-ai/ui` renders `sft-button…` for its own buttons. A test that reads a component's look
+by its classes expands them first (`tests/component-classes.ts`); `tests/component-classes.test.tsx` keeps each
+`class` at 60 characters or less in the default variant.
+
 **Overriding a token.** Redefine its CSS variable after `theme.css` (`:root { --primary: #e16259; }`, and the same in
 a `.dark` block for the dark value), or build a variant with `extendTheme(theme, { name, colors: { … } })` and write
 it with `buildThemeCss` (the kit README, "Overriding in an app").

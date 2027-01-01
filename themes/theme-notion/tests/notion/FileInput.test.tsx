@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import { notionMessages } from "../../src/messages/index.js";
 import { FileInput } from "../../src/notion/FileInput.js";
 import { Field, FieldLabel } from "../../src/ui/field.js";
@@ -159,8 +161,8 @@ describe("FileInput", () => {
       </>,
     );
     const heights = ["file-input", "file-input-button", "input", "select-trigger"].map((slot) =>
-      getPart(container, slot)
-        .className.split(" ")
+      readLook(getPart(container, slot))
+        .split(" ")
         .find((name) => /^(data-\[size=default\]:)?h-\d/.test(name)),
     );
 

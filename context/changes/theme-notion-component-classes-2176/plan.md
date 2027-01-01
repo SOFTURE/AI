@@ -18,8 +18,11 @@
   `className` utility would also beat the component's hover and dark rules.
 - D2 The rules ride in the theme definition (theme-kit field), not a separate stylesheet: no new app import, and the
   tests and the gallery that build `theme.css` from `NOTION_THEME` get them for free.
-- D3 Naming `sft-<component>[-<variant>]` as in the issue; button sizes `sft-button-size-<size>` (a size and a variant
-  are both called `default`).
+- D3 Naming `notion-<component>[-<variant>]`, `notion-btn` for the button (a default button stays under 60
+  characters), not the issue's `sft-` example: `@softure-ai/ui` already renders `sft-button`, `sft-button-primary`…
+  (issue 2044), and the same names would style each other's buttons on a page that uses both (the bridge page's
+  baselines caught it). Button sizes `notion-btn-size-<size>` (a size and a variant are both called `default`); badge
+  colours `notion-badge-color-<color>` (a colour and a variant are both `default`).
 - D4 Status keeps its palette text colour as the utility (`text-green`, 10 characters): one rule per colour buys nothing.
 - D5 The NOTION · Design System artifact is not republished: it renders the utility lists and its CSS holds them, so
   it looks the same; only the markup of the package changes.

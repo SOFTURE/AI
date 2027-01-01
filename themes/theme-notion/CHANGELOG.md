@@ -4,6 +4,20 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.70.0
+
+- **Short class lists on list rows (issue 2176).** `Badge`, `Status`, `Button` and `SortableItem` render a few short
+  component classes instead of their whole utility lists: a `Status` went from about 540 characters of `class` to
+  55, a default `Button` from 645 to 50, a `SortableItem` from 274 to 40. On the 58-row list screen of the issue that is about 52 KB
+  less markup to parse per render. The utilities ship once in `theme.css` as the theme's `componentClasses`
+  (theme-kit 0.1.12), compiled by the app's Tailwind; the look is unchanged (visual baselines, light and dark).
+  `badgeVariants()` and `buttonVariants()` return the same short classes.
+  - Migrate: nothing for an app that imports `theme.css`. A `className` passed to these components still wins over
+    their own utilities. A test that asserted a utility on one of them (`toHaveClass("h-7")`) now sees
+    `notion-btn-size-default`; assert the `data-variant` / `data-size` attributes or the computed style instead.
+    `buttonVariants({ size: "xs" })` used without `cn` no longer carries both `gap-1.5` and `gap-1`: its gap is the
+    intended `gap-1`.
+
 ## 0.69.0
 
 - **The sidebar's labels load when a sidebar first folds to icons.** `SidebarMenuButton`'s `tooltip` shows only

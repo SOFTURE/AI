@@ -12,7 +12,7 @@ updated: 2027-01-01
 ## Intent
 A list screen of an adopting app repeats the same 270 to 650 character `class` attribute on every `Status`, `Badge`,
 `SortableItem` and `Button` (129 KB of a 389 KB document). Each of these components renders a few short component
-classes (`sft-badge sft-badge-ghost sft-status text-green`) whose rules ship once in the theme's `theme.css`. The look
+classes (`notion-badge notion-badge-ghost notion-status text-green`) whose rules ship once in the theme's `theme.css`. The look
 does not change (visual baselines unchanged, light and dark), `className` still wins over the component's own look,
 and a test asserts the rendered `class` length per component. Closes #2176.
 

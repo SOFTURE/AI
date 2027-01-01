@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import { UpdatePrompt, type UpdatePromptProps } from "../../src/notion/UpdatePrompt.js";
 
 afterEach(cleanup);
@@ -47,8 +49,8 @@ describe("UpdatePrompt", () => {
     expect(root?.className).toContain("pb-[calc(--spacing(4)+env(safe-area-inset-bottom))]");
     expect(root?.className).toContain("z-40");
     expect(root?.className).not.toContain("z-50");
-    expect(screen.getByRole("button", { name: "Reload" }).className).toContain("h-touch-target");
-    expect(screen.getByRole("button", { name: "Reload" }).className).toContain("md:h-7");
+    expect(readLook(screen.getByRole("button", { name: "Reload" }))).toContain("h-touch-target");
+    expect(readLook(screen.getByRole("button", { name: "Reload" }))).toContain("md:h-7");
   });
 
   it("hides the icon from assistive technology", () => {

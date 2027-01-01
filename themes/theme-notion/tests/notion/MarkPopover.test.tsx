@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TriangleAlert } from "lucide-react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import * as theme from "../../src/index.js";
 import { MarkPopover, type MarkPopoverProps } from "../../src/notion/MarkPopover.js";
 
@@ -59,8 +61,8 @@ describe("MarkPopover", () => {
     const mark = screen.getByRole("button", { name: "3 open warnings, opens the list" });
 
     expect(container.firstElementChild?.getAttribute("data-slot")).toBe("mark");
-    expect(mark.className).toMatch(/\bbg-red-tag\b/);
-    expect(mark.className).toMatch(/\btext-red-tag-foreground\b/);
+    expect(readLook(mark)).toMatch(/\bbg-red-tag\b/);
+    expect(readLook(mark)).toMatch(/\btext-red-tag-foreground\b/);
     expect(mark.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(mark.querySelector("span")?.getAttribute("aria-hidden")).toBe("true");
     expect(mark.textContent).toBe("3");
