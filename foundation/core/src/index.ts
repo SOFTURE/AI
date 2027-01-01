@@ -4,21 +4,22 @@ export {
   addCalendarDays,
   addCalendarMonths,
   calendarDaysBetween,
-  calendarDaySchema,
   getCalendarDay,
   isCalendarDay,
   toCalendarDay,
   wholeMonthsBetween,
   type EndOfMonth,
 } from "./calendar-day.js";
+export { calendarDaySchema } from "./calendar-day-schema.js";
+export { calendarPeriodSchema } from "./calendar-period-schema.js";
 export {
-  calendarPeriodSchema,
   countPeriodDays,
   doPeriodsOverlap,
   isDayInPeriod,
   type CalendarPeriod,
 } from "./calendar-period.js";
-export { getLocalDay, isLocalDateTime, localDateTimeSchema, type LocalDateTime } from "./local-date-time.js";
+export { getLocalDay, isLocalDateTime, type LocalDateTime } from "./local-date-time.js";
+export { localDateTimeSchema } from "./local-date-time-schema.js";
 export {
   getDayStartInstant,
   getLocalDateTimeInstant,
