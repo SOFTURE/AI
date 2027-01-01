@@ -4,6 +4,13 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done"). Versions before the first one below are described in their GitHub Releases (`core@x.y.z`).
 
+## Unreleased
+
+- A client bundle of the calendar-day, period, local date-time, zoned-time and calendar-format helpers no longer
+  carries zod: `calendarDaySchema`, `calendarPeriodSchema` and `localDateTimeSchema` live in modules of their own,
+  exported from the same entry under the same names. `import { toCalendarDay } from "@softure-ai/core"` went from
+  about 94 KB gzip to a few hundred bytes (esbuild, browser); a bundle test guards it (#2177).
+
 ## 0.2.14
 
 - Module manifest: an optional `derivedTables` (a subset of `tables`, no repeats) names the tables that hold derived

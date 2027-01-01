@@ -1,23 +1,12 @@
 // A calendar period: two calendar days (`YYYY-MM-DD`) with both ends included, so one day is
 // `{ from: d, to: d }`. Zero-padded days sort as text in calendar order, so comparisons work on the strings.
-import { z } from "zod";
-import { calendarDaysBetween, calendarDaySchema, isCalendarDay } from "./calendar-day.js";
+import { calendarDaysBetween, isCalendarDay } from "./calendar-day.js";
 
 /** Calendar days from `from` to `to`, both included; `to` never comes before `from`. */
 export interface CalendarPeriod {
   readonly from: string;
   readonly to: string;
 }
-
-/** A `CalendarPeriod` in tool and form input: two calendar days, `to` refused (path `["to"]`) when it comes first. */
-export const calendarPeriodSchema = z
-  .object({ from: calendarDaySchema, to: calendarDaySchema })
-  // A malformed end already has its own issue, and zod still runs the refinement then: skip it, so the
-  // order is checked only between two real days.
-  .refine((period) => !isCalendarDay(period.from) || !isCalendarDay(period.to) || period.from <= period.to, {
-    message: "must not come before from",
-    path: ["to"],
-  });
 
 /** Whether `day` lies in `period`, both ends included. Throws a `RangeError` for a malformed day or period. */
 export function isDayInPeriod(day: string, period: CalendarPeriod): boolean {
