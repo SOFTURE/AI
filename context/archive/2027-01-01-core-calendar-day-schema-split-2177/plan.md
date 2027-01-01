@@ -25,4 +25,9 @@
   no app can do that. Rollback: revert the PR.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (4771670): red first (`tests/calendar-day-bundle-2177.test.ts`: 7 of 10 failed on 0.2.14, zod in every
+  pure-helper bundle), then `calendar-day-schema.ts`, `calendar-period-schema.ts`, `local-date-time-schema.ts`, the
+  helper modules without zod values, `index.ts`, CHANGELOG. `import { toCalendarDay }` bundle (esbuild, browser,
+  minified): 454,893 to 551 bytes, 93,891 to 388 gzip. `dist/calendar-day.js`, `calendar-period.js`,
+  `local-date-time.js` contain no `zod`. Gates: core 672 tests passed (39 files), typecheck, ESLint (zero warnings),
+  language gate, build green.

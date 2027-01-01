@@ -1,12 +1,13 @@
 ---
 change_id: core-calendar-day-schema-split-2177
 title: "core: the calendar-day helpers carry no zod in a client bundle; the schemas live in modules of their own (issue #2177)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2177
 branch: claude/project-thread-8hci6q
 created: 2027-01-01
 updated: 2027-01-01
+archived_at: 2027-01-01
 ---
 
 ## Intent
@@ -29,3 +30,8 @@ bundle test guards it. Closes #2177.
 
 ## Notes
 - `frame` skipped: the issue states the problem, the measurement, the proposal and the acceptance.
+
+## Done
+- The calendar-day, period, local date-time, zoned-time and calendar-format helpers bundle with no zod; the three
+  schemas live in modules of their own under the same exports. `import { toCalendarDay }`: 93,891 to 388 bytes gzip.
+- Release: `@softure-ai/core` 0.2.15 (patch) after the merge.
