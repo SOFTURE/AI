@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-component-classes-2176
 title: "theme-notion: Status, Badge, SortableItem and Button render short component classes instead of their utility lists (issue #2176)"
-status: in_progress
+status: archived
 roadmap_item: null
 issue: 2176
 branch: claude/project-thread-e1l18n
 created: 2027-01-01
 updated: 2027-01-01
+archived_at: 2027-01-01
 ---
 
 ## Intent

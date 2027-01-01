@@ -44,3 +44,13 @@
   the cascade check shows the weights keep the old winner for the cases the package uses. Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (d69944d): red first (4 theme-kit tests), then `componentClasses` in the definition, `checkTheme`,
+  `buildThemeCss` and `extendTheme`; README "Component classes", CHANGELOG 0.1.12. theme-kit 101 tests green.
+- [x] Phase 2 (7050542): red first (`tests/component-classes.test.tsx`: 7 of 8 fail on the 0.69.0 components), then
+  the rules module, the four components, the test helper (`tests/component-classes.ts`), parity fixture, upstream
+  deltas (badge 6, button 4), README, CHANGELOG 0.70.0. Look check: every element of the gallery compared old vs new
+  in Chromium (computed style, rest, hover, focus-visible, active; light and dark, 1440 and 390 px): equal except a
+  text-only `MarkPopover` close button whose gap follows its size (`gap-1`, was a cva conflict); the sm button keeps
+  the inherited line height (`[line-height:inherit]`). Visual suite 268 passed (gallery and bridge, 4 projects); the
+  first `sft-` names broke the bridge baselines (ui's `sft-button`), hence D3. Gates: theme-kit + theme-notion tests
+  2,107 passed, typecheck, ESLint (zero warnings), language gate, both builds green.
