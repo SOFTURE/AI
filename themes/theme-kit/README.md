@@ -217,9 +217,29 @@ Every `themes/theme-<name>` package (named `@softure-ai/theme-<name>` by its fol
 6. `@theme inline`: `--color-<name>`, `--font-*`, `--text-<style>` (size, line height, weight, tracking),
    `--radius-*`, `--shadow-*` and the sizes as `--spacing-*`, so `bg-primary`, `text-page-title`, `rounded-xl`,
    `shadow-menu` and `w-sidebar-width` exist. With `clearDefaultPalette`, `--color-*: initial` first.
+7. `@layer utilities`: the theme's `componentClasses`, when it has any ([below](#component-classes)).
 
 It throws on a name that is not kebab-case, a value holding `;`, `{`, `}`, `<`, `>` or a line break, and an alias of
 a colour the theme does not define.
+
+### Component classes
+
+A component that repeats a long list of utilities on every row of a list (a badge, a button) can render a short
+class instead and let the theme ship the list once. `componentClasses` is an ordered list of `[className, utilities]`:
+
+```ts
+componentClasses: [
+  ["sft-badge", "inline-flex items-center rounded-full px-2 text-xs font-medium"],
+  ["sft-badge-outline", "border-border text-foreground [a&]:hover:bg-accent"],
+],
+```
+
+Each entry becomes `:where(.<className>) { @apply <utilities>; }` in the utilities layer, after Tailwind's own
+utilities, so the app's Tailwind resolves the theme's tokens and variants. `:where()` makes each rule weigh one class
+less than the utilities it replaces: a utility in the element's own `className` still wins (as tailwind-merge made it),
+and the component's `hover:` or `dark:` rules still win over a plain utility there, as they did. A later entry wins a
+tie, so a variant's entry comes after its base's. Keep conflicting utilities in separate entries: inside one `@apply`
+Tailwind orders them itself. A class name is kebab-case; the utilities may not hold `;`, `{`, `}` or a line break.
 
 ## List density
 

@@ -5,6 +5,8 @@ import { findMissingColorRoles, isColorAlias, type ThemeDefinition } from "./the
 export const TOKEN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Characters that would end a CSS declaration or block, or open markup. */
 export const UNSAFE_VALUE = /[;{}<>\r\n]/;
+/** Utilities of a component class: `>` and `<` belong to selectors (`has-[>svg]:`), only these end the rule. */
+export const UNSAFE_UTILITIES = /[;{}\r\n]/;
 
 function findNameProblems(kind: string, names: readonly string[]): string[] {
   return names.filter((name) => !TOKEN_NAME.test(name)).map((name) => `${kind} name "${name}" is not a lowercase kebab-case name`);
@@ -41,6 +43,16 @@ function listValues(definition: ThemeDefinition): (readonly [string, string])[] 
   return [...colors, ...shadows, ...fonts, ...textStyles, ...radii, ...sizes, ...density];
 }
 
+/** What is wrong with each component class: a name that is not kebab-case, utilities that are empty or unsafe. */
+export function findComponentClassProblems(rules: NonNullable<ThemeDefinition["componentClasses"]>): string[] {
+  return rules.flatMap(([name, utilities]) => [
+    ...(TOKEN_NAME.test(name) ? [] : [`component class name "${name}" is not a lowercase kebab-case name`]),
+    ...(utilities.trim() === "" || UNSAFE_UTILITIES.test(utilities)
+      ? [`utilities of "${name}" are empty or hold one of ; { } or a line break`]
+      : []),
+  ]);
+}
+
 /**
  * Every way a definition breaks the theme contract, as readable messages; empty when the theme is complete. Checks the
  * shadcn colour roles, that every token name is kebab-case, that no value is empty or could break out of the CSS, and
@@ -60,6 +72,7 @@ export function checkTheme(definition: ThemeDefinition): string[] {
     ...findNameProblems("size", Object.keys(definition.sizes)),
     ...findValueProblems(listValues(definition)),
   );
+  problems.push(...findComponentClassProblems(definition.componentClasses ?? []));
   for (const [name, value] of Object.entries(definition.colors)) {
     if (isColorAlias(value) && !(value.alias in definition.colors)) {
       problems.push(`colour "${name}" follows "${value.alias}", which the theme does not define`);

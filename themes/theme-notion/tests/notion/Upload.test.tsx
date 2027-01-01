@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import { notionMessages } from "../../src/messages/index.js";
 import { formatFileSize } from "../../src/notion/format-file-size.js";
 import { UploadField, UploadItem, UploadList, UploadSummary, type UploadFileItem } from "../../src/notion/Upload.js";
@@ -80,7 +82,7 @@ describe("UploadField", () => {
 
     expect(input).toBe(getInput(container));
     expect([input.getAttribute("accept"), input.hasAttribute("multiple"), input.getAttribute("capture"), input.tabIndex]).toEqual(["video/*", true, "environment", -1]);
-    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["h-touch-target", "md:h-7"]));
+    expect(readLook(button).split(" ")).toEqual(expect.arrayContaining(["h-touch-target", "md:h-7"]));
     expect(click).toHaveBeenCalledOnce();
   });
 
@@ -333,7 +335,7 @@ describe("UploadList and UploadItem", () => {
 
     fireEvent.click(remove);
 
-    expect(remove.className.split(" ")).toEqual(expect.arrayContaining(["size-touch-target", "md:size-7"]));
+    expect(readLook(remove).split(" ")).toEqual(expect.arrayContaining(["size-touch-target", "md:size-7"]));
     expect(onRemove).toHaveBeenCalledExactlyOnceWith({ ...ITEM, state: "done" });
   });
 

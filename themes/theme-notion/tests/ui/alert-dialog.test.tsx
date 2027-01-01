@@ -2,6 +2,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +19,7 @@ import {
 afterEach(cleanup);
 
 function readClasses(element: Element): string[] {
-  return (element.getAttribute("class") ?? "").split(/\s+/);
+  return readLook(element).split(/\s+/);
 }
 
 describe("AlertDialog buttons", () => {

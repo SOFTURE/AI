@@ -102,6 +102,11 @@ describe("extendTheme", () => {
     ]);
   });
 
+  it("keeps the base's component classes (issue 2176)", () => {
+    const base = createCompleteTheme({ componentClasses: [["sft-chip", "px-2"]] });
+    expect(extendTheme(base, { name: "Variant" }).componentClasses).toEqual([["sft-chip", "px-2"]]);
+  });
+
   it("keeps the base's density, or takes the overrides' scale whole (#1341)", () => {
     const roomy = { rowPaddingY: "10px", itemPaddingY: "4px", dividerWidth: "1px" };
     const base = createCompleteTheme({ density: { compact: DEFAULT_DENSITY.compact, roomy } });
@@ -115,5 +120,19 @@ describe("extendTheme", () => {
     expect(() => extendTheme(createCompleteTheme(), { name: "Variant", colors: { "chart-1": { alias: "teal" } } })).toThrow(
       'colour "chart-1" follows "teal", which the theme does not define',
     );
+  });
+});
+
+describe("checkTheme component classes (issue 2176)", () => {
+  it("finds no problem in rules with variants and arbitrary selectors", () => {
+    expect(checkTheme(createCompleteTheme({ componentClasses: [["sft-button", "[&_svg:not([class*='size-'])]:size-4 has-[>svg]:px-1.5"]] }))).toEqual([]);
+  });
+
+  it("names a class name that is not kebab-case, empty utilities and utilities that could break out of the rule", () => {
+    expect(checkTheme(createCompleteTheme({ componentClasses: [["Sft", "px-1"], ["sft-a", ""], ["sft-b", "px-1 }"]] }))).toEqual([
+      'component class name "Sft" is not a lowercase kebab-case name',
+      'utilities of "sft-a" are empty or hold one of ; { } or a line break',
+      'utilities of "sft-b" are empty or hold one of ; { } or a line break',
+    ]);
   });
 });

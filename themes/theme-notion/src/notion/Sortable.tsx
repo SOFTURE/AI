@@ -27,6 +27,7 @@ import { Slot } from "radix-ui";
 import { useContext, useId, useCallback, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 
 import { en as messages } from "../messages/en.js";
+import { SORTABLE_ITEM_CLASS } from "../component-classes.js";
 import { cn } from "../lib/utils.js";
 import { Button } from "../ui/button.js";
 import { ICON_STROKE_WIDTH } from "./icon-stroke.js";
@@ -216,9 +217,8 @@ export interface SortableItemProps extends ComponentProps<"li"> {
   readonly disabled?: boolean;
 }
 
-// The lifted row floats on `accent-strong` with `shadow-menu`, above its siblings; `data-dragging` marks it.
-const SORTABLE_ITEM_CLASSES =
-  "group/sortable-item rounded-md bg-background outline-none touch-manipulation select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:bg-accent-strong data-[dragging]:shadow-menu";
+// The look lives in the theme's component class (`component-classes.ts`); the group marker stays on the row.
+const SORTABLE_ITEM_CLASSES = `group/sortable-item ${SORTABLE_ITEM_CLASS}`;
 
 // One row of a `SortableList`. In `row` mode the row itself is the drag target and is focusable; in `handle` mode a
 // `SortableHandle` inside it is; in `activator` mode a `SortableActivator` takes the press and the row the keyboard.

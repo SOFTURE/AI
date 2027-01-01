@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../component-classes.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StarRating } from "../../src/notion/StarRating.js";

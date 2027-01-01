@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { STATUS_CLASS } from "../component-classes.js";
 import { Badge } from "../ui/badge.js";
 import { cn } from "../lib/utils.js";
 
@@ -44,7 +45,7 @@ export function Status({ color, icon: Icon, children, title, className }: Status
       data-slot="status"
       data-color={color}
       title={title ?? getPlainText(children)}
-      className={cn("gap-1.5 px-0 text-sm font-normal [&>svg]:size-4 [&>svg]:shrink-0", TEXT_COLOR[color], className)}
+      className={cn(STATUS_CLASS, TEXT_COLOR[color], className)}
     >
       <Icon aria-hidden="true" strokeWidth={ICON_STROKE_WIDTH} />
       <span data-slot="status-label" className="min-w-0 truncate">

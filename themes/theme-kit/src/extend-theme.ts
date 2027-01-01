@@ -33,5 +33,6 @@ export function extendTheme(base: ThemeDefinition, overrides: ThemeOverrides): T
     sizes: { ...base.sizes, ...overrides.sizes },
     clearDefaultPalette: overrides.clearDefaultPalette ?? base.clearDefaultPalette,
     ...(density === undefined ? {} : { density }),
+    ...(base.componentClasses === undefined ? {} : { componentClasses: base.componentClasses }),
   });
 }

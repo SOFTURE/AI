@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import { InstallBar, type InstallBarProps } from "../../src/notion/InstallBar.js";
 
 afterEach(cleanup);
@@ -70,10 +72,10 @@ describe("InstallBar", () => {
     expect(root?.className).toContain("pb-[calc(--spacing(4)+env(safe-area-inset-bottom))]");
     expect(root?.className).toContain("z-40");
     expect(root?.className).not.toContain("z-50");
-    expect(screen.getByRole("button", { name: "Install" }).className).toContain("h-touch-target");
-    expect(screen.getByRole("button", { name: "Install" }).className).toContain("md:h-7");
-    expect(screen.getByRole("button", { name: "Close" }).className).toContain("size-touch-target");
-    expect(screen.getByRole("button", { name: "Close" }).className).toContain("md:size-7");
+    expect(readLook(screen.getByRole("button", { name: "Install" }))).toContain("h-touch-target");
+    expect(readLook(screen.getByRole("button", { name: "Install" }))).toContain("md:h-7");
+    expect(readLook(screen.getByRole("button", { name: "Close" }))).toContain("size-touch-target");
+    expect(readLook(screen.getByRole("button", { name: "Close" }))).toContain("md:size-7");
   });
 
   it("hides every icon from assistive technology", () => {

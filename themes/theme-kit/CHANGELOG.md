@@ -2,6 +2,14 @@
 
 Newest first. Each version lists what changed for an app or a theme package that uses the kit.
 
+## 0.1.12
+
+- Component classes (issue 2176): `ThemeDefinition.componentClasses` (optional, ordered `[className, utilities]`
+  pairs). `buildThemeCss` writes each as `:where(.<className>) { @apply <utilities>; }` in the utilities layer, last,
+  so a theme's component can render one short class instead of its whole utility list on every row. `checkTheme`
+  checks the names (kebab-case) and the utilities (no `;`, braces or line break); `extendTheme` keeps the base's list.
+  - Migrate: nothing. A theme without the field gets the same CSS as before.
+
 ## 0.1.11
 
 - Dependencies (#1692): `tailwind-merge` ^3.7.3.

@@ -44,6 +44,14 @@ export interface ThemeDefinition {
   clearDefaultPalette: boolean;
   /** The list densities' lengths (`data-density`); the kit's `DEFAULT_DENSITY` when left out. */
   density?: Record<Density, DensityScale>;
+  /**
+   * Component classes, in order: a short class a component renders instead of its whole list of utilities
+   * (`["sft-badge", "inline-flex rounded-full px-2 ..."]`), so a list of many rows does not repeat the list per row.
+   * Written as `:where(.<class>) { @apply <utilities>; }` in the utilities layer, one class weaker than the utilities
+   * it replaces and after them: a utility in the element's own classes still wins, as the component's variant rules
+   * (`hover:`, `dark:`) still win over a plain utility. A later rule wins a tie, so a modifier comes after its base.
+   */
+  componentClasses?: readonly (readonly [className: string, utilities: string])[];
 }
 
 /**

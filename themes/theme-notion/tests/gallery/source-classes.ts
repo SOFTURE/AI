@@ -20,6 +20,8 @@ function collectStrings(node: ts.Node, into: Set<string>): void {
   }
   // `buttonVariants({ variant: "ghost" })`: a call to a cva selects variants by name.
   if (ts.isCallExpression(node) && /Variants$/.test(node.expression.getText())) return;
+  // `BUTTON_CLASS.size["icon-lg"]`: a key that reads a component class (issue 2176) is not a class.
+  if (ts.isElementAccessExpression(node)) return;
   // `side === "left" && "…"`: the compared value is not a class.
   if (ts.isBinaryExpression(node) && COMPARISONS.has(node.operatorToken.kind)) return;
   ts.forEachChild(node, (child) => collectStrings(child, into));

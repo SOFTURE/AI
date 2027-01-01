@@ -1,5 +1,5 @@
 import { Wallet } from "lucide-react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../component-classes.js";
 import { describe, expect, it } from "vitest";
 
 import { StatCards, StatPills, StatsFold, type StatCard } from "../../src/notion/Stats.js";

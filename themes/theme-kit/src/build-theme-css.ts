@@ -1,4 +1,4 @@
-import { TOKEN_NAME, UNSAFE_VALUE } from "./check-theme.js";
+import { findComponentClassProblems, TOKEN_NAME, UNSAFE_VALUE } from "./check-theme.js";
 import { DEFAULT_DENSITY, LIST_DENSITY_VARIABLES, type Density, type DensityScale } from "./density.js";
 import { isColorAlias, type ThemeDefinition } from "./theme-definition.js";
 
@@ -83,6 +83,18 @@ function writeThemeLines(definition: ThemeDefinition): string[] {
   return lines;
 }
 
+/**
+ * The component classes as one utilities-layer block, in the definition's order; empty when there are none. Each
+ * rule is `:where()`, so it weighs one class less than the utilities it replaces (see `componentClasses`).
+ */
+function writeComponentClasses(rules: NonNullable<ThemeDefinition["componentClasses"]>): string[] {
+  if (rules.length === 0) return [];
+  const problem = findComponentClassProblems(rules)[0];
+  if (problem !== undefined) throw new Error(`buildThemeCss: ${problem}`);
+  const blocks = rules.map(([name, utilities]) => writeBlock(`:where(.${name})`, [`@apply ${utilities.trim()};`], "  "));
+  return [`@layer utilities {\n${blocks.join("\n")}\n}`];
+}
+
 /** Compact is the page's own density, so an element without `data-density` takes it. */
 const DENSITY_SELECTORS: Record<Density, string> = {
   compact: ':root, [data-density="compact"]',
@@ -103,7 +115,8 @@ function writeDensityLines(name: Density, scale: DensityScale): string[] {
  * for light, and on `.dark`, `[data-theme="dark"]`, so `next-themes` and `@softure-ai/ui`'s theme switch both work,
  * and a section can take a fixed scheme; Tailwind's `dark:` variant follows the same rule. The list densities' lengths
  * (`--list-row-y`, `--list-item-y`, `--list-divider-width`): compact on `:root` and `[data-density="compact"]`, roomy on
- * `[data-density="roomy"]`, the theme's `density` or the kit's default. Throws on a name that is not kebab-case, an unsafe value, or an alias of an
+ * `[data-density="roomy"]`, the theme's `density` or the kit's default. Last, the theme's `componentClasses` in the
+ * utilities layer. Throws on a name that is not kebab-case, an unsafe value, or an alias of an
  * undefined colour.
  */
 export function buildThemeCss(definition: ThemeDefinition): string {
@@ -120,6 +133,7 @@ export function buildThemeCss(definition: ThemeDefinition): string {
     writeBlock(DENSITY_SELECTORS.compact, writeDensityLines("compact", density.compact)),
     writeBlock(DENSITY_SELECTORS.roomy, writeDensityLines("roomy", density.roomy)),
     writeBlock("@theme inline", writeThemeLines(definition)),
+    ...writeComponentClasses(definition.componentClasses ?? []),
     "",
   ].join("\n\n");
 }

@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createRef, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { readLook } from "../component-classes.js";
+
 import { RowActionsMenu, type RowActionsMenuProps } from "../../src/notion/RowActionsMenu.js";
 import { Dialog, DialogContent, DialogTitle } from "../../src/ui/dialog.js";
 import { installDomShims } from "../gallery/dom.js";
@@ -57,7 +59,7 @@ describe("RowActionsMenu (#1486)", () => {
   it("gives the trigger the touch size below md and the 28 px icon size from md (#1620)", () => {
     renderMenu();
     const trigger = screen.getByRole("button", { name: "More actions" });
-    const classes = trigger.className.split(/\s+/);
+    const classes = readLook(trigger).split(/\s+/);
 
     expect(trigger.dataset["size"]).toBe("icon-touch-compact");
     expect(classes).toEqual(expect.arrayContaining(["size-touch-target", "md:size-7"]));
@@ -302,7 +304,7 @@ describe("RowActionsMenu: touch confirmation buttons (#1502)", () => {
     ];
 
     for (const button of buttons) {
-      const classes = button.className.split(" ");
+      const classes = readLook(button).split(" ");
       expect(classes).toContain("max-md:h-touch-target");
       expect(classes).toContain("h-7");
     }

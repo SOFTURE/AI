@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../component-classes.js";
 import { describe, expect, it } from "vitest";
 
 import { PALETTE_COLORS } from "../../src/notion/palette.js";

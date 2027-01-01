@@ -1,5 +1,7 @@
 import { defineTheme } from "@softure-ai/theme-kit";
 
+import { COMPONENT_CLASSES } from "./component-classes.js";
+
 /**
  * The Notion theme: the token values of the Notion design system (shadcn/ui new-york v4 with Notion's colours, type,
  * radii and shadows). `tests/tokens.test.ts` keeps them equal to the design system's token snapshot
@@ -137,6 +139,8 @@ export const NOTION_THEME = defineTheme({
   },
   // The design system allows only its own colours, so no raw Tailwind colour utility exists.
   clearDefaultPalette: true,
+  // The short classes `Badge`, `Status`, `Button` and `SortableItem` render; `theme.css` carries their utilities once.
+  componentClasses: COMPONENT_CLASSES,
 });
 
 /** The theme under the name every theme package exports, so an app swaps themes by the import path alone. */
