@@ -1,11 +1,11 @@
 ---
 change_id: codeql-advanced-setup
 title: "CodeQL analyses what changed, with a weekly full scan"
-status: new
+status: plan_reviewed
 roadmap: ci-usage
 roadmap_item: CU-3
 issue: null
-branch: null
+branch: claude/project-thread-8l9nhx
 created: 2027-01-02
 updated: 2027-01-02
 ---
@@ -36,6 +36,8 @@ Item block of [`roadmap.md`](../../foundation/roadmap.md) (roadmap `ci-usage`, p
 - Record the minutes a week of the touched workflows before and after in `plan.md` → `## Progress`.
 
 ## Notes
+- Research in `research.md`: 1,067 CodeQL minutes this week; default setup and advanced setup cannot upload
+  together, and the workflow token cannot read the default setup, so a repository variable gates the switch-over.
 - Taken from the backlog of the queued roadmap `ci-usage` when the owner started it (issue #2190, 2027-01-02).
 - Baseline correction (issue #2191, PR #2193): four `ci` reruns carried 396 minutes of jobs copied from the earlier
   attempt, so the measured week is about 7,302 minutes, not 7,698. Compare before and after with the corrected
