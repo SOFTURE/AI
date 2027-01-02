@@ -4,6 +4,15 @@ Newest first. Each version lists what changed for an app that uses the theme. Wh
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## 0.70.1
+
+- **An icon's own size inside a `Badge` or a `Status` (issue 2183).** Since 0.70.0 a size utility on the icon
+  (`<TriangleAlert aria-hidden="true" className="size-3.5" />`) applies, as it does in a `Button`: the badge's own icon
+  size (12 px in a `Badge`, 16 px in a `Status`) and its other icon rules (`shrink-0`, `pointer-events-none`) apply only
+  where the icon sets nothing. In 0.69.0 the badge's rules won and the icon's utility never applied. The 0.70.0 notes
+  left this out; the README and a test now name it. No code change.
+  - Migrate: remove a size utility from an icon inside a `Badge` or a `Status` to keep the badge's size.
+
 ## 0.70.0
 
 - **Short class lists on list rows (issue 2176).** `Badge`, `Status`, `Button` and `SortableItem` render a few short
@@ -17,6 +26,8 @@ production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../
     `notion-btn-size-default`; assert the `data-variant` / `data-size` attributes or the computed style instead.
     `buttonVariants({ size: "xs" })` used without `cn` no longer carries both `gap-1.5` and `gap-1`: its gap is the
     intended `gap-1`.
+  - Look change not named at release (issue 2183, see 0.70.1): a size utility on an icon inside a `Badge` or a
+    `Status` now applies (in 0.69.0 the badge's icon size won). Remove it to keep the badge's size.
 
 ## 0.69.0
 

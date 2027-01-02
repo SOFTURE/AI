@@ -148,6 +148,9 @@ Two parts stay out of a page's first scripts until something asks for them:
   text in `<span className="min-w-0 truncate">` for an ellipsis, or pass `wrap` (`<Badge variant="tag" wrap>`) to let
   the badge grow in height and wrap its words on more lines (a long word breaks inside it), keeping its colour and
   padding; a wrapping badge renders `data-wrap="true"`.
+- A badge's icon takes the badge's size (12 px in a `Badge`, 16 px in a `Status`) unless the icon sets its own: a size
+  utility on the icon (`<TriangleAlert className="size-3.5" />`) wins, as it does in a `Button`. Leave it out to keep
+  the badge's size.
 - A badge names its colour and variant in attributes, so a browser test checks them without parsing classes: a
   `Badge` with a palette `color` renders `data-color="<color>"` next to `data-variant` (none for `color="none"`), and
   a `Status` renders `data-color` the same way (`[data-slot=badge][data-color=red]`).
