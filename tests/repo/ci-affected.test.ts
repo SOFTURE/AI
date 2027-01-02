@@ -13,6 +13,7 @@ import {
 } from "../../scripts/ci/affected.mjs";
 import { findWorkspaces } from "../../scripts/build-workspaces.mjs";
 import type { LockfileReach } from "../../scripts/ci/lockfile-changes.mjs";
+import { TESTED_COMMIT_STEP } from "../../scripts/ci/tested-base.mjs";
 import { REPO_ROOT } from "./repo-files.js";
 
 // The slow jobs of ci.yml and e2e.yml run only for the areas a change reaches. A skipped area must never hide a red
@@ -150,7 +151,12 @@ interface Job {
   needs?: string | string[];
   if?: string;
   outputs?: Record<string, string>;
-  steps?: { run?: string }[];
+  steps?: {
+    id?: string;
+    name?: string;
+    run?: string;
+    env?: Record<string, string>;
+  }[];
 }
 
 describe.each([
@@ -160,7 +166,7 @@ describe.each([
     ["static", "workflows", "build"],
   ],
   ["e2e.yml", ["e2e", "container", "deploy-init", "backup-integration"], []],
-])("%s", (name, gated, always) => {
+])("%s", (name, gated, gates) => {
   const jobs = (
     parse(readFileSync(join(REPO_ROOT, ".github/workflows", name), "utf8")) as {
       jobs: Record<string, Job>;
@@ -176,7 +182,7 @@ describe.each([
       ),
     ).toBe(true);
     for (const [output, value] of Object.entries(changes?.outputs ?? {})) {
-      expect([...names, "test-paths"]).toContain(output);
+      expect([...names, "test-paths", "reused"]).toContain(output);
       expect(value).toBe(`\${{ steps.areas.outputs.${output} }}`);
     }
   });
@@ -190,27 +196,47 @@ describe.each([
     expect(Object.keys(changes?.outputs ?? {})).toContain(area);
   });
 
-  it.each(always)("always runs the gate %s", (id) => {
-    expect(jobs[id]?.if).toBeUndefined();
-    expect(jobs[id]?.needs).toBeUndefined();
-  });
+  // A gate is skipped only on a master push whose tree its pull request's green run already tested.
+  it.each(gates)(
+    "runs the gate %s unless the tree was already tested",
+    (id) => {
+      expect(jobs[id]?.needs).toBe("changes");
+      expect(jobs[id]?.if).toBe("needs.changes.outputs.reused != 'true'");
+    },
+  );
 
   it.runIf(name === "ci.yml")(
-    "always runs the tests, a pull request's only for the packages it reaches",
+    "runs the tests for the packages a change reaches, unless the tree was already tested",
     () => {
-      const test = jobs.test as Job & {
-        steps?: { env?: Record<string, string> }[];
-      };
-      expect(test.needs).toBe("changes");
-      expect(test.if).toBeUndefined();
+      const test = jobs.test;
+      expect(test?.needs).toBe("changes");
+      expect(test?.if).toBe("needs.changes.outputs.reused != 'true'");
       expect(changes?.outputs?.["test-paths"]).toBe(
         "${{ steps.areas.outputs.test-paths }}",
       );
-      expect(JSON.stringify(test.steps)).toContain(
-        "github.event_name == 'pull_request' && needs.changes.outputs.test-paths || ''",
+      expect(changes?.outputs?.reused).toBe(
+        "${{ steps.areas.outputs.reused }}",
       );
+      expect(
+        test?.steps?.find((step) => step.env?.TEST_PATHS !== undefined)?.env
+          ?.TEST_PATHS,
+      ).toBe("${{ needs.changes.outputs.test-paths }}");
     },
   );
+
+  // Only ci.yml reuses a pull request's result on master; e2e.yml keeps comparing a push with the commit before it.
+  it("names the workflow whose master runs count as tested, in ci.yml only", () => {
+    const areas = changes?.steps ?? [];
+    const step = areas.find((candidate) => candidate.id === "areas");
+    expect(step?.env?.CI_REUSE_WORKFLOW).toBe(
+      name === "ci.yml" ? "ci.yml" : undefined,
+    );
+    if (name === "ci.yml") {
+      expect(areas.map((candidate) => candidate.name)).toContain(
+        `${TESTED_COMMIT_STEP} \${{ github.sha }}`,
+      );
+    }
+  });
 
   it("counts the workflow itself as shared", () => {
     expect(SHARED_PATHS).toContain(`.github/workflows/${name}`);

@@ -77,14 +77,12 @@ export function listChangeFiles(env, gh = runGh) {
       typeof event.before === "string" &&
       !/^0+$/.test(event.before)
     ) {
-      const files = gh([
-        `repos/${repository}/compare/${event.before}...${String(event.after)}`,
-        "--jq",
-        ".files[].filename",
-      ]);
-      return files.length >= COMPARE_FILE_LIMIT
-        ? { kind: "all", reason: `${files.length} files` }
-        : { kind: "files", files };
+      return listCompareFiles({
+        repository,
+        base: event.before,
+        head: String(event.after),
+        gh,
+      });
     }
     return {
       kind: "all",
@@ -96,4 +94,21 @@ export function listChangeFiles(env, gh = runGh) {
       reason: `listing the changed files failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
+}
+
+/**
+ * Lists the files between two commits (the compare API), or says why the whole tree counts as changed. A master push
+ * in ci.yml compares its tested base with its head this way (scripts/ci/tested-base.mjs).
+ * @param {{ repository: string, base: string, head: string, gh?: GhLines }} options
+ * @returns {ChangeFiles}
+ */
+export function listCompareFiles({ repository, base, head, gh = runGh }) {
+  const files = gh([
+    `repos/${repository}/compare/${base}...${head}`,
+    "--jq",
+    ".files[].filename",
+  ]);
+  return files.length >= COMPARE_FILE_LIMIT
+    ? { kind: "all", reason: `${files.length} files` }
+    : { kind: "files", files };
 }

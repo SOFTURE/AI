@@ -72,10 +72,15 @@ describe("the release workflow's gates", () => {
     expect(workflow).toContain("if: github.ref_type == 'tag' && steps.master-gates.outputs.decision != 'passed'");
   });
 
-  it("are the ones ci.yml runs on a push to master", () => {
+  // A master push tests what changed since the newest green master commit, or takes over its pull request's green run
+  // of the identical tree on that commit (scripts/ci/tested-base.mjs, tests/repo/ci-tested-base.test.ts); the whole
+  // suite runs on master once a day. So a green master run still means a tested tree.
+  it("are the ones ci.yml runs on a push to master, counted from the newest green master commit", () => {
     const ci = readWorkflow("ci.yml");
     expect(ci).toMatch(/on:\n {2}push:\n {4}branches: \[master\]/);
-    expect(ci).toContain("TEST_PATHS: ${{ github.event_name == 'pull_request' && needs.changes.outputs.test-paths || '' }}");
+    expect(ci).toContain("CI_REUSE_WORKFLOW: ci.yml");
+    expect(ci).toContain("TEST_PATHS: ${{ needs.changes.outputs.test-paths }}");
+    expect(ci).toMatch(/schedule:\n {4}- cron: /);
     expect(ci).toContain("- run: npm run typecheck");
     expect(ci).toContain("- run: npm run lint");
   });

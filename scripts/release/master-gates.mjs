@@ -2,7 +2,9 @@
 // Tells a tag release whether its commit already passed the gates on master:
 // `node scripts/release/master-gates.mjs <sha>` prints `passed` or `run`.
 //
-// `ci.yml` runs typecheck, lint and the whole test suite on every push to master. When the tagged commit has a
+// A successful `ci.yml` run for a push to master means the tree is tested: typecheck and lint on the whole tree, and
+// the tests of what changed since the newest green master commit, or its pull request's green run of the identical tree
+// on that commit (scripts/ci/tested-base.mjs), with the whole suite on master once a day. When the tagged commit has a
 // successful run of it, `release.yml` skips repeating those gates (20 to 30 minutes on one runner). While such a run is
 // queued or in progress the script waits for it. No run, a failed or cancelled run, a timeout or any API error
 // answers `run`: the release then runs the gates itself, so a commit is never published untested.

@@ -8,6 +8,12 @@
 # gates before each commit and push. A branch without a pull request runs them on demand (workflow_dispatch).
 # No paths filter: the repository tests guard the Markdown too (links, roadmap contract, language gate). The slow jobs
 # of one area (the marketing-kit films, the host playbooks) run only when the change reaches it (the `changes` job).
+#
+# A green run on master means "this tree is tested": a tag release skips its gates on it (scripts/release/master-gates.mjs).
+# A push to master tests what changed since the newest master commit whose run succeeded (scripts/ci/tested-base.mjs),
+# and when its pull request's green run tested the identical tree on that same commit, nothing runs again: the run
+# ends green and names that run. Once a day the whole workflow runs on master, and a red daily run makes every push
+# run everything until a run is green again.
 
 name: ci
 
@@ -16,6 +22,9 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+  # The daily run of everything on master (research of change ci-master-reuse-tested-tree).
+  schedule:
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -28,8 +37,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Which slow areas the change reaches (scripts/ci/affected.mjs): the jobs below that need it run only for their
-  # area. A shared root file, a manual run or a failure to list the files runs every area.
+  # Which slow areas and tests the change reaches (scripts/ci/affected.mjs): the jobs below run only for their area.
+  # A shared root file, a manual or scheduled run or a failure to list the files runs everything. On a push to master
+  # `reused` is true when the pull request's run tested this very tree; every other job is then skipped.
   changes:
     name: changed areas
     runs-on: ubuntu-latest
@@ -37,19 +47,31 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       marketing-kit: ${{ steps.areas.outputs.marketing-kit }}
       host: ${{ steps.areas.outputs.host }}
       test-paths: ${{ steps.areas.outputs.test-paths }}
+      reused: ${{ steps.areas.outputs.reused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push to master looks back through its first parents for the newest green one (tested-base.mjs).
+          fetch-depth: 31
+      # The commit this run tests (a pull request's merge commit): a later master push reads it from the step's name
+      # to tell whether it holds the same tree on the same base (scripts/ci/tested-base.mjs).
+      - name: Tested merge commit ${{ github.sha }}
+        run: git log -1 --format='%H tree %T'
       - id: areas
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_REUSE_WORKFLOW: ci.yml
         run: node scripts/ci/affected.mjs
 
   static:
     name: typecheck + lint + language
+    needs: changes
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Typed ESLint and tsc over the whole tree outgrew Node's default heap (about 4 GB, an OOM in eslint
@@ -70,13 +92,14 @@ jobs:
 
   # The suite takes about 2600 s of test time, 25 minutes on one 4-core runner; four shards run it in parallel, each
   # with its own Postgres. A shard that fails does not stop the others, so one run names every red file.
-  # A pull request runs the tests of the packages it reaches and the repository tests (`test-paths` of the `changes`
-  # job: a package's folder reaches it and every package that depends on it, the lockfile only the packages whose
-  # entries changed); a shared root file, a push to master and a manual run run the whole suite. No test calls Stripe:
-  # the example e2e pays through a local fake Stripe.
+  # A pull request or a push to master runs the tests of the packages it reaches and the repository tests (`test-paths`
+  # of the `changes` job: a package's folder reaches it and every package that depends on it, the lockfile only the
+  # packages whose entries changed; a push counts from its tested base); a shared root file, the daily run and a manual
+  # run run the whole suite. No test calls Stripe: the example e2e pays through a local fake Stripe.
   test:
     name: unit and repository tests (${{ matrix.shard }}/4)
     needs: changes
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     # A shard takes at most about 10 minutes; a hung one (issue #1791) fails here instead of after six hours, and the
     # stalled-file reporter (tests/stalled-file-reporter.ts) names the file it hung in.
@@ -115,7 +138,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}/4
           # Space-separated paths; empty runs the whole suite.
-          TEST_PATHS: ${{ github.event_name == 'pull_request' && needs.changes.outputs.test-paths || '' }}
+          TEST_PATHS: ${{ needs.changes.outputs.test-paths }}
         # Vitest takes a path argument as a substring filter ("tests/" would match every package's tests), so the
         # folders become their test files.
         run: |
@@ -244,6 +267,8 @@ jobs:
 
   workflows:
     name: actionlint
+    needs: changes
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -270,6 +295,8 @@ jobs:
 
   build:
     name: build packages
+    needs: changes
+    if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
