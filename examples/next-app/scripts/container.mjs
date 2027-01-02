@@ -1,6 +1,6 @@
 // @ts-check
 // The container run of the example app: `npm run e2e:container` at the repository root, and the
-// `container` job of .github/workflows/e2e.yml. It proves the @softure-ai/ops container recipe end
+// `images` job of .github/workflows/e2e.yml. It proves the @softure-ai/ops container recipe end
 // to end on compose.container.yaml:
 //
 // 1. builds the image and starts Postgres, which creates the migrator and app roles;

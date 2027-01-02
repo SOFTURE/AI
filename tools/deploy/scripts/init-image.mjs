@@ -1,6 +1,6 @@
 // @ts-check
 // Builds the example app's image from the files `softure-deploy init` generates (DP-5): `npm run e2e:deploy-init`
-// at the repository root, and the `deploy-init` job of .github/workflows/e2e.yml. Needs `npm run build` first.
+// at the repository root, and the `images` job of .github/workflows/e2e.yml. Needs `npm run build` first.
 //
 // The example installs the workspace packages through `file:../../…`, which a standalone build context cannot
 // reach, so it is staged as a standalone app:

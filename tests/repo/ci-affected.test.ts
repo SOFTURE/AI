@@ -154,6 +154,7 @@ interface Job {
   steps?: {
     id?: string;
     name?: string;
+    if?: string;
     run?: string;
     env?: Record<string, string>;
   }[];
@@ -163,9 +164,9 @@ describe.each([
   [
     "ci.yml",
     ["render", "footage-image", "host-ansible"],
-    ["static", "workflows", "build"],
+    ["static"],
   ],
-  ["e2e.yml", ["e2e", "container", "deploy-init", "backup-integration"], []],
+  ["e2e.yml", ["e2e", "images", "backup-integration"], []],
 ])("%s", (name, gated, gates) => {
   const jobs = (
     parse(readFileSync(join(REPO_ROOT, ".github/workflows", name), "utf8")) as {
@@ -237,6 +238,38 @@ describe.each([
 
   it("counts the workflow itself as shared", () => {
     expect(SHARED_PATHS).toContain(`.github/workflows/${name}`);
+  });
+});
+
+// The container recipe and the deploy init image share one e2e job gated on `deploy`; the recipe runs only when the
+// example app is reached. That holds only while every change reaching the example app also reaches `deploy`.
+describe("e2e.yml → images", () => {
+  const jobs = (
+    parse(readFileSync(join(REPO_ROOT, ".github/workflows/e2e.yml"), "utf8")) as {
+      jobs: Record<string, Job>;
+    }
+  ).jobs;
+  const steps = jobs.images?.steps ?? [];
+
+  it("reaches deploy whenever it reaches the example app", () => {
+    const example = AREAS.find((area) => area.name === "example-app");
+    const deploy = AREAS.find((area) => area.name === "deploy");
+    expect(example).toBeDefined();
+    for (const name of example?.packages ?? []) expect(deploy?.packages).toContain(name);
+    for (const path of example?.paths ?? []) expect(deploy?.paths).toContain(path);
+  });
+
+  it("builds the deploy init image, then the container recipe when the example app is reached, even after a red init", () => {
+    const runs = steps.map((step) => step.run);
+    expect(runs).toContain("npm run e2e:deploy-init");
+    expect(runs.indexOf("npm run e2e:container")).toBeGreaterThan(runs.indexOf("npm run e2e:deploy-init"));
+    const recipe = steps.find((step) => step.run === "npm run e2e:container");
+    expect(recipe?.if).toBe("${{ !cancelled() && needs.changes.outputs.example-app == 'true' }}");
+  });
+
+  it("leaves no separate container or deploy-init job", () => {
+    expect(jobs.container).toBeUndefined();
+    expect(jobs["deploy-init"]).toBeUndefined();
   });
 });
 

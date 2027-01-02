@@ -33,7 +33,7 @@ npm run e2e:container  # at the repository root; needs Docker
 [`scripts/container.mjs`](scripts/container.mjs) builds the image from the repository root, starts
 Postgres with the roles of `modules/ops/recipes/initdb/`, migrates as the migrator, serves as the app
 role, and checks `GET /api/health`: 200 with every check, the app role refused DDL, then 503 with
-Postgres stopped. CI runs it as the `container` job of `.github/workflows/e2e.yml`.
+Postgres stopped. CI runs it in the `images` job of `.github/workflows/e2e.yml`.
 
 ## Pay through a fake Stripe
 
