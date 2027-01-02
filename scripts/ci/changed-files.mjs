@@ -1,6 +1,6 @@
 // @ts-check
 // The files a CI run's change touches, read through the GitHub CLI: a pull request's files, or the compare of a push
-// to master. Used by scripts/ci/affected.mjs (ci.yml, e2e.yml) and scripts/ci/codeql-languages.mjs (codeql.yml).
+// to master. Used by scripts/ci/affected.mjs (ci.yml, e2e.yml).
 //
 // A manual or scheduled run, a list the API cut short, or any failure to list the files lists nothing and says why:
 // the caller then runs everything, since a skipped job must never hide a red one.
