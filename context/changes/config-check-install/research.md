@@ -1,8 +1,8 @@
 # Research: config-check-install
 
 ## Why npm ci exits 0 without the package
-- `reify.js` `[_handleOptionalFailure]`: `node.optional ? p.catch(() => { ... this[_addNodeToTrashList](node) ...
-  log.verbose('reify', 'failed optional dependency', node.path) })`. A fetch, integrity or extract failure of an
+- `reify.js`, the handler of optional failures: an optional node's promise is caught, the node goes to the trash
+  list, and npm logs `log.verbose('reify', 'failed optional dependency', node.path)`. A fetch, integrity or extract failure of an
   optional node is swallowed; the summary line counts the packages actually added.
 - Optional platform packages are exactly where this bites: esbuild, rollup, lightningcss, swc, sharp and others
   resolve their native binary through an optional dependency and fail at run time when it is absent.
