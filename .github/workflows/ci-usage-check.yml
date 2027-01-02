@@ -6,9 +6,9 @@
 # scripts/ci/ci-usage-check.mjs, tested in tests/repo/ci-usage-check.test.ts.
 #
 # Limits: the minutes of a week (dispatch input `max-minutes`, else the repository variable CI_USAGE_MAX_MINUTES, else
-# 9,000), Ubicloud minutes (0: this repository runs only GitHub-hosted runners) and the report's age (3 days). A
-# finding is an issue and a warning, never a red run. Cheap by design: the smallest runner, one script checked out,
-# nothing installed.
+# 5,700, the estimate after the ci-usage roadmap, issues #2190 and #2194), Ubicloud minutes (0: this repository runs
+# only GitHub-hosted runners) and the report's age (3 days). A finding is an issue and a warning, never a red run.
+# Cheap by design: the smallest runner, one script checked out, nothing installed.
 
 name: ci-usage-check
 
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       max-minutes:
-        description: Minutes a week above which the check reports a finding (empty uses CI_USAGE_MAX_MINUTES or 9000)
+        description: Minutes a week above which the check reports a finding (empty uses CI_USAGE_MAX_MINUTES or 5700)
         type: string
         default: ""
 

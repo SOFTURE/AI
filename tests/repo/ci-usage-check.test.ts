@@ -25,9 +25,9 @@ function buildReport(overrides: { minutes?: number; days?: number; ubicloud?: nu
     period: { from: "2026-12-28T06:35:00Z", to: "2027-01-04T06:35:00Z", days: overrides.days ?? 7 },
     partial: overrides.partial ?? false,
     totals: {
-      minutes: overrides.minutes ?? 7698,
+      minutes: overrides.minutes ?? 4790,
       runs: 756,
-      byProvider: { "github-hosted": { minutes: 7698 }, ubicloud: { minutes: overrides.ubicloud ?? 0 }, "self-hosted": { minutes: 0 } },
+      byProvider: { "github-hosted": { minutes: 4790 }, ubicloud: { minutes: overrides.ubicloud ?? 0 }, "self-hosted": { minutes: 0 } },
     },
     repositories: [
       {
@@ -48,7 +48,7 @@ function check(report: unknown, limits = DEFAULT_LIMITS): string[] {
 describe("readUsageReport", () => {
   it("reads the totals and the workflows, heaviest first", () => {
     const read = readUsageReport(buildReport());
-    expect(read.ok && read.report.minutes).toBe(7698);
+    expect(read.ok && read.report.minutes).toBe(4790);
     expect(read.ok && read.report.workflows.map((workflow) => workflow.name)).toEqual(["ci", "e2e"]);
   });
 
@@ -65,14 +65,14 @@ describe("findUsageFindings", () => {
   });
 
   it("flags a week above the minutes limit, exactly at the limit is fine", () => {
-    expect(check(buildReport({ minutes: 9000 }))).toEqual([]);
-    expect(check(buildReport({ minutes: 9001 }))).toEqual(["9001 minutes a week is above the limit of 9000."]);
+    expect(check(buildReport({ minutes: 5700 }))).toEqual([]);
+    expect(check(buildReport({ minutes: 5701 }))).toEqual(["5701 minutes a week is above the limit of 5700."]);
   });
 
   it("holds a report over another period to the weekly limit", () => {
     const read = readUsageReport(buildReport({ minutes: 1400, days: 1 }));
     expect(read.ok && getWeeklyMinutes(read.report)).toBe(9800);
-    expect(check(buildReport({ minutes: 1400, days: 1 }))).toEqual(["9800 minutes a week is above the limit of 9000."]);
+    expect(check(buildReport({ minutes: 1400, days: 1 }))).toEqual(["9800 minutes a week is above the limit of 5700."]);
   });
 
   it("flags any Ubicloud minute with the default limit", () => {
@@ -81,7 +81,7 @@ describe("findUsageFindings", () => {
 
   it("flags a partial report only when its counted minutes are already above the limit", () => {
     expect(check(buildReport({ partial: true }))).toEqual([]);
-    expect(check(buildReport({ partial: true, minutes: 9500 }))).toEqual(["9500 minutes a week is above the limit of 9000 (a partial report: the real number is higher)."]);
+    expect(check(buildReport({ partial: true, minutes: 9500 }))).toEqual(["9500 minutes a week is above the limit of 5700 (a partial report: the real number is higher)."]);
   });
 
   it("flags a stale report and a missing one", () => {
@@ -110,7 +110,7 @@ describe("formatCheckSummary", () => {
     const read = readUsageReport(buildReport({ minutes: 9500 }));
     const summary = formatCheckSummary({ read, limits: DEFAULT_LIMITS, findings: findUsageFindings(read, DEFAULT_LIMITS, NOW), runUrl: "https://github.com/SOFTURE/AI/actions/runs/1" });
     expect(summary).toContain("Verdict: **finding**.");
-    expect(summary).toContain("- 9500 minutes a week is above the limit of 9000.");
+    expect(summary).toContain("- 9500 minutes a week is above the limit of 5700.");
     expect(summary).toContain("| ci | 108 | 4429 |");
     expect(summary).toContain("Run: https://github.com/SOFTURE/AI/actions/runs/1");
   });
