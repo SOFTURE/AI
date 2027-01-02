@@ -34,7 +34,7 @@ ci_estimate: "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 me
 
 | ID | Change | Outcome | Depends on | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| **CU-1** | `ci-master-reuse-tested-tree` | a push to master does not test again what its pull request already tested | — | autonomous | ready |
+| **CU-1** | `ci-master-reuse-tested-tree` | a push to master does not test again what its pull request already tested | — | autonomous | done |
 | **CU-2** | `e2e-themes-reuse-tested-tree` | e2e and themes reuse the pull request's green result on master the same way | CU-1 | autonomous | ready |
 | **CU-3** | `codeql-advanced-setup` | CodeQL analyses only what changed in code, with a weekly full scan | — | owner | done_code (2027-01-02; waiting: owner switches CodeQL from default setup to codeql.yml) |
 | **CU-4** | `ci-fold-small-jobs` | the one-minute jobs of ci and e2e run inside the jobs that already start | — | autonomous | ready |
@@ -69,7 +69,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-1: A push to master does not test again what its pull request tested
 - **Change ID:** `ci-master-reuse-tested-tree`
-- **Status:** ready
+- **Status:** done
 - **Input:** context/changes/ci-master-reuse-tested-tree/change.md
 - **Outcome:** when the tree of a master push equals the tree of a merge commit whose pull-request ci run was green,
   the master run ends green at once and names that run; any other push runs only the areas and tests the push
@@ -154,3 +154,4 @@ reaches the COCKPIT inbox from its thread once its workflow is merged.
 ## Done
 - **CU-5** `ci-rerun-failed-only`: measured reruns at about 16 min/week (408 in #2187 were 396 min of copies, #2191); no flaky test, every rerun already failed-jobs-only; saving about 0, premise refuted.; archived in `archive/2027-01-02-ci-rerun-failed-only/`
 - **CU-3** `codeql-advanced-setup`: CodeQL advanced setup (codeql.yml) analyses only the changed languages, a weekly full scan; waits for the owner's switch; archived in `archive/2027-01-02-codeql-advanced-setup/`
+- **CU-1** `ci-master-reuse-tested-tree`: master ci reuses the pull request's green run of the identical tree, tests only its reach since the newest green master commit otherwise, and runs everything once a day.; archived in `archive/2027-01-02-ci-master-reuse-tested-tree/`
