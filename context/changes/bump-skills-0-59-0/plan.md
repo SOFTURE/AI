@@ -24,4 +24,8 @@ not clash, set `ciUsage.monthMinutes`, write the queued roadmap's CI estimate, t
   merge one manual run of `ci-usage-weekly` is read.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1: skills 0.59.0 installed (9636fcf); installer refreshed the managed block of `AGENTS.md`;
+  `.github/workflows/ci-usage-weekly.yml` added; `ciUsage.monthMinutes: 39000`; `ci-estimate --write` on
+  `roadmaps/roadmap-ci-usage.md`: 205-340 min, $0.00 (CU-1 line moved, SOFTURE/SKILLS#170); doctor: `context/
+  contract OK`, no `ci-usage-missing`; sweep: 0 incomplete; audit: no high or critical advisory; typecheck, lint,
+  build and the repository tests pass (openssh-client installed in the container for deploy-workflows.test.ts).
