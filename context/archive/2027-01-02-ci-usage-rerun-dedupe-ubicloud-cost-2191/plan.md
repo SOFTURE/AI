@@ -39,3 +39,13 @@
   job). Rollback: revert the PR; the cache format is unchanged.
 
 ## Progress
+- [x] Phase 1 (5ae2e03): red first (`tests/rerun-dedupe-2191.test.ts`: 2 of 3 failed on 0.2.0, the carried-over copy
+  and a repeated id counted twice), then `dedupeJobs` in `summarizeUsage`. usage tests 21 passed.
+- [x] Phase 2 (3028ecb): Ubicloud teardown (30 s before rounding), `ubicloud.ts` (current invoice, month against the
+  credit), month estimate read back to the month's first day, CLI options, workflow inputs and `UBICLOUD_TOKEN`
+  secret, example caller, README, CHANGELOG, version 0.3.0 (`cli-version` 0.3.0). Gates: typecheck, ESLint (zero
+  warnings), language gate, ci-usage + repository tests (1,206 passed; deploy-workflows needed `openssh-client` in
+  the container), build green.
+- Measured on SOFTURE/AI, 2026-12-26 to 2027-01-02: four `ci` reruns (52232710776, 52221485703, 52218593984,
+  52213328142) carried 396 minutes of copies; the #2187 baseline of 7,698 min/week is about 7,302 once each job
+  counts once. SOFTURE/AI runs nothing on Ubicloud.

@@ -1,12 +1,13 @@
 ---
 change_id: ci-usage-rerun-dedupe-ubicloud-cost-2191
 title: "ci-usage: a rerun counts each job once, the Ubicloud cost follows the bill, and the month is set against the credit (issue #2191)"
-status: active
+status: archived
 roadmap_item: null
 issue: 2191
 branch: claude/project-thread-3xevlo
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -29,3 +30,11 @@ Ubicloud cost against the monthly credit (2.50 USD by default). Closes #2191.
 
 ## Notes
 - `frame` skipped: the issue states both problems, the measurements and the scope.
+
+## Done
+- Each job execution counts once after a rerun (same run, runner, start and end, or the same id). On SOFTURE/AI's
+  #2187 week this removes 396 minutes of copies (7,698 to about 7,302 min/week).
+- Ubicloud jobs carry 30 s of runner teardown before rounding (lower bound); with `ubicloud-project` and
+  `UBICLOUD_TOKEN` the month comes from Ubicloud's invoice API; the report sets the month to date against the
+  2.50 USD credit.
+- Release: `@softure-ai/ci-usage` 0.3.0 (minor, bumped in this change) after the merge.
