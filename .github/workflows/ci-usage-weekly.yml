@@ -1,0 +1,36 @@
+# The weekly CI usage report of @softure-ai/skills (`softure-skills ci-usage`, WORKFLOW.md §2 CI minutes), as printed
+# by the installer. It lives next to, not instead of, the repository's own reports: `ci-usage.yml` is the reusable
+# workflow of the @softure-ai/ci-usage package, `ci-usage-self.yml` runs it here and `ci-usage-check.yml` checks its
+# weekly limit. This one checks the month against `ciUsage.monthMinutes` in context/workflow.json (and the active
+# roadmap against its `ci_estimate`) and opens the "CI usage above threshold" issue when it is passed.
+name: ci-usage-weekly
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  actions: read    # workflow runs and their jobs
+  contents: read   # the workflow files, for the likely causes
+  issues: write    # open, update or close the "CI usage above threshold" issue
+
+concurrency:
+  group: ci-usage-weekly
+  cancel-in-progress: true
+
+jobs:
+  ci-usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0     # the history finds each roadmap item's merge commit (the CI estimate, §5.4)
+          filter: blob:none  # commits only; file contents come with the sparse checkout
+          sparse-checkout: |
+            .github
+            context
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx --yes --ignore-scripts --package @softure-ai/skills@0.59.0 softure-skills ci-usage --issue

@@ -8,6 +8,7 @@ created: 2027-01-02
 updated: 2027-01-02
 backlog: context/backlog/roadmap-ci-usage/
 trigger: "the owner's word (issue #2187: the savings are ordered project by project, by priority)"
+ci_estimate: "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 merged items; 2027-01-02"
 ---
 
 # Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes
@@ -68,6 +69,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 - **Prerequisites:** —
 - **Touches (estimate):** `.github/workflows/ci.yml`, `scripts/ci/affected.mjs`, `tests/repo/ci-workflows.test.ts`,
   `tests/repo/ci-affected.test.ts`.
+- **CI estimate:** 54 min (41-68), $0.00
 - **Saves:** ~1,400 minutes a week (master ci is 2,456 minutes, 48 a run).
 - **Risk:** the release gate reads master's ci conclusion: a reused result must belong to the identical tree; when
   in doubt the push runs everything.
@@ -79,6 +81,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
   tested, with the mechanism of CU-1.
 - **Prerequisites:** CU-1.
 - **Touches (estimate):** `.github/workflows/e2e.yml`, `.github/workflows/themes.yml`, `tests/repo/ci-workflows.test.ts`.
+- **CI estimate:** 54 min (41-68), $0.00
 - **Saves:** ~450 minutes a week (master e2e 528, master themes 214).
 - **Risk:** the same as CU-1; the visual baselines stay checked on every pull request.
 
@@ -91,6 +94,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 - **Prerequisites:** the owner turns CodeQL default setup off in Settings → Code security once the workflow is
   merged (two setups cannot run together).
 - **Touches (estimate):** `.github/workflows/codeql.yml`, `tests/repo/ci-workflows.test.ts`.
+- **CI estimate:** 54 min (41-68), $0.00
 - **Saves:** ~300 minutes a week (CodeQL is 773 minutes, 113 runs).
 - **Risk:** security coverage: every code change is still analysed before its merge; the weekly run catches new
   queries.
@@ -102,6 +106,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
   of ci and e2e are merged where one runner can do both, so fewer jobs each bill a whole minute.
 - **Prerequisites:** —
 - **Touches (estimate):** `.github/workflows/ci.yml`, `.github/workflows/e2e.yml`, `tests/repo/ci-workflows.test.ts`.
+- **CI estimate:** 54 min (41-68), $0.00
 - **Saves:** ~200 minutes a week (1,128 jobs a week bill the one-minute minimum).
 - **Risk:** actionlint and the build still gate every pull request; the static job must stay within its timeout.
 
@@ -112,6 +117,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
   rule to rerun only the failed jobs is checked where reruns are started.
 - **Prerequisites:** —
 - **Touches (estimate):** the failing tests (found from the runs with `run_attempt > 1`), agent instructions.
+- **CI estimate:** 54 min (41-68), $0.00
 - **Saves:** ~300 minutes a week (408 minutes were second attempts; 8 ci runs reran every job).
 - **Risk:** a failing test is never skipped, quarantined or loosened to get green.
 
