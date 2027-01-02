@@ -1,13 +1,14 @@
 ---
 change_id: e2e-themes-reuse-tested-tree
 title: "e2e and themes reuse the pull request's result on master"
-status: new
+status: archived
 roadmap: ci-usage
 roadmap_item: CU-2
 issue: null
-branch: null
+branch: claude/project-thread-pul44g
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -37,3 +38,12 @@ Item block of [`roadmap.md`](../../foundation/roadmap.md) (roadmap `ci-usage`, p
 - Baseline correction (issue #2191, PR #2193): four `ci` reruns carried 396 minutes of jobs copied from the earlier
   attempt, so the measured week is about 7,302 minutes, not 7,698. Compare before and after with the corrected
   `ci-usage` report.
+
+## Done
+A push to master ends e2e.yml and themes.yml at once when its pull request's green run of that workflow tested the
+same files the workflow reads (its own path filter) on top of the same files as the newest green master commit, and
+names that run; the roadmap sync's `context/` commits between merges no longer stop it (scripts/ci/tested-base.mjs).
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** e2e.yml and themes.yml reuse the pull request's green run on master when it tested the same files the workflow reads, with CU-1's mechanism.

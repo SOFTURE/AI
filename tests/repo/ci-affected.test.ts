@@ -224,18 +224,15 @@ describe.each([
     },
   );
 
-  // Only ci.yml reuses a pull request's result on master; e2e.yml keeps comparing a push with the commit before it.
-  it("names the workflow whose master runs count as tested, in ci.yml only", () => {
+  // A push to master reuses its pull request's green run of this workflow (scripts/ci/tested-base.mjs): the run names
+  // its own workflow and records the merge commit a pull request run tests.
+  it("names the workflow whose master runs count as tested and records the tested merge commit", () => {
     const areas = changes?.steps ?? [];
     const step = areas.find((candidate) => candidate.id === "areas");
-    expect(step?.env?.CI_REUSE_WORKFLOW).toBe(
-      name === "ci.yml" ? "ci.yml" : undefined,
+    expect(step?.env?.CI_REUSE_WORKFLOW).toBe(name);
+    expect(areas.map((candidate) => candidate.name)).toContain(
+      `${TESTED_COMMIT_STEP} \${{ github.sha }}`,
     );
-    if (name === "ci.yml") {
-      expect(areas.map((candidate) => candidate.name)).toContain(
-        `${TESTED_COMMIT_STEP} \${{ github.sha }}`,
-      );
-    }
   });
 
   it("counts the workflow itself as shared", () => {

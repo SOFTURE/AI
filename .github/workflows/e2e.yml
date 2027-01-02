@@ -29,13 +29,18 @@ on:
 permissions:
   contents: read
 
+# One run per pull request (or per branch), the newest wins. A push to master gets a group per commit, as in ci.yml: a
+# cancelled master run is never a tested base, and the next push would test more again.
 concurrency:
-  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.event_name == 'push' && format('e2e-master-{0}', github.sha) || format('e2e-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 jobs:
   # Which slow areas the change reaches (scripts/ci/affected.mjs): the jobs below that need it run only for their
-  # area. A shared root file, a manual run or a failure to list the files runs every area.
+  # area. A shared root file, a manual run or a failure to list the files runs every area. A push to master compares
+  # its tested base, the newest master commit whose e2e run succeeded, and when its pull request's green run tested the
+  # same files this workflow reads (CI_REUSE_PATHS_IGNORE, the same list as `paths-ignore` above) on that base, no
+  # area is reached: every job is skipped and the run names that pull request run (scripts/ci/tested-base.mjs).
   changes:
     name: changed areas
     runs-on: ubuntu-latest
@@ -43,15 +48,29 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       example-app: ${{ steps.areas.outputs.example-app }}
       deploy: ${{ steps.areas.outputs.deploy }}
       backup: ${{ steps.areas.outputs.backup }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push to master looks back through its first parents for the newest green one (tested-base.mjs).
+          fetch-depth: 31
+      # The commit this run tests (a pull request's merge commit), read by a later master push (tested-base.mjs).
+      - name: Tested merge commit ${{ github.sha }}
+        run: git log -1 --format='%H tree %T'
       - id: areas
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_REUSE_WORKFLOW: e2e.yml
+          CI_REUSE_PATHS_IGNORE: |
+            docs/**
+            context/**
+            *.md
+            **/README.md
+            LICENSE
         run: node scripts/ci/affected.mjs
 
   e2e:

@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { findUnpinnedNpx } from "@softure-ai/deploy/testing";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import {
+  FIRST_PARENT_WINDOW,
+  TESTED_COMMIT_STEP,
+} from "../../scripts/ci/tested-base.mjs";
 import { REPO_ROOT } from "./repo-files.js";
 
 // How the workflows spend runner minutes. A branch pushed with a pull request open must not run the same suite
@@ -23,7 +27,10 @@ interface Step {
 
 interface Job {
   "timeout-minutes"?: number;
-  steps?: Step[];
+  needs?: string | string[];
+  if?: string;
+  outputs?: Record<string, string>;
+  steps?: (Step & { id?: string })[];
 }
 
 interface Workflow {
@@ -66,15 +73,64 @@ describe.each(["ci.yml", "e2e.yml"])("%s", (name) => {
   });
 });
 
-describe("ci.yml", () => {
-  // A tag release skips its gates only when its commit has a successful master run (scripts/release/master-gates.mjs).
-  // One shared master group let the next merge cancel that run, and the release repeated the gates for 25 minutes.
+// A push to master reuses a pull request's result only on top of a master commit whose run of the same workflow
+// succeeded (scripts/ci/tested-base.mjs), and a tag release skips its gates only when its commit passed ci
+// (scripts/release/master-gates.mjs). One shared master group let the next merge cancel that run.
+describe.each([
+  ["ci.yml", "ci"],
+  ["e2e.yml", "e2e"],
+  ["themes.yml", "themes"],
+])("%s on master", (name, prefix) => {
+  const workflow = readWorkflow(name);
+  const changes = workflow.jobs.changes;
+  const areas = changes?.steps?.find((step) => step.id === "areas");
+
   it("gives every push to master a group of its own, so no master run is cancelled", () => {
-    expect(readWorkflow("ci.yml").concurrency?.group).toBe(
-      "${{ github.event_name == 'push' && format('ci-master-{0}', github.sha) || " +
-        "format('ci-{0}', github.event.pull_request.number || github.ref) }}",
+    expect(workflow.concurrency?.group).toBe(
+      `\${{ github.event_name == 'push' && format('${prefix}-master-{0}', github.sha) || ` +
+        `format('${prefix}-{0}', github.event.pull_request.number || github.ref) }}`,
     );
   });
+
+  it("reads its own runs and the first parents of the whole look-back window", () => {
+    expect(areas?.run).toBe("node scripts/ci/affected.mjs");
+    expect(areas?.env?.CI_REUSE_WORKFLOW).toBe(name);
+    const checkout = changes?.steps?.[0];
+    expect(checkout?.uses).toMatch(/^actions\/checkout@/);
+    expect(checkout?.with?.["fetch-depth"]).toBe(FIRST_PARENT_WINDOW + 1);
+  });
+
+  // Only the files the workflow reads are compared, so its filter and the compared list must be the same list.
+  it("compares only the files its push filter lets it read", () => {
+    const push = workflow.on.push;
+    const lines = (value: string | undefined) => value?.split("\n").filter((line) => line !== "");
+    expect(lines(areas?.env?.CI_REUSE_PATHS)).toEqual(push?.paths);
+    expect(lines(areas?.env?.CI_REUSE_PATHS_IGNORE)).toEqual(push?.["paths-ignore"]);
+  });
+});
+
+describe("themes.yml", () => {
+  const workflow = readWorkflow("themes.yml");
+
+  it("looks for a reuse on master pushes only, so a pull request runs no extra job", () => {
+    expect(workflow.jobs.changes?.if).toBe("github.event_name == 'push'");
+    expect(workflow.jobs.changes?.outputs?.reused).toBe("${{ steps.areas.outputs.reused }}");
+  });
+
+  it.each(["visual", "coverage"])("runs %s unless the pull request's run tested the same files", (id) => {
+    const job = workflow.jobs[id];
+    expect(job?.needs).toBe("changes");
+    expect(job?.if).toBe("${{ !cancelled() && needs.changes.outputs.reused != 'true' }}");
+  });
+
+  it("records the merge commit a pull request run tests", () => {
+    expect(workflow.jobs.visual?.steps?.map((step) => step.name)).toContain(
+      `${TESTED_COMMIT_STEP} \${{ github.sha }}`,
+    );
+  });
+});
+
+describe("ci.yml", () => {
 
   // A push to master tests what changed since its tested base; once a day everything runs, so a failure no reached
   // scope would show (the clock, the registry) still turns master red (scripts/ci/tested-base.mjs).
