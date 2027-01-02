@@ -237,8 +237,10 @@ componentClasses: [
 Each entry becomes `:where(.<className>) { @apply <utilities>; }` in the utilities layer, after Tailwind's own
 utilities, so the app's Tailwind resolves the theme's tokens and variants. `:where()` makes each rule weigh one class
 less than the utilities it replaces: a utility in the element's own `className` still wins (as tailwind-merge made it),
-and the component's `hover:` or `dark:` rules still win over a plain utility there, as they did. A later entry wins a
-tie, so a variant's entry comes after its base's. Keep conflicting utilities in separate entries: inside one `@apply`
+and the component's `hover:` or `dark:` rules still win over a plain utility there, as they did. A rule on a child
+(`[&>svg]:size-3`) becomes `:where(.<className>)>svg`, one element's weight, so a utility on the child itself wins
+(an icon's own `size-3.5`); where that child utility used to lose, name the change for the theme's apps. A later
+entry wins a tie, so a variant's entry comes after its base's. Keep conflicting utilities in separate entries: inside one `@apply`
 Tailwind orders them itself. A class name is kebab-case; the utilities may not hold `;`, `{`, `}` or a line break.
 
 ## List density

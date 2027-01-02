@@ -31,7 +31,7 @@ function getTailwindCli(): string {
 }
 
 // Classes an app writes in its own markup.
-const APP_CLASSES = ["min-h-touch-target", "size-touch-target"];
+const APP_CLASSES = ["min-h-touch-target", "size-touch-target", "size-3.5"];
 
 let workDir = "";
 let compiled = "";
@@ -96,6 +96,15 @@ describe("theme.css in an app's Tailwind", () => {
     expect(button).toMatch(/&:hover \{\s*@media \(hover: hover\) \{\s*background-color: var\(--primary-hover\);/);
     expect(readRule(":where(.notion-badge-color-green)")).toContain("background-color: var(--green-tag);");
     expect(compiled.indexOf(":where(.notion-badge)")).toBeGreaterThan(compiled.indexOf(".bg-field {"));
+  });
+
+  it("lets a size utility on an icon inside a Badge or a Status win over the badge's own icon size (issue 2183)", () => {
+    // The icon rules select `:where(.<class>)>svg`, one element's weight, so an icon's own `size-3.5` (one class) wins;
+    // the badge's size applies to an icon that sets none.
+    const badge = readRule(":where(.notion-badge)");
+    expect(badge).toMatch(/&>svg \{\s*width: calc\(var\(--spacing\) \* 3\);\s*height: calc\(var\(--spacing\) \* 3\);/);
+    expect(readRule(":where(.notion-status)")).toMatch(/&>svg \{\s*width: calc\(var\(--spacing\) \* 4\);/);
+    expect(readRule(".size-3\\.5")).toMatch(/width: calc\(var\(--spacing\) \* 3\.5\);/);
   });
 
   it("generates inline code's text style and its own colour as two utilities", () => {
