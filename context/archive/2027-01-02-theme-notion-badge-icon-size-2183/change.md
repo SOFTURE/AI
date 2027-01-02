@@ -1,12 +1,13 @@
 ---
 change_id: theme-notion-badge-icon-size-2183
 title: "theme-notion: name and guard the icon size precedence inside Badge and Status that 0.70.0 changed (issue #2183)"
-status: open
+status: archived
 roadmap_item: null
 issue: 2183
 branch: claude/project-thread-p4qu99
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -26,3 +27,7 @@ size, and a test pins it, so the behaviour is a documented contract instead of a
 
 ## Notes
 - `frame` skipped: the issue states the cause, the measurement and the two options.
+
+## Done
+- The changelog (0.70.0 and 0.70.1), the theme-notion README and the theme-kit README name the precedence: a size
+  utility on an icon inside a `Badge` or `Status` wins; remove it to keep the badge's size. A test pins it. theme-notion 0.70.1.

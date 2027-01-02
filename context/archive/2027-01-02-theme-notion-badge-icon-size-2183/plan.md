@@ -22,4 +22,4 @@
 - D4 theme-kit README only, no theme-kit release: the text rides its next release.
 
 ## Progress
-- [ ] P1 Docs and guard test
+- [x] P1 Docs and guard test: f221dfc. Gates: typecheck 0, lint (ESLint + language) 0, vitest theme-notion + theme-kit + tests/repo 3191 passed, build 0. theme-notion 0.70.1 bumped in the PR.
