@@ -4,63 +4,11 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T10:50:07Z",
-  "active_roadmap": {
-    "slug": "ci-usage",
-    "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
-    "status": "ready",
-    "version": "1",
-    "path": "context/foundation/roadmap.md",
-    "done": 5,
-    "total": 5,
-    "items": [],
-    "ci_estimate": {
-      "minutes": [
-        205,
-        340
-      ],
-      "cost": [
-        0.0,
-        0.0
-      ],
-      "text": "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 merged items; 2027-01-02"
-    }
-  },
+  "updated_at": "2027-01-02T14:55:01Z",
+  "active_roadmap": null,
   "queued": [],
   "open_changes": [],
-  "owner_queue": [
-    {
-      "id": "oq-c5dec09018",
-      "kind": "secret",
-      "source": "context/foundation/roadmap.md#Owner decisions and checks",
-      "item": "CU-3",
-      "since": "2027-01-02",
-      "text": "**CU-3**: owner step: Przełącz CodeQL z konfiguracji domyślnej na codeql.yml",
-      "title": "Przełącz CodeQL z konfiguracji domyślnej na codeql.yml",
-      "why": "Dopóki działa konfiguracja domyślna, GitHub odrzuca wyniki codeql.yml, więc nowy workflow czeka wyłączony, a CodeQL dalej zużywa około 1 067 minut tygodniowo zamiast około 510.",
-      "steps": [
-        "Settings → Code security → CodeQL analysis → menu „⋯” przy „Default setup” → Disable CodeQL (najpierw to, potem zmienna).",
-        "Settings → Secrets and variables → Actions → zakładka Variables → New repository variable: nazwa `CODEQL_ADVANCED_SETUP`, wartość `true`.",
-        "Actions → CodeQL → Run workflow na `master` (pełny skan trzech języków od razu po przełączeniu)."
-      ],
-      "answers": {
-        "done": "projekt sprawdza, że konfiguracja domyślna jest wyłączona, a pełny skan i następny pull request są zielone, potem zamyka CU-3.",
-        "no": "zostaje konfiguracja domyślna, codeql.yml pozostaje wyłączony, CU-3 jest porzucone bez oszczędności.",
-        "later": "CU-3 przechodzi do późniejszej roadmapy, codeql.yml czeka wyłączony."
-      },
-      "refs": [
-        {
-          "label": ".github/workflows/codeql.yml",
-          "path": ".github/workflows/codeql.yml"
-        },
-        {
-          "label": "context/archive/2027-01-02-codeql-advanced-setup/research.md",
-          "path": "context/archive/2027-01-02-codeql-advanced-setup/research.md"
-        }
-      ],
-      "origin": "archive/2027-01-02-codeql-advanced-setup/change.md"
-    }
-  ],
+  "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,
   "last_release": null
