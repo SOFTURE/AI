@@ -4,28 +4,16 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T10:20:56Z",
+  "updated_at": "2027-01-02T10:50:07Z",
   "active_roadmap": {
     "slug": "ci-usage",
     "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
     "status": "ready",
     "version": "1",
     "path": "context/foundation/roadmap.md",
-    "done": 4,
+    "done": 5,
     "total": 5,
-    "items": [
-      {
-        "id": "CU-4",
-        "change_id": "ci-fold-small-jobs",
-        "outcome": "the one-minute jobs of ci and e2e run inside the jobs that already start",
-        "status": "ready",
-        "stage": null,
-        "since": null,
-        "detail": null,
-        "prerequisites": [],
-        "mode": "autonomous"
-      }
-    ],
+    "items": [],
     "ci_estimate": {
       "minutes": [
         205,
@@ -39,16 +27,7 @@
     }
   },
   "queued": [],
-  "open_changes": [
-    {
-      "change_id": "ci-fold-small-jobs",
-      "title": "The one-minute jobs run inside the jobs that already start",
-      "status": "new",
-      "roadmap_item": "CU-4",
-      "updated": "2027-01-02",
-      "stage": "ready"
-    }
-  ],
+  "open_changes": [],
   "owner_queue": [
     {
       "id": "oq-c5dec09018",

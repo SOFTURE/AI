@@ -37,7 +37,7 @@ ci_estimate: "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 me
 | **CU-1** | `ci-master-reuse-tested-tree` | a push to master does not test again what its pull request already tested | — | autonomous | done |
 | **CU-2** | `e2e-themes-reuse-tested-tree` | e2e and themes reuse the pull request's green result on master the same way | CU-1 | autonomous | done |
 | **CU-3** | `codeql-advanced-setup` | CodeQL analyses only what changed in code, with a weekly full scan | — | owner | done_code (2027-01-02; waiting: owner switches CodeQL from default setup to codeql.yml) |
-| **CU-4** | `ci-fold-small-jobs` | the one-minute jobs of ci and e2e run inside the jobs that already start | — | autonomous | ready |
+| **CU-4** | `ci-fold-small-jobs` | the one-minute jobs of ci and e2e run inside the jobs that already start | — | autonomous | done |
 | **CU-5** | `ci-rerun-failed-only` | a red run is rerun job by job and the tests that needed reruns are fixed | — | autonomous | done |
 
 ## Order
@@ -111,7 +111,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-4: The one-minute jobs run inside the jobs that already start
 - **Change ID:** `ci-fold-small-jobs`
-- **Status:** ready
+- **Status:** done
 - **Input:** context/changes/ci-fold-small-jobs/change.md
 - **Outcome:** actionlint and the package build run as steps of the static job of ci.yml, and the small setup jobs
   of ci and e2e are merged where one runner can do both, so fewer jobs each bill a whole minute.
@@ -156,3 +156,4 @@ reaches the COCKPIT inbox from its thread once its workflow is merged.
 - **CU-3** `codeql-advanced-setup`: CodeQL advanced setup (codeql.yml) analyses only the changed languages, a weekly full scan; waits for the owner's switch; archived in `archive/2027-01-02-codeql-advanced-setup/`
 - **CU-1** `ci-master-reuse-tested-tree`: master ci reuses the pull request's green run of the identical tree, tests only its reach since the newest green master commit otherwise, and runs everything once a day.; archived in `archive/2027-01-02-ci-master-reuse-tested-tree/`
 - **CU-2** `e2e-themes-reuse-tested-tree`: e2e.yml and themes.yml reuse the pull request's green run on master when it tested the same files the workflow reads, with CU-1's mechanism.; archived in `archive/2027-01-02-e2e-themes-reuse-tested-tree/`
+- **CU-4** `ci-fold-small-jobs`: actionlint and the build run in ci.yml's static job, and the deploy init image and the container recipe share one e2e job, about 210 billed minutes a week fewer (measured at the next check).; archived in `archive/2027-01-02-ci-fold-small-jobs/`
