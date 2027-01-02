@@ -31,3 +31,17 @@
 - Rollback: revert the PR.
 
 ## Progress
+- [x] Phase 1 (ebbf3b8): red first (8 new cases in `ci-affected.test.ts` and `ci-workflows.test.ts` failed: no
+  `images` job, `static` without actionlint and build), then ci.yml (`static` carries actionlint, typecheck, lint with
+  the language gate and the build, every gate past a red one; `workflows` and `build` jobs gone) and e2e.yml (`images`
+  on `deploy`: deploy-init, then the container recipe when `example-app` is reached, past a red init; timeout 25).
+  Comments naming the old jobs follow (`examples/next-app/README.md`, `container.mjs`, `init-image.mjs`). Gates:
+  typecheck, ESLint, language gate (pre-commit), actionlint 1.7.12 on both workflows clean, the two test files 101
+  passed. The pull request's ci and e2e runs are the check of the merged jobs on GitHub.
+- [x] Minutes a week, before (GitHub API, the 7 days to 2027-01-02 10:40 UTC): ci 4,724 and e2e 1,154 billed
+  minutes; of them the folded jobs 659 (static 468, actionlint 120, build 120 over 120 runs, reruns included minus the
+  runs without them) and 354 (container 170, deploy-init 186). After, estimated from each run's own durations (static
+  + 8 s actionlint + 25 s build; container + deploy-init - 10 s setup, one job): 503 and 301, so about 210 minutes a
+  week fewer (ci about 156, e2e about 53), with the CU-1 and CU-2 master reuse already cutting the count of runs. The
+  after figure is measured at the next check (weekly `ci-usage` report and `ci-usage-check.yml`), per the owner's word
+  in issue #2194.
