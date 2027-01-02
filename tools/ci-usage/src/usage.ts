@@ -28,22 +28,51 @@ export function hasRunner(job: Pick<JobRecord, "runnerName">): boolean {
   return job.runnerName !== null && job.runnerName !== "";
 }
 
-/** Minutes from the job's start to its end (or the run's last update), rounded up; 0 when it has no start. */
-function getElapsedMinutes(job: JobRecord): number {
+/**
+ * Minutes from the job's start to its end (or the run's last update) plus `overheadSeconds`, rounded up; 0 when it has
+ * no start or no time passed.
+ */
+function getElapsedMinutes(job: JobRecord, overheadSeconds = 0): number {
   if (job.startedAt === null) return 0;
   const start = Date.parse(job.startedAt);
   const end = Date.parse(job.completedAt ?? job.runUpdatedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
-  return Math.ceil((end - start) / MINUTE_MS);
+  return Math.ceil((end - start + overheadSeconds * 1000) / MINUTE_MS);
 }
 
 /**
  * Billable minutes of one job: its run time rounded up to a whole minute, as GitHub and Ubicloud bill. A job that
  * never started, or that no runner took (cancelled in the queue), costs nothing; one that started without a recorded
- * end is billed up to the run's last update.
+ * end is billed up to the run's last update. `overheadSeconds` is added before the rounding (a runner's teardown).
  */
-export function getJobMinutes(job: JobRecord): number {
-  return hasRunner(job) ? getElapsedMinutes(job) : 0;
+export function getJobMinutes(job: JobRecord, overheadSeconds = 0): number {
+  return hasRunner(job) ? getElapsedMinutes(job, overheadSeconds) : 0;
+}
+
+/**
+ * Seconds Ubicloud bills per job beyond the job's own start and end: it bills the runner from the job's start until the
+ * runner is destroyed after the job. Calibrated below the gap measured against the Ubicloud console (#2191, about 45 s
+ * a job), so an estimate with it stays a lower bound.
+ */
+export const DEFAULT_UBICLOUD_OVERHEAD_SECONDS = 30;
+
+/**
+ * One job per execution. After "Re-run failed jobs" GitHub lists every job of the earlier attempt again under the new
+ * one, with a new id but the earlier runner, start and end; such a copy is the same execution and is dropped. A job
+ * id seen twice is dropped too. Earlier attempts win, so a copy never replaces its original.
+ */
+export function dedupeJobs(jobs: readonly JobRecord[]): JobRecord[] {
+  const ordered = [...jobs].sort((a, b) => a.runAttempt - b.runAttempt);
+  const seen = new Set<string>();
+  const kept: JobRecord[] = [];
+  for (const job of ordered) {
+    const keys = [`id:${String(job.id)}`];
+    if (hasRunner(job)) keys.push(`run:${String(job.runId)}\u0000${job.runnerName ?? ""}\u0000${job.startedAt ?? ""}\u0000${job.completedAt ?? ""}`);
+    if (keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
+    kept.push(job);
+  }
+  return kept;
 }
 
 export interface Cost {
@@ -133,7 +162,6 @@ interface WorkflowBucket {
   byJob: Map<string, JobBucket>;
 }
 
-/** Sums the jobs of one repository; workflows and their jobs are sorted by minutes, most first. */
 /** Names of GitHub's built-in dynamic workflows, which carry no stable name of their own. */
 const DYNAMIC_WORKFLOW_NAMES: Record<string, string> = {
   "dynamic/github-code-scanning/codeql": "CodeQL (default setup)",
@@ -152,7 +180,12 @@ export function getWorkflowName(job: Pick<JobRecord, "workflowName" | "workflowP
   return DYNAMIC_WORKFLOW_NAMES[job.workflowPath] ?? job.workflowPath;
 }
 
-export function summarizeUsage(repository: string, jobs: readonly JobRecord[], options: PriceOptions): RepositoryUsage {
+/**
+ * Sums the jobs of one repository, each execution once (see `dedupeJobs`); workflows and their jobs are sorted by
+ * minutes, most first.
+ */
+export function summarizeUsage(repository: string, allJobs: readonly JobRecord[], options: PriceOptions): RepositoryUsage {
+  const jobs = dedupeJobs(allJobs);
   const total = emptyCost();
   const byProvider: Record<Provider, Cost> = { "github-hosted": emptyCost(), ubicloud: emptyCost(), "self-hosted": emptyCost() };
   const workflows = new Map<string, WorkflowBucket>();
@@ -165,8 +198,8 @@ export function summarizeUsage(repository: string, jobs: readonly JobRecord[], o
       queuedJobs.count += 1;
       queuedJobs.minutes += getElapsedMinutes(job);
     }
-    const minutes = getJobMinutes(job);
     const runner = classifyRunner({ labels: job.labels, runnerGroupName: job.runnerGroupName });
+    const minutes = getJobMinutes(job, runner.provider === "ubicloud" ? (options.ubicloudOverheadSeconds ?? DEFAULT_UBICLOUD_OVERHEAD_SECONDS) : 0);
     const price = getMinutePrice(runner, options);
     runIds.add(job.runId);
     addCost(total, minutes, price);

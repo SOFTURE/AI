@@ -7,4 +7,5 @@ export { DEFAULT_PRICES, getMinutePrice, parsePriceOverrides, type PriceOptions,
 export { buildComment, buildIssueBody, publishReport, ISSUE_LABEL, MAX_BODY, type PublishResult } from "./publish.js";
 export { buildReport, renderMarkdown, JSON_FILE, MARKDOWN_FILE, REPORT_MARKER, SCHEMA_VERSION, type CiUsageReport, type RepositoryReport } from "./report.js";
 export { classifyRunner, GITHUB_SKUS, type GithubSku, type Provider, type RunnerClass } from "./runner.js";
-export { getJobMinutes, getWorkflowName, hasRunner, summarizeUsage, type Cost, type JobRecord, type JobUsage, type RepositoryUsage, type WorkflowUsage } from "./usage.js";
+export { buildUbicloudMonth, getMonthStart, getUbicloudInvoice, DEFAULT_UBICLOUD_CREDIT, UBICLOUD_API_URL, type UbicloudInvoice, type UbicloudInvoiceResult, type UbicloudMonth } from "./ubicloud.js";
+export { dedupeJobs, getJobMinutes, getWorkflowName, hasRunner, summarizeUsage, DEFAULT_UBICLOUD_OVERHEAD_SECONDS, type Cost, type JobRecord, type JobUsage, type RepositoryUsage, type WorkflowUsage } from "./usage.js";

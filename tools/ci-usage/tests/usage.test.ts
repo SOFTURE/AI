@@ -3,7 +3,8 @@ import { DEFAULT_PRICES } from "../src/prices.js";
 import { getJobMinutes, getPercentile, getWorkflowName, summarizeUsage } from "../src/usage.js";
 import { makeJob } from "./fixtures.js";
 
-const OPTIONS = { prices: DEFAULT_PRICES, ubicloudPremium: false };
+// Job time only: the Ubicloud teardown estimate has tests of its own (ubicloud-cost-2191.test.ts).
+const OPTIONS = { prices: DEFAULT_PRICES, ubicloudPremium: false, ubicloudOverheadSeconds: 0 };
 
 describe("getJobMinutes", () => {
   it.each([
