@@ -4,63 +4,129 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T08:54:19Z",
-  "active_roadmap": null,
-  "queued": [
-    {
-      "slug": "ci-usage",
-      "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
-      "status": "waiting",
-      "path": "context/foundation/roadmaps/roadmap-ci-usage.md",
-      "start_condition": "the owner's word (issue #2187: the savings are ordered project by project, by priority)",
-      "done": 0,
-      "total": 5,
-      "items": [
-        {
-          "id": "CU-1",
-          "change_id": "ci-master-reuse-tested-tree",
-          "outcome": "a push to master does not test again what its pull request already tested",
-          "status": "ready"
-        },
-        {
-          "id": "CU-2",
-          "change_id": "e2e-themes-reuse-tested-tree",
-          "outcome": "e2e and themes reuse the pull request's green result on master the same way",
-          "status": "ready"
-        },
-        {
-          "id": "CU-3",
-          "change_id": "codeql-advanced-setup",
-          "outcome": "CodeQL analyses only what changed in code, with a weekly full scan",
-          "status": "ready"
-        },
-        {
-          "id": "CU-4",
-          "change_id": "ci-fold-small-jobs",
-          "outcome": "the one-minute jobs of ci and e2e run inside the jobs that already start",
-          "status": "ready"
-        },
-        {
-          "id": "CU-5",
-          "change_id": "ci-rerun-failed-only",
-          "outcome": "a red run is rerun job by job and the tests that needed reruns are fixed",
-          "status": "ready"
-        }
-      ],
-      "ci_estimate": {
-        "minutes": [
-          205,
-          340
+  "updated_at": "2027-01-02T09:02:10Z",
+  "active_roadmap": {
+    "slug": "ci-usage",
+    "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
+    "status": "ready",
+    "version": "1",
+    "path": "context/foundation/roadmap.md",
+    "done": 0,
+    "total": 5,
+    "items": [
+      {
+        "id": "CU-1",
+        "change_id": "ci-master-reuse-tested-tree",
+        "outcome": "a push to master does not test again what its pull request already tested",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "autonomous"
+      },
+      {
+        "id": "CU-2",
+        "change_id": "e2e-themes-reuse-tested-tree",
+        "outcome": "e2e and themes reuse the pull request's green result on master the same way",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [
+          "CU-1"
         ],
-        "cost": [
-          0.0,
-          0.0
-        ],
-        "text": "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 merged items; 2027-01-02"
+        "mode": "autonomous"
+      },
+      {
+        "id": "CU-3",
+        "change_id": "codeql-advanced-setup",
+        "outcome": "CodeQL analyses only what changed in code, with a weekly full scan",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "owner"
+      },
+      {
+        "id": "CU-4",
+        "change_id": "ci-fold-small-jobs",
+        "outcome": "the one-minute jobs of ci and e2e run inside the jobs that already start",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "autonomous"
+      },
+      {
+        "id": "CU-5",
+        "change_id": "ci-rerun-failed-only",
+        "outcome": "a red run is rerun job by job and the tests that needed reruns are fixed",
+        "status": "ready",
+        "stage": null,
+        "since": null,
+        "detail": null,
+        "prerequisites": [],
+        "mode": "autonomous"
       }
+    ],
+    "ci_estimate": {
+      "minutes": [
+        205,
+        340
+      ],
+      "cost": [
+        0.0,
+        0.0
+      ],
+      "text": "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 merged items; 2027-01-02"
+    }
+  },
+  "queued": [],
+  "open_changes": [
+    {
+      "change_id": "ci-fold-small-jobs",
+      "title": "The one-minute jobs run inside the jobs that already start",
+      "status": "new",
+      "roadmap_item": "CU-4",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    },
+    {
+      "change_id": "ci-master-reuse-tested-tree",
+      "title": "A push to master does not test again what its pull request tested",
+      "status": "new",
+      "roadmap_item": "CU-1",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    },
+    {
+      "change_id": "ci-rerun-failed-only",
+      "title": "A red run is rerun job by job, and the flaky tests are fixed",
+      "status": "new",
+      "roadmap_item": "CU-5",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    },
+    {
+      "change_id": "codeql-advanced-setup",
+      "title": "CodeQL analyses what changed, with a weekly full scan",
+      "status": "new",
+      "roadmap_item": "CU-3",
+      "updated": "2027-01-02",
+      "stage": "ready"
+    },
+    {
+      "change_id": "e2e-themes-reuse-tested-tree",
+      "title": "e2e and themes reuse the pull request's result on master",
+      "status": "new",
+      "roadmap_item": "CU-2",
+      "updated": "2027-01-02",
+      "stage": "ready"
     }
   ],
-  "open_changes": [],
   "owner_queue": [],
   "owner_queue_pending": [],
   "release_pending": null,
