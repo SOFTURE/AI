@@ -4,27 +4,16 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T09:20:16Z",
+  "updated_at": "2027-01-02T09:47:38Z",
   "active_roadmap": {
     "slug": "ci-usage",
     "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
     "status": "ready",
     "version": "1",
     "path": "context/foundation/roadmap.md",
-    "done": 2,
+    "done": 3,
     "total": 5,
     "items": [
-      {
-        "id": "CU-1",
-        "change_id": "ci-master-reuse-tested-tree",
-        "outcome": "a push to master does not test again what its pull request already tested",
-        "status": "ready",
-        "stage": null,
-        "since": null,
-        "detail": null,
-        "prerequisites": [],
-        "mode": "autonomous"
-      },
       {
         "id": "CU-2",
         "change_id": "e2e-themes-reuse-tested-tree",
@@ -69,14 +58,6 @@
       "title": "The one-minute jobs run inside the jobs that already start",
       "status": "new",
       "roadmap_item": "CU-4",
-      "updated": "2027-01-02",
-      "stage": "ready"
-    },
-    {
-      "change_id": "ci-master-reuse-tested-tree",
-      "title": "A push to master does not test again what its pull request tested",
-      "status": "new",
-      "roadmap_item": "CU-1",
       "updated": "2027-01-02",
       "stage": "ready"
     },
