@@ -15,7 +15,7 @@ E2e.yml and themes.yml end green at once on a master push whose tree a green pul
 
 ## Context
 Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
-Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+Item block of [`roadmap-ci-usage.md`](../../foundation/roadmap.md):
 
 ### CU-2: e2e and themes reuse the pull request's result on master
 - **Change ID:** `e2e-themes-reuse-tested-tree`
