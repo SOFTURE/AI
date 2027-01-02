@@ -43,3 +43,20 @@
 - Rollback: revert the PR; master runs go back to `before...after` (e2e) and full runs (themes).
 
 ## Progress
+- [x] Phase 1 (d297015): red first (the new `ci-tested-base.test.ts` cases failed: no `readPathFilter`,
+  `isRelevantPath`, `isSameTestedContent`), then the path filter, the GitHub pattern matcher, the level-by-level tree
+  comparison through `GET /git/trees/{sha}` (budget 40 reads) and `planMasterPush({ filter })`, passed on by
+  `affected.mjs`. Checked against the live repository on the push of d61e7ad with e2e.yml's filter: reused the
+  pull request run https://github.com/SOFTURE/AI/actions/runs/53278760376 (tested f3531c9), whose first parent
+  differs from the tested base only under `context/`; without a filter (ci.yml) the same push is not reused.
+- [x] Phase 2 (b14ad87): e2e.yml (`changes` with 31 commits, `actions: read`, the `Tested merge commit` step,
+  `CI_REUSE_WORKFLOW: e2e.yml`, `CI_REUSE_PATHS_IGNORE` = its `paths-ignore`, per-commit master concurrency);
+  themes.yml (`changes` on master pushes only with `CI_REUSE_PATHS` = its `paths`, `visual` records the tested commit,
+  `visual` and `coverage` skip only on a reuse, per-commit master concurrency). Gates: typecheck, ESLint, language
+  gate, actionlint 1.7.7 on both workflows clean; repository tests 48 files passed (deploy-workflows needed
+  `openssh-client` in the container).
+- [x] Minutes a week, before (#2187 report, 2026-12-26 to 2027-01-02): master e2e 528 (40 runs), master themes 214
+  (about 30 runs). After, estimated: about three of four merges reused at about 1 minute (e2e) or 0.5 minute (themes),
+  the rest unchanged, so e2e about 170 and themes about 70, saving about 500. Pull request runs keep every job and
+  themes adds no job to them. The after figure is measured at the next check (weekly `ci-usage` report and
+  `ci-usage-check.yml`), per the owner's word in issue #2194.
