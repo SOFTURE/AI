@@ -46,7 +46,7 @@ ci_estimate: "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 me
 deploy checks or security coverage (owner, issue #2187).
 **Baseline:** about 7,302 minutes a week (2026-12-26 to 2027-01-02, all GitHub-hosted `ubuntu-latest`, 0
 Ubicloud). The first measurement said 7,698; issue #2191 (PR #2193) found 396 minutes of jobs that four `ci` reruns
-copied from the earlier attempt and counted twice, research in [`archive/2027-01-02-ci-usage-plan-2187/research.md`](../../archive/2027-01-02-ci-usage-plan-2187/research.md).
+copied from the earlier attempt and counted twice, research in [`archive/2027-01-02-ci-usage-plan-2187/research.md`](../archive/2027-01-02-ci-usage-plan-2187/research.md).
 **Estimate after the roadmap:** about 4,650 to 4,950 minutes a week at today's volume (2,350 to 2,650 saved, about a third): CU-5's share is
 uncertain, since the copied jobs of #2191 were part of its 408 rerun minutes.
 
@@ -69,8 +69,8 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-1: A push to master does not test again what its pull request tested
 - **Change ID:** `ci-master-reuse-tested-tree`
-- **Input:** context/changes/ci-master-reuse-tested-tree/change.md
 - **Status:** ready
+- **Input:** context/changes/ci-master-reuse-tested-tree/change.md
 - **Outcome:** when the tree of a master push equals the tree of a merge commit whose pull-request ci run was green,
   the master run ends green at once and names that run; any other push runs only the areas and tests the push
   reaches (as a pull request does), and one full run a day keeps the whole suite on master.
@@ -84,8 +84,8 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-2: e2e and themes reuse the pull request's result on master
 - **Change ID:** `e2e-themes-reuse-tested-tree`
-- **Input:** context/changes/e2e-themes-reuse-tested-tree/change.md
 - **Status:** ready
+- **Input:** context/changes/e2e-themes-reuse-tested-tree/change.md
 - **Outcome:** e2e.yml and themes.yml end green at once on a master push whose tree a green pull-request run already
   tested, with the mechanism of CU-1.
 - **Prerequisites:** CU-1.
@@ -96,8 +96,8 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-3: CodeQL analyses what changed, with a weekly full scan
 - **Change ID:** `codeql-advanced-setup`
-- **Input:** context/changes/codeql-advanced-setup/change.md
 - **Status:** ready
+- **Input:** context/changes/codeql-advanced-setup/change.md
 - **Outcome:** a `codeql.yml` (advanced setup) replaces the default setup: JavaScript/TypeScript on pull requests
   and master pushes that change code (not `context/`, `docs/` or Markdown), Python and Actions only when their files
   change, all three every week.
@@ -111,8 +111,8 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-4: The one-minute jobs run inside the jobs that already start
 - **Change ID:** `ci-fold-small-jobs`
-- **Input:** context/changes/ci-fold-small-jobs/change.md
 - **Status:** ready
+- **Input:** context/changes/ci-fold-small-jobs/change.md
 - **Outcome:** actionlint and the package build run as steps of the static job of ci.yml, and the small setup jobs
   of ci and e2e are merged where one runner can do both, so fewer jobs each bill a whole minute.
 - **Prerequisites:** —
@@ -123,8 +123,8 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-5: A red run is rerun job by job, and the flaky tests are fixed
 - **Change ID:** `ci-rerun-failed-only`
-- **Input:** context/changes/ci-rerun-failed-only/change.md
 - **Status:** ready
+- **Input:** context/changes/ci-rerun-failed-only/change.md
 - **Outcome:** the tests and film jobs that needed reruns in the measured weeks are found and fixed, and the agents'
   rule to rerun only the failed jobs is checked where reruns are started.
 - **Prerequisites:** —
