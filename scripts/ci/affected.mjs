@@ -1,5 +1,5 @@
 // @ts-check
-// What a change reaches in CI: `node scripts/ci/affected.mjs` in the `changes` job of ci.yml and e2e.yml.
+// What a change reaches in CI: `node scripts/ci/affected.mjs` in the `changes` job of ci.yml, e2e.yml and themes.yml.
 //
 // The changed files come from the GitHub API (scripts/ci/changed-files.mjs: a pull request's files, or the compare of a
 // push to master). A file in a workspace package reaches that package and every workspace package that depends on it.
@@ -9,9 +9,10 @@
 // everything. A manual or scheduled run, a list the API cut short, or any failure to list the files or read the
 // lockfile also reaches everything: a skipped job must never hide a red one.
 //
-// A push to master in a workflow named by CI_REUSE_WORKFLOW (ci.yml) compares its tested base, the newest master commit
-// whose run of that workflow succeeded, with HEAD instead of `before...after`, and reuses a pull request's green run
-// that tested the identical tree on that base (scripts/ci/tested-base.mjs): then nothing runs again.
+// A push to master in a workflow named by CI_REUSE_WORKFLOW (ci.yml, e2e.yml, themes.yml) compares its tested base, the
+// newest master commit whose run of that workflow succeeded, with HEAD instead of `before...after`, and reuses a pull
+// request's green run that tested the same content on that base (scripts/ci/tested-base.mjs): then nothing runs again.
+// CI_REUSE_PATHS or CI_REUSE_PATHS_IGNORE carry the workflow's path filter, so only files it reads are compared.
 //
 // Written to $GITHUB_OUTPUT: the slow areas as `<area>=true|false`, `test-paths`, the test paths of the packages a
 // change reaches (their folders and the repository tests in tests/), empty when the whole suite must run, and
@@ -27,7 +28,7 @@ import {
   listCompareFiles,
 } from "./changed-files.mjs";
 import { getLockfileReach } from "./lockfile-changes.mjs";
-import { planMasterPush } from "./tested-base.mjs";
+import { planMasterPush, readPathFilter } from "./tested-base.mjs";
 
 /**
  * @typedef {import("../build-workspaces.mjs").WorkspacePackage} WorkspacePackage
@@ -352,7 +353,11 @@ function listChangedFiles(env, root) {
  */
 function listMasterPushFiles({ env, root, workflow }) {
   const repository = env.GITHUB_REPOSITORY ?? "";
-  const plan = planMasterPush({ repository, workflow });
+  const plan = planMasterPush({
+    repository,
+    workflow,
+    filter: readPathFilter(env),
+  });
   if (plan.kind !== "base") return plan;
   try {
     const listed = listCompareFiles({

@@ -4,8 +4,10 @@
 // A green ci run on master means "this tree is tested": the release gate (scripts/release/master-gates.mjs) skips its
 // gates on it. A push therefore tests what changed since the newest first-parent ancestor whose ci run on master
 // succeeded (the tested base), not since the commit before it, which may be red or still running. A pull request's
-// green run already tested the pushed tree when it tested the identical tree on that same base: then nothing runs
-// again. A failed full run (the daily schedule or a manual run) on the way means something outside any reached scope
+// green run already tested the pushed tree when the merge commit it tested holds the pushed content and its first
+// parent the tested base's content: then nothing runs again. A workflow with a path filter (e2e.yml, themes.yml)
+// counts only the files the filter lets it read, so a `context/` commit of the roadmap sync between two merges does not
+// stop a reuse; ci.yml has no filter and needs identical trees. A failed full run (the daily schedule or a manual run) on the way means something outside any reached scope
 // broke, so everything runs until a run is green again. Any failure to read the history also runs everything.
 import { execFileSync } from "node:child_process";
 
@@ -16,11 +18,15 @@ export const FIRST_PARENT_WINDOW = 30;
 /** How many of the newest master runs of the workflow are read. */
 const MASTER_RUN_WINDOW = 100;
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
+/** How many trees one reuse check may read through the API; beyond it the push is not reused. */
+const TREE_READ_BUDGET = 40;
 
 /**
  * @typedef {{ headSha: string, event: string, status: string, conclusion: string | null, url: string }} MasterRun
  * @typedef {{ kind: "base", sha: string } | { kind: "all", reason: string }} TestedBase
- * @typedef {{ tree: string, firstParent: string }} CommitShape
+ * @typedef {{ tree: string, parentTree: string }} CommitShape a tested merge commit's tree and its first parent's tree
+ * @typedef {{ kind: "all" } | { kind: "paths" | "ignore", patterns: string[] }} PathFilter
+ * @typedef {{ path: string, type: string, sha: string }} TreeEntry
  * @typedef {{ name?: string, steps?: { name?: string }[] }} RunJob
  * @typedef {{ kind: "reused", url: string, tested: string } | { kind: "base", sha: string } | { kind: "all", reason: string }} MasterPlan
  */
@@ -53,19 +59,182 @@ export function findTestedBase({ firstParents, runs }) {
 }
 
 /**
- * Whether a pull request run tested exactly the pushed tree: the same tree, on the same first parent, which is the
- * tested base.
- * @param {{ head: CommitShape, base: string, tested: CommitShape[] }} options
+ * The path filter of a workflow (its `on.push` `paths` or `paths-ignore`), one pattern a line in `CI_REUSE_PATHS` or
+ * `CI_REUSE_PATHS_IGNORE`: only files it can read count when two trees are compared. Without one every file counts.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {PathFilter}
+ */
+export function readPathFilter(env) {
+  const paths = splitPatterns(env.CI_REUSE_PATHS);
+  if (paths.length > 0) return { kind: "paths", patterns: paths };
+  const ignored = splitPatterns(env.CI_REUSE_PATHS_IGNORE);
+  if (ignored.length > 0) return { kind: "ignore", patterns: ignored };
+  return { kind: "all" };
+}
+
+/**
+ * @param {string | undefined} value
+ * @returns {string[]}
+ */
+function splitPatterns(value) {
+  return (value ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
+/**
+ * A GitHub filter pattern as a regular expression: `*` and `?` stay within a folder, `**` crosses folders.
+ * @param {string} pattern
+ * @returns {RegExp}
+ */
+function toPatternRegExp(pattern) {
+  let source = "";
+  for (let index = 0; index < pattern.length; index += 1) {
+    const char = pattern.charAt(index);
+    if (char === "*" && pattern.charAt(index + 1) === "*") {
+      index += 1;
+      if (pattern.charAt(index + 1) === "/") {
+        index += 1;
+        source += "(?:[^/]+/)*";
+      } else source += ".*";
+    } else if (char === "*") source += "[^/]*";
+    else if (char === "?") source += "[^/]";
+    else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`);
+}
+
+/**
+ * Whether a change of the file can change the workflow's result.
+ * @param {PathFilter} filter
+ * @param {string} path
  * @returns {boolean}
  */
-export function isSameTestedTree({ head, base, tested }) {
-  return (
-    head.firstParent === base &&
-    tested.some(
-      (commit) =>
-        commit.tree === head.tree && commit.firstParent === head.firstParent,
-    )
+export function isRelevantPath(filter, path) {
+  if (filter.kind === "all") return true;
+  const matched = filter.patterns.some((pattern) =>
+    toPatternRegExp(pattern).test(path),
   );
+  return filter.kind === "paths" ? matched : !matched;
+}
+
+/**
+ * Whether a folder can hold a file the workflow reads; answers true when in doubt.
+ * @param {PathFilter} filter
+ * @param {string} folder
+ * @returns {boolean}
+ */
+function mayHoldRelevantPaths(filter, folder) {
+  const prefix = `${folder}/`;
+  if (filter.kind === "all") return true;
+  if (filter.kind === "ignore") {
+    return !filter.patterns.some((pattern) => {
+      const covered = pattern.endsWith("/**") ? pattern.slice(0, -2) : null;
+      return (
+        covered !== null && !/[*?]/.test(covered) && prefix.startsWith(covered)
+      );
+    });
+  }
+  return filter.patterns.some((pattern) => {
+    const literal = pattern.slice(0, pattern.search(/[*?]|$/));
+    return literal.startsWith(prefix) || prefix.startsWith(literal);
+  });
+}
+
+/**
+ * The first file the workflow reads that differs between two trees, or null. Walks folder by folder and descends only
+ * into folders whose SHA differs and that can hold a file the workflow reads.
+ * @param {{ filter: PathFilter, left: string, right: string, readTree: (sha: string) => TreeEntry[], budget: { left: number } }} options
+ * @returns {string | null}
+ */
+function findRelevantDifference({ filter, left, right, readTree, budget }) {
+  /**
+   * @param {string | null} leftSha
+   * @param {string | null} rightSha
+   * @param {string} prefix
+   * @returns {string | null}
+   */
+  function walk(leftSha, rightSha, prefix) {
+    if (leftSha === rightSha) return null;
+    /**
+     * @param {string | null} sha
+     * @returns {Map<string, TreeEntry>}
+     */
+    const read = (sha) => {
+      if (sha === null) return new Map();
+      budget.left -= 1;
+      if (budget.left < 0)
+        throw new Error("the tree comparison ran over its budget");
+      return new Map(readTree(sha).map((entry) => [entry.path, entry]));
+    };
+    const leftEntries = read(leftSha);
+    const rightEntries = read(rightSha);
+    for (const name of new Set([
+      ...leftEntries.keys(),
+      ...rightEntries.keys(),
+    ])) {
+      const l = leftEntries.get(name);
+      const r = rightEntries.get(name);
+      if (l?.sha === r?.sha && l?.type === r?.type) continue;
+      const path = `${prefix}${name}`;
+      if (
+        [l, r].some((entry) => entry !== undefined && entry.type !== "tree") &&
+        isRelevantPath(filter, path)
+      )
+        return path;
+      if (!mayHoldRelevantPaths(filter, path)) continue;
+      const found = walk(
+        l?.type === "tree" ? l.sha : null,
+        r?.type === "tree" ? r.sha : null,
+        `${path}/`,
+      );
+      if (found !== null) return found;
+    }
+    return null;
+  }
+  return walk(left, right, "");
+}
+
+/**
+ * Whether a pull request run tested what the push holds: its merge commit has the pushed content and its first parent
+ * the content of the tested base, counting only files the workflow reads. Without a path filter that is tree identity
+ * and reads no tree. A tree that cannot be read, or a comparison over its budget, answers false.
+ * @param {{ filter: PathFilter, head: string, base: string, tested: { tree: string, parentTree: string }, readTree: (sha: string) => TreeEntry[], budget?: number }} options
+ *   `head`, `base`: the tree SHAs of the pushed commit and of the tested base
+ * @returns {boolean}
+ */
+export function isSameTestedContent({
+  filter,
+  head,
+  base,
+  tested,
+  readTree,
+  budget = TREE_READ_BUDGET,
+}) {
+  if (filter.kind === "all")
+    return tested.tree === head && tested.parentTree === base;
+  try {
+    const left = { left: budget };
+    return (
+      findRelevantDifference({
+        filter,
+        left: tested.parentTree,
+        right: base,
+        readTree,
+        budget: left,
+      }) === null &&
+      findRelevantDifference({
+        filter,
+        left: tested.tree,
+        right: head,
+        readTree,
+        budget: left,
+      }) === null
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -180,14 +349,16 @@ function readTestedMergeCommits({ repository, workflow, sha }) {
       );
       const tested = readTestedCommit(/** @type {RunJob[]} */ (jobs));
       if (tested === null) return [];
-      const commit = asRecord(
-        readApi([`repos/${repository}/git/commits/${tested}`]),
-      );
+      const commit = readCommit({ repository, sha: tested });
+      const parent = readCommit({
+        repository,
+        sha: asString(asRecord(asArray(commit.parents)[0]).sha),
+      });
       return [
         {
           commit: {
             tree: asString(asRecord(commit.tree).sha),
-            firstParent: asString(asRecord(asArray(commit.parents)[0]).sha),
+            parentTree: asString(asRecord(parent.tree).sha),
           },
           url: asString(run.html_url),
           sha: tested,
@@ -195,6 +366,34 @@ function readTestedMergeCommits({ repository, workflow, sha }) {
       ];
     }),
   );
+}
+
+/**
+ * @param {{ repository: string, sha: string }} options
+ * @returns {Record<string, unknown>}
+ */
+function readCommit({ repository, sha }) {
+  if (!SHA_PATTERN.test(sha)) throw new Error(`not a commit SHA: "${sha}"`);
+  return asRecord(readApi([`repos/${repository}/git/commits/${sha}`]));
+}
+
+/**
+ * One level of a tree through the Git Data API (the merge commit a pull request run tested is not checked out).
+ * @param {{ repository: string, sha: string }} options
+ * @returns {TreeEntry[]}
+ */
+function readApiTree({ repository, sha }) {
+  const body = asRecord(readApi([`repos/${repository}/git/trees/${sha}`]));
+  if (body.truncated === true)
+    throw new Error(`the tree ${sha} came back truncated`);
+  return asArray(body.tree).map((value) => {
+    const entry = asRecord(value);
+    return {
+      path: asString(entry.path),
+      type: asString(entry.type),
+      sha: asString(entry.sha),
+    };
+  });
 }
 
 /**
@@ -206,12 +405,17 @@ function git(args) {
 }
 
 /**
- * What a push of HEAD to master tests: nothing (a pull request run tested the identical tree), the changes since the
- * tested base, or everything. Needs the first-parent history checked out (fetch-depth) and `gh` with actions: read.
- * @param {{ repository: string, workflow: string }} options
+ * What a push of HEAD to master tests: nothing (a pull request run tested the same content on the same tested base,
+ * counting only the files the workflow's path filter lets it read), the changes since the tested base, or everything.
+ * Needs the first-parent history checked out (fetch-depth) and `gh` with actions: read.
+ * @param {{ repository: string, workflow: string, filter?: PathFilter }} options
  * @returns {MasterPlan}
  */
-export function planMasterPush({ repository, workflow }) {
+export function planMasterPush({
+  repository,
+  workflow,
+  filter = { kind: "all" },
+}) {
   try {
     const sha = git(["rev-parse", "HEAD"]);
     const firstParents = git([
@@ -227,19 +431,23 @@ export function planMasterPush({ repository, workflow }) {
       runs: readMasterRuns({ repository, workflow }),
     });
     if (base.kind === "all") return base;
-    const head = {
-      tree: git(["rev-parse", "HEAD^{tree}"]),
-      firstParent: firstParents[0] ?? "",
-    };
-    if (head.firstParent === base.sha) {
-      for (const tested of readTestedMergeCommits({
-        repository,
-        workflow,
-        sha,
-      })) {
-        if (isSameTestedTree({ head, base: base.sha, tested: [tested.commit] }))
-          return { kind: "reused", url: tested.url, tested: tested.sha };
-      }
+    const head = git(["rev-parse", "HEAD^{tree}"]);
+    const baseTree = git(["rev-parse", `${base.sha}^{tree}`]);
+    for (const tested of readTestedMergeCommits({
+      repository,
+      workflow,
+      sha,
+    })) {
+      if (
+        isSameTestedContent({
+          filter,
+          head,
+          base: baseTree,
+          tested: tested.commit,
+          readTree: (tree) => readApiTree({ repository, sha: tree }),
+        })
+      )
+        return { kind: "reused", url: tested.url, tested: tested.sha };
     }
     return base;
   } catch (error) {
