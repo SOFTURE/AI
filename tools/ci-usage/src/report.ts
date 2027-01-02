@@ -4,7 +4,8 @@ import type { CollectResult } from "./collect.js";
 import { ciUsageMessages, formatMessage, type CiUsageMessages } from "./messages/index.js";
 import type { PriceOptions } from "./prices.js";
 import type { Provider } from "./runner.js";
-import { summarizeUsage, type Cost, type RepositoryUsage } from "./usage.js";
+import type { UbicloudMonth } from "./ubicloud.js";
+import { DEFAULT_UBICLOUD_OVERHEAD_SECONDS, summarizeUsage, type Cost, type RepositoryUsage } from "./usage.js";
 
 export const SCHEMA_VERSION = 1;
 export const REPORT_MARKER = "<!-- softure-ci-usage -->";
@@ -27,9 +28,11 @@ export interface CiUsageReport {
   period: { from: string; to: string; days: number };
   partial: boolean;
   totals: Cost & { runs: number; jobs: number; byProvider: Record<Provider, Cost> };
-  prices: { source: string; checkedOn: string; ubicloudPremium: boolean; labels: Record<string, number> };
-  /** Report-wide notes, such as a refused billing lookup. */
+  prices: { source: string; checkedOn: string; ubicloudPremium: boolean; ubicloudOverheadSeconds: number; labels: Record<string, number> };
+  /** Report-wide notes, such as a refused billing lookup or an estimated Ubicloud cost. */
   notes: string[];
+  /** The Ubicloud month to date against the monthly credit; null when nothing ran on Ubicloud and no invoice was read. */
+  ubicloudMonth: UbicloudMonth | null;
   repositories: RepositoryReport[];
 }
 
@@ -40,6 +43,10 @@ export interface BuildReportOptions {
   generatedAt: Date;
   priceOptions: PriceOptions;
   billing?: { byRepository: Record<string, BilledSku[]> } | { error: string } | null;
+  ubicloudMonth?: UbicloudMonth | null;
+  /** Report-wide notes from the caller, such as a refused Ubicloud invoice lookup. */
+  notes?: readonly string[];
+  messages?: CiUsageMessages;
 }
 
 function emptyCost(): Cost {
@@ -75,21 +82,27 @@ export function buildReport(options: BuildReportOptions): CiUsageReport {
     totals.jobs += repository.jobs;
     for (const provider of Object.keys(byProvider) as Provider[]) addTo(byProvider[provider], repository.byProvider[provider]);
   }
-  const notes = billing !== null && "error" in billing ? [billing.error] : [];
+  const messages = options.messages ?? ciUsageMessages.en;
+  const ubicloudMonth = options.ubicloudMonth ?? null;
+  const overheadSeconds = options.priceOptions.ubicloudOverheadSeconds ?? DEFAULT_UBICLOUD_OVERHEAD_SECONDS;
+  const notes = [...(billing !== null && "error" in billing ? [billing.error] : []), ...(options.notes ?? [])];
+  if (totals.byProvider.ubicloud.minutes > 0 && ubicloudMonth?.source !== "invoice") notes.push(formatMessage(messages.ubicloudEstimate, { seconds: overheadSeconds }));
   const days = Math.round(((options.to.getTime() - options.from.getTime()) / 86_400_000) * 100) / 100;
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: options.generatedAt.toISOString(),
     period: { from: options.from.toISOString(), to: options.to.toISOString(), days },
-    partial: notes.length > 0 || repositories.some((repository) => repository.partial.length > 0 || repository.error !== null),
+    partial: (billing !== null && "error" in billing) || repositories.some((repository) => repository.partial.length > 0 || repository.error !== null),
     totals,
     prices: {
       source: options.priceOptions.prices.source,
       checkedOn: options.priceOptions.prices.checkedOn,
       ubicloudPremium: options.priceOptions.ubicloudPremium,
+      ubicloudOverheadSeconds: overheadSeconds,
       labels: options.priceOptions.prices.labels,
     },
     notes,
+    ubicloudMonth,
     repositories,
   };
 }
@@ -113,6 +126,17 @@ function cell(text: string): string {
 
 function table(header: string[], rows: string[][]): string[] {
   return [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...rows.map((row) => `| ${row.map(cell).join(" | ")} |`), ""];
+}
+
+function renderUbicloudMonth(month: UbicloudMonth, messages: CiUsageMessages): string[] {
+  const values = { from: formatTime(month.from), to: formatTime(month.to), minutes: month.minutes, usd: month.usd.toFixed(2), credit: month.credit.toFixed(2) };
+  const lines = [`## ${messages.ubicloudMonthHeading}`, "", formatMessage(month.source === "invoice" ? messages.ubicloudMonthInvoice : messages.ubicloudMonthEstimate, values)];
+  lines.push(month.overCredit > 0 ? formatMessage(messages.ubicloudOverCredit, { usd: month.overCredit.toFixed(2) }) : formatMessage(messages.ubicloudCreditLeft, { usd: month.creditLeft.toFixed(2) }));
+  if (month.invoice !== null) {
+    lines.push(formatMessage(messages.ubicloudInvoiceTotals, { total: month.invoice.total.toFixed(2), credit: month.invoice.credit.toFixed(2), projected: month.invoice.projectedTotal === null ? messages.unknown : month.invoice.projectedTotal.toFixed(2) }));
+  }
+  if (month.partial) lines.push(messages.ubicloudMonthPartial);
+  return [...lines, ""];
 }
 
 function renderRepository(repository: RepositoryReport, messages: CiUsageMessages): string[] {
@@ -210,6 +234,7 @@ export function renderMarkdown(report: CiUsageReport, messages: CiUsageMessages 
     ),
   ];
   if (report.notes.length > 0) lines.push(...report.notes.map((note) => `- ${note}`), "");
+  if (report.ubicloudMonth !== null) lines.push(...renderUbicloudMonth(report.ubicloudMonth, messages));
   for (const repository of report.repositories) lines.push(...renderRepository(repository, messages));
   lines.push(formatMessage(messages.prices, { source: report.prices.source, checkedOn: report.prices.checkedOn, premium: report.prices.ubicloudPremium ? messages.premium : "" }), "");
   return lines.join("\n");

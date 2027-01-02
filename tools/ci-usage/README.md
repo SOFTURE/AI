@@ -9,7 +9,14 @@ run's artifact. The same CLI runs on a laptop or in an agent session.
   the way GitHub and Ubicloud bill them: each job rounded up to a whole minute, reruns included, queue time free. A
   job cancelled in the queue before a runner took it costs nothing (GitHub still gives it a start time); the notes
   say how many there were and how long they waited.
-  GitHub's per-run "timing" endpoints are closing down and Ubicloud has no usage API, so nothing else covers both.
+  GitHub's per-run "timing" endpoints are closing down, so nothing else covers both.
+- **Each job once.** After "Re-run failed jobs" GitHub lists the jobs that did not run again under the new attempt
+  too, with new ids but their old runner and times; the report counts every execution once.
+- **Ubicloud as Ubicloud bills it.** Ubicloud bills a runner from the job's start until the runner is destroyed, so
+  each Ubicloud job gets `ubicloud-overhead-seconds` (default 30) of teardown before the rounding: a lower-bound
+  estimate. With `ubicloud-project` and the secret `UBICLOUD_TOKEN` the month's cost comes from Ubicloud's invoice
+  API instead. Either way the report shows the Ubicloud month to date against the monthly credit (`ubicloud-credit`,
+  default 2.50 USD).
 - **Per repository, workflow and job.** Totals per provider, every workflow with its share, the jobs that use the
   most minutes (count, p50, p95), the ten longest single jobs with links.
 - **Estimated USD at list price.** Built-in prices for GitHub's standard runner SKUs and Ubicloud's standard and
@@ -46,11 +53,17 @@ The caller grants `contents: read`, `actions: read` and `issues: write`.
 | `max-minutes` | `"10"` | Minutes the report may spend reading runs before it stops, partial (1 to 14) |
 | `prices` | empty | JSON of runner label to USD per minute, over the built-in table |
 | `ubicloud-premium` | `false` | Price Ubicloud minutes as premium (an account setting a job does not show) |
+| `ubicloud-project` | empty | Ubicloud project id: the month's Ubicloud cost from its current invoice (needs `UBICLOUD_TOKEN`) |
+| `ubicloud-credit` | `"2.5"` | The monthly Ubicloud credit in USD the month's cost is set against |
+| `ubicloud-overhead-seconds` | `"30"` | Runner teardown added to each Ubicloud job before rounding (0 to 600) |
 | `billing` | empty | `org:<organization>` or `user:<user>`: add what GitHub billed |
 | `publish` | `true` | Keep the `ci-usage` issue up to date |
 | `close-issue` | `false` | Keep that issue closed: reused open or closed, closed as completed after every update |
 | `cli-version` | the released version | `@softure-ai/ci-usage` version |
 | `node-version` | `"22"` | Node.js version |
+
+Secret `UBICLOUD_TOKEN` (optional): a Ubicloud personal access token that can read the billing of
+`ubicloud-project`; it is only sent to `api.ubicloud.com`.
 
 Secret: `CI_USAGE_TOKEN` (optional). The report always reads with it when it is set and writes the issue with the
 job's own `GITHUB_TOKEN`.
@@ -106,8 +119,9 @@ run whose jobs could not be read) is listed with the reason under "Notes", and t
 
 ```text
 generatedAt, period { from, to, days }, partial, notes[]
+ubicloudMonth { source: invoice | estimate, from, to, minutes, usd, credit, creditLeft, overCredit, partial, invoice } | null
 totals { minutes, usd, unpricedMinutes, runs, jobs, byProvider { github-hosted, ubicloud, self-hosted } }
-prices { source, checkedOn, ubicloudPremium, labels }
+prices { source, checkedOn, ubicloudPremium, ubicloudOverheadSeconds, labels }
 repositories[] {
   repository, minutes, usd, unpricedMinutes, runs, jobs, byProvider, partial[], error, runsRunning, runsFromCache,
   byWorkflow[] { name, path, runs, jobs, minutes, usd, share, byJob[] { name, runner, provider, count, minutes, usd, p50Minutes, p95Minutes } },

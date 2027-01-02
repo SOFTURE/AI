@@ -55,6 +55,8 @@ export interface PriceOptions {
   prices: PriceTable;
   /** Ubicloud premium is an account setting the job does not show; true prices every Ubicloud minute as premium. */
   ubicloudPremium: boolean;
+  /** Seconds added to each Ubicloud job before rounding (runner teardown); `DEFAULT_UBICLOUD_OVERHEAD_SECONDS` when unset. */
+  ubicloudOverheadSeconds?: number;
 }
 
 /** USD per minute of one runner, or null when neither the table nor the caller knows it. */

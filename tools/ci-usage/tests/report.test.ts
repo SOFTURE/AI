@@ -6,7 +6,8 @@ import { makeJob } from "./fixtures.js";
 
 const FROM = new Date("2026-11-11T06:30:00Z");
 const TO = new Date("2026-11-18T06:30:00Z");
-const PRICE_OPTIONS = { prices: DEFAULT_PRICES, ubicloudPremium: false };
+// Job time only: the Ubicloud teardown estimate has tests of its own (ubicloud-cost-2191.test.ts).
+const PRICE_OPTIONS = { prices: DEFAULT_PRICES, ubicloudPremium: false, ubicloudOverheadSeconds: 0 };
 
 function collected(repository: string, overrides: Partial<CollectResult> = {}): CollectResult {
   return {
@@ -43,7 +44,9 @@ describe("buildReport", () => {
     const complete = buildReport({ collected: [collected("acme/app")], from: FROM, to: TO, generatedAt: TO, priceOptions: PRICE_OPTIONS });
     expect(complete.partial).toBe(false);
     const refused = buildReport({ collected: [collected("acme/app")], from: FROM, to: TO, generatedAt: TO, priceOptions: PRICE_OPTIONS, billing: { error: "billing usage of org:acme unavailable: 403" } });
-    expect(refused).toMatchObject({ partial: true, notes: ["billing usage of org:acme unavailable: 403"] });
+    expect(refused.partial).toBe(true);
+    // The Ubicloud estimate note follows, since the fixture runs on Ubicloud too.
+    expect(refused.notes[0]).toBe("billing usage of org:acme unavailable: 403");
   });
 
   it("attaches the billed SKUs to their repository", () => {

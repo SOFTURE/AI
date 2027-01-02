@@ -89,6 +89,15 @@ describe("ci-usage.yml", () => {
     expect(timeout).toBe(15);
   });
 
+  it("reads the Ubicloud invoice with the optional Ubicloud token, else estimates the month (issue #2191)", () => {
+    expect(WORKFLOW.on.workflow_call?.secrets?.UBICLOUD_TOKEN?.required).toBe(false);
+    const step = getStep("Report");
+    expect(step?.env).toMatchObject({ UBICLOUD_TOKEN: "${{ secrets.UBICLOUD_TOKEN }}", UBICLOUD_PROJECT: "${{ inputs.ubicloud-project }}", UBICLOUD_CREDIT: "${{ inputs.ubicloud-credit }}" });
+    expect(step?.run).toContain('--ubicloud-project "$UBICLOUD_PROJECT" --ubicloud-credit "$UBICLOUD_CREDIT"');
+    expect(step?.run).toContain('--ubicloud-overhead-seconds "$UBICLOUD_OVERHEAD_SECONDS"');
+    expect([inputs["ubicloud-project"]?.default, inputs["ubicloud-credit"]?.default, inputs["ubicloud-overhead-seconds"]?.default]).toEqual(["", "2.5", "30"]);
+  });
+
   it("passes every input through by environment, never interpolated into a script", () => {
     for (const step of steps) expect(step.run ?? "", step.name).not.toMatch(/\$\{\{/);
   });
@@ -99,9 +108,10 @@ describe("ci-usage.yml", () => {
 });
 
 describe.each([
-  ["tools/ci-usage/examples/ci-usage.yml", "SOFTURE/AI/.github/workflows/ci-usage.yml@master", ["30 6 * * 1"]],
-  [".github/workflows/ci-usage-self.yml", "./.github/workflows/ci-usage.yml", ["30 6 * * 1", "30 6 * * 0,2-6"]],
-])("the caller %s", (path, uses, crons) => {
+  // An app's caller passes the Ubicloud token too; SOFTURE/AI runs nothing on Ubicloud.
+  ["tools/ci-usage/examples/ci-usage.yml", "SOFTURE/AI/.github/workflows/ci-usage.yml@master", ["30 6 * * 1"], ["CI_USAGE_TOKEN", "UBICLOUD_TOKEN"]],
+  [".github/workflows/ci-usage-self.yml", "./.github/workflows/ci-usage.yml", ["30 6 * * 1", "30 6 * * 0,2-6"], ["CI_USAGE_TOKEN"]],
+])("the caller %s", (path, uses, crons, secrets) => {
   const caller = parse(read(path)) as Workflow;
   const job = caller.jobs["ci-usage"];
 
@@ -114,7 +124,7 @@ describe.each([
     expect(caller.permissions).toEqual({});
     expect(job?.uses).toBe(uses);
     expect(job?.permissions).toEqual({ contents: "read", actions: "read", issues: "write" });
-    expect(job?.secrets).toEqual({ CI_USAGE_TOKEN: "${{ secrets.CI_USAGE_TOKEN }}" });
+    expect(job?.secrets).toEqual(Object.fromEntries(secrets.map((name) => [name, `\${{ secrets.${name} }}`])));
   });
 });
 

@@ -4,6 +4,24 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 `ci-usage.yml` workflow. When an app has run a version in production, the version gets a line
 `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md), "Definition of done").
 
+## 0.3.0
+
+- A rerun counts each job once (#2191). After "Re-run failed jobs" GitHub lists every job of the earlier attempt again
+  under the new one, with a new job id but the earlier runner, start and end; 0.2.0 counted those again (about 7% of
+  one adopting app's week). `summarizeUsage` now keeps one job per execution (same run, runner, start and end, or the
+  same id), earliest attempt first; `dedupeJobs` is exported. This also fixes runs already in a 0.2.0 cache.
+- Ubicloud minutes include the runner's teardown (#2191). Ubicloud bills a runner from the job's start until the runner
+  is destroyed, about 17% above the jobs' own times in one app. Each Ubicloud job is now billed
+  `ceil((run time + 30 s) / 60)` minutes; `ubicloud-overhead-seconds` (CLI `--ubicloud-overhead-seconds`) changes the
+  30 s, 0 turns it off. The report says the estimate is a lower bound.
+- The Ubicloud month to date against the monthly credit (#2191): a "Ubicloud this month" section and
+  `ubicloudMonth { source, from, to, minutes, usd, credit, creditLeft, overCredit, partial, invoice }` in the JSON.
+  With `ubicloud-project` and the secret `UBICLOUD_TOKEN` (a Ubicloud personal access token) it is what Ubicloud's
+  invoice API bills so far (`source: "invoice"`); without them it is estimated from the jobs since the month's first
+  day, read back for the repositories that ran on Ubicloud (`source: "estimate"`). `ubicloud-credit` sets the credit
+  (default 2.50 USD). `prices.ubicloudOverheadSeconds` is new in the JSON; `schemaVersion` stays 1.
+- The example caller passes `UBICLOUD_TOKEN`; `cli-version` defaults to 0.3.0.
+
 ## 0.2.0
 
 - A job cancelled in the queue before a runner took it costs 0 minutes (#2146). GitHub gives such a job a start and an
