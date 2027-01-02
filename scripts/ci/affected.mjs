@@ -9,14 +9,20 @@
 // API cut short, or any failure to list the files or read the lockfile also reaches everything: a skipped job must
 // never hide a red one.
 //
-// Written to $GITHUB_OUTPUT: the slow areas as `<area>=true|false`, and `test-paths`, the test paths of the packages a
-// pull request reaches (their folders and the repository tests in tests/), empty when the whole suite must run.
+// A push to master in a workflow named by CI_REUSE_WORKFLOW (ci.yml) compares its tested base, the newest master commit
+// whose run of that workflow succeeded, with HEAD instead of `before...after`, and reuses a pull request's green run
+// that tested the identical tree on that base (scripts/ci/tested-base.mjs): then nothing runs again.
+//
+// Written to $GITHUB_OUTPUT: the slow areas as `<area>=true|false`, `test-paths`, the test paths of the packages a
+// change reaches (their folders and the repository tests in tests/), empty when the whole suite must run, and
+// `reused=true|false` with `reused-run`, the pull request run whose result a master push takes over.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findWorkspaces, getDependencyNames } from "../build-workspaces.mjs";
 import { getLockfileReach } from "./lockfile-changes.mjs";
+import { planMasterPush } from "./tested-base.mjs";
 
 /**
  * @typedef {import("../build-workspaces.mjs").WorkspacePackage} WorkspacePackage
@@ -25,6 +31,7 @@ import { getLockfileReach } from "./lockfile-changes.mjs";
  * @typedef {{ kind: "files", files: string[], lockfile?: LockfileReach } | { kind: "all", reason: string }} ChangedFiles
  *   `lockfile` says which packages a change of package-lock.json reaches; without it such a change reaches everything.
  * @typedef {{ kind: "all", reason: string } | { kind: "paths", paths: string[] }} TestScope
+ * @typedef {{ kind: "reused", url: string, tested: string }} ReusedRun
  */
 
 /** The GitHub API lists at most this many files of a compare; a longer change reaches every area. */
@@ -319,7 +326,7 @@ function describeFiles({ files, root, repository, base }) {
  * Lists the files of the run's change through the GitHub CLI, or says why every area runs.
  * @param {NodeJS.ProcessEnv} env
  * @param {string} root repository root
- * @returns {ChangedFiles}
+ * @returns {ChangedFiles | ReusedRun}
  */
 function listChangedFiles(env, root) {
   const repository = env.GITHUB_REPOSITORY ?? "";
@@ -346,19 +353,30 @@ function listChangedFiles(env, root) {
             base: String(event.pull_request?.base?.sha),
           });
     }
+    const workflow = env.CI_REUSE_WORKFLOW ?? "";
+    if (env.GITHUB_EVENT_NAME === "push" && workflow !== "") {
+      const plan = planMasterPush({ repository, workflow });
+      if (plan.kind !== "base") return plan;
+      return compareFiles({
+        gh,
+        root,
+        repository,
+        base: plan.sha,
+        head: String(event.after),
+      });
+    }
     if (
       env.GITHUB_EVENT_NAME === "push" &&
       typeof event.before === "string" &&
       !/^0+$/.test(event.before)
     ) {
-      const files = gh([
-        `repos/${repository}/compare/${event.before}...${String(event.after)}`,
-        "--jq",
-        ".files[].filename",
-      ]);
-      return files.length >= COMPARE_FILE_LIMIT
-        ? { kind: "all", reason: `${files.length} files` }
-        : describeFiles({ files, root, repository, base: event.before });
+      return compareFiles({
+        gh,
+        root,
+        repository,
+        base: event.before,
+        head: String(event.after),
+      });
     }
     return {
       kind: "all",
@@ -372,9 +390,30 @@ function listChangedFiles(env, root) {
   }
 }
 
+/**
+ * The files between two commits (the compare API), or everything when the API cuts the list short.
+ * @param {{ gh: (args: string[]) => string[], root: string, repository: string, base: string, head: string }} options
+ * @returns {ChangedFiles}
+ */
+function compareFiles({ gh, root, repository, base, head }) {
+  const files = gh([
+    `repos/${repository}/compare/${base}...${head}`,
+    "--jq",
+    ".files[].filename",
+  ]);
+  return files.length >= COMPARE_FILE_LIMIT
+    ? { kind: "all", reason: `${files.length} files` }
+    : describeFiles({ files, root, repository, base });
+}
+
 function runCli() {
   const root = fileURLToPath(new URL("../../", import.meta.url));
-  const changed = listChangedFiles(process.env, root);
+  const listed = listChangedFiles(process.env, root);
+  if (listed.kind === "reused") {
+    reportReuse(listed, root);
+    return;
+  }
+  const changed = listed;
   console.log(
     changed.kind === "all"
       ? `Everything runs: ${changed.reason}.`
@@ -398,12 +437,43 @@ function runCli() {
       ? `Tests: the whole suite (${scope.reason}).`
       : `Tests: ${scope.paths.join(" ")}`,
   );
-  const lines = [
+  writeOutputs([
     ...Object.entries(affected).map(
       ([name, value]) => `${name}=${String(value)}`,
     ),
     `test-paths=${scope.kind === "all" ? "" : scope.paths.join(" ")}`,
-  ];
+    "reused=false",
+    "reused-run=",
+  ]);
+}
+
+/**
+ * The outputs of a master push whose tree a pull request run already tested: no area, no test, and the run named in
+ * a notice and the step summary.
+ * @param {ReusedRun} reused
+ * @param {string} root repository root
+ */
+function reportReuse(reused, root) {
+  const message = `This tree is the one ${reused.tested} tested green on the same base: ${reused.url}`;
+  console.log(`::notice title=Tested by its pull request::${message}`);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      `Nothing runs again. ${message}\n`,
+    );
+  writeOutputs([
+    ...getAreas(root).map((area) => `${area.name}=false`),
+    "test-paths=",
+    "reused=true",
+    `reused-run=${reused.url}`,
+  ]);
+}
+
+/**
+ * Prints the outputs and appends them to $GITHUB_OUTPUT.
+ * @param {string[]} lines `name=value`
+ */
+function writeOutputs(lines) {
   console.log(lines.join("\n"));
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
