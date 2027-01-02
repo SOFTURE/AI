@@ -1,13 +1,13 @@
 ---
 change_id: codeql-default-setup-stays
 title: "CodeQL stays on default setup: the unused advanced-setup workflow is removed"
-status: plan_reviewed
+status: archived
 roadmap_item: null
 issue: 2210
 branch: claude/project-thread-8l9nhx
 created: 2027-01-02
 updated: 2027-01-02
-archived_at: null
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -32,3 +32,7 @@ switched-off `codeql.yml` with its language rules and tests leaves the repositor
 ## Decisions (auto)
 - D1 Remove rather than keep switched off (the owner allowed both): nothing runs it, and a dormant workflow with its
   own rules and tests is upkeep without a use.
+
+## Done
+- `codeql.yml`, `scripts/ci/codeql-languages.mjs` and their test removed; CodeQL keeps running in default setup.
+- Entry `oq-c5dec09018` settled at its origin (`— declined: #2210`); CU-3 `dropped` in the archived `ci-usage` roadmap.

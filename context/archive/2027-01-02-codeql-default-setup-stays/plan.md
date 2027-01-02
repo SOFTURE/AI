@@ -15,5 +15,10 @@
 - Done when: the entry is ticked `— declined: #2210`, `context/state.json` no longer lists it, doctor OK.
 
 ## Progress
-- [ ] Phase 1
-- [ ] Phase 2
+- [x] Phase 1 (ba01521): `codeql.yml`, `scripts/ci/codeql-languages.mjs` and `tests/repo/codeql-workflow.test.ts`
+  removed; the listing tests moved to `tests/repo/ci-changed-files.test.ts` (4 tests) and pass with
+  `ci-affected.test.ts`; ESLint clean; no reference to `codeql.yml` or `CODEQL_ADVANCED_SETUP` left outside archives.
+- [x] Phase 2: after PR #2211 (82cf805) the archived roadmap's entry reads `— carried to #2209 — declined: #2210`, the
+  CU-3 row and item block are `dropped`, the Summary row and estimate line say so. `context_state.py print`: empty
+  `owner_queue` (the file itself is written by the roadmap-sync workflow on master, `cloudState: "action"`); doctor OK.
+- Minutes: CodeQL stays on default setup, about 1,067 a week as measured in `codeql-advanced-setup`; no saving.
