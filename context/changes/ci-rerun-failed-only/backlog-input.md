@@ -15,7 +15,7 @@ The tests and film jobs that needed reruns in the measured weeks are found and f
 
 ## Context
 Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
-Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+Item block of [`roadmap-ci-usage.md`](../../foundation/roadmap.md):
 
 ### CU-5: A red run is rerun job by job, and the flaky tests are fixed
 - **Change ID:** `ci-rerun-failed-only`

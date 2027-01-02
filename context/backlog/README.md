@@ -36,8 +36,5 @@ An entry is never in two places, neither as a copy nor as a pointer.
 
 ## Queued roadmaps
 
-| Roadmap | Backlog | Waits for |
-| --- | --- | --- |
-| [`ci-usage`](../foundation/roadmaps/roadmap-ci-usage.md) (`CU-`) | [`roadmap-ci-usage/`](roadmap-ci-usage/README.md) | the owner's word (issue #2187) |
-
-The one before, `later`, closed on 2026-11-17 ([archive](../foundation/archive/2026-11-17-roadmap.md)).
+None. The last one, `ci-usage` (`CU-`), became the main roadmap ([`roadmap.md`](../foundation/roadmap.md)) on
+2027-01-02 (issue #2190); its entries moved to `context/changes/`. The one before, `later`, closed on 2026-11-17 ([archive](../foundation/archive/2026-11-17-roadmap.md)).

@@ -15,7 +15,7 @@ A `codeql.yml` (advanced setup) replaces the default setup: JavaScript/TypeScrip
 
 ## Context
 Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
-Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+Item block of [`roadmap-ci-usage.md`](../../foundation/roadmap.md):
 
 ### CU-3: CodeQL analyses what changed, with a weekly full scan
 - **Change ID:** `codeql-advanced-setup`

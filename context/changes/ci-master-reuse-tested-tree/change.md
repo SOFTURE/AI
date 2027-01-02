@@ -1,7 +1,7 @@
 ---
 change_id: ci-master-reuse-tested-tree
 title: "A push to master does not test again what its pull request tested"
-status: backlog
+status: new
 roadmap: ci-usage
 roadmap_item: CU-1
 issue: null
@@ -15,7 +15,7 @@ When the tree of a master push equals the tree of a merge commit whose pull-requ
 
 ## Context
 Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
-Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+Item block of [`roadmap.md`](../../foundation/roadmap.md) (roadmap `ci-usage`, promoted on 2027-01-02 by issue #2190):
 
 ### CU-1: A push to master does not test again what its pull request tested
 - **Change ID:** `ci-master-reuse-tested-tree`
@@ -34,3 +34,9 @@ Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-us
 - Nothing that runs before a merge, the release gate on master's ci, the deploy checks or security coverage is lost.
 - No test is skipped, quarantined or loosened to save minutes.
 - Record the minutes a week of the touched workflows before and after in `plan.md` → `## Progress`.
+
+## Notes
+- Taken from the backlog of the queued roadmap `ci-usage` when the owner started it (issue #2190, 2027-01-02).
+- Baseline correction (issue #2191, PR #2193): four `ci` reruns carried 396 minutes of jobs copied from the earlier
+  attempt, so the measured week is about 7,302 minutes, not 7,698. Compare before and after with the corrected
+  `ci-usage` report.
