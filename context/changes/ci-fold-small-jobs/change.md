@@ -1,11 +1,11 @@
 ---
 change_id: ci-fold-small-jobs
 title: "The one-minute jobs run inside the jobs that already start"
-status: new
+status: planned
 roadmap: ci-usage
 roadmap_item: CU-4
 issue: null
-branch: null
+branch: claude/project-thread-lwjv1u
 created: 2027-01-02
 updated: 2027-01-02
 ---
