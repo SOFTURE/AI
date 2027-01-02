@@ -49,8 +49,16 @@
 - Rollback: set the variable to anything but `true` and turn default setup back on; or revert the PR.
 
 ## Progress
-- [ ] Phase 1
-- [ ] Phase 2
-- [ ] Phase 3: owner switch-over verified
-- Minutes a week (CodeQL): before 1,067 (159 runs, 2026-12-26 to 2027-01-02, default setup, research.md); after
-  (replayed on the same runs) about 510, to be confirmed by the first weekly `ci-usage` report after the switch.
+- [x] Phase 1 (70d28d4): `scripts/ci/changed-files.mjs` (the listing moved out of `affected.mjs`, whose 35 tests pass
+  unchanged), `scripts/ci/codeql-languages.mjs`, `tests/repo/codeql-workflow.test.ts` (19 tests: every extension,
+  context/docs/Markdown/manifests/lockfile, Python, Actions, fixed order, self paths, listing of a pull request and a
+  push, schedule/first push/cut-short/failure reach everything). Local run against SOFTURE/AI: push 7a95385...500ce46
+  (roadmap sync) `languages=[]`; PR #2197 (context only) `languages=[]`; a dispatch all three.
+- [x] Phase 2 (818d274): `.github/workflows/codeql.yml`; workflow-shape tests, `pinned-actions.test.ts`,
+  `ci-workflows.test.ts`, the whole `tests/repo` (1,119 passed), typecheck, ESLint and actionlint 1.7.12 clean.
+- Phase 3 is the owner's switch-over (handoff `Owner step`); the thread verifies it after the owner's answer:
+  `code-scanning/default-setup` `not-configured`, the dispatched run green on all three languages, the next pull
+  request analysing only what it changed.
+- Minutes a week (CodeQL): before 1,067 (159 runs, 2026-12-26 to 2027-01-02, default setup, `research.md`); after,
+  replayed on the same runs, about 502 + about 8 for the weekly full scan = about 510 (about 557 saved, 52 %). The
+  first weekly `ci-usage` report after the switch confirms it.
