@@ -1,13 +1,13 @@
 // @ts-check
 // What a change reaches in CI: `node scripts/ci/affected.mjs` in the `changes` job of ci.yml and e2e.yml.
 //
-// The changed files come from the GitHub API (a pull request's files, or the compare of a push to master). A file in
-// a workspace package reaches that package and every workspace package that depends on it. A change of
-// package-lock.json reaches only the packages whose installed tree changed (scripts/ci/lockfile-changes.mjs): a
-// release's version bump reaches the bumped package and its dependents, not every package. A shared root file (a root
-// config, a script, a composite action, the workflow itself) reaches everything. A manual or scheduled run, a list the
-// API cut short, or any failure to list the files or read the lockfile also reaches everything: a skipped job must
-// never hide a red one.
+// The changed files come from the GitHub API (scripts/ci/changed-files.mjs: a pull request's files, or the compare of a
+// push to master). A file in a workspace package reaches that package and every workspace package that depends on it.
+// A change of package-lock.json reaches only the packages whose installed tree changed
+// (scripts/ci/lockfile-changes.mjs): a release's version bump reaches the bumped package and its dependents, not
+// every package. A shared root file (a root config, a script, a composite action, the workflow itself) reaches
+// everything. A manual or scheduled run, a list the API cut short, or any failure to list the files or read the
+// lockfile also reaches everything: a skipped job must never hide a red one.
 //
 // A push to master in a workflow named by CI_REUSE_WORKFLOW (ci.yml) compares its tested base, the newest master commit
 // whose run of that workflow succeeded, with HEAD instead of `before...after`, and reuses a pull request's green run
@@ -21,6 +21,11 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findWorkspaces, getDependencyNames } from "../build-workspaces.mjs";
+import {
+  getChangeBase,
+  listChangeFiles,
+  listCompareFiles,
+} from "./changed-files.mjs";
 import { getLockfileReach } from "./lockfile-changes.mjs";
 import { planMasterPush } from "./tested-base.mjs";
 
@@ -33,11 +38,6 @@ import { planMasterPush } from "./tested-base.mjs";
  * @typedef {{ kind: "all", reason: string } | { kind: "paths", paths: string[] }} TestScope
  * @typedef {{ kind: "reused", url: string, tested: string }} ReusedRun
  */
-
-/** The GitHub API lists at most this many files of a compare; a longer change reaches every area. */
-export const COMPARE_FILE_LIMIT = 300;
-/** The GitHub API lists at most this many files of a pull request. */
-export const PULL_REQUEST_FILE_LIMIT = 3000;
 
 /**
  * Files outside every workspace package that every area builds on. A folder ends with a slash.
@@ -323,87 +323,56 @@ function describeFiles({ files, root, repository, base }) {
 }
 
 /**
- * Lists the files of the run's change through the GitHub CLI, or says why every area runs.
+ * Lists the files of the run's change (scripts/ci/changed-files.mjs), with the packages a lockfile change reaches, or
+ * says why every area runs.
  * @param {NodeJS.ProcessEnv} env
  * @param {string} root repository root
  * @returns {ChangedFiles | ReusedRun}
  */
 function listChangedFiles(env, root) {
+  const workflow = env.CI_REUSE_WORKFLOW ?? "";
+  if (env.GITHUB_EVENT_NAME === "push" && workflow !== "") {
+    return listMasterPushFiles({ env, root, workflow });
+  }
+  const listed = listChangeFiles(env);
+  if (listed.kind === "all") return listed;
+  return describeFiles({
+    files: listed.files,
+    root,
+    repository: env.GITHUB_REPOSITORY ?? "",
+    base: getChangeBase(env),
+  });
+}
+
+/**
+ * The files of a push to master since its tested base, or the pull request run that already tested its tree
+ * (scripts/ci/tested-base.mjs), or why everything runs.
+ * @param {{ env: NodeJS.ProcessEnv, root: string, workflow: string }} options
+ * @returns {ChangedFiles | ReusedRun}
+ */
+function listMasterPushFiles({ env, root, workflow }) {
   const repository = env.GITHUB_REPOSITORY ?? "";
-  const gh = (/** @type {string[]} */ args) =>
-    execFileSync("gh", ["api", ...args], { encoding: "utf8" })
-      .split("\n")
-      .filter((line) => line !== "");
+  const plan = planMasterPush({ repository, workflow });
+  if (plan.kind !== "base") return plan;
   try {
-    /** @type {{ pull_request?: { number?: number, base?: { sha?: string } }, before?: string, after?: string }} */
-    const event = readManifest("/", env.GITHUB_EVENT_PATH ?? "");
-    if (env.GITHUB_EVENT_NAME === "pull_request") {
-      const files = gh([
-        "--paginate",
-        `repos/${repository}/pulls/${String(event.pull_request?.number)}/files`,
-        "--jq",
-        ".[].filename",
-      ]);
-      return files.length >= PULL_REQUEST_FILE_LIMIT
-        ? { kind: "all", reason: `${files.length} files` }
-        : describeFiles({
-            files,
-            root,
-            repository,
-            base: String(event.pull_request?.base?.sha),
-          });
-    }
-    const workflow = env.CI_REUSE_WORKFLOW ?? "";
-    if (env.GITHUB_EVENT_NAME === "push" && workflow !== "") {
-      const plan = planMasterPush({ repository, workflow });
-      if (plan.kind !== "base") return plan;
-      return compareFiles({
-        gh,
-        root,
-        repository,
-        base: plan.sha,
-        head: String(event.after),
-      });
-    }
-    if (
-      env.GITHUB_EVENT_NAME === "push" &&
-      typeof event.before === "string" &&
-      !/^0+$/.test(event.before)
-    ) {
-      return compareFiles({
-        gh,
-        root,
-        repository,
-        base: event.before,
-        head: String(event.after),
-      });
-    }
-    return {
-      kind: "all",
-      reason: `a ${env.GITHUB_EVENT_NAME ?? "unknown"} run`,
-    };
+    const listed = listCompareFiles({
+      repository,
+      base: plan.sha,
+      head: env.GITHUB_SHA ?? "HEAD",
+    });
+    if (listed.kind === "all") return listed;
+    return describeFiles({
+      files: listed.files,
+      root,
+      repository,
+      base: plan.sha,
+    });
   } catch (error) {
     return {
       kind: "all",
       reason: `listing the changed files failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-}
-
-/**
- * The files between two commits (the compare API), or everything when the API cuts the list short.
- * @param {{ gh: (args: string[]) => string[], root: string, repository: string, base: string, head: string }} options
- * @returns {ChangedFiles}
- */
-function compareFiles({ gh, root, repository, base, head }) {
-  const files = gh([
-    `repos/${repository}/compare/${base}...${head}`,
-    "--jq",
-    ".files[].filename",
-  ]);
-  return files.length >= COMPARE_FILE_LIMIT
-    ? { kind: "all", reason: `${files.length} files` }
-    : describeFiles({ files, root, repository, base });
 }
 
 function runCli() {
