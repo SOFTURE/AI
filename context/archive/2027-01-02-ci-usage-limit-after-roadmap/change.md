@@ -1,13 +1,14 @@
 ---
 change_id: ci-usage-limit-after-roadmap
 title: "The weekly CI minutes limit follows the ci-usage roadmap's estimate"
-status: implementing
+status: archived
 roadmap: null
 roadmap_item: null
 issue: 2194
 branch: claude/project-thread-f9034x
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -35,3 +36,8 @@ a measurement after the changes.
 - `research` skipped: the inputs are the item estimates recorded in the archived changes of CU-1 to CU-5 and the two
   owner issues, quoted above.
 - `frame` skipped: the owner set the outcome in #2190 and #2194.
+
+## Done
+The weekly CI minutes check (`ci-usage-check.yml`) reports a finding above 5,700 minutes a week (was 9,000) and the
+weekly `ci-usage` report's monthly threshold is 25,000 minutes (was 39,000): the estimate after the ci-usage roadmap,
+set without waiting for a measurement (#2190, #2194); the next weekly check measures it.

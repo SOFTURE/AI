@@ -28,4 +28,8 @@ Input: change.md
 - Rollback: revert the PR, or set the repository variable `CI_USAGE_MAX_MINUTES`.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (d123f18): red first (the limit tests of `tests/repo/ci-usage-check.test.ts` failed against 9000), then
+  `DEFAULT_LIMITS.maxMinutes` 5700, the workflow's comments and input description, `ciUsage.monthMinutes` 25000; the
+  fixture week moved to 4,790 minutes (inside the new limit). Gates: the two ci-usage test files 31 passed, typecheck,
+  ESLint and the language gate (pre-commit) green. The measurement after the changes: measured at the next check
+  (#2194).
