@@ -38,7 +38,7 @@ ci_estimate: "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 me
 | **CU-2** | `e2e-themes-reuse-tested-tree` | e2e and themes reuse the pull request's green result on master the same way | CU-1 | autonomous | ready |
 | **CU-3** | `codeql-advanced-setup` | CodeQL analyses only what changed in code, with a weekly full scan | — | owner | ready |
 | **CU-4** | `ci-fold-small-jobs` | the one-minute jobs of ci and e2e run inside the jobs that already start | — | autonomous | ready |
-| **CU-5** | `ci-rerun-failed-only` | a red run is rerun job by job and the tests that needed reruns are fixed | — | autonomous | ready |
+| **CU-5** | `ci-rerun-failed-only` | a red run is rerun job by job and the tests that needed reruns are fixed | — | autonomous | done |
 
 ## Order
 
@@ -123,7 +123,7 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 ### CU-5: A red run is rerun job by job, and the flaky tests are fixed
 - **Change ID:** `ci-rerun-failed-only`
-- **Status:** ready
+- **Status:** done
 - **Input:** context/changes/ci-rerun-failed-only/change.md
 - **Outcome:** the tests and film jobs that needed reruns in the measured weeks are found and fixed, and the agents'
   rule to rerun only the failed jobs is checked where reruns are started.
@@ -139,3 +139,6 @@ repository: standard GitHub runners cost nothing, Ubicloud would cost money).
 
 None open. The owner started the roadmap on 2027-01-02 (issue #2190). CU-3's step (turning CodeQL default setup off)
 reaches the COCKPIT inbox from its thread once its workflow is merged.
+
+## Done
+- **CU-5** `ci-rerun-failed-only`: measured reruns at about 16 min/week (408 in #2187 were 396 min of copies, #2191); no flaky test, every rerun already failed-jobs-only; saving about 0, premise refuted.; archived in `archive/2027-01-02-ci-rerun-failed-only/`

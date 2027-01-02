@@ -4,14 +4,14 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T09:02:10Z",
+  "updated_at": "2027-01-02T09:12:05Z",
   "active_roadmap": {
     "slug": "ci-usage",
     "title": "Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes",
     "status": "ready",
     "version": "1",
     "path": "context/foundation/roadmap.md",
-    "done": 0,
+    "done": 1,
     "total": 5,
     "items": [
       {
@@ -59,17 +59,6 @@
         "detail": null,
         "prerequisites": [],
         "mode": "autonomous"
-      },
-      {
-        "id": "CU-5",
-        "change_id": "ci-rerun-failed-only",
-        "outcome": "a red run is rerun job by job and the tests that needed reruns are fixed",
-        "status": "ready",
-        "stage": null,
-        "since": null,
-        "detail": null,
-        "prerequisites": [],
-        "mode": "autonomous"
       }
     ],
     "ci_estimate": {
@@ -99,14 +88,6 @@
       "title": "A push to master does not test again what its pull request tested",
       "status": "new",
       "roadmap_item": "CU-1",
-      "updated": "2027-01-02",
-      "stage": "ready"
-    },
-    {
-      "change_id": "ci-rerun-failed-only",
-      "title": "A red run is rerun job by job, and the flaky tests are fixed",
-      "status": "new",
-      "roadmap_item": "CU-5",
       "updated": "2027-01-02",
       "stage": "ready"
     },
