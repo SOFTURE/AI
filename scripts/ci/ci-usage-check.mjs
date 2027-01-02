@@ -6,7 +6,7 @@
 // already above the limit.
 //
 // Usage: node scripts/ci/ci-usage-check.mjs --report <ci-usage.json> --out <finding.md>
-// Limits from the environment: MAX_MINUTES (9000), MAX_UBICLOUD_MINUTES (0), MAX_REPORT_AGE_DAYS (3).
+// Limits from the environment: MAX_MINUTES (5700), MAX_UBICLOUD_MINUTES (0), MAX_REPORT_AGE_DAYS (3).
 // Written to $GITHUB_OUTPUT: `finding=true|false`; to $GITHUB_STEP_SUMMARY: the verdict and the report's Markdown.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-export const DEFAULT_LIMITS = /** @type {const} */ ({ maxMinutes: 9000, maxUbicloudMinutes: 0, maxReportAgeDays: 3 });
+export const DEFAULT_LIMITS = /** @type {const} */ ({ maxMinutes: 5700, maxUbicloudMinutes: 0, maxReportAgeDays: 3 });
 export const FINDING_LABEL = "ci-usage-finding";
 const DAY_MS = 86_400_000;
 
