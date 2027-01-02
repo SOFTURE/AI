@@ -46,6 +46,25 @@ export function getJobMinutes(job: JobRecord): number {
   return hasRunner(job) ? getElapsedMinutes(job) : 0;
 }
 
+/**
+ * One job per execution. After "Re-run failed jobs" GitHub lists every job of the earlier attempt again under the new
+ * one, with a new id but the earlier runner, start and end; such a copy is the same execution and is dropped. A job
+ * id seen twice is dropped too. Earlier attempts win, so a copy never replaces its original.
+ */
+export function dedupeJobs(jobs: readonly JobRecord[]): JobRecord[] {
+  const ordered = [...jobs].sort((a, b) => a.runAttempt - b.runAttempt);
+  const seen = new Set<string>();
+  const kept: JobRecord[] = [];
+  for (const job of ordered) {
+    const keys = [`id:${String(job.id)}`];
+    if (hasRunner(job)) keys.push(`run:${String(job.runId)}\u0000${job.runnerName ?? ""}\u0000${job.startedAt ?? ""}\u0000${job.completedAt ?? ""}`);
+    if (keys.some((key) => seen.has(key))) continue;
+    for (const key of keys) seen.add(key);
+    kept.push(job);
+  }
+  return kept;
+}
+
 export interface Cost {
   minutes: number;
   /** Estimated USD; null when some minutes ran on a runner without a known price. */
@@ -133,7 +152,6 @@ interface WorkflowBucket {
   byJob: Map<string, JobBucket>;
 }
 
-/** Sums the jobs of one repository; workflows and their jobs are sorted by minutes, most first. */
 /** Names of GitHub's built-in dynamic workflows, which carry no stable name of their own. */
 const DYNAMIC_WORKFLOW_NAMES: Record<string, string> = {
   "dynamic/github-code-scanning/codeql": "CodeQL (default setup)",
@@ -152,7 +170,12 @@ export function getWorkflowName(job: Pick<JobRecord, "workflowName" | "workflowP
   return DYNAMIC_WORKFLOW_NAMES[job.workflowPath] ?? job.workflowPath;
 }
 
-export function summarizeUsage(repository: string, jobs: readonly JobRecord[], options: PriceOptions): RepositoryUsage {
+/**
+ * Sums the jobs of one repository, each execution once (see `dedupeJobs`); workflows and their jobs are sorted by
+ * minutes, most first.
+ */
+export function summarizeUsage(repository: string, allJobs: readonly JobRecord[], options: PriceOptions): RepositoryUsage {
+  const jobs = dedupeJobs(allJobs);
   const total = emptyCost();
   const byProvider: Record<Provider, Cost> = { "github-hosted": emptyCost(), ubicloud: emptyCost(), "self-hosted": emptyCost() };
   const workflows = new Map<string, WorkflowBucket>();
