@@ -4,6 +4,17 @@ Newest first. Each version lists what changed for an app that uses `@softure-ai/
 production, the version gets a line `verified in: <app>@<commit>` ([docs/05](../../docs/05-adoption-playbook.md),
 "Definition of done").
 
+## Unreleased
+
+- New bin `softure-check-install`: run it right after `npm ci`. It reads `package-lock.json` and exits 1 naming every
+  optional package the lockfile resolves for this machine (`os`, `cpu`, `libc`) whose dependent is installed but which
+  is missing or at another version on disk. npm treats a failed download of an optional dependency as non-fatal and
+  logs it only at the `verbose` level, so `npm ci` can exit 0 without a native platform package (esbuild's
+  `@esbuild/linux-x64`, rollup's, swc's) and the tool that needs it fails later. Packages of other platforms and
+  optional dependencies of packages left out by `--omit` are not required.
+- Migration for an app: in CI, follow each `npm ci` with `npx --no-install softure-check-install` and install once
+  more when it fails (README, "Install check").
+
 ## 0.3.1
 
 - The language gate skips the owner fields of `owner_queue_pending[]` in `context/state.json` too (#2027): the owner

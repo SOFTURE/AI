@@ -290,7 +290,27 @@ The owner, verbatim: "<!-- language: pl -->...<!-- /language -->"
 Owner fields are skipped too: the rule `@softure-ai/skills` installs (WORKFLOW §12.1.1) has them written in the owner's
 `chatLanguage`, since the owner reads them in an aggregator without reading the roadmap. In Markdown these are the
 indented `- <key>:` sub-items (`title`, `kind`, `why`, `what`, `steps`, `done`, `yes`, `no`, `later`, `refs`,
-`origin`) of an entry under `## Owner decisions and checks`, `## Before the next release` or a change's
+`origin`) of an entry under `## Install check
+
+`npm ci` can exit 0 without an optional package the lockfile lists: npm treats a failed download or extract of an
+optional dependency as non-fatal and logs it only at the `verbose` level. The usual victim is a native platform package
+(esbuild's `@esbuild/linux-x64`, rollup's, swc's, lightningcss's), and the tool that needs it fails later with "could
+not be found". `softure-check-install` reads `package-lock.json` (lockfileVersion 2 or 3) and, for every installed
+package and the root, resolves each optional dependency the way npm places it (the nearest `node_modules/<name>`),
+keeps the ones whose `os`, `cpu` and `libc` match this machine, and requires them on disk at the locked version.
+Optional dependencies of a package that is not installed (`--omit=dev`, `--omit=optional`) are not required.
+
+Exit code 0: nothing missing. 1: one line per missing package (`node_modules/@esbuild/linux-x64@0.25.12 (not
+installed)`). 2: an argument, or no readable lockfile. Install once more when it fails:
+
+```yaml
+- name: Install
+  run: |
+    npm ci --no-audit --no-fund
+    npx --no-install softure-check-install || { npm ci --no-audit --no-fund && npx --no-install softure-check-install; }
+```
+
+## Owner decisions and checks`, `## Before the next release` or a change's
 `## Roadmap handoff`, with the lines indented deeper than their bullet, and the entry's own head line: its checkbox
 (a ticked one with its `— done/declined/later: …` tail) or `- **Owner step:**` / `- **Owner check:**` line, which is
 the entry's title. The same lines under any other heading and everything after a blank line stay checked.

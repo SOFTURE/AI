@@ -210,6 +210,6 @@ describe("the lefthook preset", () => {
 
   it("calls the bin the package ships", () => {
     const manifest = readJson<{ bin: Record<string, string> }>(join(PACKAGE_DIR, "package.json"));
-    expect(Object.keys(manifest.bin)).toEqual(["softure-check-language", "softure-context-only-push", "softure-merge-push-scope"]);
+    expect(Object.keys(manifest.bin)).toEqual(["softure-check-install", "softure-check-language", "softure-context-only-push", "softure-merge-push-scope"]);
   });
 });
