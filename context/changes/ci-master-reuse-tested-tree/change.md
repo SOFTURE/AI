@@ -1,11 +1,11 @@
 ---
 change_id: ci-master-reuse-tested-tree
 title: "A push to master does not test again what its pull request tested"
-status: new
+status: plan_reviewed
 roadmap: ci-usage
 roadmap_item: CU-1
 issue: null
-branch: null
+branch: claude/project-thread-o7tpon
 created: 2027-01-02
 updated: 2027-01-02
 ---
