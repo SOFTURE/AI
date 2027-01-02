@@ -45,7 +45,10 @@ describe.each(["ci.yml", "e2e.yml"])("%s", (name) => {
   const workflow = readWorkflow(name);
 
   it("runs on pull requests, on master and on demand, not on every pushed branch", () => {
-    expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
+    const triggers = ["pull_request", "push", "workflow_dispatch"];
+    // ci.yml also runs everything once a day on master: a push there tests only what changed since a green run.
+    if (name === "ci.yml") triggers.push("schedule");
+    expect(Object.keys(workflow.on).sort()).toEqual(triggers.sort());
     expect(workflow.on.push?.branches).toEqual(["master"]);
   });
 
@@ -71,6 +74,14 @@ describe("ci.yml", () => {
       "${{ github.event_name == 'push' && format('ci-master-{0}', github.sha) || " +
         "format('ci-{0}', github.event.pull_request.number || github.ref) }}",
     );
+  });
+
+  // A push to master tests what changed since its tested base; once a day everything runs, so a failure no reached
+  // scope would show (the clock, the registry) still turns master red (scripts/ci/tested-base.mjs).
+  it("runs everything on master once a day", () => {
+    const schedule = readWorkflow("ci.yml").on.schedule as unknown as { cron: string }[];
+    expect(schedule).toHaveLength(1);
+    expect(schedule[0]?.cron).toMatch(/^\d+ \d+ \* \* \*$/);
   });
 
   it("has no paths filter: its repository tests guard the Markdown too", () => {

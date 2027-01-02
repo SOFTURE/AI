@@ -54,7 +54,9 @@ The tag then runs the workflow:
 
 1. **validate and pack**: a check that the tag is on `master`, the gates (typecheck, lint, test), `npm run build`, then
    `npm run release:pack -- --tag core@0.2.0`. The gates are skipped when the tagged commit has a successful
-   `ci.yml` run for its push to `master`, which ran the same gates on the whole tree
+   `ci.yml` run for its push to `master`: a green master run means the tree is tested, either by the tests the push
+   reaches since the newest green master commit or by its pull request's green run of the identical tree on that
+   commit, with the whole suite once a day (`scripts/ci/tested-base.mjs`)
    (`scripts/release/master-gates.mjs` waits up to 30 minutes for a run still going); otherwise they run here. It refuses the release when the tag, `package.json` and
    `module.json` disagree on the version, the package is private, `repository` or `publishConfig` is
    wrong, an internal `@softure-ai/*` range does not accept the workspace version, or the tarball

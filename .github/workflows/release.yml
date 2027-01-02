@@ -87,8 +87,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # A tag can point at any commit of master. `ci.yml` runs typecheck, lint and the whole suite on every push to
-      # master, so a commit with a successful master run of it skips repeating them here (20 to 30 minutes on one
+      # A tag can point at any commit of master. A successful `ci.yml` run for a push to master means the tree is tested
+      # (the tests it reaches since the newest green master commit, or its pull request's run of the identical tree;
+      # scripts/ci/tested-base.mjs), so a commit with a successful master run of it skips repeating them here (20 to 30 minutes on one
       # runner); the script waits while that run is still going. No run, a red or cancelled run, a timeout or an API
       # error answers `run`, and the release runs the gates itself (scripts/release/master-gates.mjs).
       - name: Gates already passed on master
