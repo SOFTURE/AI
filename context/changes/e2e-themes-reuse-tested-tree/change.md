@@ -1,11 +1,11 @@
 ---
 change_id: e2e-themes-reuse-tested-tree
 title: "e2e and themes reuse the pull request's result on master"
-status: new
+status: plan_reviewed
 roadmap: ci-usage
 roadmap_item: CU-2
 issue: null
-branch: null
+branch: claude/project-thread-pul44g
 created: 2027-01-02
 updated: 2027-01-02
 ---
