@@ -4,7 +4,7 @@
   "mode": "autonomous",
   "main_branch": "master",
   "chat_language": "pl",
-  "updated_at": "2027-01-02T07:35:08Z",
+  "updated_at": "2027-01-02T08:54:19Z",
   "active_roadmap": null,
   "queued": [
     {
@@ -46,7 +46,18 @@
           "outcome": "a red run is rerun job by job and the tests that needed reruns are fixed",
           "status": "ready"
         }
-      ]
+      ],
+      "ci_estimate": {
+        "minutes": [
+          205,
+          340
+        ],
+        "cost": [
+          0.0,
+          0.0
+        ],
+        "text": "205-340 min; $0.00-0.00; 5 items x median 54 min (41-68) from 8 merged items; 2027-01-02"
+      }
     }
   ],
   "open_changes": [],
