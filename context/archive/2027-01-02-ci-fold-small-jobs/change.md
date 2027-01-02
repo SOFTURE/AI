@@ -1,13 +1,14 @@
 ---
 change_id: ci-fold-small-jobs
 title: "The one-minute jobs run inside the jobs that already start"
-status: new
+status: archived
 roadmap: ci-usage
 roadmap_item: CU-4
 issue: null
-branch: null
+branch: claude/project-thread-lwjv1u
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -37,3 +38,13 @@ Item block of [`roadmap.md`](../../foundation/roadmap.md) (roadmap `ci-usage`, p
 - Baseline correction (issue #2191, PR #2193): four `ci` reruns carried 396 minutes of jobs copied from the earlier
   attempt, so the measured week is about 7,302 minutes, not 7,698. Compare before and after with the corrected
   `ci-usage` report.
+
+## Done
+Actionlint (the pinned release over the workflows and the deploy example callers) and the build of every package run
+as steps of ci.yml's `static` job, each gate running past a red one; e2e.yml builds the deploy init image and the
+container recipe in one `images` job gated on `deploy`, the recipe only when the example app is reached. About 210
+billed minutes a week fewer (estimate from the week before; measured at the next check, #2194).
+
+## Roadmap handoff
+- **Status:** done
+- **Done:** actionlint and the build run in ci.yml's static job, and the deploy init image and the container recipe share one e2e job, about 210 billed minutes a week fewer (measured at the next check).

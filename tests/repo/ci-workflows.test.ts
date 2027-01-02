@@ -175,6 +175,33 @@ describe("ci.yml", () => {
   });
 });
 
+// Each job bills at least a whole minute, so the quick gates share the runner of the static job (change
+// ci-fold-small-jobs). A failing gate must not hide the next one: every gate after the install runs past a red one.
+describe("ci.yml → static", () => {
+  const job = readWorkflow("ci.yml").jobs.static;
+  const steps = job?.steps ?? [];
+  const GATES = ["npm run typecheck", "npm run lint", "npm run build"];
+
+  it("runs actionlint, typecheck, lint with the language gate and the build on one runner", () => {
+    const runs = steps.map((step) => step.run ?? "");
+    for (const gate of GATES) expect(runs).toContain(gate);
+    expect(runs.some((run) => run.includes('"$RUNNER_TEMP/actionlint" -color'))).toBe(true);
+    expect(runs.indexOf("npm run build")).toBeGreaterThan(runs.indexOf("npm run lint"));
+    expect(readWorkflow("ci.yml").jobs.workflows).toBeUndefined();
+    expect(readWorkflow("ci.yml").jobs.build).toBeUndefined();
+  });
+
+  it.each(GATES)("runs %s even when an earlier gate failed", (gate) => {
+    const step = steps.find((candidate) => candidate.run === gate);
+    expect(step?.if).toBe("${{ !cancelled() && steps.install.outcome == 'success' }}");
+  });
+
+  it("lints the workflows once actionlint is installed", () => {
+    const lint = steps.find((step) => step.name === "Lint the workflows");
+    expect(lint?.if).toBe("${{ !cancelled() && steps.actionlint.outcome == 'success' }}");
+  });
+});
+
 // With no macOS runner free the job waited about 15 minutes and was cancelled, which turned unrelated pull requests
 // red, so the shell script tests on macOS run in a workflow of their own, only when what they test changes.
 describe("macos.yml", () => {

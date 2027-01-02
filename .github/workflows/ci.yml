@@ -1,7 +1,7 @@
 # The gates of lefthook.yml, on GitHub, for every pull request and every push to master, plus the
-# marketing-kit fixture film rendered end to end (too slow and too browser-bound for a hook) and actionlint
-# over the workflows. Tags are not built here: releases have their own workflow. The shell script tests on macOS
-# run in macos.yml, only when the scripts change.
+# marketing-kit fixture film rendered end to end (too slow and too browser-bound for a hook), actionlint over the
+# workflows and the build of every package. Tags are not built here: releases have their own workflow. The shell script
+# tests on macOS run in macos.yml, only when the scripts change.
 #
 # Not on every pushed branch: a branch with a pull request would run everything twice (the push and the
 # pull request have different refs, so `concurrency` cannot fold them), and the hooks already run these
@@ -68,8 +68,11 @@ jobs:
           CI_REUSE_WORKFLOW: ci.yml
         run: node scripts/ci/affected.mjs
 
+  # The quick gates share one runner, since every job bills at least a whole minute (change ci-fold-small-jobs): actionlint
+  # over the workflows, typecheck, ESLint with the language gate, and the build of every package. Each gate runs even
+  # when an earlier one failed, so one run names every red gate.
   static:
-    name: typecheck + lint + language
+    name: static gates (typecheck, lint, language, actionlint, build)
     needs: changes
     if: needs.changes.outputs.reused != 'true'
     runs-on: ubuntu-latest
@@ -78,17 +81,46 @@ jobs:
     # once the files package joined); the runner has 16 GB.
     env:
       NODE_OPTIONS: --max-old-space-size=8192
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A pinned release checked against its published SHA-256; shellcheck comes with the runner image, so the
+      # `run:` scripts are checked too. The example callers of the deploy workflows live outside .github/workflows/.
+      - name: Install actionlint
+        id: actionlint
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+      - name: Lint the workflows
+        if: ${{ !cancelled() && steps.actionlint.outcome == 'success' }}
+        run: |
+          shellcheck --version | head -n 2
+          "$RUNNER_TEMP/actionlint" -color
+          "$RUNNER_TEMP/actionlint" -color tools/deploy/examples/deploy.yml tools/deploy/examples/release.yml tools/deploy/examples/integration.yml \
+            tools/deploy/examples/checks.yml tools/deploy/examples/release-notes.yml \
+            tools/deploy/examples/deploy-environments.yml
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() }}
         with:
           node-version: 22
           cache: npm
       # `prepare` skips the hook install because GitHub sets CI.
-      - run: npm ci
+      - name: Install dependencies
+        id: install
+        if: ${{ !cancelled() }}
+        run: npm ci
       - run: npm run typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       # ESLint over the whole tree, then the language gate over every tracked file.
       - run: npm run lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # Last, so the built dist/ folders are not in the tree the gates above read.
+      - run: npm run build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
 
   # The suite takes about 2600 s of test time, 25 minutes on one 4-core runner; four shards run it in parallel, each
   # with its own Postgres. A shard that fails does not stop the others, so one run names every red file.
@@ -264,49 +296,6 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo footage-worker \
             npx vitest run tools/marketing-kit/src/footage/panels.test.ts tools/marketing-kit/src/footage/panel-motion.test.ts --reporter=verbose
-
-  workflows:
-    name: actionlint
-    needs: changes
-    if: needs.changes.outputs.reused != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      ACTIONLINT_VERSION: 1.7.12
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A pinned release checked against its published SHA-256; shellcheck comes with the runner image, so the
-      # `run:` scripts are checked too. The example callers of the deploy workflows live outside .github/workflows/.
-      - name: Install actionlint
-        run: |
-          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -sSfL -o "$RUNNER_TEMP/$archive" \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
-          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
-      - name: Lint the workflows
-        run: |
-          shellcheck --version | head -n 2
-          "$RUNNER_TEMP/actionlint" -color
-          "$RUNNER_TEMP/actionlint" -color tools/deploy/examples/deploy.yml tools/deploy/examples/release.yml tools/deploy/examples/integration.yml \
-            tools/deploy/examples/checks.yml tools/deploy/examples/release-notes.yml \
-            tools/deploy/examples/deploy-environments.yml
-
-  build:
-    name: build packages
-    needs: changes
-    if: needs.changes.outputs.reused != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
 
   # @softure-ai/host's playbooks against a throwaway Ubuntu container: the pinned softure.vps_foundation release,
   # both playbooks syntax-checked, app.yml converged twice (the second run changes nothing), and a real SSH login with

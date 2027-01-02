@@ -202,38 +202,32 @@ jobs:
           path: examples/next-app/test-results/
           retention-days: 7
 
-  container:
-    name: example app container (ops recipe)
-    needs: changes
-    if: needs.changes.outputs.example-app == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      # Builds the image from the repository root, migrates as the migrator role, serves as the app
-      # role, and checks GET /api/health: 200, then 503 with Postgres stopped (modules/ops/README.md).
-      - run: npm run e2e:container
-
-  deploy-init:
-    name: deploy init image (softure-deploy init)
+  # The two Docker images of the example app share one runner, since every job bills at least a whole minute (change
+  # ci-fold-small-jobs). The `deploy` area holds every change that reaches the example app (scripts/ci/affected.mjs), so
+  # the job runs on `deploy` and the container recipe only when the example app is reached, also after a red init.
+  images:
+    name: example app images (softure-deploy init, ops recipe)
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Each image takes about two minutes to build and check; a hung pull must not hold a runner for hours.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+          cache: npm
       - run: npm ci
       - run: npm run build
       # Stages the example app as a standalone app (workspace packages packed into vendor/), runs the built
       # `softure-deploy init` there, validates the generated compose file and deploy.sh (shellcheck comes with the
       # runner image), and builds the generated Dockerfile (tools/deploy/scripts/init-image.mjs).
       - run: npm run e2e:deploy-init
+      # Builds the image from the repository root, migrates as the migrator role, serves as the app
+      # role, and checks GET /api/health: 200, then 503 with Postgres stopped (modules/ops/README.md).
+      - run: npm run e2e:container
+        if: ${{ !cancelled() && needs.changes.outputs.example-app == 'true' }}
 
   # The off-site backup end to end (modules/backup/tests/offsite-store.test.ts): pg_dump 17 → age → upload with a
   # write-only identity of a real S3 gateway (SeaweedFS, scripts/ci/backup-s3.sh) → backup.runs → restore and verify
