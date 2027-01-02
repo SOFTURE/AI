@@ -1,0 +1,120 @@
+---
+project: "SOFTURE AI"
+roadmap: ci-usage
+version: 1
+status: waiting
+prd_version: 1
+created: 2027-01-02
+updated: 2027-01-02
+backlog: context/backlog/roadmap-ci-usage/
+trigger: "the owner's word (issue #2187: the savings are ordered project by project, by priority)"
+---
+
+# Roadmap ci-usage: the same CI safety for about a third fewer Actions minutes
+
+> Queued roadmap (WORKFLOW §5.1), opened by the measurement of issue #2187 (change `ci-usage-plan-2187`). Nothing
+> here runs until the owner promotes it (`softure-roadmap --promote ci-usage`) or takes single items.
+>
+> Run-wide orders, read by orchestrators (not parsed):
+> - Push main branch: after every merge, through the pull request (`autonomy.merge: "pr"`).
+> - Archive roadmap: at the end.
+> - Parallelism: CU-3, CU-4 and CU-5 run in parallel with CU-1; CU-2 waits for CU-1.
+> - Release: none. The items change workflows and CI scripts only, no published package.
+> - Owner at the keyboard: CU-3 (turning CodeQL default setup off in the repository settings).
+> - Measure: each item records the minutes a week of its workflows before and after, from the weekly
+>   `ci-usage` report and `ci-usage-check.yml`.
+
+## At a glance
+
+| ID | Change | Outcome | Depends on | Mode | Status |
+| --- | --- | --- | --- | --- | --- |
+| **CU-1** | `ci-master-reuse-tested-tree` | a push to master does not test again what its pull request already tested | — | autonomous | ready |
+| **CU-2** | `e2e-themes-reuse-tested-tree` | e2e and themes reuse the pull request's green result on master the same way | CU-1 | autonomous | ready |
+| **CU-3** | `codeql-advanced-setup` | CodeQL analyses only what changed in code, with a weekly full scan | — | owner | ready |
+| **CU-4** | `ci-fold-small-jobs` | the one-minute jobs of ci and e2e run inside the jobs that already start | — | autonomous | ready |
+| **CU-5** | `ci-rerun-failed-only` | a red run is rerun job by job and the tests that needed reruns are fixed | — | autonomous | ready |
+
+## Order
+
+**Optimising for:** minutes a week, without losing a test before the merge, a green master before a release, the
+deploy checks or security coverage (owner, issue #2187).
+**Baseline:** 7,698 minutes a week (2026-12-26 to 2027-01-02, 756 runs, all GitHub-hosted `ubuntu-latest`, 0
+Ubicloud), research in [`archive/2027-01-02-ci-usage-plan-2187/research.md`](../../archive/2027-01-02-ci-usage-plan-2187/research.md).
+**Estimate after the roadmap:** about 5,050 minutes a week at today's volume (about 2,650 saved, 34 %).
+
+| ID | Saves (min/week, estimate) | Risk: what must not be lost |
+| --- | --- | --- |
+| CU-1 | ~1,400 (master pushes: 2,456) | master's ci stays the release gate (PR #1461): only an identical tree reuses a result |
+| CU-2 | ~450 (master e2e 528, themes 214) | the e2e and visual checks of the exact merged tree |
+| CU-3 | ~300 (CodeQL 773) | security coverage: every code change is still analysed before the merge |
+| CU-4 | ~200 (1,128 one-minute jobs) | actionlint and the build still gate every pull request |
+| CU-5 | ~300 (reruns 408) | a failing test is never skipped or loosened to get green |
+
+CU-1 comes first: master pushes are the largest block (42 % of the minutes). CU-2 reuses its mechanism. CU-3, CU-4
+and CU-5 touch other files and run next to it.
+
+Left out on purpose: fewer test shards (same minutes, longer wait), dropping master runs (the release gate needs
+them), merging the release publish jobs (each keeps only its own token), a larger or cheaper runner (public
+repository: standard GitHub runners cost nothing, Ubicloud would cost money).
+
+## Items
+
+### CU-1: A push to master does not test again what its pull request tested
+- **Change ID:** `ci-master-reuse-tested-tree`
+- **Status:** ready
+- **Outcome:** when the tree of a master push equals the tree of a merge commit whose pull-request ci run was green,
+  the master run ends green at once and names that run; any other push runs only the areas and tests the push
+  reaches (as a pull request does), and one full run a day keeps the whole suite on master.
+- **Prerequisites:** —
+- **Touches (estimate):** `.github/workflows/ci.yml`, `scripts/ci/affected.mjs`, `tests/repo/ci-workflows.test.ts`,
+  `tests/repo/ci-affected.test.ts`.
+- **Saves:** ~1,400 minutes a week (master ci is 2,456 minutes, 48 a run).
+- **Risk:** the release gate reads master's ci conclusion: a reused result must belong to the identical tree; when
+  in doubt the push runs everything.
+
+### CU-2: e2e and themes reuse the pull request's result on master
+- **Change ID:** `e2e-themes-reuse-tested-tree`
+- **Status:** ready
+- **Outcome:** e2e.yml and themes.yml end green at once on a master push whose tree a green pull-request run already
+  tested, with the mechanism of CU-1.
+- **Prerequisites:** CU-1.
+- **Touches (estimate):** `.github/workflows/e2e.yml`, `.github/workflows/themes.yml`, `tests/repo/ci-workflows.test.ts`.
+- **Saves:** ~450 minutes a week (master e2e 528, master themes 214).
+- **Risk:** the same as CU-1; the visual baselines stay checked on every pull request.
+
+### CU-3: CodeQL analyses what changed, with a weekly full scan
+- **Change ID:** `codeql-advanced-setup`
+- **Status:** ready
+- **Outcome:** a `codeql.yml` (advanced setup) replaces the default setup: JavaScript/TypeScript on pull requests
+  and master pushes that change code (not `context/`, `docs/` or Markdown), Python and Actions only when their files
+  change, all three every week.
+- **Prerequisites:** the owner turns CodeQL default setup off in Settings → Code security once the workflow is
+  merged (two setups cannot run together).
+- **Touches (estimate):** `.github/workflows/codeql.yml`, `tests/repo/ci-workflows.test.ts`.
+- **Saves:** ~300 minutes a week (CodeQL is 773 minutes, 113 runs).
+- **Risk:** security coverage: every code change is still analysed before its merge; the weekly run catches new
+  queries.
+
+### CU-4: The one-minute jobs run inside the jobs that already start
+- **Change ID:** `ci-fold-small-jobs`
+- **Status:** ready
+- **Outcome:** actionlint and the package build run as steps of the static job of ci.yml, and the small setup jobs
+  of ci and e2e are merged where one runner can do both, so fewer jobs each bill a whole minute.
+- **Prerequisites:** —
+- **Touches (estimate):** `.github/workflows/ci.yml`, `.github/workflows/e2e.yml`, `tests/repo/ci-workflows.test.ts`.
+- **Saves:** ~200 minutes a week (1,128 jobs a week bill the one-minute minimum).
+- **Risk:** actionlint and the build still gate every pull request; the static job must stay within its timeout.
+
+### CU-5: A red run is rerun job by job, and the flaky tests are fixed
+- **Change ID:** `ci-rerun-failed-only`
+- **Status:** ready
+- **Outcome:** the tests and film jobs that needed reruns in the measured weeks are found and fixed, and the agents'
+  rule to rerun only the failed jobs is checked where reruns are started.
+- **Prerequisites:** —
+- **Touches (estimate):** the failing tests (found from the runs with `run_attempt > 1`), agent instructions.
+- **Saves:** ~300 minutes a week (408 minutes were second attempts; 8 ci runs reran every job).
+- **Risk:** a failing test is never skipped, quarantined or loosened to get green.
+
+## Owner decisions and checks
+
+None. The roadmap waits for the owner's word to start (its trigger).

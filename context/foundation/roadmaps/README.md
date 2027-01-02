@@ -5,7 +5,9 @@ and each backlog folder links back here. Only `../roadmap.md` (the main roadmap)
 roadmap becomes the main one only when the owner promotes it (`softure-roadmap --promote <slug>`).
 Finished main roadmaps move to `../archive/<YYYY-MM-DD>-roadmap.md`.
 
-No roadmap is queued now. The last queued one, `later` (`LT-`), closed on 2026-11-17 with every item done.
+Queued: [`roadmap-ci-usage.md`](roadmap-ci-usage.md) (`CU-`, backlog `context/backlog/roadmap-ci-usage/`, 2027-01-02,
+issue #2187): the CI minutes savings, waiting for the owner's word. The last queued one before it, `later` (`LT-`),
+closed on 2026-11-17 with every item done.
 
 No main roadmap runs ([`../roadmap.md`](../roadmap.md)); GitHub Issues drive the work. The last main roadmap,
 runtime-providers (`RP-`), closed on 2026-11-16.

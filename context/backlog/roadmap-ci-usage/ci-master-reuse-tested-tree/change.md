@@ -1,0 +1,36 @@
+---
+change_id: ci-master-reuse-tested-tree
+title: "A push to master does not test again what its pull request tested"
+status: backlog
+roadmap: ci-usage
+roadmap_item: CU-1
+issue: null
+branch: null
+created: 2027-01-02
+updated: 2027-01-02
+---
+
+## Intent
+When the tree of a master push equals the tree of a merge commit whose pull-request ci run was green, the master run ends green at once and names that run; any other push runs only the areas and tests the push reaches (as a pull request does), and one full run a day keeps the whole suite on master.
+
+## Context
+Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
+Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+
+### CU-1: A push to master does not test again what its pull request tested
+- **Change ID:** `ci-master-reuse-tested-tree`
+- **Status:** ready
+- **Outcome:** when the tree of a master push equals the tree of a merge commit whose pull-request ci run was green,
+  the master run ends green at once and names that run; any other push runs only the areas and tests the push
+  reaches (as a pull request does), and one full run a day keeps the whole suite on master.
+- **Prerequisites:** —
+- **Touches (estimate):** `.github/workflows/ci.yml`, `scripts/ci/affected.mjs`, `tests/repo/ci-workflows.test.ts`,
+  `tests/repo/ci-affected.test.ts`.
+- **Saves:** ~1,400 minutes a week (master ci is 2,456 minutes, 48 a run).
+- **Risk:** the release gate reads master's ci conclusion: a reused result must belong to the identical tree; when
+  in doubt the push runs everything.
+
+## Constraints
+- Nothing that runs before a merge, the release gate on master's ci, the deploy checks or security coverage is lost.
+- No test is skipped, quarantined or loosened to save minutes.
+- Record the minutes a week of the touched workflows before and after in `plan.md` → `## Progress`.
