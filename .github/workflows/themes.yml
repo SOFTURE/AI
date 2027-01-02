@@ -1,6 +1,7 @@
 # The theme packages' slow layers (themes/theme-notion/README.md, "Testing"): the visual gallery compared with its
 # committed baselines and checked by axe, in light and dark, desktop and phone; and the coverage threshold. Only
 # changes under themes/ can move them, so other pull requests skip the run. The fast layers run in `npm test` (ci.yml).
+# A push to master whose pull request's green run already tested the same theme files skips both layers.
 
 name: themes
 
@@ -21,17 +22,55 @@ on:
 permissions:
   contents: read
 
+# One run per pull request (or per branch), the newest wins. A push to master gets a group per commit, as in ci.yml: a
+# cancelled master run is never a tested base.
 concurrency:
-  group: themes-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.event_name == 'push' && format('themes-master-{0}', github.sha) || format('themes-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 jobs:
+  # A push to master only: when its pull request's green run tested the same files this workflow reads
+  # (CI_REUSE_PATHS, the same list as `paths` above) on the newest master commit whose themes run succeeded, `reused`
+  # is true and both jobs are skipped; the run names that pull request run (scripts/ci/tested-base.mjs). Pull requests
+  # run no extra job: `visual` records the commit they test.
+  changes:
+    name: tested tree
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      reused: ${{ steps.areas.outputs.reused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A push to master looks back through its first parents for the newest green one (tested-base.mjs).
+          fetch-depth: 31
+      - id: areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_REUSE_WORKFLOW: themes.yml
+          CI_REUSE_PATHS: |
+            themes/**
+            package-lock.json
+            .github/workflows/themes.yml
+        run: node scripts/ci/affected.mjs
+
   visual:
     name: theme-notion visual regression and axe
+    needs: changes
+    # Runs when `changes` was skipped (a pull request, a manual run) or did not find a reuse.
+    if: ${{ !cancelled() && needs.changes.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The commit this run tests (a pull request's merge commit), read by a later master push (tested-base.mjs).
+      - name: Tested merge commit ${{ github.sha }}
+        run: git log -1 --format='%H tree %T'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -55,6 +94,8 @@ jobs:
 
   coverage:
     name: theme-notion coverage
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reused != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
