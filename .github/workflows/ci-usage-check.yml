@@ -1,0 +1,76 @@
+# The weekly CI minutes check (issue #2187). ci-usage-self.yml measures every day (its run cache stays warm) and
+# publishes the ci-usage issue on Mondays. GitHub starts those scheduled runs hours late (13:30-17:00 UTC in December
+# 2026 for a 06:30 cron), so this workflow runs on Tuesday morning, and on demand: it takes the report of the latest
+# successful ci-usage-self.yml run (its `ci-usage-report` artifact, about a day old at most), writes it to the job
+# summary and, past a limit, opens or comments the one open issue labelled `ci-usage-finding`. Rules and defaults:
+# scripts/ci/ci-usage-check.mjs, tested in tests/repo/ci-usage-check.test.ts.
+#
+# Limits: the minutes of a week (dispatch input `max-minutes`, else the repository variable CI_USAGE_MAX_MINUTES, else
+# 9,000), Ubicloud minutes (0: this repository runs only GitHub-hosted runners) and the report's age (3 days). A
+# finding is an issue and a warning, never a red run. Cheap by design: the smallest runner, one script checked out,
+# nothing installed.
+
+name: ci-usage-check
+
+on:
+  schedule:
+    - cron: "30 7 * * 2"
+  workflow_dispatch:
+    inputs:
+      max-minutes:
+        description: Minutes a week above which the check reports a finding (empty uses CI_USAGE_MAX_MINUTES or 9000)
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: ci-usage-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check the weekly CI minutes
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/ci
+      - name: Download the latest report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-usage-self.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::warning::No successful ci-usage-self.yml run to read"
+          elif ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name ci-usage-report --dir "$RUNNER_TEMP/report"; then
+            echo "::warning::The ci-usage-report artifact of run $run_id could not be downloaded"
+          fi
+      - name: Check the limits
+        id: check
+        env:
+          MAX_MINUTES: ${{ inputs.max-minutes || vars.CI_USAGE_MAX_MINUTES }}
+        run: node scripts/ci/ci-usage-check.mjs --report "$RUNNER_TEMP/report/ci-usage.json" --out "$RUNNER_TEMP/finding.md"
+      - name: Report the finding
+        if: steps.check.outputs.finding == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ci-usage-finding
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/labels" -f name="$LABEL" -f color=d93f0b \
+            -f description="The weekly CI minutes check found a week above its limits" > /dev/null 2>&1 || true
+          number=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=$LABEL&state=open&per_page=1" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -F body=@"$RUNNER_TEMP/finding.md" > /dev/null
+            echo "Commented issue #$number"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="CI usage above its limits" -F body=@"$RUNNER_TEMP/finding.md" \
+              -f "labels[]=$LABEL" --jq '"Opened issue #\(.number)"'
+          fi

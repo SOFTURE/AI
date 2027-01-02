@@ -1,0 +1,33 @@
+---
+change_id: e2e-themes-reuse-tested-tree
+title: "e2e and themes reuse the pull request's result on master"
+status: backlog
+roadmap: ci-usage
+roadmap_item: CU-2
+issue: null
+branch: null
+created: 2027-01-02
+updated: 2027-01-02
+---
+
+## Intent
+E2e.yml and themes.yml end green at once on a master push whose tree a green pull-request run already tested, with the mechanism of CU-1.
+
+## Context
+Measured by issue #2187 (change `ci-usage-plan-2187`, the weekly `ci-usage` report and `ci-usage-check.yml`).
+Item block of [`roadmap-ci-usage.md`](../../../foundation/roadmaps/roadmap-ci-usage.md):
+
+### CU-2: e2e and themes reuse the pull request's result on master
+- **Change ID:** `e2e-themes-reuse-tested-tree`
+- **Status:** ready
+- **Outcome:** e2e.yml and themes.yml end green at once on a master push whose tree a green pull-request run already
+  tested, with the mechanism of CU-1.
+- **Prerequisites:** CU-1.
+- **Touches (estimate):** `.github/workflows/e2e.yml`, `.github/workflows/themes.yml`, `tests/repo/ci-workflows.test.ts`.
+- **Saves:** ~450 minutes a week (master e2e 528, master themes 214).
+- **Risk:** the same as CU-1; the visual baselines stay checked on every pull request.
+
+## Constraints
+- Nothing that runs before a merge, the release gate on master's ci, the deploy checks or security coverage is lost.
+- No test is skipped, quarantined or loosened to save minutes.
+- Record the minutes a week of the touched workflows before and after in `plan.md` → `## Progress`.
