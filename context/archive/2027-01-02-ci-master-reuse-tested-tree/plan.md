@@ -44,6 +44,18 @@
 - Rollback: revert the PR; master runs go back to the whole suite.
 
 ## Progress
-- [ ] Phase 1
-- [ ] Phase 2
-- [ ] Minutes before and after
+- [x] Phase 1 (b6ebc91): red first (`tests/repo/ci-tested-base.test.ts` failed: no `scripts/ci/tested-base.mjs`),
+  then `findTestedBase`, `isSameTestedTree`, `readTestedCommit`, `planMasterPush` and the `affected.mjs` wiring
+  (`CI_REUSE_WORKFLOW`, `reused`, `reused-run`, notice and step summary). Checked against the live repository: the
+  push of 78cb209 finds its tested base 5219ac0 (its first parent, green), no reuse (older PR runs carry no step).
+- [x] Phase 2 (a549e51): ci.yml (`schedule` 03:17 UTC, `changes` with 31 commits, `actions: read`, the
+  `Tested merge commit` step, `reused` output; static, actionlint, build and test skip only on a reuse; `test-paths`
+  on every event), comments in release.yml, master-gates.mjs and scripts/release/README.md;
+  ci-affected, ci-workflows and release-workflow tests updated. Gates: typecheck, lint (ESLint + language gate)
+  green; repository tests 48 files passed (deploy-workflows needed `openssh-client` in the container).
+- [x] Minutes a week of master ci: before 2,456 (51 runs, about 48 min each; #2187 report, whole baseline about
+  7,302). After, estimated from research §5: about 38 reused runs at about 1 min, 13 reached-scope runs at about
+  20 min and 7 daily full runs at about 48 min, so about 650 to 1,000 minutes, saving about 1,450 to 1,800.
+  Pull request runs keep every job (their gates now start after `changes`, about half a minute later).
+  The after figure is measured at the next check (weekly `ci-usage` report and `ci-usage-check.yml`), per the
+  owner's word in issue #2194.
