@@ -17,4 +17,6 @@ update, run `doctor --fix --write` (nothing to remove), then doctor, state and a
   clean; typecheck, lint, tests and build pass.
 
 ## Progress
-- [ ] Phase 1: bump
+- [x] Phase 1: skills 0.58.0 installed (97c4235); installer refreshed the managed block of AGENTS.md; `doctor --fix
+  --write`: 0 edits; doctor: `context/ contract OK`; sweep: 0 incomplete; audit: no high or critical advisory;
+  typecheck, lint and build pass; tests run in the pre-push hook (full suite, lockfile changed) and in CI.
