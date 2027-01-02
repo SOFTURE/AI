@@ -1,12 +1,13 @@
 ---
 change_id: config-check-install
 title: "config: softure-check-install finds optional platform packages that npm ci silently left out"
-status: planned
+status: archived
 roadmap_item: null
 issue: null
 branch: claude/config-check-install
 created: 2027-01-02
 updated: 2027-01-02
+archived_at: 2027-01-02
 ---
 
 ## Intent
@@ -33,3 +34,7 @@ version on disk. An app runs it right after `npm ci` and re-installs once when i
 ## Notes
 - `frame` skipped: the adopting app's job logs show the cause (726 vs 727 packages, cold cache) and npm's source
   shows why the install still exits 0.
+
+## Done
+- `softure-check-install` exits 1 naming each optional platform package the lockfile resolves for this machine that the
+  install left out, 0 otherwise. Release: `@softure-ai/config` 0.4.0 (minor, a new bin) after the merge.

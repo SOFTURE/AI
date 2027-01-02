@@ -23,4 +23,10 @@
   packages npm would install. Rollback: revert the PR; apps drop the call.
 
 ## Progress
-- [ ] Phase 1
+- [x] Phase 1 (ecc2f15): `check-install-command.ts`, the bin entry, `package.json` bin, README "Install check", CHANGELOG
+  `## Unreleased`; 12 tests in `tests/check-install-command.test.ts` (missing package, version mismatch, other
+  platforms, absent dependent, nested placement, libc, negation, link entries, usage errors). Real tree: an adopting
+  app's `node_modules` with `@esbuild/linux-x64` moved away exits 1 naming `node_modules/@esbuild/linux-x64@0.28.2`,
+  restored exits 0; this repository's own install exits 0. Gates: config and repository tests green (197), typecheck,
+  ESLint, language gate, build; `tests/repo/deploy-workflows.test.ts` needs `ssh-keygen`, absent in this container,
+  and is untouched by the change.
